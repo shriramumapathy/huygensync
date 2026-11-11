@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** Phase 2 in progress
+**Status:** Phase 3 in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+static checks, PASS
 
@@ -12,7 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 2: Sync mathematics
+Phase 3: DSP chain
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -30,11 +30,30 @@ SeqLock, TimelineRing + TimelineReader, AudioFormat and S16/S24/S24in32/S32/F32 
 Tests: 27 unit (incl. finding_10, finding_14, finding_15; two-thread stress tests run under TSan).
 Commit: see git log "phase 1"
 
+### Phase 2: Sync mathematics
+Built: DelayLockedLoop (variable frames per update, 0.5 Hz lock for 2 s then 0.1 Hz), Schedule
+(T(n)=T0+n/48k+G), latency modes and group_latency (custom value validated, not clamped), OutputTiming +
+sync_error, SyncController (hold/PI trim/catch-up/hard resync), IngestRateController (filtered fill, PI,
+slew-limited), OffsetStore (absolute values, one normalisation function).
+Tests: 22 unit incl. closed-loop sim (converges from 30 ms in < 9 s; overshoot < 1 ms; steady < 0.5 ms;
+one resync for a 200 ms step), finding_03, finding_20, finding_21, finding_24.   Commit: git log "phase 2"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
 - 1: Waiter::notify() takes a mutex; it is only used for stop requests and timers, never from RT threads.
 - 1: Spsc/Mailbox/SeqLock live in `util`; ring and formats in `timeline`.
+- 2: The DLL runs in the output thread (cheap, RT-safe) and publishes its mapping; the sync thread computes
+  the error and publishes a *trim* on top of the DLL rate rather than an absolute ratio. Equivalent to the
+  architecture's "sync publishes ratios" but the output always uses its freshest rate estimate.
+- 2: Sync error is computed for the next frame to be written, so a trim shows up in the next measurement
+  with no lag; finding_20 is tested as "no measurement lag + no oscillation" rather than a bandwidth ratio.
+- 2: Catch-up authority (0.5 %) applies above 2 ms, normal (0.1 %) between 0.5 and 2 ms; Kp = 1/s.
+- 2: In the hold band the integral leaks away (tau 10 s): "ratio returns to the measured device rate".
+- 2: DLL lock bandwidth 0.5 Hz (not wider): a 4 Hz lock turned +/-0.5 ms timestamp jitter into rate errors
+  of thousands of ppm that the controller then chased (seen in the closed-loop sim).
+- 2: A coarse hardware pointer biases the host-side estimate by up to half a pointer step (64 frames ->
+  ~0.5 ms measured). This is inherent; calibration absorbs it. Tested and documented, not hidden.
 - 0: Catch2 v3 over doctest: richer matchers and generators; test-only, BSL-1.0.
 - 0: clang-tidy config is provided but not part of the gate (CLAUDE.md gate does not list it); run by hand.
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
