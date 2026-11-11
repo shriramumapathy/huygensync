@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# The full gate from CLAUDE.md. Every preset builds and runs every non-hardware test.
+#   gate.sh            all presets
+#   gate.sh debug asan only the named presets (static checks always run)
+set -u
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root" || exit 1
+presets=("$@")
+[ ${#presets[@]} -eq 0 ] && presets=(debug asan tsan release)
+failed=()
+for p in "${presets[@]}"; do
+  echo "=== preset $p ==="
+  if cmake --preset "$p" >/dev/null && cmake --build --preset "$p" && ctest --preset "$p" -LE hardware; then
+    echo "=== preset $p: PASS ==="
+  else
+    echo "=== preset $p: FAIL ==="; failed+=("$p")
+  fi
+done
+for s in "check_layering.sh --self-test" check_layering.sh check_forbidden.sh check_format.sh; do
+  echo "=== $s ==="
+  # shellcheck disable=SC2086
+  ./scripts/$s || failed+=("$s")
+done
+if [[ " ${presets[*]} " == *" asan "* && " ${presets[*]} " == *" tsan "* ]]; then
+  ./scripts/check_sanitizers.sh || failed+=(check_sanitizers)
+fi
+if [ ${#failed[@]} -eq 0 ]; then echo "GATE: PASS (${presets[*]})"; else echo "GATE: FAIL: ${failed[*]}"; exit 1; fi

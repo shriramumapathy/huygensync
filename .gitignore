@@ -1,5 +1,9 @@
 build/
 out/
 .cache/
+compile_commands.json
 *.swp
+*.o
+*.a
+*.so
 preflight_scratch/
