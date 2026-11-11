@@ -13,6 +13,7 @@ include(HuysyncWarnings)
 include(HuysyncDependencies)
 
 add_subdirectory(core)
+add_subdirectory(backends)
 
 if(HUYSYNC_BUILD_TESTS)
   enable_testing()

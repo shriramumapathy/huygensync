@@ -7,3 +7,14 @@ huysync_test(unit_timeline LABEL unit
 huysync_test(unit_sync LABEL unit
   SOURCES sync/dll_test.cpp sync/schedule_test.cpp sync/controller_test.cpp sync/offset_store_test.cpp
   LINKS huysync_sync)
+huysync_test(unit_dsp LABEL unit
+  SOURCES dsp/resampler_test.cpp dsp/processors_test.cpp
+  LINKS huysync_dsp)
+huysync_test(unit_dsp_alloc LABEL unit
+  SOURCES dsp/alloc_test.cpp ${PROJECT_SOURCE_DIR}/tests/support/alloc_counter.cpp
+  LINKS huysync_dsp)
+if(HUYSYNC_HAVE_LIBSAMPLERATE)
+  huysync_test(unit_samplerate LABEL unit
+    SOURCES dsp/samplerate_test.cpp
+    LINKS huysync_backend_samplerate)
+endif()

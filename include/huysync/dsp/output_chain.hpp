@@ -1,0 +1,84 @@
+// OutputChain: the fixed per-output processing order
+//   route -> EQ -> gain -> limiter   (at the timeline rate, on frames as they are pulled)
+//   -> resampler                     (drift correction and rate conversion to the device)
+//   -> dither                        (to the device's bit depth)
+// Contract: render() produces exactly the requested number of device frames, pulling as many timeline
+// frames from the InputFetcher as the resampler needs. Every timeline frame passes the pre-resampler
+// stages exactly once. position() maps the next device frame to a fractional input index.
+// Thread-safety: not thread-safe; owned by one output thread. Real-time safe: set_params, set_ratio,
+// reset, render. All memory is allocated in the constructor.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <vector>
+
+#include "huysync/dsp/biquad_eq.hpp"
+#include "huysync/dsp/processors.hpp"
+#include "huysync/dsp/resampler.hpp"
+
+namespace huysync::dsp {
+
+// Supplies consecutive timeline frames (interleaved stereo). Implemented by the output worker.
+class InputFetcher {
+ public:
+  virtual ~InputFetcher() = default;
+  virtual void fetch(std::span<float> dst) noexcept = 0;  // HUYSYNC_RT
+};
+
+struct ChainConfig {
+  double timeline_rate = 48000.0;
+  double device_rate = 48000.0;
+  ResamplerQuality quality = ResamplerQuality::kBalanced;
+  std::size_t max_block_frames = 2048;  // largest device block render() is asked for at once
+  int device_bits = 0;                  // 0: float device, no dither
+  std::uint32_t dither_seed = 0x1234567U;
+};
+
+// Everything the control side can change while playing. Fixed size: it travels through a Mailbox.
+struct ChainParams {
+  RouteMode route = RouteMode::kStereo;
+  float gain = 1.0F;         // linear, already range-checked by the API
+  float master_gain = 1.0F;  // group volume
+  bool muted = false;
+  EqSettings eq{};
+  bool operator==(const ChainParams&) const noexcept = default;
+};
+
+class OutputChain {
+ public:
+  explicit OutputChain(const ChainConfig& config);
+
+  void set_params(const ChainParams& p) noexcept;  // HUYSYNC_RT
+  // Timeline frames per device frame; nominal is timeline_rate / device_rate. HUYSYNC_RT
+  void set_ratio(double ratio) noexcept;
+  [[nodiscard]] double nominal_ratio() const noexcept { return nominal_ratio_; }
+  // Restart the resampler so the next device frame is interpolated at input index `initial_position`
+  // (input index 0 is the next frame the fetcher will deliver). HUYSYNC_RT
+  void reset(double initial_position) noexcept;
+  // HUYSYNC_RT
+  void render(std::span<float> out, InputFetcher& in) noexcept;
+
+  [[nodiscard]] double position() const noexcept { return resampler_->position(); }
+  [[nodiscard]] std::size_t lookahead() const noexcept { return resampler_->lookahead(); }
+  // Timeline frames pulled from the fetcher since the last reset.
+  [[nodiscard]] std::int64_t frames_fetched() const noexcept { return fetched_; }
+  [[nodiscard]] const ChainParams& params() const noexcept { return params_; }
+
+ private:
+  ChainConfig config_;
+  double nominal_ratio_;
+  std::unique_ptr<Resampler> resampler_;
+  Router router_;
+  BiquadEq eq_;
+  GainRamp gain_;
+  SoftLimiter limiter_;
+  Dither dither_;
+  ChainParams params_{};
+  std::vector<float> scratch_;  // timeline frames on their way into the resampler
+  std::int64_t fetched_ = 0;
+};
+
+}  // namespace huysync::dsp

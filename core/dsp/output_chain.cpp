@@ -1,0 +1,59 @@
+#include "huysync/dsp/output_chain.hpp"
+
+#include <algorithm>
+
+namespace huysync::dsp {
+
+OutputChain::OutputChain(const ChainConfig& config)
+    : config_(config),
+      nominal_ratio_(config.timeline_rate / config.device_rate),
+      resampler_(make_resampler(
+          config.quality, 2, nominal_ratio_,
+          static_cast<std::size_t>(static_cast<double>(config.max_block_frames) * kMaxRatio) + 64)),
+      router_(config.timeline_rate),
+      eq_(config.timeline_rate),
+      gain_(config.timeline_rate),
+      dither_(config.device_bits, config.dither_seed),
+      scratch_(resampler_->max_input_block() * 2) {
+  resampler_->set_ratio(nominal_ratio_);
+  reset(static_cast<double>(resampler_->lookahead()));
+}
+
+void OutputChain::set_params(const ChainParams& p) noexcept {
+  params_ = p;
+  router_.set_mode(p.route);
+  eq_.set(p.eq);
+  gain_.set_target(p.muted ? 0.0F : p.gain * p.master_gain);
+}
+
+void OutputChain::set_ratio(double ratio) noexcept { resampler_->set_ratio(ratio); }
+
+void OutputChain::reset(double initial_position) noexcept {
+  resampler_->reset(initial_position);
+  fetched_ = 0;
+}
+
+void OutputChain::render(std::span<float> out, InputFetcher& in) noexcept {
+  std::size_t done = 0;
+  const std::size_t total = out.size() / 2;
+  while (done < total) {
+    // Feed exactly what the remaining output needs, in blocks the resampler accepts.
+    const std::size_t need = std::min(resampler_->input_needed(total - done), resampler_->max_input_block());
+    std::span<float> block{scratch_.data(), need * 2};
+    if (need > 0) {
+      in.fetch(block);
+      fetched_ += static_cast<std::int64_t>(need);
+      router_.process(block);
+      eq_.process(block);
+      gain_.process(block);
+      limiter_.process(block);
+    }
+    const auto r = resampler_->process(block, out.subspan(done * 2));
+    done += r.produced;
+    if (r.produced == 0 && need == 0) break;  // cannot happen with a consistent resampler; never spin
+  }
+  if (done < total) std::fill(out.begin() + static_cast<std::ptrdiff_t>(done * 2), out.end(), 0.0F);
+  dither_.process(out);
+}
+
+}  // namespace huysync::dsp

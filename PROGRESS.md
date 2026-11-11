@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** Phase 3 in progress
+**Status:** Phase 4 in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+static checks, PASS
 
@@ -12,7 +12,9 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 3: DSP chain
+Phase 4: Engine and simulated devices
+Design note: hard resync is done by the output worker's fetcher crossfading old/new timeline positions at
+the input of the chain (integer seek), so no frame passes the EQ twice.
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -38,6 +40,15 @@ slew-limited), OffsetStore (absolute values, one normalisation function).
 Tests: 22 unit incl. closed-loop sim (converges from 30 ms in < 9 s; overshoot < 1 ms; steady < 0.5 ms;
 one resync for a 200 ms step), finding_03, finding_20, finding_21, finding_24.   Commit: git log "phase 2"
 
+### Phase 3: DSP chain
+Built: Resampler interface with exact fractional position(); built-in cubic (fast), Kaiser sinc 32 taps
+beta 8 (balanced) and 64 taps beta 10 (best); Router (crossfaded), GainRamp (20 ms), SoftLimiter (tanh knee,
+bit-exact below 0.89), TPDF Dither, BiquadEq (10 RBJ bands, 20 ms crossfade, validated settings),
+OutputChain (pull model through InputFetcher); optional libsamplerate adapter in backends/samplerate.
+Tests: 15 unit (SNR at 1 kHz for 0.995..1.005 and 48k->44.1k: fast > 90 dB, balanced > 80 dB (measured
+81-92), best > 100 dB; long-run frame count; ratio-change continuity; no allocation in render;
+finding_16, finding_17) + 1 libsamplerate test.   Commit: git log "phase 3"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -54,6 +65,11 @@ one resync for a 200 ms step), finding_03, finding_20, finding_21, finding_24.  
   of thousands of ppm that the controller then chased (seen in the closed-loop sim).
 - 2: A coarse hardware pointer biases the host-side estimate by up to half a pointer step (64 frames ->
   ~0.5 ms measured). This is inherent; calibration absorbs it. Tested and documented, not hidden.
+- 3: Resampler ratio = input (timeline) frames per output frame; interpolation is centred so position()
+  is exactly the timeline position of the next device frame.
+- 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
+  library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
+- 3: Balanced sinc widened from 24 taps/beta 6.5 to 32/8.0 after the SNR test measured 75 dB at drift ratios.
 - 0: Catch2 v3 over doctest: richer matchers and generators; test-only, BSL-1.0.
 - 0: clang-tidy config is provided but not part of the gate (CLAUDE.md gate does not list it); run by hand.
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
@@ -66,3 +82,4 @@ one resync for a 200 ms step), finding_03, finding_20, finding_21, finding_24.  
 
 ## Dependencies
 - Catch2 v3.7.1 (BSL-1.0), tests only, FetchContent.
+- libsamplerate (BSD-2-Clause), optional, system package, only in huysync_backend_samplerate.
