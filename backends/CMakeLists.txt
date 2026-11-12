@@ -2,6 +2,9 @@
 find_package(PkgConfig QUIET)
 
 add_subdirectory(fake)
+if(UNIX)
+  add_subdirectory(posix)
+endif()
 
 option(HUYSYNC_WITH_LIBSAMPLERATE "Build the optional libsamplerate resampler adapter" ON)
 set(HUYSYNC_HAVE_LIBSAMPLERATE OFF CACHE INTERNAL "")

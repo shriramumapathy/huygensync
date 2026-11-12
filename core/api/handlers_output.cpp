@@ -1,0 +1,179 @@
+// Command groups: output (gain, mute, route, EQ, trim, latency) and group profiles.
+#include "huysync/api/params.hpp"
+
+#include "server_context.hpp"
+
+namespace huysync::api::detail {
+namespace {
+
+// Read-modify-write of one output's parameters on the control thread.
+Result<Json> update_params(ServerContext& ctx, const DeviceId& id,
+                           const std::function<void(dsp::ChainParams&)>& f) {
+  const auto o = ctx.engine.output(id);
+  if (!o) return Error{ErrorCode::kNotFound, "no such output in the group"};
+  dsp::ChainParams p = o->params;
+  f(p);
+  if (auto s = ctx.engine.set_params(id, p); !s) return s.error();
+  return to_json(*ctx.engine.output(id));
+}
+
+Json profile_from_engine(ServerContext& ctx, const std::string& name) {
+  Json members = Json::array();
+  float volume = 1.0F;
+  for (const auto& o : ctx.engine.outputs()) {
+    volume = o.params.master_gain;
+    members.push_back(Json{{"id", o.id.str()},
+                           {"gain", o.params.gain},
+                           {"muted", o.params.muted},
+                           {"route", std::string(dsp::to_string(o.params.route))},
+                           {"trim_ms", to_ms(ctx.offsets.trim(o.id))},
+                           {"eq", eq_to_json(o.params.eq)}});
+  }
+  return Json{{"name", name},
+              {"members", members},
+              {"volume", volume},
+              {"latency_mode", std::string(sync::to_string(ctx.engine.status().latency_mode))}};
+}
+
+Result<Json> apply_profile(ServerContext& ctx, const Json& prof) {
+  ParamReader r(prof);
+  const auto name = r.string("name", 64);
+  const auto members = r.array("members", 32);
+  const auto volume = r.number("volume", 0.0, Gain::kMaxLinear);
+  const auto mode = r.choice("latency_mode", {"low", "balanced", "safe", "custom"});
+  if (auto s = r.finish(); !s) return Error{ErrorCode::kCorrupt, "profile is invalid: " + s.error().message};
+  // Validate every member before changing anything.
+  struct Member {
+    DeviceId id;
+    dsp::ChainParams params;
+    Duration trim;
+  };
+  std::vector<Member> list;
+  for (const auto& m : *members) {
+    ParamReader mr(m);
+    const auto id = read_device_id(mr);
+    const auto gain = mr.number("gain", 0.0, Gain::kMaxLinear);
+    const auto muted = mr.boolean("muted");
+    const auto route = mr.choice("route", {"stereo", "left", "right", "mono"});
+    const auto trim = mr.number("trim_ms", -to_ms(sync::kMaxTrim), to_ms(sync::kMaxTrim));
+    const auto eq = mr.array("eq", dsp::kMaxEqBands);
+    if (auto s = mr.finish(); !s)
+      return Error{ErrorCode::kCorrupt, "profile member is invalid: " + s.error().message};
+    auto eqs = eq_from_json(*eq);
+    if (!eqs) return Error{ErrorCode::kCorrupt, "profile EQ is invalid: " + eqs.error().message};
+    dsp::ChainParams p;
+    p.gain = static_cast<float>(*gain);
+    p.muted = *muted;
+    p.route = *dsp::route_mode_from_string(*route);
+    p.eq = *eqs;
+    list.push_back(Member{*id, p, from_ms(*trim)});
+  }
+  // Replace the group.
+  for (const auto& o : ctx.engine.outputs()) (void)ctx.engine.remove_output(o.id);
+  if (*mode != "custom") (void)ctx.engine.set_latency_mode(*sync::latency_mode_from_string(*mode));
+  (void)ctx.engine.set_master_gain(static_cast<float>(*volume));
+  Json missing = Json::array();
+  for (const auto& m : list) {
+    (void)ctx.offsets.set_trim(m.id, m.trim);
+    if (auto s = add_to_group(ctx, m.id, std::nullopt); !s) {
+      missing.push_back(m.id.str());
+      continue;
+    }
+    (void)ctx.engine.set_params(m.id, m.params);
+  }
+  return Json{{"loaded", *name}, {"missing", missing}};
+}
+
+}  // namespace
+
+void register_output_commands(CommandExecutor& ex, ServerContext& ctx) {
+  ex.register_method("output.set_gain", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto id = read_device_id(r);
+    const auto gain = r.number("gain", 0.0, Gain::kMaxLinear);
+    if (auto s = r.finish(); !s) return s.error();
+    return update_params(ctx, *id, [&](dsp::ChainParams& c) { c.gain = static_cast<float>(*gain); });
+  });
+
+  ex.register_method("output.mute", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto id = read_device_id(r);
+    const auto muted = r.boolean("muted");
+    if (auto s = r.finish(); !s) return s.error();
+    return update_params(ctx, *id, [&](dsp::ChainParams& c) { c.muted = *muted; });
+  });
+
+  ex.register_method("output.set_route", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto id = read_device_id(r);
+    const auto route = r.choice("route", {"stereo", "left", "right", "mono"});
+    if (auto s = r.finish(); !s) return s.error();
+    return update_params(ctx, *id,
+                         [&](dsp::ChainParams& c) { c.route = *dsp::route_mode_from_string(*route); });
+  });
+
+  ex.register_method("output.set_eq", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto id = read_device_id(r);
+    const auto bands = r.array("bands", dsp::kMaxEqBands);
+    if (auto s = r.finish(); !s) return s.error();
+    auto eq = eq_from_json(*bands);
+    if (!eq) return eq.error();
+    return update_params(ctx, *id, [&](dsp::ChainParams& c) { c.eq = *eq; });
+  });
+
+  ex.register_method("output.set_trim", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto id = read_device_id(r);
+    const auto trim = r.number("trim_ms", -to_ms(sync::kMaxTrim), to_ms(sync::kMaxTrim));
+    if (auto s = r.finish(); !s) return s.error();
+    if (!ctx.engine.output(*id)) return Error{ErrorCode::kNotFound, "no such output in the group"};
+    if (auto s = ctx.offsets.set_trim(*id, from_ms(*trim)); !s) return s.error();
+    if (auto s = ctx.apply_latency(*id); !s) return s.error();
+    return to_json(*ctx.engine.output(*id));
+  });
+
+  ex.register_method("output.set_latency", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto id = read_device_id(r);
+    const auto ms = r.number("latency_ms", 0.0, to_ms(sync::kMaxDownstreamLatency));
+    if (auto s = r.finish(); !s) return s.error();
+    if (!ctx.engine.output(*id)) return Error{ErrorCode::kNotFound, "no such output in the group"};
+    if (auto s = ctx.offsets.set_latency(*id, from_ms(*ms)); !s) return s.error();
+    if (ctx.services.latencies) ctx.services.latencies->record(*id, from_ms(*ms), Duration{0}, "manual");
+    if (auto s = ctx.apply_latency(*id); !s) return s.error();
+    return to_json(*ctx.engine.output(*id));
+  });
+
+  ex.register_method("group.save_profile", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto name = r.string("name", 64);
+    if (auto s = r.finish(); !s) return s.error();
+    if (!ctx.services.profiles) return Error{ErrorCode::kUnavailable, "profiles are not available"};
+    if (auto s = ctx.services.profiles->save(*name, profile_from_engine(ctx, *name)); !s) return s.error();
+    return Json{{"saved", *name}};
+  });
+
+  ex.register_method("group.load_profile", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto name = r.string("name", 64);
+    if (auto s = r.finish(); !s) return s.error();
+    if (!ctx.services.profiles) return Error{ErrorCode::kUnavailable, "profiles are not available"};
+    auto prof = ctx.services.profiles->load(*name);
+    if (!prof) return prof.error();
+    auto res = apply_profile(ctx, *prof);
+    if (res) ctx.broadcast(make_event("group_changed", Json{{"profile", *name}}));
+    return res;
+  });
+
+  ex.register_method("group.list_profiles", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    if (auto s = r.finish(); !s) return s.error();
+    if (!ctx.services.profiles) return Error{ErrorCode::kUnavailable, "profiles are not available"};
+    Json names = Json::array();
+    for (const auto& n : ctx.services.profiles->list()) names.push_back(n);
+    return Json{{"profiles", names}};
+  });
+}
+
+}  // namespace huysync::api::detail

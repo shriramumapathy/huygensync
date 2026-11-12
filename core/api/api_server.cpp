@@ -1,0 +1,174 @@
+#include "huysync/api/api_server.hpp"
+
+#include <map>
+#include <mutex>
+
+#include "huysync/api/telemetry_hub.hpp"
+
+#include "server_context.hpp"
+
+namespace huysync::api {
+
+class ApiServer::Impl {
+ public:
+  Impl(engine::Engine& engine, util::Clock& clock, Services services, ApiServerConfig config)
+      : config_(config),
+        ctx_{engine,  clock, std::move(services), config.default_unknown_latency, {}, nullptr, nullptr,
+             nullptr, {}},
+        executor_(clock, config.threaded),
+        jobs_([this](const JobEvent& ev) { on_job_event(ev); }, config.threaded),
+        telemetry_([this](TimePoint now) { return snapshot(now); }) {
+    ctx_.executor = &executor_;
+    ctx_.jobs = &jobs_;
+    ctx_.telemetry = &telemetry_;
+    ctx_.broadcast = [this](const Json& j) { broadcast(j); };
+    detail::register_engine_commands(executor_, ctx_);
+    detail::register_source_commands(executor_, ctx_);
+    detail::register_device_commands(executor_, ctx_);
+    detail::register_group_commands(executor_, ctx_);
+    detail::register_output_commands(executor_, ctx_);
+    detail::register_calibration_commands(executor_, ctx_);
+    detail::register_telemetry_commands(executor_, ctx_);
+    executor_.set_tick(config.tick, [this](TimePoint now) { tick(now); });
+  }
+
+  ~Impl() { stop(); }
+
+  // Each transport gets an adapter so client ids are unique across transports.
+  class Adapter final : public TransportSink {
+   public:
+    Adapter(Impl& impl, Transport& t, ClientId base) : impl_(impl), transport_(t), base_(base) {}
+    void on_open(ClientId c) override { impl_.opened(base_ + c, this); }
+    void on_message(ClientId c, std::string m) override { impl_.message(base_ + c, std::move(m)); }
+    void on_close(ClientId c) override { impl_.closed(base_ + c); }
+    bool send(ClientId global, std::string m) { return transport_.send(global - base_, std::move(m)); }
+    Transport& transport() { return transport_; }
+
+   private:
+    Impl& impl_;
+    Transport& transport_;
+    ClientId base_;
+  };
+
+  void add_transport(Transport& t) {
+    const ClientId base = static_cast<ClientId>(adapters_.size() + 1) << 40;
+    adapters_.push_back(std::make_unique<Adapter>(*this, t, base));
+  }
+
+  Status start() {
+    executor_.start();
+    jobs_.start();
+    for (auto& a : adapters_) {
+      if (auto s = a->transport().start(*a); !s) return s;
+    }
+    return ok_status();
+  }
+
+  void stop() {
+    for (auto& a : adapters_) a->transport().stop();
+    jobs_.stop();
+    executor_.stop();
+  }
+
+  std::size_t run_pending() {
+    std::size_t n = executor_.run_pending();
+    n += jobs_.run_pending();
+    n += executor_.run_pending();  // results jobs posted back
+    return n;
+  }
+
+  CommandExecutor& executor() { return executor_; }
+  JobManager& jobs() { return jobs_; }
+  std::size_t clients() const {
+    const std::lock_guard lock(mutex_);
+    return clients_.size();
+  }
+
+ private:
+  void opened(ClientId c, Adapter* a) {
+    const std::lock_guard lock(mutex_);
+    clients_[c] = a;
+  }
+  void closed(ClientId c) {
+    {
+      const std::lock_guard lock(mutex_);
+      clients_.erase(c);
+    }
+    executor_.post([this, c] { telemetry_.unsubscribe(c); });
+  }
+  void message(ClientId c, std::string m) {
+    executor_.submit(c, std::move(m), [this, c](std::string reply) { send(c, std::move(reply)); });
+  }
+  void send(ClientId c, std::string m) {
+    Adapter* a = nullptr;
+    {
+      const std::lock_guard lock(mutex_);
+      const auto it = clients_.find(c);
+      if (it == clients_.end()) return;  // the client went away mid-request: drop the reply
+      a = it->second;
+    }
+    a->send(c, std::move(m));
+  }
+  void broadcast(const Json& j) {
+    const std::string text = dump(j);
+    std::vector<std::pair<ClientId, Adapter*>> targets;
+    {
+      const std::lock_guard lock(mutex_);
+      targets.assign(clients_.begin(), clients_.end());
+    }
+    for (auto& [c, a] : targets) a->send(c, text);
+  }
+
+  void on_job_event(const JobEvent& ev) {
+    broadcast(make_event("job", Json{{"job", ev.id},
+                                     {"kind", ev.kind},
+                                     {"state", std::string(to_string(ev.state))},
+                                     {"progress", ev.progress},
+                                     {"message", ev.message},
+                                     {"result", ev.result}}));
+  }
+
+  Json snapshot(TimePoint now) {
+    Json devices = Json::array();
+    for (const auto& o : ctx_.engine.outputs()) devices.push_back(detail::to_json(o));
+    return Json{{"t_ms", to_ms(now.time_since_epoch())},
+                {"engine", detail::to_json(ctx_.engine.status())},
+                {"devices", devices}};
+  }
+
+  void tick(TimePoint now) {
+    // Device state changes become events.
+    for (const auto& o : ctx_.engine.outputs()) {
+      auto& last = last_state_[o.id];
+      if (last != o.state) {
+        last = o.state;
+        broadcast(make_event("device_state",
+                             Json{{"id", o.id.str()}, {"state", std::string(engine::to_string(o.state))}}));
+      }
+    }
+    telemetry_.tick(now, [this](ClientId c, const Json& j) { send(c, dump(j)); });
+  }
+
+  ApiServerConfig config_;
+  detail::ServerContext ctx_;
+  CommandExecutor executor_;
+  JobManager jobs_;
+  TelemetryHub telemetry_;
+  std::vector<std::unique_ptr<Adapter>> adapters_;
+  mutable std::mutex mutex_;
+  std::map<ClientId, Adapter*> clients_;
+  std::map<DeviceId, engine::OutputState> last_state_;
+};
+
+ApiServer::ApiServer(engine::Engine& engine, util::Clock& clock, Services services, ApiServerConfig config)
+    : impl_(std::make_unique<Impl>(engine, clock, std::move(services), config)) {}
+ApiServer::~ApiServer() = default;
+void ApiServer::add_transport(Transport& t) { impl_->add_transport(t); }
+Status ApiServer::start() { return impl_->start(); }
+void ApiServer::stop() { impl_->stop(); }
+std::size_t ApiServer::run_pending() { return impl_->run_pending(); }
+CommandExecutor& ApiServer::executor() { return impl_->executor(); }
+JobManager& ApiServer::jobs() { return impl_->jobs(); }
+std::size_t ApiServer::clients() const { return impl_->clients(); }
+
+}  // namespace huysync::api

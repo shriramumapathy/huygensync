@@ -30,3 +30,6 @@ target_include_directories(unit_engine_rt PRIVATE ${PROJECT_SOURCE_DIR}/core/eng
 if(CMAKE_CXX_FLAGS MATCHES "sanitize")
   target_compile_definitions(unit_engine_rt PRIVATE HUYSYNC_NO_LOCK_COUNTER)
 endif()
+huysync_test(unit_api LABEL unit
+  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp
+  LINKS huysync_api huysync_backend_fake)

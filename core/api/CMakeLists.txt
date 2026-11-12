@@ -1,0 +1,4 @@
+huysync_module(huysync_api
+  SOURCES protocol.cpp params.cpp command_executor.cpp job_manager.cpp telemetry_hub.cpp in_process_transport.cpp
+          api_server.cpp server_context.cpp handlers_engine.cpp handlers_device.cpp handlers_output.cpp
+  PUBLIC_LINKS huysync_engine nlohmann_json::nlohmann_json)

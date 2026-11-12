@@ -1,0 +1,165 @@
+// Command groups: engine, source, telemetry.
+#include "huysync/api/params.hpp"
+
+#include "server_context.hpp"
+
+namespace huysync::api::detail {
+
+void register_engine_commands(CommandExecutor& ex, ServerContext& ctx) {
+  ex.register_method("engine.status", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    if (auto s = r.finish(); !s) return s.error();
+    Json j = to_json(ctx.engine.status());
+    j["protocol"] = kProtocolVersion;
+    return j;
+  });
+
+  ex.register_method("engine.set_latency_mode", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto mode = r.choice("mode", {"low", "balanced", "safe", "custom"});
+    const auto ms = r.number("ms", 0.0, to_ms(sync::kMaxGroupLatency), false);
+    if (auto s = r.finish(); !s) return s.error();
+    const auto m = *sync::latency_mode_from_string(*mode);
+    if (m == sync::LatencyMode::kCustom && !ms)
+      return Error{ErrorCode::kInvalidArgument, "custom mode needs 'ms'"};
+    if (m != sync::LatencyMode::kCustom && ms)
+      return Error{ErrorCode::kInvalidArgument, "'ms' is only for custom"};
+    std::optional<Duration> custom;
+    if (ms) custom = from_ms(*ms);
+    if (auto s = ctx.engine.set_latency_mode(m, custom); !s) return s.error();
+    return Json{{"group_latency_ms", to_ms(ctx.engine.status().group_latency)}};
+  });
+
+  ex.register_method("engine.set_resampler_quality",
+                     [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+                       ParamReader r(p);
+                       const auto q = r.choice("quality", {"fast", "balanced", "best"});
+                       if (auto s = r.finish(); !s) return s.error();
+                       ctx.engine.set_resampler_quality(*dsp::resampler_quality_from_string(*q));
+                       return Json{{"quality", *q}, {"applies_to", "outputs added from now on"}};
+                     });
+
+  ex.register_method("engine.shutdown", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    if (auto s = r.finish(); !s) return s.error();
+    if (!ctx.services.on_shutdown) return Error{ErrorCode::kUnavailable, "shutdown is not available here"};
+    // Reply first; the owner stops the server after this command returns.
+    ctx.executor->post(ctx.services.on_shutdown);
+    return Json{{"shutting_down", true}};
+  });
+}
+
+void register_source_commands(CommandExecutor& ex, ServerContext& ctx) {
+  ex.register_method("source.list", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    if (auto s = r.finish(); !s) return s.error();
+    Json kinds = Json::array();
+    if (ctx.services.sources) {
+      for (const auto& k : ctx.services.sources->kinds())
+        kinds.push_back({{"kind", k.name}, {"description", k.description}});
+    }
+    const auto st = ctx.engine.status();
+    return Json{{"kinds", kinds}, {"current", st.source_name}, {"active", st.source_active}};
+  });
+
+  ex.register_method("source.select", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto kind = r.string("kind", 32);
+    const auto params = r.object("params", false);
+    if (auto s = r.finish(); !s) return s.error();
+    if (!ctx.services.sources) return Error{ErrorCode::kUnavailable, "no sources available"};
+    bool known = false;
+    for (const auto& k : ctx.services.sources->kinds()) known = known || k.name == *kind;
+    if (!known) return Error{ErrorCode::kNotFound, "unknown source kind"};
+    auto src = ctx.services.sources->create(*kind, params.value_or(Json::object()));
+    if (!src) return src.error();
+    const std::string name = (*src)->info().name;
+    ctx.engine.set_source(std::move(src).value());
+    ctx.broadcast(make_event("source_changed", Json{{"source", name}}));
+    return Json{{"source", name}};
+  });
+}
+
+void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx) {
+  ex.register_method("telemetry.subscribe", [&ctx](const Json& p, const CallContext& c) -> Result<Json> {
+    ParamReader r(p);
+    const auto rate = r.number("rate_hz", 0.1, kMaxTelemetryHz);
+    if (auto s = r.finish(); !s) return s.error();
+    if (auto s = ctx.telemetry->subscribe(c.client, *rate, ctx.clock.now()); !s) return s.error();
+    return Json{{"rate_hz", *rate}};
+  });
+  ex.register_method("telemetry.unsubscribe", [&ctx](const Json& p, const CallContext& c) -> Result<Json> {
+    ParamReader r(p);
+    if (auto s = r.finish(); !s) return s.error();
+    ctx.telemetry->unsubscribe(c.client);
+    return Json::object();
+  });
+}
+
+void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx) {
+  auto job_json = [](JobId id) { return Json{{"job", id}}; };
+
+  ex.register_method("calibration.start",
+                     [&ctx, job_json](const Json& p, const CallContext&) -> Result<Json> {
+                       ParamReader r(p);
+                       const auto devices = r.array("devices", 32, false);
+                       if (auto s = r.finish(); !s) return s.error();
+                       std::vector<DeviceId> ids;
+                       for (const auto& d : devices.value_or(Json::array())) {
+                         if (!d.is_string() || d.get_ref<const std::string&>().empty() ||
+                             d.get_ref<const std::string&>().size() > 128) {
+                           return Error{ErrorCode::kInvalidArgument, "devices must be device ids"};
+                         }
+                         ids.emplace_back(d.get<std::string>());
+                       }
+                       if (!ctx.services.calibration)
+                         return Error{ErrorCode::kUnavailable, "calibration is not available"};
+                       auto* cal = ctx.services.calibration;
+                       return job_json(ctx.jobs->submit(
+                           "calibration", [cal, ids](JobContext& job) { return cal->calibrate(job, ids); }));
+                     });
+
+  ex.register_method(
+      "calibration.verify", [&ctx, job_json](const Json& p, const CallContext&) -> Result<Json> {
+        ParamReader r(p);
+        const auto id = read_device_id(r);
+        if (auto s = r.finish(); !s) return s.error();
+        if (!ctx.services.calibration) return Error{ErrorCode::kUnavailable, "calibration is not available"};
+        auto* cal = ctx.services.calibration;
+        return job_json(
+            ctx.jobs->submit("verify", [cal, dev = *id](JobContext& job) { return cal->verify(job, dev); }));
+      });
+
+  ex.register_method("calibration.report", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    if (auto s = r.finish(); !s) return s.error();
+    if (!ctx.services.calibration) return Error{ErrorCode::kUnavailable, "calibration is not available"};
+    return ctx.services.calibration->last_report();
+  });
+
+  auto cancel = [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto job = r.integer("job", 1, std::numeric_limits<std::int64_t>::max());
+    if (auto s = r.finish(); !s) return s.error();
+    if (auto s = ctx.jobs->cancel(static_cast<JobId>(*job)); !s) return s.error();
+    return Json{{"cancelled", *job}};
+  };
+  ex.register_method("calibration.cancel", cancel);
+  ex.register_method("job.cancel", cancel);
+
+  ex.register_method("job.status", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto job = r.integer("job", 1, std::numeric_limits<std::int64_t>::max());
+    if (auto s = r.finish(); !s) return s.error();
+    const auto ev = ctx.jobs->last_event(static_cast<JobId>(*job));
+    if (!ev) return Error{ErrorCode::kNotFound, "no such job"};
+    return Json{{"job", ev->id},
+                {"kind", ev->kind},
+                {"state", std::string(to_string(ev->state))},
+                {"progress", ev->progress},
+                {"message", ev->message},
+                {"result", ev->result}};
+  });
+}
+
+}  // namespace huysync::api::detail

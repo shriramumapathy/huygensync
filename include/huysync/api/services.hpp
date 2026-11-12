@@ -1,0 +1,72 @@
+// Services: what the composition root (the daemon) plugs into the API server. Every member is optional;
+// a command whose service is absent fails with kUnavailable instead of pretending to work.
+// Thread-safety: each service documents its own; the API calls them from the control thread or a job.
+#pragma once
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "huysync/api/job_manager.hpp"
+#include "huysync/api/protocol.hpp"
+#include "huysync/device/bluetooth_manager.hpp"
+#include "huysync/device/output_device.hpp"
+#include "huysync/source/audio_source.hpp"
+
+namespace huysync::api {
+
+struct SourceKind {
+  std::string name;
+  std::string description;
+};
+
+class SourceFactory {
+ public:
+  virtual ~SourceFactory() = default;
+  [[nodiscard]] virtual std::vector<SourceKind> kinds() const = 0;
+  // `params` were checked to be an object; the factory validates their contents.
+  virtual Result<std::unique_ptr<source::AudioSource>> create(std::string_view kind, const Json& params) = 0;
+};
+
+// Named group profiles, stored as JSON documents with this shape:
+//   {"name": "...", "members": [{"id": "...", "gain": 1.0, "route": "stereo", "muted": false,
+//                                "trim_ms": 0.0, "eq": [...]}], "volume": 1.0, "latency_mode": "balanced"}
+class ProfileStore {
+ public:
+  virtual ~ProfileStore() = default;
+  virtual Status save(const std::string& name, const Json& profile) = 0;
+  virtual Result<Json> load(const std::string& name) = 0;
+  virtual std::vector<std::string> list() = 0;
+};
+
+// Absolute downstream latencies per device, persisted across runs (the device database).
+class LatencyDatabase {
+ public:
+  virtual ~LatencyDatabase() = default;
+  virtual std::optional<Duration> latency(const DeviceId& id) = 0;
+  virtual void record(const DeviceId& id, Duration latency, Duration stddev, std::string_view source) = 0;
+};
+
+// Acoustic calibration (Phase 7). Runs inside a job.
+class CalibrationService {
+ public:
+  virtual ~CalibrationService() = default;
+  // Measures the listed devices (all group members if empty) and returns a report.
+  virtual Result<Json> calibrate(JobContext& job, const std::vector<DeviceId>& devices) = 0;
+  virtual Result<Json> verify(JobContext& job, const DeviceId& device) = 0;
+  [[nodiscard]] virtual Result<Json> last_report() const = 0;
+};
+
+struct Services {
+  std::vector<device::DeviceProvider*> providers;
+  device::BluetoothManager* bluetooth = nullptr;
+  SourceFactory* sources = nullptr;
+  ProfileStore* profiles = nullptr;
+  LatencyDatabase* latencies = nullptr;
+  CalibrationService* calibration = nullptr;
+  std::function<void()> on_shutdown;
+};
+
+}  // namespace huysync::api

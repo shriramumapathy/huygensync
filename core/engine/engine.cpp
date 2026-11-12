@@ -201,6 +201,11 @@ class Engine::Impl {
     return ok_status();
   }
 
+  void set_resampler_quality(dsp::ResamplerQuality q) {
+    const std::lock_guard lock(mutex_);
+    config_.quality = q;
+  }
+
   Status set_downstream_latency(const DeviceId& id, Duration latency) {
     if (latency < Duration{0} || latency > sync::kMaxDownstreamLatency) {
       return Error{ErrorCode::kOutOfRange, "latency must be within 0..2000 ms"};
@@ -420,6 +425,7 @@ Status Engine::set_latency_mode(sync::LatencyMode m, std::optional<Duration> c) 
   return impl_->set_latency_mode(m, c);
 }
 Status Engine::set_master_gain(float g) { return impl_->set_master_gain(g); }
+void Engine::set_resampler_quality(dsp::ResamplerQuality q) { impl_->set_resampler_quality(q); }
 EngineStatus Engine::status() const { return impl_->status(); }
 std::vector<OutputStatus> Engine::outputs() const { return impl_->outputs(); }
 std::optional<OutputStatus> Engine::output(const DeviceId& id) const { return impl_->output(id); }

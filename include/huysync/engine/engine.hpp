@@ -113,6 +113,8 @@ class Engine {
   Status set_downstream_latency(const DeviceId& id, Duration latency);
   Status set_latency_mode(sync::LatencyMode mode, std::optional<Duration> custom = std::nullopt);
   Status set_master_gain(float gain);
+  // Applies to outputs added from now on.
+  void set_resampler_quality(dsp::ResamplerQuality q);
 
   [[nodiscard]] EngineStatus status() const;
   [[nodiscard]] std::vector<OutputStatus> outputs() const;

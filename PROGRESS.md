@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** Phase 5 in progress
+**Status:** Phase 6 in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks, PASS
 
@@ -12,7 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 5: Control and telemetry API
+Phase 6: Configuration and persistence
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -63,6 +63,18 @@ latency, 2 ms wake jitter) worst skew 0.48 ms over 30 s; +/-100 ppm live source 
 Tests: 24 sim/unit incl. finding_07, 08, 09, 11, 22, 23; 100x hot add/remove under TSan.
 Commit: git log "phase 4"
 
+### Phase 5: Control and telemetry API
+Built (huysync_api): JSON-RPC-style protocol with version field (nlohmann/json; size and nesting limits;
+replace-on-invalid-UTF-8 dump), ParamReader (types, ranges, unknown-field rejection), CommandExecutor
+(single control thread or deterministic run_pending, periodic tick), JobManager (FIFO single worker,
+progress, cancel), TelemetryHub (per-client rate <= 20 Hz), InProcessTransport, ApiServer with command
+groups engine/source/device/group/output/calibration/telemetry/job; Services injection points
+(providers, Bluetooth, SourceFactory, ProfileStore, LatencyDatabase, CalibrationService, shutdown).
+huysync_backend_posix: UnixSocketTransport (0600 socket, SO_PEERCRED uid check, newline framing, slow
+clients dropped) and UnixSocketClient.
+Tests: 20 unit + 1 integration (Unix socket in a temp dir) incl. finding_01, 04, 05, 12; malformed corpus.
+Commit: git log "phase 5"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -83,6 +95,14 @@ Commit: git log "phase 4"
   is exactly the timeline position of the next device frame.
 - 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
   library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
+- 5: Bluetooth operations return the backend's own job id ("bt-N") and report through events; JobManager
+  is for HuygenSync's own long work (calibration). Both appear to clients as "job" events.
+- 5: Profile store, latency database and calibration are interfaces in huysync_api's Services; Phase 6/7
+  provide implementations and the daemon wires them. Commands without a service answer "unavailable".
+- 5: The API keeps an OffsetStore (absolute latency + trim); the engine is given their sum.
+- 5: device.set_codec answers "unsupported" until a backend can change codecs.
+- 5: Unix socket: chmod 0600 after bind plus a SO_PEERCRED uid check on every accept, instead of umask
+  (process-global state).
 - 4: The DLL relocks in 0.5 s (not 2 s) after a reset that kept a trusted rate (reconnect, underrun).
 - 4: Supervisor doubles the reconnect backoff on every attempt (successful or not) and resets it only once
   the output is Locked again; a device that reopens but keeps stalling backs off to 2 s.
@@ -109,4 +129,5 @@ Commit: git log "phase 4"
 
 ## Dependencies
 - Catch2 v3.7.1 (BSL-1.0), tests only, FetchContent.
+- nlohmann/json v3.11.3 (MIT), header-only, FetchContent (URL + SHA256), used by huysync_api.
 - libsamplerate (BSD-2-Clause), optional, system package, only in huysync_backend_samplerate.

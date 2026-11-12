@@ -1,0 +1,223 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "support/api_harness.hpp"
+
+using namespace huysync;
+using namespace huysync::test;
+using api::Json;
+using namespace std::chrono_literals;
+
+namespace {
+std::string kind(const Json& r) { return ApiHarness::error_kind(r); }
+}  // namespace
+
+TEST_CASE("engine commands", "[api]") {
+  ApiHarness h;
+  auto st = h.call("engine.status");
+  REQUIRE(st["result"]["running"] == true);
+  REQUIRE(st["result"]["protocol"] == 1);
+  REQUIRE(kind(h.call("engine.status", {{"x", 1}})) == "invalid_argument");
+
+  auto r = h.call("engine.set_latency_mode", {{"mode", "safe"}});
+  REQUIRE(kind(r) == "ok");
+  REQUIRE(h.engine().status().latency_mode == sync::LatencyMode::kSafe);
+  REQUIRE(kind(h.call("engine.set_latency_mode", {{"mode", "warp"}})) == "out_of_range");
+  REQUIRE(kind(h.call("engine.set_latency_mode", {{"mode", "custom"}})) == "invalid_argument");
+  REQUIRE(kind(h.call("engine.set_latency_mode", {{"mode", "custom"}, {"ms", 10}})) == "out_of_range");
+  REQUIRE(kind(h.call("engine.set_latency_mode", {{"mode", "custom"}, {"ms", 600}})) == "ok");
+  REQUIRE(h.engine().status().group_latency == 600ms);
+
+  REQUIRE(kind(h.call("engine.set_resampler_quality", {{"quality", "best"}})) == "ok");
+  REQUIRE(h.engine().config().quality == dsp::ResamplerQuality::kBest);
+  REQUIRE(kind(h.call("engine.set_resampler_quality", {{"quality", 3}})) == "invalid_argument");
+
+  REQUIRE(kind(h.call("engine.shutdown")) == "ok");
+  h.server().run_pending();
+  REQUIRE(h.shutdown_requested);
+  REQUIRE(kind(h.call("engine.nonexistent")) == "not_found");
+}
+
+TEST_CASE("source commands", "[api]") {
+  ApiHarness h;
+  auto l = h.call("source.list");
+  REQUIRE(l["result"]["kinds"].size() == 2);
+  REQUIRE(kind(h.call("source.select", {{"kind", "tone"}, {"params", {{"frequency", 1000}}}})) == "ok");
+  REQUIRE(h.engine().status().source_name == "tone");
+  REQUIRE(kind(h.call("source.select", {{"kind", "tone"}, {"params", {{"frequency", 1e9}}}})) ==
+          "out_of_range");
+  REQUIRE(kind(h.call("source.select", {{"kind", "radio"}})) == "not_found");
+  REQUIRE(kind(h.call("source.select", {})) == "invalid_argument");
+}
+
+TEST_CASE("device and group commands", "[api]") {
+  ApiHarness h;
+  auto l = h.call("device.list");
+  REQUIRE(l["result"]["outputs"].size() == 3);
+  REQUIRE(l["result"]["outputs"][0]["in_group"] == false);
+
+  REQUIRE(kind(h.call("group.add", {{"id", "spk0"}, {"latency_ms", 70}})) == "ok");
+  REQUIRE(kind(h.call("group.add", {{"id", "spk2"}})) == "ok");  // uses the delay report: 130 ms
+  REQUIRE(h.engine().output(DeviceId{"spk2"})->downstream_latency == 130ms);
+  REQUIRE(h.engine().output(DeviceId{"spk0"})->downstream_latency == 70ms);
+  REQUIRE(kind(h.call("group.add", {{"id", "spk0"}})) == "already_exists");
+  REQUIRE(kind(h.call("group.add", {{"id", "nope"}})) == "not_found");
+  REQUIRE(kind(h.call("group.add", {{"id", "spk1"}, {"latency_ms", 5000}})) == "out_of_range");
+  REQUIRE(kind(h.call("group.add", {{"id", std::string("bad\nid")}})) == "invalid_argument");
+  REQUIRE(h.call("device.list")["result"]["outputs"][0]["in_group"] == true);
+  REQUIRE(h.call("group.list")["result"]["members"].size() == 2);
+
+  REQUIRE(kind(h.call("group.set_volume", {{"gain", 0.5}})) == "ok");
+  REQUIRE(h.engine().output(DeviceId{"spk0"})->params.master_gain == 0.5F);
+  REQUIRE(kind(h.call("group.set_volume", {{"gain", -1}})) == "out_of_range");
+
+  REQUIRE(kind(h.call("group.remove", {{"id", "spk0"}})) == "ok");
+  REQUIRE_FALSE(h.engine().output(DeviceId{"spk0"}).has_value());
+  REQUIRE(kind(h.call("group.remove", {{"id", "spk0"}})) == "not_found");
+
+  REQUIRE(kind(h.call("device.set_codec", {{"id", "spk2"}, {"codec", "ldac"}})) == "unsupported");
+  REQUIRE(kind(h.call("device.set_codec", {{"id", "spk2"}, {"codec", "mp3"}})) == "out_of_range");
+}
+
+TEST_CASE("Bluetooth commands return jobs and report through events", "[api]") {
+  ApiHarness h;
+  h.bluetooth().add_nearby(
+      device::BluetoothDevice{DeviceId{"AA:BB:CC:DD:EE:01"}, "Speaker", false, false, false, {}, {}});
+  auto scan = h.call("device.scan", {{"on", true}});
+  REQUIRE(scan["result"]["job"].get<std::string>().starts_with("bt-"));
+  h.bluetooth().run_pending();
+  REQUIRE(h.call("device.list")["result"]["bluetooth"].size() == 1);
+  REQUIRE(kind(h.call("device.pair", {{"address", "AA:BB:CC:DD:EE:01"}})) == "ok");
+  REQUIRE(kind(h.call("device.connect", {{"address", "AA:BB:CC:DD:EE:01"}})) == "ok");
+  h.bluetooth().run_pending();
+  REQUIRE(h.call("device.list")["result"]["bluetooth"][0]["connected"] == true);
+  bool saw_done = false;
+  for (const auto& e : h.events()) {
+    if (e["method"] == "event" && e["params"]["type"] == "job" && e["params"]["op"] == "connect") {
+      saw_done = e["params"]["state"] == "done";
+    }
+  }
+  REQUIRE(saw_done);
+}
+
+TEST_CASE("finding_01_no_shell", "[api][regression]") {
+  // v12 pasted the argument of ADD into system("bluetoothctl pair %s") as root. Here a hostile address is
+  // rejected by the API before any backend sees it, and no backend shells out (check_forbidden.sh).
+  ApiHarness h;
+  for (const char* evil : {"AA:BB:CC:DD:EE:FF; rm -rf ~", "$(reboot)", "AA:BB:CC:DD:EE:F`", "../../etc"}) {
+    for (const char* op : {"device.pair", "device.connect", "device.forget"}) {
+      REQUIRE(kind(h.call(op, {{"address", evil}})) != "ok");
+    }
+  }
+  REQUIRE(h.bluetooth().run_pending() == 0);  // nothing reached the Bluetooth backend
+}
+
+TEST_CASE("output commands", "[api]") {
+  ApiHarness h;
+  REQUIRE(kind(h.call("group.add", {{"id", "spk1"}, {"latency_ms", 100}})) == "ok");
+  const DeviceId id{"spk1"};
+  REQUIRE(kind(h.call("output.set_gain", {{"id", "spk1"}, {"gain", 0.25}})) == "ok");
+  REQUIRE(h.engine().output(id)->params.gain == 0.25F);
+  REQUIRE(kind(h.call("output.mute", {{"id", "spk1"}, {"muted", true}})) == "ok");
+  REQUIRE(h.engine().output(id)->params.muted);
+  REQUIRE(kind(h.call("output.mute", {{"id", "spk1"}, {"muted", "yes"}})) == "invalid_argument");
+  REQUIRE(kind(h.call("output.set_route", {{"id", "spk1"}, {"route", "left"}})) == "ok");
+  REQUIRE(h.engine().output(id)->params.route == dsp::RouteMode::kLeft);
+  REQUIRE(kind(h.call("output.set_route", {{"id", "spk1"}, {"route", "up"}})) == "out_of_range");
+  Json bands = Json::array({Json{{"type", "peaking"}, {"frequency_hz", 1000}, {"q", 1.0}, {"gain_db", 3}}});
+  REQUIRE(kind(h.call("output.set_eq", {{"id", "spk1"}, {"bands", bands}})) == "ok");
+  REQUIRE(h.engine().output(id)->params.eq.bands[0].enabled);
+  bands[0]["frequency_hz"] = 50000;
+  REQUIRE(kind(h.call("output.set_eq", {{"id", "spk1"}, {"bands", bands}})) == "out_of_range");
+  REQUIRE(kind(h.call("output.set_trim", {{"id", "spk1"}, {"trim_ms", -10}})) == "ok");
+  REQUIRE(h.engine().output(id)->downstream_latency == 90ms);
+  REQUIRE(kind(h.call("output.set_trim", {{"id", "spk1"}, {"trim_ms", 900}})) == "out_of_range");
+  REQUIRE(kind(h.call("output.set_latency", {{"id", "spk1"}, {"latency_ms", 150}})) == "ok");
+  REQUIRE(h.engine().output(id)->downstream_latency == 140ms);  // latency + trim
+  REQUIRE(kind(h.call("output.set_gain", {{"id", "spk0"}, {"gain", 1}})) == "not_found");
+}
+
+TEST_CASE("finding_05_parameters_are_range_checked", "[api][regression]") {
+  // v12 accepted any VOLUME, negative or 100x. Here out-of-range values are rejected and nothing changes.
+  ApiHarness h;
+  REQUIRE(kind(h.call("group.add", {{"id", "spk0"}})) == "ok");
+  REQUIRE(kind(h.call("output.set_gain", {{"id", "spk0"}, {"gain", 0.5}})) == "ok");
+  for (const Json& bad : {Json(-1), Json(100), Json(1e308), Json("0.5"), Json(nullptr), Json::array()}) {
+    REQUIRE(kind(h.call("output.set_gain", {{"id", "spk0"}, {"gain", bad}})) != "ok");
+  }
+  REQUIRE(h.engine().output(DeviceId{"spk0"})->params.gain == 0.5F);
+}
+
+TEST_CASE("profiles save and load through the API", "[api]") {
+  ApiHarness h;
+  REQUIRE(kind(h.call("group.add", {{"id", "spk0"}})) == "ok");
+  REQUIRE(kind(h.call("group.add", {{"id", "spk1"}})) == "ok");
+  REQUIRE(kind(h.call("output.set_gain", {{"id", "spk1"}, {"gain", 0.3}})) == "ok");
+  REQUIRE(kind(h.call("output.set_trim", {{"id", "spk1"}, {"trim_ms", 4}})) == "ok");
+  REQUIRE(kind(h.call("group.save_profile", {{"name", "Living room"}})) == "ok");
+  REQUIRE(kind(h.call("group.remove", {{"id", "spk0"}})) == "ok");
+  REQUIRE(kind(h.call("output.set_gain", {{"id", "spk1"}, {"gain", 1.0}})) == "ok");
+  REQUIRE(h.call("group.list_profiles")["result"]["profiles"][0] == "Living room");
+  REQUIRE(kind(h.call("group.load_profile", {{"name", "Living room"}})) == "ok");
+  REQUIRE(h.engine().outputs().size() == 2);
+  REQUIRE(h.engine().output(DeviceId{"spk1"})->params.gain == 0.3F);
+  REQUIRE(kind(h.call("group.load_profile", {{"name", "Kitchen"}})) == "not_found");
+  h.profiles().profiles["broken"] = Json{{"name", "broken"}, {"members", "oops"}};
+  REQUIRE(kind(h.call("group.load_profile", {{"name", "broken"}})) == "corrupt");
+  REQUIRE(h.engine().outputs().size() == 2);  // a bad profile changes nothing
+}
+
+TEST_CASE("telemetry arrives at the requested rate and matches engine state", "[api]") {
+  ApiHarness h;
+  REQUIRE(kind(h.call("group.add", {{"id", "spk0"}})) == "ok");
+  REQUIRE(kind(h.call("source.select", {{"kind", "tone"}})) == "ok");
+  REQUIRE(kind(h.call("telemetry.subscribe", {{"rate_hz", 25}})) == "out_of_range");
+  REQUIRE(kind(h.call("telemetry.subscribe", {{"rate_hz", 10}})) == "ok");
+  h.events().clear();
+  h.run(2s);
+  std::vector<Json> frames;
+  for (const auto& e : h.events()) {
+    if (e["method"] == "telemetry") frames.push_back(e["params"]);
+  }
+  REQUIRE(frames.size() >= 19);
+  REQUIRE(frames.size() <= 21);
+  const auto& last = frames.back();
+  const auto o = h.engine().output(DeviceId{"spk0"});
+  REQUIRE(last["devices"][0]["id"] == "spk0");
+  REQUIRE(last["devices"][0]["state"] == std::string(engine::to_string(o->state)));
+  REQUIRE(last["engine"]["source"] == "tone");
+  REQUIRE(std::abs(last["devices"][0]["sync_error_ms"].get<double>() - o->sync_error_ms) < 1.0);
+  // Device state changes arrive as events.
+  bool saw_locked = false;
+  for (const auto& e : h.events()) {
+    if (e["method"] == "event" && e["params"]["type"] == "device_state" && e["params"]["state"] == "locked")
+      saw_locked = true;
+  }
+  REQUIRE(saw_locked);
+  REQUIRE(kind(h.call("telemetry.unsubscribe")) == "ok");
+  h.events().clear();
+  h.run(1s);
+  for (const auto& e : h.events()) REQUIRE(e["method"] != "telemetry");
+}
+
+TEST_CASE("malformed requests never reach the engine", "[api]") {
+  ApiHarness h;
+  REQUIRE(kind(h.call("group.add", {{"id", "spk0"}})) == "ok");
+  const auto before = h.engine().output(DeviceId{"spk0"})->params;
+  for (const char* text :
+       {"{", "null", "[]", R"({"jsonrpc":"2.0","id":1})",
+        R"({"jsonrpc":"2.0","id":1,"method":"output.set_gain","params":{"id":"spk0","gain":9}})",
+        R"({"jsonrpc":"2.0","id":1,"method":"output.set_gain","params":"gain=0"})"}) {
+    const auto r = h.raw(text);
+    REQUIRE(r.contains("error"));
+  }
+  REQUIRE(h.engine().output(DeviceId{"spk0"})->params == before);
+}
+
+TEST_CASE("calibration commands need the service", "[api]") {
+  ApiHarness h;
+  REQUIRE(kind(h.call("calibration.start")) == "unavailable");
+  REQUIRE(kind(h.call("calibration.report")) == "unavailable");
+  REQUIRE(kind(h.call("calibration.verify", {{"id", "spk0"}})) == "unavailable");
+  REQUIRE(kind(h.call("calibration.cancel", {{"job", 99}})) == "not_found");
+  REQUIRE(kind(h.call("job.status", {{"job", 99}})) == "not_found");
+}

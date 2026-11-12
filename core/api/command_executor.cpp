@@ -1,0 +1,113 @@
+#include "huysync/api/command_executor.hpp"
+
+#include <exception>
+
+namespace huysync::api {
+
+CommandExecutor::CommandExecutor(util::Clock& clock, bool threaded)
+    : clock_(clock), threaded_(threaded), waiter_(clock.make_waiter()) {}
+
+CommandExecutor::~CommandExecutor() { stop(); }
+
+void CommandExecutor::register_method(std::string name, Handler handler) {
+  handlers_[std::move(name)] = std::move(handler);
+}
+
+bool CommandExecutor::has_method(const std::string& name) const { return handlers_.contains(name); }
+
+void CommandExecutor::set_tick(Duration period, std::function<void(TimePoint)> tick) {
+  tick_period_ = period;
+  tick_ = std::move(tick);
+  next_tick_ = clock_.now() + period;
+}
+
+void CommandExecutor::start() {
+  if (!threaded_ || thread_.joinable()) return;
+  thread_ = std::jthread([this](const std::stop_token& st) { loop(st); });
+}
+
+void CommandExecutor::stop() {
+  if (!thread_.joinable()) return;
+  thread_.request_stop();
+  waiter_->notify();
+  thread_.join();
+}
+
+void CommandExecutor::submit(ClientId client, std::string raw, Reply reply) {
+  post([this, client, raw = std::move(raw), reply = std::move(reply)] {
+    bool notification = false;
+    std::string out = execute(client, raw, &notification);
+    if (!notification && reply) reply(std::move(out));
+  });
+}
+
+void CommandExecutor::post(std::function<void()> fn) {
+  {
+    const std::lock_guard lock(mutex_);
+    queue_.push_back(Item{std::move(fn)});
+  }
+  waiter_->notify();
+}
+
+std::string CommandExecutor::execute(ClientId client, std::string_view raw, bool* is_notification) {
+  RpcError rpc;
+  auto req = parse_request(raw, &rpc);
+  if (!req) return dump(make_error(nullptr, rpc.code, rpc.error));
+  if (is_notification) *is_notification = req->id.is_null();
+  const auto it = handlers_.find(req->method);
+  if (it == handlers_.end()) {
+    return dump(make_error(req->id, kMethodNotFound, Error{ErrorCode::kNotFound, "unknown method"}));
+  }
+  Result<Json> result = Error{ErrorCode::kInternal};
+  try {
+    result = it->second(req->params, CallContext{client});
+  } catch (const std::exception&) {
+    // Handlers report errors through Result; an exception is a bug. Contain it to this request.
+    result = Error{ErrorCode::kInternal, "internal error"};
+  }
+  if (!result) return dump(make_error(req->id, rpc_code_for(result.error().code), result.error()));
+  return dump(make_response(req->id, std::move(result).value()));
+}
+
+void CommandExecutor::maybe_tick() {
+  if (!tick_) return;
+  const TimePoint now = clock_.now();
+  if (now < next_tick_) return;
+  tick_(now);
+  next_tick_ += tick_period_;
+  if (next_tick_ <= now) next_tick_ = now + tick_period_;
+}
+
+std::size_t CommandExecutor::run_pending() {
+  std::size_t n = 0;
+  for (;;) {
+    Item item;
+    {
+      const std::lock_guard lock(mutex_);
+      if (queue_.empty()) break;
+      item = std::move(queue_.front());
+      queue_.pop_front();
+    }
+    item.fn();
+    ++n;
+  }
+  maybe_tick();
+  return n;
+}
+
+void CommandExecutor::loop(const std::stop_token& st) {
+  while (!st.stop_requested()) {
+    run_pending();
+    bool empty = false;
+    {
+      const std::lock_guard lock(mutex_);
+      empty = queue_.empty();
+    }
+    if (empty) {
+      const TimePoint until = tick_ ? next_tick_ : clock_.now() + std::chrono::seconds(1);
+      waiter_->wait_until(until);
+    }
+  }
+}
+
+}  // namespace huysync::api
