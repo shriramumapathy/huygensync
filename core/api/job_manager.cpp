@@ -55,10 +55,15 @@ JobId JobManager::submit(std::string kind, JobFn fn) {
   {
     const std::lock_guard lock(mutex_);
     ev.id = next_id_++;
-    ev.kind = kind;
+  }
+  ev.kind = kind;
+  // "queued" goes out before the worker can see the job: otherwise a fast job could finish first and the
+  // late "queued" event would overwrite "done" (found by TSan scheduling in the gate).
+  emit(ev);
+  {
+    const std::lock_guard lock(mutex_);
     queue_.push_back(Job{ev.id, std::move(kind), std::move(fn), std::make_shared<std::atomic<bool>>(false)});
   }
-  emit(ev);
   cv_.notify_all();
   return ev.id;
 }
