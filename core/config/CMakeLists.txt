@@ -1,4 +1,4 @@
-huysync_module(huysync_config
+huysync_module(huysync_config CORE
   SOURCES filesystem.cpp store.cpp config.cpp profile_store.cpp device_database.cpp paths.cpp legacy_import.cpp
           config_service.cpp
   PUBLIC_LINKS huysync_api

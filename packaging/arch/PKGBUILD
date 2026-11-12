@@ -1,0 +1,24 @@
+# Maintainer: HuygenSync contributors
+# UNTESTED: written on a Debian-family machine; never built with makepkg.
+pkgname=huysync
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Play one audio stream on several speakers, in sync"
+arch=('x86_64' 'aarch64')
+url="https://github.com/shriramumapathy/huysync"
+license=('unknown')
+depends=('alsa-lib' 'pipewire' 'systemd-libs' 'ffmpeg')
+optdepends=('rtkit: real-time priority for audio threads' 'bluez: Bluetooth speakers')
+makedepends=('cmake' 'ninja' 'git')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cmake -S "$pkgname-$pkgver" -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    -DHUYSYNC_BUILD_TESTS=OFF -DHUYSYNC_WEBUI_DIR=/usr/share/huysync/webui
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+}

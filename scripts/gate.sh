@@ -21,6 +21,10 @@ for s in "check_layering.sh --self-test" check_layering.sh check_forbidden.sh ch
   # shellcheck disable=SC2086
   ./scripts/$s || failed+=("$s")
 done
+if [[ " ${presets[*]} " == *" release "* ]]; then
+  echo "=== check_packaging.sh ==="
+  ./scripts/check_packaging.sh || failed+=(check_packaging)
+fi
 if [[ " ${presets[*]} " == *" asan "* && " ${presets[*]} " == *" tsan "* ]]; then
   ./scripts/check_sanitizers.sh || failed+=(check_sanitizers)
 fi

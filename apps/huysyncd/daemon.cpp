@@ -97,6 +97,17 @@ std::unique_ptr<backends::fake::FakeProvider> make_fake_provider(util::Clock& cl
   return p;
 }
 
+// The web UI files: next to an installed binary (<prefix>/share/huysync/webui), else the build default.
+std::filesystem::path default_webui_dir() {
+  std::error_code ec;
+  const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+  if (!ec) {
+    const auto installed = exe.parent_path().parent_path() / "share" / "huysync" / "webui";
+    if (std::filesystem::exists(installed / "index.html", ec)) return installed;
+  }
+  return {};  // HttpTransport falls back to the directory configured at build time
+}
+
 }  // namespace
 
 void block_signals() {
@@ -279,7 +290,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   if (http) {
     webui::HttpConfig hc;
     hc.port = static_cast<std::uint16_t>(o.http_port >= 0 ? o.http_port : cfg.http_port);
-    hc.static_dir = o.webui_dir;
+    hc.static_dir = !o.webui_dir.empty() ? o.webui_dir : default_webui_dir();
     p.http = std::make_unique<webui::HttpTransport>(hc);
     p.server->add_transport(*p.http);
   }

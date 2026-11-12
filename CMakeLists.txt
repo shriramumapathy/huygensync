@@ -22,3 +22,5 @@ if(HUYSYNC_BUILD_TESTS)
   include(HuysyncTesting)
   add_subdirectory(tests)
 endif()
+
+include(HuysyncInstall)

@@ -1,0 +1,44 @@
+.TH HUYSYNCCTL 1 "November 2026" "huysync 0.1.0" "User Commands"
+.SH NAME
+huysyncctl \- control the HuygenSync daemon
+.SH SYNOPSIS
+.B huysyncctl
+[\fB\-\-socket\fR \fIpath\fR] [\fB\-\-json\fR] [\fB\-\-timeout\fR \fIseconds\fR] \fIcommand\fR [\fIargs\fR]
+.SH COMMANDS
+.TP
+.B status
+Engine status.
+.TP
+.B devices
+Outputs and Bluetooth devices.
+.TP
+.BI "group add " id " [" latency_ms "]" ", group remove " id ", group list, group volume " gain
+.TP
+.BI "profile save " name ", profile load " name ", profile list"
+.TP
+.BI "source list, source select " kind " [" key=value ...]
+Kinds: tone, silence, file (path=...), pipe, network, capture, loopback.
+.TP
+.BI "output gain|mute|route|trim|latency|eq " "id value"
+.TP
+.BI "latency\-mode low|balanced|safe|custom " [ms]
+.TP
+.BI "calibrate [" id ...] " [\-\-wait]" ", verify " id
+Measure each speaker's delay with the microphone; \fB\-\-wait\fR prints the report when done.
+.TP
+.BI "scan on|off, pair|trust|connect|disconnect|forget " address
+.TP
+.BI "config get, config set " section.key=value ...
+.TP
+.B top [\-\-once]
+Live dashboard.
+.TP
+.B diagnose [\-\-out \fIfile\fB]
+Bundle status, devices, configuration and recent telemetry for a bug report.
+.TP
+.B shutdown
+Stop the daemon.
+.SH EXIT STATUS
+0 on success, 1 if the daemon reported an error, 2 on a usage error, 3 if the daemon cannot be reached.
+.SH SEE ALSO
+.BR huysyncd (1)

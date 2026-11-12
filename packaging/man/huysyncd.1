@@ -1,0 +1,52 @@
+.TH HUYSYNCD 1 "November 2026" "huysync 0.1.0" "User Commands"
+.SH NAME
+huysyncd \- the HuygenSync daemon: play one audio stream on several speakers, in sync
+.SH SYNOPSIS
+.B huysyncd
+[\fIoptions\fR]
+.SH DESCRIPTION
+.B huysyncd
+plays one audio source on a group of outputs (Bluetooth speakers, built-in speakers, the headphone jack,
+HDMI and USB devices) and keeps them in time with each other. It measures each output's real playback
+position, corrects drift by tiny changes in playback speed, and can calibrate each speaker's own delay with
+the laptop's microphone. It is controlled through
+.BR huysyncctl (1)
+or the web UI.
+.SH OPTIONS
+.TP
+.BR \-\-backend " " \fIauto|pipewire|alsa|fake\fR
+Output backend. \fBauto\fR prefers PipeWire, then ALSA. \fBfake\fR simulates speakers (for trying it out).
+.TP
+.BR \-\-socket " " \fIpath\fR
+Control socket (default \fI$XDG_RUNTIME_DIR/huysync.sock\fR). It is created with mode 0600.
+.TP
+.BR \-\-config\-dir " " \fIdir\fR ", " \-\-state\-dir " " \fIdir\fR
+Where settings and the device database live (default the XDG config and state directories).
+.TP
+.BR \-\-fake\-devices " " \fIN\fR
+Number of simulated outputs with \fB\-\-backend fake\fR (1 to 16).
+.TP
+.B \-\-no\-bluetooth
+Do not connect to BlueZ.
+.TP
+.B \-\-no\-realtime
+Do not ask rtkit for real-time priority.
+.TP
+.BR \-\-http " [" \fIport\fR ]
+Serve the web UI on 127.0.0.1. The address, with its session token, is written to the log.
+.TP
+.BR \-\-log\-level " " \fIdebug|info|warn|error\fR
+.SH FILES
+.TP
+.I ~/.config/huysync/config.toml
+Settings.
+.TP
+.I ~/.local/state/huysync/devices.json
+Measured latency per device, codec and rate.
+.TP
+.I ~/.local/state/huysync/profiles/
+Saved groups.
+.SH SIGNALS
+SIGTERM and SIGINT stop the daemon cleanly: every audio thread is joined before any device is closed.
+.SH SEE ALSO
+.BR huysyncctl (1)

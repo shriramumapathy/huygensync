@@ -1,8 +1,8 @@
 # Progress
 
-**Status:** Phase 12 in progress
+**Status:** Phase 13 in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
-**Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks, PASS
+**Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks+packaging, PASS
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -12,7 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 12: Packaging
+Phase 13: Windows (written, not verified)
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -152,6 +152,14 @@ engine). Browser: the page loaded and rendered in headless Firefox 148 (snap) ag
 (screenshot checked); the screenshot is taken at load, so a live WebSocket session in a real browser was
 NOT observed. Commit: git log "phase 11"
 
+### Phase 12: Packaging
+Built: install rules (core libraries as huysync::<module> + umbrella huysync::huysync, public headers,
+exported CMake package with version file), programs, web UI (found relative to the installed binary),
+systemd user unit, man pages huysyncd(1)/huysyncctl(1), CPack .deb and .rpm, Arch PKGBUILD (untested),
+CHANGELOG.md. scripts/check_packaging.sh (now in the gate): install into a temp prefix and check the tree,
+build and run an external consumer via find_package(huysync), build the .deb (contents checked) and .rpm.
+Nothing installed on the system.   Commit: git log "phase 12"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -172,6 +180,10 @@ NOT observed. Commit: git log "phase 11"
   is exactly the timeline position of the next device frame.
 - 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
   library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
+- 12: libhuysync is shipped as static module libraries plus an INTERFACE umbrella target; core modules
+  take warning flags as private compile options and private dependencies as BUILD_INTERFACE so the
+  exported package carries no build-only targets.
+- 12: The package licence field says "TBD": the licence is an open decision in the architecture.
 - 11: HTTP/WebSocket is implemented in-house (~600 lines) rather than adding a library: the needs are
   small (localhost, one page, JSON text frames) and every line is covered by tests.
 - 11: The session token travels in the URL fragment (never sent in HTTP requests), is moved to
@@ -252,6 +264,7 @@ NOT observed. Commit: git log "phase 11"
   accepts space, '=' or ',' separators. Needs one real cache file to confirm.
 
 ## Needs a human
+- Choose the project licence (architecture "Decisions needed"); packages currently say "TBD".
 - The shell environment on this machine sets LD_LIBRARY_PATH to /nix/store/...-alsa-lib-1.2.16.1/lib, built
   against a different glibc; ALSA-linked programs (including huysyncd) crash with "undefined symbol
   __pointer_chk_guard" when it is set. Tests unset it; run the daemon with `env -u LD_LIBRARY_PATH` or fix
@@ -260,6 +273,7 @@ NOT observed. Commit: git log "phase 11"
   silence only).
 
 ## Written, not verified
+- packaging/arch/PKGBUILD: never built with makepkg.
 - Web UI in a real browser beyond first render (WebSocket session, controls) - not observed.
 - backends/pipewire (output, provider, virtual sink + loopback): compiled, logic unit-tested, never run.
 - backends/bluez (sd-bus manager): compiled, parsing unit-tested, never connected to a bus.
