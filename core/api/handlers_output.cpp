@@ -14,7 +14,7 @@ Result<Json> update_params(ServerContext& ctx, const DeviceId& id,
   dsp::ChainParams p = o->params;
   f(p);
   if (auto s = ctx.engine.set_params(id, p); !s) return s.error();
-  return to_json(*ctx.engine.output(id));
+  return ctx.describe(*ctx.engine.output(id));
 }
 
 Json profile_from_engine(ServerContext& ctx, const std::string& name) {
@@ -130,7 +130,7 @@ void register_output_commands(CommandExecutor& ex, ServerContext& ctx) {
     if (!ctx.engine.output(*id)) return Error{ErrorCode::kNotFound, "no such output in the group"};
     if (auto s = ctx.offsets.set_trim(*id, from_ms(*trim)); !s) return s.error();
     if (auto s = ctx.apply_latency(*id); !s) return s.error();
-    return to_json(*ctx.engine.output(*id));
+    return ctx.describe(*ctx.engine.output(*id));
   });
 
   ex.register_method("output.set_latency", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
@@ -139,10 +139,10 @@ void register_output_commands(CommandExecutor& ex, ServerContext& ctx) {
     const auto ms = r.number("latency_ms", 0.0, to_ms(sync::kMaxDownstreamLatency));
     if (auto s = r.finish(); !s) return s.error();
     if (!ctx.engine.output(*id)) return Error{ErrorCode::kNotFound, "no such output in the group"};
-    if (auto s = ctx.offsets.set_latency(*id, from_ms(*ms)); !s) return s.error();
+    ctx.estimator.set(*id, sync::LatencySource::kCached, from_ms(*ms), Duration{0});
     if (ctx.services.latencies) ctx.services.latencies->record(*id, from_ms(*ms), Duration{0}, "manual");
-    if (auto s = ctx.apply_latency(*id); !s) return s.error();
-    return to_json(*ctx.engine.output(*id));
+    if (auto s = ctx.adopt_estimate(*id); !s) return s.error();
+    return ctx.describe(*ctx.engine.output(*id));
   });
 
   ex.register_method("group.save_profile", [&ctx](const Json& p, const CallContext&) -> Result<Json> {

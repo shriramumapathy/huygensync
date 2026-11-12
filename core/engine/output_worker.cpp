@@ -121,8 +121,25 @@ void OutputWorker::publish(const device::TimingSnapshot& snap, std::int64_t writ
   t.queued = queued;
   t.xruns = snap.xruns;
   t.seek_ack = seek_ack_;
+  t.probe_done = probe_done_;
   t.measured_at_ns = snap.timestamp.time_since_epoch().count();
   channel_->timing.store(t);
+}
+
+void OutputWorker::mix_probe(std::span<float> block, double p0, double ratio) noexcept {
+  if (probe_.seq == 0 || probe_.seq == probe_done_ || probe_.samples == nullptr) return;
+  const std::size_t frames = block.size() / 2;
+  const auto len = static_cast<double>(probe_.length);
+  for (std::size_t j = 0; j < frames; ++j) {
+    const double k = p0 + static_cast<double>(j) * ratio - probe_.start_position;
+    if (k < 0.0 || k >= len - 1.0) continue;
+    const auto i = static_cast<std::size_t>(k);
+    const auto f = static_cast<float>(k - static_cast<double>(i));
+    const float v = probe_.gain * (probe_.samples[i] + f * (probe_.samples[i + 1] - probe_.samples[i]));
+    block[2 * j] += v;
+    block[2 * j + 1] += v;
+  }
+  if (p0 + static_cast<double>(frames) * ratio - probe_.start_position >= len) probe_done_ = probe_.seq;
 }
 
 bool OutputWorker::step(Duration wait_timeout) {
@@ -182,14 +199,18 @@ bool OutputWorker::step(Duration wait_timeout) {
     apply_seek(cmd.seek_frames);
     seek_ack_ = cmd.seek_seq;
   }
-  chain_->set_ratio(dll_->seconds_per_frame() * kInternalRate.as_double() * (1.0 + cmd.trim));
+  const double ratio = dll_->seconds_per_frame() * kInternalRate.as_double() * (1.0 + cmd.trim);
+  chain_->set_ratio(ratio);
+  if (channel_->probe.fetch()) probe_ = channel_->probe.current();
 
   const std::int64_t want = std::clamp<std::int64_t>(target_frames_ - snap.frames_queued, 0,
                                                      static_cast<std::int64_t>(out_.size() / 2));
   std::int64_t accepted = 0;
   if (want > 0) {
     std::span<float> block{out_.data(), static_cast<std::size_t>(want) * 2};
+    const double p0 = next_timeline_position();
     chain_->render(block, fetcher_);
+    mix_probe(block, p0, ratio);
     const auto r = device_.write(block);
     if (!r) {
       go_lost();

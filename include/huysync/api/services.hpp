@@ -42,10 +42,16 @@ class ProfileStore {
 };
 
 // Absolute downstream latencies per device, persisted across runs (the device database).
+struct StoredLatency {
+  Duration value{0};
+  Duration stddev{0};
+  std::string source;  // acoustic | manual | delay_report | database | imported
+};
+
 class LatencyDatabase {
  public:
   virtual ~LatencyDatabase() = default;
-  virtual std::optional<Duration> latency(const DeviceId& id) = 0;
+  virtual std::optional<StoredLatency> lookup(const DeviceId& id) = 0;
   virtual void record(const DeviceId& id, Duration latency, Duration stddev, std::string_view source) = 0;
 };
 

@@ -5,7 +5,7 @@ huysync_test(unit_timeline LABEL unit
   SOURCES timeline/audio_format_test.cpp timeline/ring_test.cpp
   LINKS huysync_timeline)
 huysync_test(unit_sync LABEL unit
-  SOURCES sync/dll_test.cpp sync/schedule_test.cpp sync/controller_test.cpp sync/offset_store_test.cpp
+  SOURCES sync/dll_test.cpp sync/schedule_test.cpp sync/controller_test.cpp sync/offset_store_test.cpp sync/latency_estimator_test.cpp
   LINKS huysync_sync)
 huysync_test(unit_dsp LABEL unit
   SOURCES dsp/resampler_test.cpp dsp/processors_test.cpp
@@ -31,8 +31,11 @@ if(CMAKE_CXX_FLAGS MATCHES "sanitize")
   target_compile_definitions(unit_engine_rt PRIVATE HUYSYNC_NO_LOCK_COUNTER)
 endif()
 huysync_test(unit_api LABEL unit
-  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp
+  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp
   LINKS huysync_api huysync_config huysync_backend_fake)
 huysync_test(unit_config LABEL unit
   SOURCES config/store_test.cpp config/config_test.cpp config/database_test.cpp
   LINKS huysync_config)
+huysync_test(unit_calibration LABEL unit
+  SOURCES calibration/analyzer_test.cpp
+  LINKS huysync_calibration)

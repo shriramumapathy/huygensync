@@ -59,6 +59,8 @@ class OutputWorker {
   void apply_seek(double frames) noexcept;
   [[nodiscard]] double next_timeline_position() noexcept;
   void publish(const device::TimingSnapshot& snap, std::int64_t written, std::int64_t queued) noexcept;
+  // Adds the active probe to `block`, whose first frame carries timeline position p0. HUYSYNC_RT
+  void mix_probe(std::span<float> block, double p0, double ratio) noexcept;
 
   device::OutputDevice& device_;
   std::shared_ptr<OutputChannel> channel_;
@@ -79,6 +81,8 @@ class OutputWorker {
   bool playing_ = false;
   std::uint64_t xruns_ = 0;
   std::uint64_t seek_ack_ = 0;
+  ProbeCommand probe_{};
+  std::uint64_t probe_done_ = 0;
   std::int64_t base_ = 0;  // timeline position of chain input index 0
   bool seek_pending_ = false;
   std::int64_t seek_index_ = 0;

@@ -33,6 +33,16 @@ struct SyncCommand {
   std::uint64_t seek_seq = 0;  // a seek is applied once, when this exceeds the output's ack
 };
 
+// Control -> output: a calibration probe to mix in after the DSP chain, addressed by timeline position so
+// it travels exactly the path music does. The samples are owned by the engine until probe_done covers seq.
+struct ProbeCommand {
+  const float* samples = nullptr;  // at the timeline rate
+  std::size_t length = 0;
+  double start_position = 0.0;
+  float gain = 1.0F;
+  std::uint64_t seq = 0;
+};
+
 // Sync thread -> status readers.
 struct SyncStatus {
   bool valid = false;
@@ -51,6 +61,7 @@ struct OutputChannel {
   util::Mailbox<SyncCommand> command;
   util::Mailbox<dsp::ChainParams> params;
   util::SeqLock<SyncStatus> sync_status;
+  util::Mailbox<ProbeCommand> probe;
   std::atomic<OutputState> state{OutputState::kOpening};
   std::atomic<std::int64_t> latency_ns;
   std::atomic<std::uint32_t> device_rate{0};

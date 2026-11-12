@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** Phase 7 in progress
+**Status:** Phase 8 in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks, PASS
 
@@ -12,7 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 7: Latency estimator and calibration
+Phase 8: Audio sources
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -86,6 +86,20 @@ huysync_backend_posix: PosixFileSystem (fsync file + directory, 0600 files, 0700
 Tests: 15 unit + 1 integration, incl. crash between write and rename, corrupt/truncated rejection,
 migration, and save -> restart -> load reproducing the same targets.   Commit: git log "phase 6"
 
+### Phase 7: Latency estimator and calibration
+Built: huysync_calibration (radix-2 FFT, exponential sweep 400 Hz-8 kHz with pilot noise, analyser:
+reference-whitened GCC inside the band, analytic envelope, earliest peak within 10 dB, peak-to-floor gate,
+sweep-match gate, clip detection, 3 repeats / median / 2 ms spread); sync::LatencyEstimator (acoustic >
+cached > delay report > database, value/stddev/confidence); CaptureDevice interface; engine probe injection
+after the DSP chain (timeline-addressed, kept alive until played) and engine::CalibrationRun (duck, staggered
+probes per repeat, continuous recording, analysis against the schedule); api::AcousticCalibrator (job,
+cancellable, injectable idle) and the API apply step (estimator, offsets, device database) with latency
+source/confidence in device status; FakeMic room simulator (distance, reflections, noise, low-pass, clipping,
+any rate).
+Measured in sim (fakes only): 8 speakers, differences recovered within 0.25 ms; skew at the listening
+position > 50 ms before, < 2 ms after calibrating; 44.1 kHz mic; ducked programme; louder reflection.
+Tests: 8 unit + 6 sim + 2 API incl. finding_25, finding_26, finding_27.   Commit: git log "phase 7"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -106,6 +120,16 @@ migration, and save -> restart -> load reproducing the same targets.   Commit: g
   is exactly the timeline position of the next device frame.
 - 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
   library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
+- 7: Correlation is whitened by the reference spectrum (sweep deconvolution) instead of plain PHAT on the
+  cross-spectrum: PHAT turned a direct path 6 dB below a reflection into ~12 dB below it, out of reach of
+  the "earliest within 10 dB" rule (found by the reflection test). Peaks stay as sharp; levels stay linear.
+- 7: Added a sweep-match gate (normalised correlation >= 0.2 at the detected arrival): a programme
+  transient (the test ramp's wrap) whitened into a 42 dB peak that passed every other gate.
+- 7: Calibration measures e = arrival - schedule.sound_time(P) for outputs already steered with their
+  current estimate L, so the new latency is L + e; travel to the listening position is included on purpose.
+- 7: Orchestration is split by the layering rules: pure DSP in calibration/, the run in engine/, the job
+  and apply step in api/. Engine control methods are mutex-serialised so a calibration job may call them.
+- 7: calibration.verify is a one-sweep run that reports the remaining error and applies nothing.
 - 6: huysync_config depends on huysync_api (it implements the API's ProfileStore, LatencyDatabase and
   ConfigService). No cycle: api does not depend on config.
 - 6: Wall-clock timestamps (measured_at) come from an injected util::WallClock, separate from the monotonic

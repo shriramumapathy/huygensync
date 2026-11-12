@@ -26,6 +26,7 @@ struct OutputTiming {
   std::int64_t queued = 0;          // device frames queued at the last measurement
   std::uint64_t xruns = 0;
   std::uint64_t seek_ack = 0;       // last seek command the output applied
+  std::uint64_t probe_done = 0;     // last calibration probe the output finished playing
   std::int64_t measured_at_ns = 0;  // host time of the measurement
 };
 

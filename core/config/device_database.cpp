@@ -124,6 +124,12 @@ std::vector<LatencyRecord> DeviceDatabase::records(const DeviceId& id) const {
   return it == devices_.end() ? std::vector<LatencyRecord>{} : it->second;
 }
 
+std::optional<api::StoredLatency> DeviceDatabase::lookup(const DeviceId& id) {
+  const auto r = best(id);
+  if (!r) return std::nullopt;
+  return api::StoredLatency{from_ms(r->latency_ms), from_ms(r->stddev_ms), r->source};
+}
+
 std::optional<Duration> DeviceDatabase::latency(const DeviceId& id) {
   const auto r = best(id);
   if (!r) return std::nullopt;

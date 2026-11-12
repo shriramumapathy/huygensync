@@ -51,6 +51,8 @@ struct Output {
   OutputSettings settings;
   Duration backoff{};
   TimePoint next_attempt{};
+  std::vector<std::pair<std::uint64_t, std::shared_ptr<const std::vector<float>>>> probes;  // keep-alive
+  std::uint64_t probe_seq = 0;
   std::jthread thread;
 
   void stop_thread() {
@@ -199,6 +201,34 @@ class Engine::Impl {
       out->channel->params.publish(out->settings.params);
     }
     return ok_status();
+  }
+
+  Status schedule_probe(const DeviceId& id, std::shared_ptr<const std::vector<float>> signal, double position,
+                        float gain) {
+    if (!signal || signal->size() < 2) return Error{ErrorCode::kInvalidArgument, "empty probe"};
+    if (!(gain >= 0.0F && gain <= 1.0F)) return Error{ErrorCode::kOutOfRange, "probe gain must be 0..1"};
+    const std::lock_guard lock(mutex_);
+    const auto it = outputs_.find(id);
+    if (it == outputs_.end()) return Error{ErrorCode::kNotFound, "no such output"};
+    Output& o = *it->second;
+    const std::uint64_t done = o.channel->timing.load().probe_done;
+    std::erase_if(o.probes, [&](const auto& p) { return p.first <= done; });
+    detail::ProbeCommand cmd{signal->data(), signal->size(), position, gain, ++o.probe_seq};
+    o.probes.emplace_back(cmd.seq, std::move(signal));
+    o.channel->probe.publish(cmd);
+    return ok_status();
+  }
+
+  bool probe_finished(const DeviceId& id) const {
+    const std::lock_guard lock(mutex_);
+    const auto it = outputs_.find(id);
+    if (it == outputs_.end()) return true;
+    return it->second->channel->timing.load().probe_done >= it->second->probe_seq;
+  }
+
+  float master_gain() const {
+    const std::lock_guard lock(mutex_);
+    return master_gain_;
   }
 
   void set_resampler_quality(dsp::ResamplerQuality q) {
@@ -426,6 +456,12 @@ Status Engine::set_latency_mode(sync::LatencyMode m, std::optional<Duration> c) 
 }
 Status Engine::set_master_gain(float g) { return impl_->set_master_gain(g); }
 void Engine::set_resampler_quality(dsp::ResamplerQuality q) { impl_->set_resampler_quality(q); }
+Status Engine::schedule_probe(const DeviceId& id, std::shared_ptr<const std::vector<float>> s, double pos,
+                              float g) {
+  return impl_->schedule_probe(id, std::move(s), pos, g);
+}
+bool Engine::probe_finished(const DeviceId& id) const { return impl_->probe_finished(id); }
+float Engine::master_gain() const { return impl_->master_gain(); }
 EngineStatus Engine::status() const { return impl_->status(); }
 std::vector<OutputStatus> Engine::outputs() const { return impl_->outputs(); }
 std::optional<OutputStatus> Engine::output(const DeviceId& id) const { return impl_->output(id); }

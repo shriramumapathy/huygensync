@@ -116,6 +116,15 @@ class Engine {
   // Applies to outputs added from now on.
   void set_resampler_quality(dsp::ResamplerQuality q);
 
+  // Calibration: mixes `signal` (timeline rate, mono) into one output after its DSP chain, starting at
+  // timeline position `position`, so it sounds at schedule().sound_time(position) plus that output's
+  // latency error. The engine keeps the signal alive until the output has played it.
+  Status schedule_probe(const DeviceId& id, std::shared_ptr<const std::vector<float>> signal, double position,
+                        float gain);
+  // True once the output has finished the last probe scheduled on it.
+  [[nodiscard]] bool probe_finished(const DeviceId& id) const;
+  [[nodiscard]] float master_gain() const;
+
   [[nodiscard]] EngineStatus status() const;
   [[nodiscard]] std::vector<OutputStatus> outputs() const;
   [[nodiscard]] std::optional<OutputStatus> output(const DeviceId& id) const;

@@ -126,28 +126,49 @@ void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx) {
   });
 }
 
+// Runs on the control thread after a calibration job: successful measurements become the acoustic estimate
+// and the stored value; failed ones change nothing.
+void apply_calibration(ServerContext& ctx, const Json& report) {
+  for (const auto& d : report.value("devices", Json::array())) {
+    if (!d.value("ok", false)) continue;
+    const DeviceId id{d["id"].get<std::string>()};
+    // The engine's latency during the run was base + trim; the measurement replaces the base.
+    const Duration base = from_ms(d["measured_ms"].get<double>()) - ctx.offsets.trim(id);
+    const Duration stddev = from_ms(d.value("spread_ms", 0.0) / 2.0);
+    if (base < Duration{0} || base > sync::kMaxDownstreamLatency) continue;
+    ctx.estimator.set(id, sync::LatencySource::kAcoustic, base, stddev);
+    if (ctx.services.latencies) ctx.services.latencies->record(id, base, stddev, "acoustic");
+    (void)ctx.adopt_estimate(id);
+  }
+  ctx.broadcast(make_event("calibration_applied", Json{{"ok", report.value("ok", false)}}));
+}
+
 void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx) {
   auto job_json = [](JobId id) { return Json{{"job", id}}; };
 
-  ex.register_method("calibration.start",
-                     [&ctx, job_json](const Json& p, const CallContext&) -> Result<Json> {
-                       ParamReader r(p);
-                       const auto devices = r.array("devices", 32, false);
-                       if (auto s = r.finish(); !s) return s.error();
-                       std::vector<DeviceId> ids;
-                       for (const auto& d : devices.value_or(Json::array())) {
-                         if (!d.is_string() || d.get_ref<const std::string&>().empty() ||
-                             d.get_ref<const std::string&>().size() > 128) {
-                           return Error{ErrorCode::kInvalidArgument, "devices must be device ids"};
-                         }
-                         ids.emplace_back(d.get<std::string>());
-                       }
-                       if (!ctx.services.calibration)
-                         return Error{ErrorCode::kUnavailable, "calibration is not available"};
-                       auto* cal = ctx.services.calibration;
-                       return job_json(ctx.jobs->submit(
-                           "calibration", [cal, ids](JobContext& job) { return cal->calibrate(job, ids); }));
-                     });
+  ex.register_method(
+      "calibration.start", [&ctx, job_json](const Json& p, const CallContext&) -> Result<Json> {
+        ParamReader r(p);
+        const auto devices = r.array("devices", 32, false);
+        if (auto s = r.finish(); !s) return s.error();
+        std::vector<DeviceId> ids;
+        for (const auto& d : devices.value_or(Json::array())) {
+          if (!d.is_string() || d.get_ref<const std::string&>().empty() ||
+              d.get_ref<const std::string&>().size() > 128) {
+            return Error{ErrorCode::kInvalidArgument, "devices must be device ids"};
+          }
+          ids.emplace_back(d.get<std::string>());
+        }
+        if (!ctx.services.calibration) return Error{ErrorCode::kUnavailable, "calibration is not available"};
+        auto* cal = ctx.services.calibration;
+        auto* c = &ctx;
+        return job_json(ctx.jobs->submit("calibration", [cal, ids, c](JobContext& job) -> Result<Json> {
+          auto report = cal->calibrate(job, ids);
+          // Results are applied on the control thread, never from the job.
+          if (report) c->executor->post([c, r = *report] { apply_calibration(*c, r); });
+          return report;
+        }));
+      });
 
   ex.register_method(
       "calibration.verify", [&ctx, job_json](const Json& p, const CallContext&) -> Result<Json> {

@@ -13,8 +13,7 @@ class ApiServer::Impl {
  public:
   Impl(engine::Engine& engine, util::Clock& clock, Services services, ApiServerConfig config)
       : config_(config),
-        ctx_{engine,  clock, std::move(services), config.default_unknown_latency, {}, nullptr, nullptr,
-             nullptr, {}},
+        ctx_(engine, clock, std::move(services), config.default_unknown_latency),
         executor_(clock, config.threaded),
         jobs_([this](const JobEvent& ev) { on_job_event(ev); }, config.threaded),
         telemetry_([this](TimePoint now) { return snapshot(now); }) {
@@ -131,7 +130,7 @@ class ApiServer::Impl {
 
   Json snapshot(TimePoint now) {
     Json devices = Json::array();
-    for (const auto& o : ctx_.engine.outputs()) devices.push_back(detail::to_json(o));
+    for (const auto& o : ctx_.engine.outputs()) devices.push_back(ctx_.describe(o));
     return Json{{"t_ms", to_ms(now.time_since_epoch())},
                 {"engine", detail::to_json(ctx_.engine.status())},
                 {"devices", devices}};

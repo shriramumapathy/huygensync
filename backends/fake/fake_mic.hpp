@@ -1,0 +1,61 @@
+// FakeMic: a simulated room. Each FakeOutput's sound log is heard through its own impulse response (a
+// propagation delay plus reflections, which may be louder than the direct path), then summed with
+// seeded noise, optionally low-passed (a cheap microphone) and clipped at full scale (a gain set too high).
+// It records at its own rate (e.g. 44.1 kHz) and timestamps exactly by host time, so a calibration run
+// against it can be checked against the configured truth.
+// Thread-safety: deterministic tests only (reads the FakeOutputs' logs on the same thread that steps them).
+#pragma once
+
+#include <random>
+#include <vector>
+
+#include "huysync/device/capture_device.hpp"
+#include "huysync/dsp/biquad_eq.hpp"
+
+#include "fake/fake_output.hpp"
+
+namespace huysync::backends::fake {
+
+struct RoomPath {
+  Duration delay{0};  // added to the propagation delay
+  float gain = 1.0F;
+};
+
+struct RoomSource {
+  const FakeOutput* output = nullptr;
+  double distance_m = 2.0;          // 2.9 ms per metre
+  std::vector<RoomPath> paths{{}};  // the direct path first; add reflections after it
+};
+
+struct FakeMicConfig {
+  device::DeviceInfo info;
+  double rate = 48000.0;
+  float input_gain = 1.0F;
+  double noise_rms = 1e-4;
+  double lowpass_hz = 0.0;  // 0: none
+  std::uint32_t seed = 11;
+  std::vector<RoomSource> sources;
+};
+
+class FakeMic final : public device::CaptureDevice {
+ public:
+  FakeMic(FakeMicConfig config, util::Clock& clock);
+  [[nodiscard]] const device::DeviceInfo& info() const noexcept override { return config_.info; }
+  Result<device::StreamFormat> open(const device::StreamRequest& request) override;
+  Result<device::CaptureChunk> read(std::span<float> out, Duration timeout) override;
+  void close() override;
+  void add_source(RoomSource s) { config_.sources.push_back(std::move(s)); }
+  [[nodiscard]] static Duration propagation(double metres) { return from_seconds(metres / 343.0); }
+
+ private:
+  FakeMicConfig config_;
+  util::Clock& clock_;
+  bool open_ = false;
+  TimePoint start_{};
+  std::int64_t produced_ = 0;
+  std::mt19937 rng_;
+  std::normal_distribution<double> noise_;
+  dsp::BiquadEq lowpass_;
+};
+
+}  // namespace huysync::backends::fake

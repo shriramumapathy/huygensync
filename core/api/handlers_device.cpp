@@ -39,12 +39,18 @@ Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Durati
     for (const auto& info : p->enumerate()) {
       if (info.id == id) {
         dev = p->create(id);
-        if (!latency && !ctx.offsets.latency(id)) {
-          // Priority until calibration exists: stored value, then the delay report.
-          if (ctx.services.latencies) {
-            if (auto l = ctx.services.latencies->latency(id)) latency = l;
+        // Feed every source we have; the estimator ranks them.
+        if (ctx.services.latencies) {
+          if (const auto s = ctx.services.latencies->lookup(id)) {
+            const auto src = (s->source == "acoustic" || s->source == "manual") ? sync::LatencySource::kCached
+                             : s->source == "delay_report" ? sync::LatencySource::kDelayReport
+                                                           : sync::LatencySource::kDatabase;
+            ctx.estimator.set(id, src, s->value, s->stddev);
           }
-          if (!latency && info.reported_latency) latency = info.reported_latency;
+        }
+        if (info.reported_latency) {
+          ctx.estimator.set(id, sync::LatencySource::kDelayReport, *info.reported_latency,
+                            std::chrono::milliseconds(5));
         }
         break;
       }
@@ -53,7 +59,14 @@ Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Durati
   }
   if (!dev) return Error{ErrorCode::kNotFound, "no such output device"};
   if (latency) {
-    if (auto s = ctx.offsets.set_latency(id, *latency); !s) return s;
+    // An explicit value from the user is a manual measurement.
+    if (*latency < Duration{0} || *latency > sync::kMaxDownstreamLatency) {
+      return Error{ErrorCode::kOutOfRange, "latency must be within 0..2000 ms"};
+    }
+    ctx.estimator.set(id, sync::LatencySource::kCached, *latency, Duration{0});
+  }
+  if (const auto e = ctx.estimator.estimate(id)) {
+    if (auto s = ctx.offsets.set_latency(id, e->value); !s) return s;
   }
   engine::OutputSettings settings;
   const Duration base = ctx.offsets.latency(id).value_or(ctx.default_latency);
@@ -145,7 +158,7 @@ void register_group_commands(CommandExecutor& ex, ServerContext& ctx) {
     ParamReader r(p);
     if (auto s = r.finish(); !s) return s.error();
     Json members = Json::array();
-    for (const auto& o : ctx.engine.outputs()) members.push_back(to_json(o));
+    for (const auto& o : ctx.engine.outputs()) members.push_back(ctx.describe(o));
     return Json{{"members", members}, {"engine", to_json(ctx.engine.status())}};
   });
 
@@ -158,7 +171,7 @@ void register_group_commands(CommandExecutor& ex, ServerContext& ctx) {
     if (latency) l = from_ms(*latency);
     if (auto s = add_to_group(ctx, *id, l); !s) return s.error();
     ctx.broadcast(make_event("group_changed", Json{{"added", id->str()}}));
-    return to_json(*ctx.engine.output(*id));
+    return ctx.describe(*ctx.engine.output(*id));
   });
 
   ex.register_method("group.remove", [&ctx](const Json& p, const CallContext&) -> Result<Json> {

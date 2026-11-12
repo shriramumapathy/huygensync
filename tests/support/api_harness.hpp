@@ -57,7 +57,9 @@ class MemoryProfiles final : public api::ProfileStore {
 
 class ApiHarness {
  public:
-  explicit ApiHarness(api::Services extra = {}) : provider_(rig_.clock()), sources_(rig_.clock()) {
+  using Configure = std::function<void(ApiHarness&, api::Services&)>;
+  explicit ApiHarness(api::Services extra = {}, const Configure& configure = {})
+      : provider_(rig_.clock()), sources_(rig_.clock()) {
     for (int i = 0; i < 3; ++i) {
       auto c = fake_config("spk" + std::to_string(i), i == 1 ? 44100 : 48000, 10.0 * i,
                            std::chrono::milliseconds(50 + 40 * i), static_cast<std::uint32_t>(i + 1));
@@ -71,6 +73,7 @@ class ApiHarness {
     if (!s.sources) s.sources = &sources_;
     if (!s.profiles) s.profiles = &profiles_;
     s.on_shutdown = [this] { shutdown_requested = true; };
+    if (configure) configure(*this, s);
     api::ApiServerConfig cfg;
     cfg.threaded = false;
     server_ = std::make_unique<api::ApiServer>(rig_.engine(), rig_.clock(), s, cfg);

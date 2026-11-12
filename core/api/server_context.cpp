@@ -14,6 +14,28 @@ Status ServerContext::apply_latency(const DeviceId& id) {
   return engine.set_downstream_latency(id, total);
 }
 
+Status ServerContext::adopt_estimate(const DeviceId& id) {
+  const auto e = estimator.estimate(id);
+  if (!e) return ok_status();
+  if (auto s = offsets.set_latency(id, e->value); !s) return s;
+  if (!engine.output(id)) return ok_status();
+  return apply_latency(id);
+}
+
+Json ServerContext::describe(const engine::OutputStatus& o) const {
+  Json j = to_json(o);
+  if (const auto e = estimator.estimate(o.id)) {
+    j["latency_source"] = std::string(sync::to_string(e->source));
+    j["latency_confidence"] = e->confidence;
+    j["latency_stddev_ms"] = to_ms(e->stddev);
+  } else {
+    j["latency_source"] = "default";
+    j["latency_confidence"] = 0.0;
+  }
+  j["trim_ms"] = to_ms(offsets.trim(o.id));
+  return j;
+}
+
 std::optional<DeviceId> read_device_id(ParamReader& r, std::string_view name) {
   auto s = r.string(name, 128);
   if (!s) return std::nullopt;
