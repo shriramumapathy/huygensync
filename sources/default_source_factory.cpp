@@ -1,0 +1,118 @@
+#include "default_source_factory.hpp"
+
+#include <filesystem>
+
+#include "huysync/api/params.hpp"
+
+#include "capture_source.hpp"
+#include "tone_source.hpp"
+#include "wav.hpp"
+#if defined(HUYSYNC_POSIX_SOURCES)
+#include "network_source.hpp"
+#include "pipe_source.hpp"
+#endif
+
+namespace huysync::sources {
+namespace {
+
+using Made = Result<std::unique_ptr<source::AudioSource>>;
+
+template <typename T>
+Made upcast(Result<std::unique_ptr<T>> r) {
+  if (!r) return r.error();
+  return std::unique_ptr<source::AudioSource>(std::move(r).value());
+}
+
+// rate, channels and format, as every raw-PCM source declares them.
+std::optional<timeline::AudioFormat> read_format(api::ParamReader& r) {
+  const auto rate = r.integer("rate", timeline::kMinRate, timeline::kMaxRate);
+  const auto ch = r.integer("channels", 1, timeline::kMaxChannels);
+  const auto fmt = r.choice("format", {"s16", "s24", "s24_32", "s32", "f32"});
+  if (!rate || !ch || !fmt) return std::nullopt;
+  return timeline::AudioFormat{SampleRate{static_cast<std::uint32_t>(*rate)}, static_cast<std::uint32_t>(*ch),
+                               *timeline::sample_format_from_string(*fmt)};
+}
+
+}  // namespace
+
+DefaultSourceFactory::DefaultSourceFactory(Decoder decoder, CaptureFactory capture,
+                                           source::LoopbackProvider* loopback)
+    : decoder_(std::move(decoder)), capture_(std::move(capture)), loopback_(loopback) {}
+
+std::vector<api::SourceKind> DefaultSourceFactory::kinds() const {
+  std::vector<api::SourceKind> k{
+      {"tone", "a sine test tone"},
+      {"silence", "silence"},
+      {"file", decoder_ ? "an audio file (WAV built in; others through FFmpeg)" : "a WAV file"}};
+#if defined(HUYSYNC_POSIX_SOURCES)
+  k.push_back({"pipe", "raw PCM from a pipe or standard input"});
+  k.push_back({"network", "raw PCM from a paired sender over TCP"});
+#endif
+  if (capture_) k.push_back({"capture", "a capture device (line-in)"});
+  if (loopback_) k.push_back({"loopback", "system audio"});
+  return k;
+}
+
+Made DefaultSourceFactory::create(std::string_view kind, const api::Json& params) {
+  api::ParamReader r(params);
+  if (kind == "tone" || kind == "silence") {
+    const auto f = r.number("frequency", 20.0, 20000.0, false);
+    const auto a = r.number("amplitude", 0.0, 1.0, false);
+    if (auto s = r.finish(); !s) return s.error();
+    const float amp = kind == "silence" ? 0.0F : static_cast<float>(a.value_or(0.25));
+    return std::unique_ptr<source::AudioSource>(std::make_unique<ToneSource>(f.value_or(440.0), amp));
+  }
+  if (kind == "file") {
+    const auto path = r.string("path", 4096);
+    if (auto s = r.finish(); !s) return s.error();
+    std::filesystem::path p(*path);
+    auto ext = p.extension().string();
+    for (auto& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (ext == ".wav") return upcast(WavSource::open(p));
+    if (decoder_) return decoder_(*path);
+    return Error{ErrorCode::kUnsupported, "only WAV files are supported in this build"};
+  }
+#if defined(HUYSYNC_POSIX_SOURCES)
+  if (kind == "pipe") {
+    const auto path = r.string("path", 4096, false);
+    const auto fmt = read_format(r);
+    const auto clock = r.choice("clock", {"live", "pulled"}, false);
+    if (auto s = r.finish(); !s) return s.error();
+    return upcast(PipeSource::open(
+        path.value_or("-"), *fmt,
+        clock.value_or("live") == "live" ? source::SourceClock::kLive : source::SourceClock::kPulled));
+  }
+  if (kind == "network") {
+    const auto token = r.string("token", 64);
+    const auto fmt = read_format(r);
+    const auto port = r.integer("port", 0, 65535, false);
+    const auto bind = r.string("bind", 64, false);
+    const auto remote = r.boolean("allow_remote", false);
+    if (auto s = r.finish(); !s) return s.error();
+    const auto t = token_from_hex(*token);
+    if (!t) return Error{ErrorCode::kInvalidArgument, "token must be 64 hexadecimal characters"};
+    NetworkSourceConfig cfg;
+    cfg.token = *t;
+    cfg.format = *fmt;
+    cfg.port = static_cast<std::uint16_t>(port.value_or(0));
+    cfg.bind = bind.value_or("127.0.0.1");
+    cfg.allow_remote = remote.value_or(false);
+    return upcast(NetworkSource::listen(cfg));
+  }
+#endif
+  if (kind == "capture" && capture_) {
+    if (auto s = r.finish(); !s) return s.error();
+    auto dev = capture_();
+    if (!dev) return dev.error();
+    return upcast(CaptureSource::open(std::move(dev).value()));
+  }
+  if (kind == "loopback" && loopback_) {
+    if (auto s = r.finish(); !s) return s.error();
+    auto dev = loopback_->open_loopback();
+    if (!dev) return dev.error();
+    return upcast(CaptureSource::open(std::move(dev).value()));
+  }
+  return Error{ErrorCode::kNotFound, "unknown source kind"};
+}
+
+}  // namespace huysync::sources

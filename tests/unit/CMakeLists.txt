@@ -19,7 +19,7 @@ if(HUYSYNC_HAVE_LIBSAMPLERATE)
     LINKS huysync_backend_samplerate)
 endif()
 huysync_test(unit_engine LABEL unit
-  SOURCES engine/fetcher_test.cpp engine/engine_api_test.cpp engine/fakes_test.cpp
+  SOURCES engine/fetcher_test.cpp engine/engine_api_test.cpp engine/fakes_test.cpp engine/ingest_test.cpp
   LINKS huysync_engine huysync_backend_fake)
 target_include_directories(unit_engine PRIVATE ${PROJECT_SOURCE_DIR}/core/engine)
 huysync_test(unit_engine_rt LABEL unit
@@ -39,3 +39,6 @@ huysync_test(unit_config LABEL unit
 huysync_test(unit_calibration LABEL unit
   SOURCES calibration/analyzer_test.cpp
   LINKS huysync_calibration)
+huysync_test(unit_sources LABEL unit
+  SOURCES sources/wav_test.cpp sources/network_protocol_test.cpp
+  LINKS huysync_sources)

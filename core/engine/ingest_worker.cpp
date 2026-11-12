@@ -54,24 +54,62 @@ void IngestWorker::wake() noexcept {
   waiter_->notify();
 }
 
+void IngestWorker::reset_for_current() noexcept {
+  eos_ = false;
+  bytes_held_ = 0;
+  controller_.reset();
+  resync_live_ = true;
+  if (current_.source) {
+    live_ = current_.source->info().clock == source::SourceClock::kLive;
+    nominal_ratio_ = current_.source->info().format.rate.as_double() / kInternalRate.as_double();
+    current_.resampler->set_ratio(nominal_ratio_);
+    current_.resampler->reset(static_cast<double>(current_.resampler->lookahead()) - 1.0);
+  }
+}
+
+void IngestWorker::swap_to_pending() noexcept {
+  const bool had = current_.source != nullptr;
+  if (had && !retired_.try_push(std::move(current_))) return;  // keep it rather than free it here
+  current_ = std::move(pending_);
+  pending_ = SourceSlot{};
+  fade_out_left_ = 0;
+  fade_in_left_ = had && current_.source ? kFadeFrames : 0;
+  reset_for_current();
+}
+
 void IngestWorker::adopt() noexcept {
   while (auto slot = incoming_.try_pop()) {
-    if (current_.source) {
-      // The control thread destroys it; if the queue is full we keep it rather than free it here.
-      if (!retired_.try_push(std::move(current_))) continue;
-    }
-    current_ = std::move(*slot);
-    eos_ = false;
-    bytes_held_ = 0;
-    controller_.reset();
-    resync_live_ = true;
-    if (current_.source) {
-      live_ = current_.source->info().clock == source::SourceClock::kLive;
-      nominal_ratio_ = current_.source->info().format.rate.as_double() / kInternalRate.as_double();
-      current_.resampler->set_ratio(nominal_ratio_);
-      current_.resampler->reset(static_cast<double>(current_.resampler->lookahead()) - 1.0);
+    if (pending_.source && !retired_.try_push(std::move(pending_))) continue;  // superseded before it played
+    pending_ = std::move(*slot);
+    if (!current_.source || eos_) {
+      swap_to_pending();
+    } else if (fade_out_left_ == 0) {
+      fade_out_left_ = kFadeFrames;
+      fade_started_ = clock_.now();
     }
   }
+}
+
+std::size_t IngestWorker::apply_fades(std::size_t frames) noexcept {
+  for (std::size_t i = 0; i < frames; ++i) {
+    float g = 1.0F;
+    if (fade_out_left_ > 0) {
+      g = static_cast<float>(--fade_out_left_) / static_cast<float>(kFadeFrames);
+      if (fade_out_left_ == 0) {
+        // The old source has faded to silence: stop here; the switch happens at the end of this tick.
+        out_[2 * i] *= g;
+        out_[2 * i + 1] *= g;
+        return i + 1;
+      }
+    } else if (fade_in_left_ > 0) {
+      g = 1.0F - static_cast<float>(--fade_in_left_) / static_cast<float>(kFadeFrames);
+    } else if (pending_.source) {
+      return i;  // faded out completely: nothing more from the old source
+    }
+    out_[2 * i] *= g;
+    out_[2 * i + 1] *= g;
+  }
+  return frames;
 }
 
 std::size_t IngestWorker::pump(std::size_t max_frames, Duration timeout) noexcept {
@@ -101,7 +139,8 @@ std::size_t IngestWorker::pump(std::size_t max_frames, Duration timeout) noexcep
   std::span<const float> in{stereo_.data(), frames * 2};
   while (!in.empty()) {
     const auto res = current_.resampler->process(in, out_);
-    if (res.produced > 0) ring_.write(std::span<const float>(out_.data(), res.produced * 2));
+    const std::size_t keep = apply_fades(res.produced);
+    if (keep > 0) ring_.write(std::span<const float>(out_.data(), keep * 2));
     in = in.subspan(res.consumed * 2);
     if (res.consumed == 0 && res.produced == 0) break;
   }
@@ -153,6 +192,9 @@ void IngestWorker::tick(Duration read_timeout) {
       current_.resampler->set_ratio(nominal_ratio_ * (1.0 + trim));
     }
   }
+  // Complete a switch once the old source has faded out, ended, or (live) stopped delivering.
+  if (pending_.source && (fade_out_left_ == 0 || eos_ || now - fade_started_ > kMaxFadeWait))
+    swap_to_pending();
   st.end_of_stream = eos_;
   st.fill_ms = (static_cast<double>(ring_.write_position().value()) - ingest_pos) / 48.0;
   st.trim = controller_.trim();

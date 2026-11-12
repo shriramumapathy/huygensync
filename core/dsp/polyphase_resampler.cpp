@@ -72,7 +72,7 @@ ResampleResult BufferedResampler::process(std::span<const float> in, std::span<f
   const std::size_t held = static_cast<std::size_t>(fed_ - buf_start_);
   const std::size_t space = capacity_ - held;
   r.consumed = std::min({in.size() / channels_, space, max_block_});
-  std::memcpy(&buf_[held * channels_], in.data(), r.consumed * channels_ * sizeof(float));
+  if (r.consumed > 0) std::memcpy(&buf_[held * channels_], in.data(), r.consumed * channels_ * sizeof(float));
   fed_ += static_cast<std::int64_t>(r.consumed);
 
   // 2. Produce while the filter has every tap it needs.

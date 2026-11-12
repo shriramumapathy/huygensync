@@ -14,6 +14,7 @@ include(HuysyncDependencies)
 
 add_subdirectory(core)
 add_subdirectory(backends)
+add_subdirectory(sources)
 
 if(HUYSYNC_BUILD_TESTS)
   enable_testing()

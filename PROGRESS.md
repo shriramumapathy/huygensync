@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** Phase 8 in progress
+**Status:** Phase 9 in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks, PASS
 
@@ -12,7 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 8: Audio sources
+Phase 9: Linux backends
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -100,6 +100,17 @@ Measured in sim (fakes only): 8 speakers, differences recovered within 0.25 ms; 
 position > 50 ms before, < 2 ms after calibrating; 44.1 kHz mic; ducked programme; louder reflection.
 Tests: 8 unit + 6 sim + 2 API incl. finding_25, finding_26, finding_27.   Commit: git log "phase 7"
 
+### Phase 8: Audio sources
+Built (huysync_sources): WAV parser and source (PCM 16/24/32, float, EXTENSIBLE, odd chunks, streamed
+size), tone/silence, pipe/stdin with declared format and clock, framed TCP network source (localhost by
+default, pairing token, declared format, byte-exact reassembly, pauses never disconnect, one sender at a
+time) and NetworkSender, CaptureSource adapter, LoopbackProvider interface, DefaultSourceFactory
+(tone, silence, file, pipe, network, capture, loopback). huysync_source_ffmpeg: optional FFmpeg decoder,
+separate library. Ingest: source switching fades out 10 ms and in 10 ms (cut after 50 ms for a stalled live
+source).
+Tests: 6 unit + 5 integration (real pipes and loopback TCP) + 2 engine, incl. finding_02, finding_13,
+finding_19, click-free switching, FFmpeg decode.   Commit: git log "phase 8"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -120,6 +131,12 @@ Tests: 8 unit + 6 sim + 2 API incl. finding_25, finding_26, finding_27.   Commit
   is exactly the timeline position of the next device frame.
 - 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
   library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
+- 8: Source switching is a 10 ms fade-out then a 10 ms fade-in, not an overlapping crossfade: it is
+  click-free (tested) and needs no second source pulled in parallel. Recorded as a simplification.
+- 8: The network source declares its format up front and rejects senders with any other format; the
+  ingest resampler is built when the source is selected, so the format cannot change per sender.
+- 8: FFmpeg (LGPL) lives in huysync_source_ffmpeg, a separate library the daemon links dynamically; it is
+  never compiled into libhuysync. Mono files stay mono (ingest duplicates at full level; swr would -3 dB).
 - 7: Correlation is whitened by the reference spectrum (sweep deconvolution) instead of plain PHAT on the
   cross-spectrum: PHAT turned a direct path 6 dB below a reflection into ~12 dB below it, out of reach of
   the "earliest within 10 dB" rule (found by the reflection test). Peaks stay as sharp; levels stay linear.
@@ -177,4 +194,6 @@ Tests: 8 unit + 6 sim + 2 API incl. finding_25, finding_26, finding_27.   Commit
 - Catch2 v3.7.1 (BSL-1.0), tests only, FetchContent.
 - nlohmann/json v3.11.3 (MIT), header-only, FetchContent (URL + SHA256), used by huysync_api.
 - toml++ v3.4.0 (MIT), header-only, FetchContent, used by huysync_config.
+- FFmpeg libavformat/libavcodec/libavutil/libswresample (LGPL-2.1+), system packages, dynamically linked
+  only into huysync_source_ffmpeg (optional, never part of libhuysync).
 - libsamplerate (BSD-2-Clause), optional, system package, only in huysync_backend_samplerate.

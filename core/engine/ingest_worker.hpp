@@ -3,6 +3,8 @@
 //   pulled source: keeps the ring `lead` ahead of the schedule's ingest position.
 //   live source:   writes what arrives; the IngestRateController trims the resampler so the fill stays at
 //                  its target. This is the one place source-clock error is absorbed.
+// Switching sources while playing fades the old one out over 10 ms and the new one in over 10 ms, so a
+// switch never clicks. A live old source that stops delivering is cut after 50 ms.
 // Sources are handed over through a queue; the replaced one goes back through another queue so it is
 // destroyed on the control thread, not here.
 // Thread-safety: tick()/run() on the ingest thread; offer()/take_retired() on the control thread.
@@ -56,6 +58,10 @@ class IngestWorker {
 
  private:
   void adopt() noexcept;
+  void swap_to_pending() noexcept;
+  void reset_for_current() noexcept;
+  // Applies the fade envelopes to `frames` resampled frames in out_. Returns how many to write.
+  std::size_t apply_fades(std::size_t frames) noexcept;
   // Reads up to `max_frames` source frames, converts and resamples them into the ring.
   std::size_t pump(std::size_t max_frames, Duration timeout) noexcept;
 
@@ -67,7 +73,13 @@ class IngestWorker {
   std::unique_ptr<util::Waiter> waiter_;
   util::SpscQueue<SourceSlot> incoming_{4};
   util::SpscQueue<SourceSlot> retired_{8};
+  static constexpr std::size_t kFadeFrames = 480;  // 10 ms
+  static constexpr Duration kMaxFadeWait = std::chrono::milliseconds(50);
   SourceSlot current_;
+  SourceSlot pending_;
+  std::size_t fade_out_left_ = 0;
+  std::size_t fade_in_left_ = 0;
+  TimePoint fade_started_{};
   bool eos_ = false;
   bool live_ = false;
   bool resync_live_ = true;
