@@ -39,6 +39,8 @@ Result<device::StreamFormat> FakeOutput::open(const device::StreamRequest& reque
     disconnected_.store(false, std::memory_order_release);
     config_.disconnect_at.reset();
   }
+  std::unique_lock<std::mutex> lock(log_mutex_, std::defer_lock);
+  if (config_.shared_log) lock.lock();
   if (running_) stop_running(seconds(now), lifetime_base_ + consumed_);
   lifetime_base_ += written_;
   written_ = 0;
@@ -62,6 +64,8 @@ Result<device::StreamFormat> FakeOutput::open(const device::StreamRequest& reque
 }
 
 void FakeOutput::close() {
+  std::unique_lock<std::mutex> lock(log_mutex_, std::defer_lock);
+  if (config_.shared_log) lock.lock();
   if (running_) stop_running(seconds(clock_.now()), lifetime_base_ + consumed_);
   running_ = false;
   open_.store(false, std::memory_order_relaxed);
@@ -80,6 +84,8 @@ void FakeOutput::stop_running(double /*at_s*/, std::int64_t consumed_lifetime) n
 }
 
 void FakeOutput::advance(TimePoint now) noexcept {
+  std::unique_lock<std::mutex> lock(log_mutex_, std::defer_lock);
+  if (config_.shared_log) lock.lock();
   double t = seconds(now);
   if (!running_) {
     const bool stalled_now =
@@ -187,6 +193,8 @@ Result<std::size_t> FakeOutput::write(std::span<const float> frames) {
     return Error{ErrorCode::kDisconnected};
   }
   advance(now);
+  std::unique_lock<std::mutex> lock(log_mutex_, std::defer_lock);
+  if (config_.shared_log) lock.lock();
   const std::int64_t space = format_.buffer_size.count() - (written_ - consumed_);
   const std::int64_t n = std::min<std::int64_t>(static_cast<std::int64_t>(frames.size() / 2), space);
   for (std::int64_t i = 0; i < n; ++i) {
@@ -207,6 +215,8 @@ Result<std::size_t> FakeOutput::write(std::span<const float> frames) {
 }
 
 std::optional<std::array<float, 2>> FakeOutput::sounding(TimePoint t) const {
+  std::unique_lock<std::mutex> lock(log_mutex_, std::defer_lock);
+  if (config_.shared_log) lock.lock();
   const double tc = to_seconds(t) - to_seconds(config_.downstream_latency);
   for (auto it = segments_.rbegin(); it != segments_.rend(); ++it) {
     if (tc < it->start_s) continue;

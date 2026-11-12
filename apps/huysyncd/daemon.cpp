@@ -1,0 +1,350 @@
+#include "daemon.hpp"
+
+#include <poll.h>
+#include <signal.h>
+#include <sys/eventfd.h>
+#include <sys/signalfd.h>
+#include <unistd.h>
+
+#include "huysync/api/acoustic_calibrator.hpp"
+#include "huysync/api/api_server.hpp"
+#include "huysync/api/in_process_transport.hpp"
+#include "huysync/config/config_service.hpp"
+#include "huysync/config/device_database.hpp"
+#include "huysync/config/paths.hpp"
+#include "huysync/config/profile_store.hpp"
+#include "huysync/util/system_clock.hpp"
+#include "huysync/util/version.hpp"
+
+#include "default_source_factory.hpp"
+#include "fake/fake_mic.hpp"
+#include "fake/fake_provider.hpp"
+#include "posix/posix_filesystem.hpp"
+#include "posix/unique_fd.hpp"
+#include "posix/unix_socket_transport.hpp"
+#include "realtime.hpp"
+#if defined(HUYSYNC_HAVE_ALSA_BACKEND)
+#include "alsa/alsa_output.hpp"
+#endif
+#if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
+#include "pipewire/pipewire_backend.hpp"
+#endif
+#if defined(HUYSYNC_HAVE_BLUEZ_BACKEND)
+#include "bluez/bluez_manager.hpp"
+#endif
+#if defined(HUYSYNC_HAVE_FFMPEG_SOURCE)
+#include "ffmpeg_source.hpp"
+#endif
+#if defined(HUYSYNC_HAVE_WEBUI)
+#include "http/http_transport.hpp"
+#endif
+
+namespace huysync::daemon {
+
+struct Daemon::Parts {
+  Logger* log = nullptr;
+  util::SystemClock clock;
+  util::SystemWallClock wall;
+  std::unique_ptr<config::FileSystem> fs;
+  std::unique_ptr<config::FileStore> config_store;
+  std::unique_ptr<config::FileStore> state_store;
+  std::unique_ptr<config::FileConfigService> config;
+  std::unique_ptr<config::TomlProfileStore> profiles;
+  std::unique_ptr<config::DeviceDatabase> devices_db;
+  std::unique_ptr<engine::Engine> engine;
+#if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
+  std::shared_ptr<backends::pipewire::Session> pipewire;
+  std::unique_ptr<source::LoopbackProvider> loopback;
+#endif
+  std::vector<std::unique_ptr<device::DeviceProvider>> providers;
+  backends::fake::FakeProvider* fake_provider = nullptr;
+  std::unique_ptr<device::BluetoothManager> bluetooth;
+  std::unique_ptr<sources::DefaultSourceFactory> sources;
+  std::unique_ptr<api::AcousticCalibrator> calibrator;
+  std::unique_ptr<backends::posix::UnixSocketTransport> socket;
+#if defined(HUYSYNC_HAVE_WEBUI)
+  std::unique_ptr<webui::HttpTransport> http;
+#endif
+  api::InProcessTransport internal;  // the daemon's own client: it logs every event
+  std::shared_ptr<api::InProcessTransport::Client> event_log;
+  std::unique_ptr<api::ApiServer> server;
+  backends::posix::UniqueFd shutdown_fd;
+  backends::posix::UniqueFd signal_fd;
+  std::string backend;
+  std::filesystem::path socket_path;
+};
+
+namespace {
+
+using Fields = Logger::Fields;
+
+std::unique_ptr<backends::fake::FakeProvider> make_fake_provider(util::Clock& clock, int n) {
+  auto p = std::make_unique<backends::fake::FakeProvider>(clock);
+  for (int i = 0; i < n; ++i) {
+    backends::fake::FakeOutputConfig c;
+    c.info.id = DeviceId{"fake-" + std::to_string(i)};
+    c.info.name = "Simulated speaker " + std::to_string(i + 1);
+    c.info.kind = i % 2 == 0 ? device::DeviceKind::kBluetooth : device::DeviceKind::kVirtual;
+    if (i % 2 == 0) c.info.reported_latency = std::chrono::milliseconds(150);
+    c.native_rate = i % 3 == 1 ? 44100.0 : 48000.0;
+    c.ppm = (i % 3 - 1) * 40.0;
+    c.downstream_latency = std::chrono::milliseconds(60 + 35 * i);
+    c.wake_jitter = std::chrono::milliseconds(1);
+    c.seed = static_cast<std::uint32_t>(i + 1);
+    c.shared_log = true;  // the fake room's microphone reads it from the calibration job's thread
+    p->add(c);
+  }
+  return p;
+}
+
+}  // namespace
+
+void block_signals() {
+  sigset_t mask;
+  sigemptyset(&mask);
+  sigaddset(&mask, SIGTERM);
+  sigaddset(&mask, SIGINT);
+  sigaddset(&mask, SIGPIPE);
+  pthread_sigmask(SIG_BLOCK, &mask, nullptr);
+}
+
+Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
+  std::unique_ptr<Daemon> d(new Daemon());
+  d->p_ = std::make_unique<Parts>();
+  Parts& p = *d->p_;
+  p.log = &log;
+
+  // --- signals: already blocked by main() before any thread existed; read them through a signalfd ------
+  block_signals();
+  sigset_t mask;
+  sigemptyset(&mask);
+  sigaddset(&mask, SIGTERM);
+  sigaddset(&mask, SIGINT);
+  p.signal_fd.reset(::signalfd(-1, &mask, SFD_CLOEXEC | SFD_NONBLOCK));
+  p.shutdown_fd.reset(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
+
+  // --- paths and stores --------------------------------------------------------------------------------
+  auto paths = config::make_xdg_paths(config::process_environment());
+  const auto config_dir = !o.config_dir.empty() ? o.config_dir
+                          : paths               ? (*paths)->config_dir()
+                                                : std::filesystem::path();
+  const auto state_dir = !o.state_dir.empty() ? o.state_dir
+                         : paths              ? (*paths)->state_dir()
+                                              : std::filesystem::path();
+  if (config_dir.empty() || state_dir.empty())
+    return Error{ErrorCode::kUnavailable, "cannot work out config/state directories"};
+  p.fs = backends::posix::make_posix_filesystem();
+  (void)p.fs->create_directories(config_dir);
+  (void)p.fs->create_directories(state_dir);
+  p.config_store = std::make_unique<config::FileStore>(*p.fs, config_dir);
+  p.state_store = std::make_unique<config::FileStore>(*p.fs, state_dir);
+  p.config = std::make_unique<config::FileConfigService>(*p.config_store);
+  if (auto s = p.config->load(); !s)
+    log.log(Level::kWarn, "config ignored, using defaults", {{"error", s.error().describe()}});
+  p.profiles = std::make_unique<config::TomlProfileStore>(*p.state_store);
+  p.devices_db = std::make_unique<config::DeviceDatabase>(*p.state_store, p.wall);
+  if (auto s = p.devices_db->load(); !s) {
+    log.log(Level::kWarn, "device database is corrupt; moved aside and starting empty",
+            {{"error", s.error().describe()}});
+    (void)p.devices_db->quarantine_and_reset();
+  }
+  const config::Config cfg = p.config->current();
+
+  // --- engine --------------------------------------------------------------------------------------------
+  engine::EngineConfig ec;
+  ec.latency_mode = cfg.latency_mode;
+  if (cfg.latency_ms) ec.custom_latency = from_ms(*cfg.latency_ms);
+  ec.quality = cfg.resampler_quality;
+  ec.controller.kp = cfg.controller_kp;
+  ec.controller.ki = cfg.controller_ki;
+  if (o.realtime) {
+    Logger* l = &log;
+    ec.on_thread_start = [l](engine::ThreadRole role) {
+      const auto outcome = request_realtime(role);
+      l->log(Level::kDebug, "thread started",
+             {{"role", std::to_string(static_cast<int>(role))}, {"priority", outcome}});
+    };
+  }
+  p.engine = std::make_unique<engine::Engine>(ec, p.clock);
+
+  // --- backends -------------------------------------------------------------------------------------------
+  std::string backend = o.backend;
+#if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
+  if (backend == "auto" || backend == "pipewire") {
+    auto s = backends::pipewire::connect(p.clock);
+    if (s) {
+      p.pipewire = *s;
+      p.providers.push_back(backends::pipewire::make_provider(p.pipewire));
+      p.loopback = backends::pipewire::make_loopback(p.pipewire);
+      backend = "pipewire";
+    } else if (backend == "pipewire") {
+      return Error{ErrorCode::kUnavailable, "PipeWire: " + s.error().describe()};
+    }
+  }
+#endif
+#if defined(HUYSYNC_HAVE_ALSA_BACKEND)
+  if (backend == "auto" || backend == "alsa") {
+    p.providers.push_back(backends::alsa::make_provider(p.clock));
+    backend = "alsa";
+  }
+#endif
+  if (backend == "auto") backend = "fake";
+  if (backend == "fake") {
+    auto fake = make_fake_provider(p.clock, o.fake_devices);
+    p.fake_provider = fake.get();
+    p.providers.push_back(std::move(fake));
+    auto bt = std::make_unique<backends::fake::FakeBluetooth>();
+    bt->add_nearby(device::BluetoothDevice{DeviceId{"AA:BB:CC:00:00:01"}, "Simulated BT speaker", false,
+                                           false, false, -48, std::chrono::milliseconds(150)});
+    p.bluetooth = std::move(bt);
+  } else if (backend != "pipewire" && backend != "alsa") {
+    return Error{ErrorCode::kUnsupported, "backend '" + backend + "' is not built into this daemon"};
+  }
+  p.backend = backend;
+#if defined(HUYSYNC_HAVE_BLUEZ_BACKEND)
+  if (!p.bluetooth && o.bluetooth) {
+    auto bt = backends::bluez::connect_bluez();
+    if (bt) {
+      p.bluetooth = std::move(bt).value();
+    } else {
+      log.log(Level::kWarn, "Bluetooth unavailable", {{"error", bt.error().describe()}});
+    }
+  }
+#endif
+
+  // --- sources -------------------------------------------------------------------------------------------
+  sources::Decoder decoder;
+#if defined(HUYSYNC_HAVE_FFMPEG_SOURCE)
+  decoder = [](const std::string& path) { return sources::open_ffmpeg_source(path); };
+#endif
+  sources::CaptureFactory capture;
+#if defined(HUYSYNC_HAVE_ALSA_BACKEND)
+  capture = [&clock = p.clock]() -> Result<std::unique_ptr<device::CaptureDevice>> {
+    device::DeviceInfo info;
+    info.id = DeviceId{"alsa:default"};
+    info.name = "default capture";
+    return backends::alsa::make_capture(info, "default", clock);
+  };
+#endif
+  source::LoopbackProvider* loopback = nullptr;
+#if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
+  loopback = p.loopback.get();
+#endif
+  p.sources = std::make_unique<sources::DefaultSourceFactory>(decoder, capture, loopback);
+
+  // --- calibration: the fake room for the fake backend, otherwise the default capture device -----------
+  api::AcousticCalibrator::MicFactory mic;
+  if (p.fake_provider != nullptr) {
+    mic = [&p]() -> Result<std::unique_ptr<device::CaptureDevice>> {
+      backends::fake::FakeMicConfig mc;
+      for (const auto& o2 : p.engine->outputs()) {
+        if (const auto* f = p.fake_provider->last_created(o2.id)) {
+          backends::fake::RoomSource src;
+          src.output = f;
+          src.distance_m = 2.0;
+          src.paths = {backends::fake::RoomPath{std::chrono::milliseconds(0), 0.5F}};
+          mc.sources.push_back(src);
+        }
+      }
+      return std::unique_ptr<device::CaptureDevice>(std::make_unique<backends::fake::FakeMic>(mc, p.clock));
+    };
+  } else if (capture) {
+    mic = capture;
+  }
+  if (mic) p.calibrator = std::make_unique<api::AcousticCalibrator>(*p.engine, p.clock, mic);
+
+  // --- API -------------------------------------------------------------------------------------------------
+  api::Services services;
+  for (auto& prov : p.providers) services.providers.push_back(prov.get());
+  services.bluetooth = p.bluetooth.get();
+  services.sources = p.sources.get();
+  services.profiles = p.profiles.get();
+  services.latencies = p.devices_db.get();
+  services.calibration = p.calibrator.get();
+  services.config = p.config.get();
+  services.on_shutdown = [fd = p.shutdown_fd.get()] {
+    const std::uint64_t one = 1;
+    [[maybe_unused]] const auto n = ::write(fd, &one, sizeof(one));
+  };
+  p.server = std::make_unique<api::ApiServer>(*p.engine, p.clock, services);
+
+  p.socket_path = !o.socket.empty() ? std::filesystem::path(o.socket)
+                                    : (paths ? (*paths)->runtime_dir() : state_dir) / "huysync.sock";
+  p.socket = std::make_unique<backends::posix::UnixSocketTransport>(
+      backends::posix::UnixSocketConfig{p.socket_path.string()});
+  p.server->add_transport(*p.socket);
+  p.server->add_transport(p.internal);
+#if defined(HUYSYNC_HAVE_WEBUI)
+  const bool http = o.http || cfg.http_enabled;
+  if (http) {
+    webui::HttpConfig hc;
+    hc.port = static_cast<std::uint16_t>(o.http_port >= 0 ? o.http_port : cfg.http_port);
+    hc.static_dir = o.webui_dir;
+    p.http = std::make_unique<webui::HttpTransport>(hc);
+    p.server->add_transport(*p.http);
+  }
+#endif
+  return d;
+}
+
+Daemon::~Daemon() {
+  if (!p_) return;
+  if (p_->server) p_->server->stop();
+  if (p_->engine) p_->engine->stop();
+}
+
+int Daemon::run() {
+  Parts& p = *p_;
+  Logger& log = *p.log;
+  p.engine->start();
+  if (auto s = p.server->start(); !s) {
+    log.log(Level::kError, "cannot start the control API", {{"error", s.error().describe()}});
+    p.engine->stop();
+    return 1;
+  }
+  p.event_log = p.internal.connect();
+  Fields started{
+      {"version", std::string(util::version())},
+      {"backend", p.backend},
+      {"socket", p.socket_path.string()},
+      {"outputs", std::to_string(p.providers.empty() ? 0 : p.providers.front()->enumerate().size())}};
+#if defined(HUYSYNC_HAVE_WEBUI)
+  if (p.http)
+    started.emplace_back("http",
+                         "http://127.0.0.1:" + std::to_string(p.http->port()) + "/#token=" + p.http->token());
+#endif
+  log.log(Level::kInfo, "huysyncd started", started);
+
+  int code = 0;
+  for (;;) {
+    pollfd fds[2] = {{p.signal_fd.get(), POLLIN, 0}, {p.shutdown_fd.get(), POLLIN, 0}};
+    ::poll(fds, 2, 250);  // the timeout only paces draining the event log below
+    for (auto& m : p.event_log->take_all()) {
+      const auto j = api::Json::parse(m, nullptr, false);
+      if (j.is_discarded() || !j.contains("params")) continue;
+      if (j.value("method", "") != "event") continue;
+      Fields f;
+      for (const auto& [k, v] : j["params"].items()) {
+        if (k != "type") f.emplace_back(k, v.is_string() ? v.get<std::string>() : v.dump());
+      }
+      log.log(Level::kInfo, j["params"].value("type", "event"), f);
+    }
+    if ((fds[0].revents & POLLIN) != 0) {
+      signalfd_siginfo si{};
+      [[maybe_unused]] const auto n = ::read(p.signal_fd.get(), &si, sizeof(si));
+      log.log(Level::kInfo, "signal received, shutting down", {{"signal", std::to_string(si.ssi_signo)}});
+      break;
+    }
+    if ((fds[1].revents & POLLIN) != 0) {
+      log.log(Level::kInfo, "shutdown requested over the API");
+      break;
+    }
+  }
+  // Orderly: no new requests, then the engine (which joins every thread before closing any device).
+  p.server->stop();
+  p.engine->stop();
+  log.log(Level::kInfo, "huysyncd stopped");
+  return code;
+}
+
+}  // namespace huysync::daemon

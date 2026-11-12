@@ -336,7 +336,14 @@ class Engine::Impl {
 
   void start_output_thread(Output& out) {
     OutputWorker* w = out.worker.get();
-    out.thread = std::jthread([w](const std::stop_token& st) { w->run(st); });
+    out.thread = std::jthread([this, w](const std::stop_token& st) {
+      thread_started(ThreadRole::kOutput);
+      w->run(st);
+    });
+  }
+
+  void thread_started(ThreadRole role) const {
+    if (config_.on_thread_start) config_.on_thread_start(role);
   }
 
   template <typename Wake>

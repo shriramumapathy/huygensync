@@ -100,7 +100,14 @@ void JobManager::run_one(Job& job) {
   }
   ev.state = JobState::kRunning;
   emit(ev);
+  // Progress is reported at most every 5 % (or when the message changes), so clients and logs are not
+  // flooded by a job that reports on every step.
+  double last_progress = -1.0;
+  std::string last_message;
   JobContext ctx(job.id, *job.cancelled, [&](double f, std::string msg) {
+    if (f - last_progress < 0.05 && msg == last_message) return;
+    last_progress = f;
+    last_message = msg;
     JobEvent p = ev;
     p.progress = f;
     p.message = std::move(msg);

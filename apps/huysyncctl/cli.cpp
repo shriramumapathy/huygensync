@@ -1,0 +1,296 @@
+#include "cli.hpp"
+
+#include <charconv>
+#include <map>
+
+namespace huysync::ctl {
+namespace {
+
+using api::Json;
+
+Error usage_error(const std::string& m) { return Error{ErrorCode::kInvalidArgument, m}; }
+
+Result<double> number(std::string_view s) {
+  double v = 0.0;
+  const auto [p, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+  if (ec != std::errc{} || p != s.data() + s.size()) return usage_error("not a number: " + std::string(s));
+  return v;
+}
+
+// "key=value" words become params; numbers and true/false keep their type.
+Result<Json> key_values(std::span<const std::string_view> words) {
+  Json out = Json::object();
+  for (auto w : words) {
+    const auto eq = w.find('=');
+    if (eq == std::string_view::npos || eq == 0)
+      return usage_error("expected key=value, got '" + std::string(w) + "'");
+    const std::string key(w.substr(0, eq));
+    const auto val = w.substr(eq + 1);
+    if (auto n = number(val); n) {
+      out[key] = *n;
+    } else if (val == "true" || val == "false") {
+      out[key] = val == "true";
+    } else {
+      out[key] = std::string(val);
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
+std::string usage() {
+  return "usage: huysyncctl [--socket PATH] [--json] [--timeout S] COMMAND\n"
+         "  status                          engine status\n"
+         "  devices                         outputs and Bluetooth devices\n"
+         "  group list | add ID [LATENCY_MS] | remove ID | volume GAIN\n"
+         "  profile save NAME | load NAME | list\n"
+         "  source list | select KIND [key=value ...]\n"
+         "  output gain ID G | mute ID on|off | route ID stereo|left|right|mono\n"
+         "         trim ID MS | latency ID MS | eq ID JSON\n"
+         "  latency-mode low|balanced|safe | custom MS\n"
+         "  quality fast|balanced|best\n"
+         "  calibrate [ID ...] [--wait] | verify ID [--wait] | report | job ID | cancel JOB\n"
+         "  scan on|off | pair|trust|connect|disconnect|forget ADDRESS\n"
+         "  config get | set section.key=value ...\n"
+         "  call METHOD [JSON]              raw request\n"
+         "  top [--once]                    live dashboard (--once: one frame, then exit)\n"
+         "  diagnose [--out FILE]           bundle status, devices, config and telemetry for a bug report\n"
+         "  shutdown                        stop the daemon\n";
+}
+
+Result<GlobalOptions> parse_globals(std::span<const std::string_view> args, std::size_t& first) {
+  GlobalOptions g;
+  std::size_t i = 0;
+  for (; i < args.size(); ++i) {
+    const auto a = args[i];
+    if (a == "--json") {
+      g.json = true;
+    } else if (a == "--socket" || a == "--timeout") {
+      if (i + 1 >= args.size()) return usage_error(std::string(a) + " needs a value");
+      if (a == "--socket") {
+        g.socket = args[++i];
+      } else {
+        auto n = number(args[++i]);
+        if (!n || *n <= 0 || *n > 3600) return usage_error("--timeout must be 0..3600 seconds");
+        g.timeout_s = *n;
+      }
+    } else {
+      break;
+    }
+  }
+  first = i;
+  return g;
+}
+
+Result<Command> parse_command(std::span<const std::string_view> w) {
+  Command c;
+  if (w.empty() || w[0] == "help" || w[0] == "--help" || w[0] == "-h") {
+    c.kind = Command::Kind::kHelp;
+    return c;
+  }
+  const auto cmd = w[0];
+  const auto args = w.subspan(1);
+  auto need = [&](std::size_t n) -> Status {
+    if (args.size() != n)
+      return usage_error("'" + std::string(cmd) + "' takes " + std::to_string(n) + " argument(s)");
+    return ok_status();
+  };
+  auto simple = [&](const char* method) -> Result<Command> {
+    if (auto s = need(0); !s) return s.error();
+    c.method = method;
+    return c;
+  };
+  if (cmd == "status") return simple("engine.status");
+  if (cmd == "devices") return simple("device.list");
+  if (cmd == "report") return simple("calibration.report");
+  if (cmd == "shutdown") return simple("engine.shutdown");
+  if (cmd == "top") {
+    c.kind = Command::Kind::kTop;
+    if (args.size() == 1 && args[0] == "--once") {
+      c.out_file = "once";
+    } else if (!args.empty()) {
+      return usage_error("top [--once]");
+    }
+    return c;
+  }
+  if (cmd == "diagnose") {
+    c.kind = Command::Kind::kDiagnose;
+    if (args.size() == 2 && args[0] == "--out") {
+      c.out_file = args[1];
+    } else if (!args.empty()) {
+      return usage_error("diagnose [--out FILE]");
+    }
+    return c;
+  }
+  if (cmd == "group" && !args.empty()) {
+    const auto sub = args[0];
+    if (sub == "list" && args.size() == 1) return c.method = "group.list", c;
+    if (sub == "add" && (args.size() == 2 || args.size() == 3)) {
+      c.method = "group.add";
+      c.params["id"] = std::string(args[1]);
+      if (args.size() == 3) {
+        auto n = number(args[2]);
+        if (!n) return n.error();
+        c.params["latency_ms"] = *n;
+      }
+      return c;
+    }
+    if (sub == "remove" && args.size() == 2)
+      return c.method = "group.remove", c.params["id"] = std::string(args[1]), c;
+    if (sub == "volume" && args.size() == 2) {
+      auto n = number(args[1]);
+      if (!n) return n.error();
+      c.method = "group.set_volume";
+      c.params["gain"] = *n;
+      return c;
+    }
+    return usage_error("group list | add ID [LATENCY_MS] | remove ID | volume GAIN");
+  }
+  if (cmd == "profile" && !args.empty()) {
+    if (args[0] == "list" && args.size() == 1) return c.method = "group.list_profiles", c;
+    if ((args[0] == "save" || args[0] == "load") && args.size() == 2) {
+      c.method = args[0] == "save" ? "group.save_profile" : "group.load_profile";
+      c.params["name"] = std::string(args[1]);
+      return c;
+    }
+    return usage_error("profile save NAME | load NAME | list");
+  }
+  if (cmd == "source" && !args.empty()) {
+    if (args[0] == "list" && args.size() == 1) return c.method = "source.list", c;
+    if (args[0] == "select" && args.size() >= 2) {
+      auto kv = key_values(args.subspan(2));
+      if (!kv) return kv.error();
+      c.method = "source.select";
+      c.params["kind"] = std::string(args[1]);
+      if (!kv->empty()) c.params["params"] = *kv;
+      return c;
+    }
+    return usage_error("source list | select KIND [key=value ...]");
+  }
+  if (cmd == "output" && args.size() == 3) {
+    const auto sub = args[0];
+    c.params["id"] = std::string(args[1]);
+    const auto v = args[2];
+    if (sub == "mute") {
+      if (v != "on" && v != "off") return usage_error("output mute ID on|off");
+      c.method = "output.mute";
+      c.params["muted"] = v == "on";
+      return c;
+    }
+    if (sub == "route") {
+      c.method = "output.set_route";
+      c.params["route"] = std::string(v);
+      return c;
+    }
+    if (sub == "eq") {
+      const auto j = Json::parse(v, nullptr, false);
+      if (j.is_discarded() || !j.is_array()) return usage_error("output eq ID '[{\"type\":...}]'");
+      c.method = "output.set_eq";
+      c.params["bands"] = j;
+      return c;
+    }
+    const std::map<std::string_view, std::pair<const char*, const char*>> numeric{
+        {"gain", {"output.set_gain", "gain"}},
+        {"trim", {"output.set_trim", "trim_ms"}},
+        {"latency", {"output.set_latency", "latency_ms"}}};
+    if (const auto it = numeric.find(sub); it != numeric.end()) {
+      auto n = number(v);
+      if (!n) return n.error();
+      c.method = it->second.first;
+      c.params[it->second.second] = *n;
+      return c;
+    }
+    return usage_error("unknown output command");
+  }
+  if (cmd == "latency-mode" && !args.empty()) {
+    c.method = "engine.set_latency_mode";
+    c.params["mode"] = std::string(args[0]);
+    if (args.size() == 2) {
+      auto n = number(args[1]);
+      if (!n) return n.error();
+      c.params["ms"] = *n;
+    }
+    return c;
+  }
+  if (cmd == "quality") {
+    if (auto s = need(1); !s) return s.error();
+    c.method = "engine.set_resampler_quality";
+    c.params["quality"] = std::string(args[0]);
+    return c;
+  }
+  if (cmd == "calibrate" || cmd == "verify") {
+    Json devices = Json::array();
+    for (auto a : args) {
+      if (a == "--wait") {
+        c.wait_for_job = true;
+      } else {
+        devices.push_back(std::string(a));
+      }
+    }
+    if (cmd == "verify") {
+      if (devices.size() != 1) return usage_error("verify ID [--wait]");
+      c.method = "calibration.verify";
+      c.params["id"] = devices[0];
+    } else {
+      c.method = "calibration.start";
+      if (!devices.empty()) c.params["devices"] = devices;
+    }
+    return c;
+  }
+  if (cmd == "job" || cmd == "cancel") {
+    if (auto s = need(1); !s) return s.error();
+    auto n = number(args[0]);
+    if (!n || *n < 1) return usage_error("job ids are positive integers");
+    c.method = cmd == "job" ? "job.status" : "job.cancel";
+    c.params["job"] = static_cast<std::int64_t>(*n);
+    return c;
+  }
+  if (cmd == "scan") {
+    if (auto s = need(1); !s) return s.error();
+    if (args[0] != "on" && args[0] != "off") return usage_error("scan on|off");
+    c.method = "device.scan";
+    c.params["on"] = args[0] == "on";
+    return c;
+  }
+  if (cmd == "pair" || cmd == "trust" || cmd == "connect" || cmd == "disconnect" || cmd == "forget") {
+    if (auto s = need(1); !s) return s.error();
+    c.method = "device." + std::string(cmd);
+    c.params["address"] = std::string(args[0]);
+    return c;
+  }
+  if (cmd == "config" && !args.empty()) {
+    if (args[0] == "get" && args.size() == 1) return c.method = "config.get", c;
+    if (args[0] == "set" && args.size() >= 2) {
+      Json values = Json::object();
+      for (auto kv : args.subspan(1)) {
+        const auto dot = kv.find('.');
+        const auto eq = kv.find('=');
+        if (dot == std::string_view::npos || eq == std::string_view::npos || dot > eq) {
+          return usage_error("config set section.key=value");
+        }
+        const std::string section(kv.substr(0, dot));
+        const std::string_view rest = kv.substr(dot + 1);
+        auto one = key_values(std::span<const std::string_view>(&rest, 1));
+        if (!one) return one.error();
+        for (auto& [k, v] : one->items()) values[section][k] = v;
+      }
+      c.method = "config.set";
+      c.params["values"] = values;
+      return c;
+    }
+    return usage_error("config get | set section.key=value ...");
+  }
+  if (cmd == "call" && (args.size() == 1 || args.size() == 2)) {
+    c.method = std::string(args[0]);
+    if (args.size() == 2) {
+      const auto j = Json::parse(args[1], nullptr, false);
+      if (j.is_discarded() || !j.is_object()) return usage_error("call METHOD '{...}'");
+      c.params = j;
+    }
+    return c;
+  }
+  return usage_error("unknown command '" + std::string(cmd) + "'");
+}
+
+}  // namespace huysync::ctl

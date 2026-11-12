@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** Phase 10 in progress
+**Status:** Phase 11 in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks, PASS
 
@@ -12,7 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 10: Daemon and CLI
+Phase 11: Web UI
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -128,6 +128,16 @@ Built, each behind its own CMake option that switches off when its library is mi
 Tests: 12 unit + 2 integration (ALSA null PCM, incl. finding_18); hardware tests written for ALSA, BlueZ and
 PipeWire (label "hardware", not run).   Commit: git log "phase 9"
 
+### Phase 10: Daemon and CLI
+Built: huysyncd (composition root: backend selection auto|pipewire|alsa|fake, stores under XDG or given
+dirs, services, Unix socket + in-process event logger, signalfd shutdown, rtkit request per audio thread
+through the engine's on_thread_start hook, logfmt logger thread with journald priorities); huysyncctl
+(every API group, --json, calibrate/verify --wait, top [--once], diagnose [--out], exit codes 0/1/2/3).
+Tests: 3 unit + 4 integration (real daemon process with the fake backend on a temp socket: full scripted
+session incl. calibration against the fake room and profile save/load, client disconnecting mid-request,
+SIGTERM clean shutdown, CLI usage/absent daemon). Passes under all presets incl. ASan and TSan.
+Commit: git log "phase 10"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -148,6 +158,15 @@ PipeWire (label "hardware", not run).   Commit: git log "phase 9"
   is exactly the timeline position of the next device frame.
 - 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
   library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
+- 10: Signals are blocked first thing in main(), before the logger thread exists (found: SIGTERM was
+  delivered to the logger thread and killed the process), and read through a signalfd.
+- 10: Calibration waits up to 10 s for its outputs to lock before playing sweeps (found when a script
+  calibrated right after adding outputs).
+- 10: Job progress events are throttled to 5 % steps (they flooded the log every 20 ms).
+- 10: mlockall is not called: with the default RLIMIT_MEMLOCK it fails, and MCL_FUTURE can make later
+  allocations fail. All audio buffers are preallocated anyway. Revisit for appliance installs.
+- 10: FakeOutput has an opt-in mutex-guarded sound log (shared_log) so the fake-backend daemon's simulated
+  microphone can read it from the calibration job thread. Off in every real-time test.
 - 9: Backends take the injected Clock for timestamps before a stream runs (ALSA htstamp is 0 then);
   both are CLOCK_MONOTONIC on Linux.
 - 9: Test binaries run through `env -u LD_LIBRARY_PATH` (CMake CROSSCOMPILING_EMULATOR): this machine's

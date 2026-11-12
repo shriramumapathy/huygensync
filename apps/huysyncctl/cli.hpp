@@ -1,0 +1,31 @@
+// huysyncctl argument handling: turns a command line into one API request. Pure, so it is unit-tested.
+#pragma once
+
+#include <span>
+#include <string>
+#include <string_view>
+
+#include "huysync/api/protocol.hpp"
+
+namespace huysync::ctl {
+
+struct GlobalOptions {
+  std::string socket;
+  bool json = false;
+  double timeout_s = 10.0;
+};
+
+struct Command {
+  enum class Kind { kRequest, kTop, kDiagnose, kHelp } kind = Kind::kRequest;
+  std::string method;
+  api::Json params = api::Json::object();
+  bool wait_for_job = false;  // e.g. calibrate --wait: block until the job finishes
+  std::string out_file;       // diagnose --out
+};
+
+// Splits global options (--socket, --json, --timeout) from the command words.
+Result<GlobalOptions> parse_globals(std::span<const std::string_view> args, std::size_t& first_command);
+Result<Command> parse_command(std::span<const std::string_view> words);
+std::string usage();
+
+}  // namespace huysync::ctl

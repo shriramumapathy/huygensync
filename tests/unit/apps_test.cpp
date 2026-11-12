@@ -1,0 +1,70 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <vector>
+
+#include "cli.hpp"
+#include "logger.hpp"
+#include "options.hpp"
+
+using namespace huysync;
+
+namespace {
+template <typename F>
+auto parse(F f, std::vector<std::string_view> v) {
+  return f(std::span<const std::string_view>(v));
+}
+}  // namespace
+
+TEST_CASE("daemon options parse and reject", "[apps]") {
+  auto o = parse(daemon::parse_options,
+                 {"--backend", "fake", "--fake-devices", "5", "--socket", "/tmp/x.sock", "--http"});
+  REQUIRE(o.ok());
+  REQUIRE(o->backend == "fake");
+  REQUIRE(o->fake_devices == 5);
+  REQUIRE(o->http);
+  REQUIRE(o->http_port == 0);
+  REQUIRE(parse(daemon::parse_options, {"--http", "8080"})->http_port == 8080);
+  REQUIRE_FALSE(parse(daemon::parse_options, {"--backend", "oss"}).ok());
+  REQUIRE_FALSE(parse(daemon::parse_options, {"--fake-devices", "99"}).ok());
+  REQUIRE_FALSE(parse(daemon::parse_options, {"--socket"}).ok());
+  REQUIRE_FALSE(parse(daemon::parse_options, {"--frob"}).ok());
+}
+
+TEST_CASE("CLI commands map to API requests", "[apps]") {
+  auto cmd = [](std::vector<std::string_view> v) {
+    return ctl::parse_command(std::span<const std::string_view>(v));
+  };
+  REQUIRE(cmd({"status"})->method == "engine.status");
+  auto add = cmd({"group", "add", "fake-0", "120"});
+  REQUIRE(add->method == "group.add");
+  REQUIRE(add->params["latency_ms"] == 120.0);
+  auto sel = cmd({"source", "select", "tone", "frequency=440", "amplitude=0.1"});
+  REQUIRE(sel->params["params"]["frequency"] == 440.0);
+  auto mute = cmd({"output", "mute", "x", "on"});
+  REQUIRE(mute->params["muted"] == true);
+  auto cal = cmd({"calibrate", "a", "b", "--wait"});
+  REQUIRE(cal->wait_for_job);
+  REQUIRE(cal->params["devices"].size() == 2);
+  auto cfg = cmd({"config", "set", "engine.latency_mode=safe", "api.http=true"});
+  REQUIRE(cfg->params["values"]["engine"]["latency_mode"] == "safe");
+  REQUIRE(cfg->params["values"]["api"]["http"] == true);
+  REQUIRE(cmd({"pair", "AA:BB:CC:DD:EE:FF"})->method == "device.pair");
+  REQUIRE(cmd({"top", "--once"})->kind == ctl::Command::Kind::kTop);
+  REQUIRE(cmd({"call", "engine.status", "{}"})->method == "engine.status");
+  REQUIRE_FALSE(cmd({"output", "gain", "x", "loud"}).ok());
+  REQUIRE_FALSE(cmd({"output", "mute", "x", "maybe"}).ok());
+  REQUIRE_FALSE(cmd({"group", "add"}).ok());
+  REQUIRE_FALSE(cmd({"frobnicate"}).ok());
+  REQUIRE_FALSE(cmd({"call", "x", "[1]"}).ok());
+  std::size_t first = 0;
+  std::vector<std::string_view> g{"--json", "--socket", "/s", "status"};
+  REQUIRE(ctl::parse_globals(std::span<const std::string_view>(g), first)->json);
+  REQUIRE(first == 3);
+}
+
+TEST_CASE("log lines are structured and escaped", "[apps]") {
+  const auto line =
+      daemon::Logger::format(100, daemon::Level::kWarn, "device lost", {{"name", "Evil \"x\"\n"}}, false);
+  REQUIRE(line == "time=100 level=warn msg=\"device lost\" name=\"Evil \\\"x\\\"\\x0a\"\n");
+  REQUIRE(daemon::Logger::format(1, daemon::Level::kError, "x", {}, true).starts_with("<3>"));
+}

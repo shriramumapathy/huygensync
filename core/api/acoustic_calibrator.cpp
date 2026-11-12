@@ -38,6 +38,21 @@ Result<Json> AcousticCalibrator::run(JobContext& job, std::vector<DeviceId> devi
     for (const auto& o : engine_.outputs()) devices.push_back(o.id);
   }
   if (devices.empty()) return Error{ErrorCode::kInvalidArgument, "the group is empty"};
+  // Outputs that were just added are still priming; give them a moment to lock before measuring.
+  const TimePoint lock_deadline = clock_.now() + std::chrono::seconds(10);
+  auto all_playing = [&] {
+    for (const auto& id : devices) {
+      const auto o = engine_.output(id);
+      if (o && o->state != engine::OutputState::kLocked && o->state != engine::OutputState::kDegraded)
+        return false;
+    }
+    return true;
+  };
+  while (!all_playing() && clock_.now() < lock_deadline) {
+    if (job.cancelled()) return Error{ErrorCode::kCancelled, "calibration cancelled"};
+    job.progress(0.0, "waiting for outputs to lock");
+    idle_(std::chrono::milliseconds(50));
+  }
   auto mic = mic_();
   if (!mic) return mic.error();
   engine::CalibrationRun run(engine_, **mic, clock_, devices, plan);

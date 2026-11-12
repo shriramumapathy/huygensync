@@ -12,6 +12,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -42,6 +43,8 @@ enum class OutputState : std::uint8_t {
 };
 std::string_view to_string(OutputState s) noexcept;
 
+enum class ThreadRole : std::uint8_t { kOutput, kIngest, kSync, kSupervisor };
+
 struct EngineConfig {
   Frames ring_capacity{1 << 17};  // 2.7 s at 48 kHz: more than the largest group latency plus lead
   sync::LatencyMode latency_mode = sync::LatencyMode::kBalanced;
@@ -57,6 +60,9 @@ struct EngineConfig {
   sync::ControllerConfig controller{};
   sync::DllConfig dll{};
   bool deterministic = false;
+  // Called at the start of every engine thread, on that thread, before its loop. The daemon uses it to
+  // request real-time priority (rtkit); the engine never assumes it got any.
+  std::function<void(ThreadRole)> on_thread_start;
 };
 
 struct OutputSettings {

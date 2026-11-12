@@ -18,3 +18,11 @@ if(HUYSYNC_HAVE_ALSA)
     SOURCES alsa_null_test.cpp
     LINKS huysync_backend_alsa)
 endif()
+if(TARGET huysyncd AND TARGET huysyncctl)
+  huysync_test(integration_daemon LABEL integration TIMEOUT 600
+    SOURCES daemon_test.cpp
+    LINKS huysync_backend_posix)
+  target_compile_definitions(integration_daemon PRIVATE
+    HUYSYNCD="$<TARGET_FILE:huysyncd>" HUYSYNCCTL="$<TARGET_FILE:huysyncctl>")
+  add_dependencies(integration_daemon huysyncd huysyncctl)
+endif()

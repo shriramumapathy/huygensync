@@ -5,14 +5,15 @@
 // when it became sound (consumption time + downstream_latency), so tests measure real skew independently
 // of the engine's own estimates.
 // Thread-safety: the OutputDevice methods follow the interface rules. disconnect()/set_stalled() may be
-// called from any thread. The played-audio queries (sounding()) are for deterministic tests only, where
-// everything runs on one thread.
+// called from any thread. The played-audio queries (sounding()) are for deterministic tests, or for any
+// thread when shared_log is set.
 #pragma once
 
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <random>
 #include <vector>
@@ -46,6 +47,10 @@ struct FakeOutputConfig {
   std::vector<TimePoint> underrun_at;     // the device drops its queue at these times
   bool fail_open = false;
   std::shared_ptr<FakeOutputProbe> probe;
+  // Guard the sound log with a mutex so sounding() may be called from another thread while the device
+  // plays (the daemon's fake room). Off by default: a lock on the write path would make the fake
+  // unusable for the real-time checks.
+  bool shared_log = false;
 };
 
 class FakeOutput final : public device::OutputDevice {
@@ -94,6 +99,7 @@ class FakeOutput final : public device::OutputDevice {
   void note_call() noexcept;
 
   FakeOutputConfig config_;
+  mutable std::mutex log_mutex_;
   std::shared_ptr<FakeOutputProbe> probe_;
   util::Clock& clock_;
   double rate_;

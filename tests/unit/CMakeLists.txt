@@ -62,3 +62,8 @@ if(HUYSYNC_HAVE_PIPEWIRE)
     SOURCES backends/pipewire_logic_test.cpp
     LINKS huysync_backend_pipewire_logic)
 endif()
+if(TARGET huysyncd_lib)
+  huysync_test(unit_apps LABEL unit
+    SOURCES apps_test.cpp
+    LINKS huysyncd_lib huysyncctl_lib)
+endif()

@@ -1,0 +1,186 @@
+// huysyncctl: scriptable control of huysyncd over its Unix socket.
+// Exit codes: 0 success, 1 the daemon reported an error, 2 usage, 3 cannot reach the daemon.
+#include <cstdio>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "huysync/config/paths.hpp"
+
+#include "cli.hpp"
+#include "posix/unix_socket_transport.hpp"
+#include "render.hpp"
+
+namespace {
+
+using namespace huysync;
+using api::Json;
+
+class Session {
+ public:
+  Session(backends::posix::UnixSocketClient c, Duration timeout) : client_(std::move(c)), timeout_(timeout) {}
+
+  // Sends a request and returns its response, keeping any events that arrive meanwhile.
+  Result<Json> call(const std::string& method, const Json& params) {
+    const int id = next_id_++;
+    const Json req{{"jsonrpc", "2.0"},
+                   {"huysync", api::kProtocolVersion},
+                   {"id", id},
+                   {"method", method},
+                   {"params", params}};
+    if (auto s = client_.send(api::dump(req)); !s) return s.error();
+    for (;;) {
+      auto msg = client_.receive(timeout_);
+      if (!msg) return msg.error();
+      Json j = Json::parse(*msg, nullptr, false);
+      if (j.is_discarded()) continue;
+      if (j.contains("id") && j["id"] == id) return j;
+      events_.push_back(std::move(j));
+    }
+  }
+  // Next notification (event or telemetry).
+  Result<Json> next_notification(Duration timeout) {
+    if (!events_.empty()) {
+      Json j = std::move(events_.front());
+      events_.erase(events_.begin());
+      return j;
+    }
+    auto msg = client_.receive(timeout);
+    if (!msg) return msg.error();
+    Json j = Json::parse(*msg, nullptr, false);
+    if (j.is_discarded()) return Error{ErrorCode::kParse, "malformed message from the daemon"};
+    return j;
+  }
+
+ private:
+  backends::posix::UnixSocketClient client_;
+  Duration timeout_;
+  int next_id_ = 1;
+  std::vector<Json> events_;
+};
+
+std::string default_socket() {
+  auto paths = config::make_xdg_paths(config::process_environment());
+  if (!paths) return {};
+  return ((*paths)->runtime_dir() / "huysync.sock").string();
+}
+
+int report_error(const Json& response) {
+  const auto& e = response["error"];
+  std::fprintf(stderr, "error: %s: %s\n", e["data"].value("kind", "error").c_str(),
+               e.value("message", "").c_str());
+  return 1;
+}
+
+int wait_for_job(Session& s, const Json& start, const ctl::GlobalOptions& g) {
+  const auto job = start["result"]["job"];
+  for (;;) {
+    auto ev = s.next_notification(from_seconds(g.timeout_s));
+    if (!ev) {
+      std::fprintf(stderr, "error: %s while waiting for job %s\n", ev.error().describe().c_str(),
+                   job.dump().c_str());
+      return 1;
+    }
+    const auto& p = (*ev)["params"];
+    if ((*ev).value("method", "") != "event" || p.value("type", "") != "job" || p["job"] != job) continue;
+    const auto state = p.value("state", "");
+    if (state == "done") {
+      std::cout << (g.json ? api::dump(p["result"]) : ctl::render("calibration.report", p["result"])) << "\n";
+      return 0;
+    }
+    if (state == "failed" || state == "cancelled") {
+      std::fprintf(stderr, "error: job %s %s: %s\n", job.dump().c_str(), state.c_str(),
+                   p.value("message", "").c_str());
+      return 1;
+    }
+  }
+}
+
+int top(Session& s, bool once) {
+  auto sub = s.call("telemetry.subscribe", Json{{"rate_hz", 5}});
+  if (!sub) return 3;
+  if (sub->contains("error")) return report_error(*sub);
+  for (;;) {
+    auto n = s.next_notification(std::chrono::seconds(5));
+    if (!n) {
+      std::fprintf(stderr, "error: %s\n", n.error().describe().c_str());
+      return 3;
+    }
+    if ((*n).value("method", "") != "telemetry") continue;
+    if (!once) std::cout << "\x1b[H\x1b[2J";
+    std::cout << ctl::render_dashboard((*n)["params"]) << std::flush;
+    if (once) return 0;
+  }
+}
+
+int diagnose(Session& s, const std::string& out) {
+  Json bundle = Json::object();
+  for (const char* m :
+       {"engine.status", "device.list", "group.list", "config.get", "calibration.report", "source.list"}) {
+    auto r = s.call(m, Json::object());
+    bundle[m] = r ? *r : Json{{"error", r.error().describe()}};
+  }
+  Json frames = Json::array();
+  if (auto sub = s.call("telemetry.subscribe", Json{{"rate_hz", 10}}); sub && !sub->contains("error")) {
+    while (frames.size() < 10) {
+      auto n = s.next_notification(std::chrono::seconds(3));
+      if (!n) break;
+      if ((*n).value("method", "") == "telemetry") frames.push_back((*n)["params"]);
+    }
+  }
+  bundle["telemetry"] = frames;
+  const std::string text = bundle.dump(2, ' ', false, Json::error_handler_t::replace);
+  if (out.empty()) {
+    std::cout << text << "\n";
+  } else {
+    std::ofstream f(out);
+    f << text << "\n";
+    if (!f) {
+      std::fprintf(stderr, "error: cannot write %s\n", out.c_str());
+      return 1;
+    }
+    std::fprintf(stderr, "diagnostics written to %s\n", out.c_str());
+  }
+  return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  std::vector<std::string_view> args(argv + 1, argv + argc);
+  std::size_t first = 0;
+  auto g = ctl::parse_globals(args, first);
+  if (!g) {
+    std::fprintf(stderr, "huysyncctl: %s\n%s", g.error().message.c_str(), ctl::usage().c_str());
+    return 2;
+  }
+  auto cmd = ctl::parse_command(std::span<const std::string_view>(args).subspan(first));
+  if (!cmd) {
+    std::fprintf(stderr, "huysyncctl: %s\n%s", cmd.error().message.c_str(), ctl::usage().c_str());
+    return 2;
+  }
+  if (cmd->kind == ctl::Command::Kind::kHelp) {
+    std::fputs(ctl::usage().c_str(), stdout);
+    return 0;
+  }
+  const std::string path = g->socket.empty() ? default_socket() : g->socket;
+  auto client = backends::posix::UnixSocketClient::connect(path);
+  if (!client) {
+    std::fprintf(stderr, "huysyncctl: %s (is huysyncd running?)\n", client.error().message.c_str());
+    return 3;
+  }
+  Session s(std::move(client).value(), from_seconds(g->timeout_s));
+  if (cmd->kind == ctl::Command::Kind::kTop) return top(s, cmd->out_file == "once");
+  if (cmd->kind == ctl::Command::Kind::kDiagnose) return diagnose(s, cmd->out_file);
+
+  auto r = s.call(cmd->method, cmd->params);
+  if (!r) {
+    std::fprintf(stderr, "huysyncctl: %s\n", r.error().describe().c_str());
+    return 3;
+  }
+  if (r->contains("error")) return report_error(*r);
+  if (cmd->wait_for_job) return wait_for_job(s, *r, *g);
+  std::cout << (g->json ? api::dump((*r)["result"]) : ctl::render(cmd->method, (*r)["result"])) << "\n";
+  return 0;
+}

@@ -1,0 +1,92 @@
+#include "options.hpp"
+
+#include <charconv>
+
+namespace huysync::daemon {
+
+std::string usage() {
+  return "usage: huysyncd [options]\n"
+         "  --backend auto|pipewire|alsa|fake   output backend (default auto)\n"
+         "  --socket PATH                       control socket (default $XDG_RUNTIME_DIR/huysync.sock)\n"
+         "  --config-dir DIR                    config directory (default $XDG_CONFIG_HOME/huysync)\n"
+         "  --state-dir DIR                     state directory (default $XDG_STATE_HOME/huysync)\n"
+         "  --fake-devices N                    simulated outputs for --backend fake (1..16, default 3)\n"
+         "  --no-bluetooth                      do not connect to BlueZ\n"
+         "  --no-realtime                       do not request real-time priority\n"
+         "  --http [PORT]                       serve the web UI on 127.0.0.1 (0 or no PORT: pick one)\n"
+         "  --webui-dir DIR                     web UI files (default: installed location)\n"
+         "  --log-level debug|info|warn|error   (default info)\n"
+         "  --version, --help\n";
+}
+
+Result<Options> parse_options(std::span<const std::string_view> args) {
+  Options o;
+  auto value = [&](std::size_t& i, std::string_view flag) -> Result<std::string_view> {
+    if (i + 1 >= args.size()) return Error{ErrorCode::kInvalidArgument, std::string(flag) + " needs a value"};
+    return args[++i];
+  };
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    const auto a = args[i];
+    if (a == "--help" || a == "-h") {
+      o.help = true;
+    } else if (a == "--version") {
+      o.version = true;
+    } else if (a == "--backend") {
+      auto v = value(i, a);
+      if (!v) return v.error();
+      if (*v != "auto" && *v != "pipewire" && *v != "alsa" && *v != "fake") {
+        return Error{ErrorCode::kInvalidArgument, "unknown backend '" + std::string(*v) + "'"};
+      }
+      o.backend = *v;
+    } else if (a == "--socket") {
+      auto v = value(i, a);
+      if (!v) return v.error();
+      if (v->empty() || v->size() > 100)
+        return Error{ErrorCode::kInvalidArgument, "--socket path is empty or too long"};
+      o.socket = *v;
+    } else if (a == "--config-dir" || a == "--state-dir" || a == "--webui-dir") {
+      auto v = value(i, a);
+      if (!v) return v.error();
+      (a == "--config-dir"  ? o.config_dir
+       : a == "--state-dir" ? o.state_dir
+                            : o.webui_dir) = std::filesystem::path(*v);
+    } else if (a == "--fake-devices") {
+      auto v = value(i, a);
+      if (!v) return v.error();
+      int n = 0;
+      const auto [p, ec] = std::from_chars(v->data(), v->data() + v->size(), n);
+      if (ec != std::errc{} || p != v->data() + v->size() || n < 1 || n > 16) {
+        return Error{ErrorCode::kOutOfRange, "--fake-devices must be 1..16"};
+      }
+      o.fake_devices = n;
+    } else if (a == "--no-bluetooth") {
+      o.bluetooth = false;
+    } else if (a == "--no-realtime") {
+      o.realtime = false;
+    } else if (a == "--http") {
+      o.http = true;
+      o.http_port = 0;
+      if (i + 1 < args.size() && !args[i + 1].starts_with("--")) {
+        const auto v = args[++i];
+        int port = 0;
+        const auto [p, ec] = std::from_chars(v.data(), v.data() + v.size(), port);
+        if (ec != std::errc{} || p != v.data() + v.size() || port < 0 || port > 65535) {
+          return Error{ErrorCode::kOutOfRange, "--http port must be 0..65535"};
+        }
+        o.http_port = port;
+      }
+    } else if (a == "--log-level") {
+      auto v = value(i, a);
+      if (!v) return v.error();
+      if (*v != "debug" && *v != "info" && *v != "warn" && *v != "error") {
+        return Error{ErrorCode::kInvalidArgument, "unknown log level"};
+      }
+      o.log_level = *v;
+    } else {
+      return Error{ErrorCode::kInvalidArgument, "unknown option '" + std::string(a) + "'"};
+    }
+  }
+  return o;
+}
+
+}  // namespace huysync::daemon
