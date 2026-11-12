@@ -26,7 +26,8 @@ struct CalibrationSetup {
           backends::fake::RoomSource src;
           src.output = h.provider().last_created(o.id);
           src.distance_m = 2.0;
-          src.paths = {backends::fake::RoomPath{0ms, 0.5F}};
+          src.paths.assign(
+              1, backends::fake::RoomPath{0ms, 0.5F});  // GCC 13 -Warray-bounds false positive on ={x}
           cfg.sources.push_back(src);
         }
         return std::unique_ptr<device::CaptureDevice>(
