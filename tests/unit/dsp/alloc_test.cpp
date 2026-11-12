@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <memory>
 #include <vector>
 
 #include "huysync/dsp/output_chain.hpp"
@@ -9,6 +10,15 @@
 
 using namespace huysync;
 using namespace huysync::dsp;
+
+TEST_CASE("the allocation counter really counts", "[dsp]") {
+  // Without this, a broken counter would make every "no allocation" test pass vacuously.
+  test::arm_alloc_counter();
+  auto p = std::make_unique<std::vector<int>>(100, 1);
+  const std::size_t n = test::disarm_alloc_counter();
+  REQUIRE(p->size() == 100);
+  REQUIRE(n >= 1);  // optimisers may merge or elide some of the two allocations, never all of them
+}
 
 TEST_CASE("OutputChain render performs no allocation", "[dsp]") {
   for (auto q : {ResamplerQuality::kFast, ResamplerQuality::kBalanced, ResamplerQuality::kBest}) {
