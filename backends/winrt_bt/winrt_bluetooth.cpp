@@ -1,8 +1,13 @@
 // UNTESTED: written on Linux, never compiled locally.
 #include "winrt_bluetooth.hpp"
 
+#include <atomic>
+#include <functional>
 #include <map>
 #include <mutex>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 #include <winrt/Windows.Devices.Bluetooth.h>
 #include <winrt/Windows.Devices.Enumeration.h>

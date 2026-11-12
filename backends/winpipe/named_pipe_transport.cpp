@@ -10,6 +10,8 @@
 
 #include <atomic>
 #include <deque>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "huysync/api/protocol.hpp"

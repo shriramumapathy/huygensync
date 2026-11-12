@@ -35,6 +35,6 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
-        run: cmake --build build
+        run: cmake --build build -- -k 0   # report every error in one run
       - name: Unit and simulation tests
         run: ctest --test-dir build -L "unit|sim" --output-on-failure

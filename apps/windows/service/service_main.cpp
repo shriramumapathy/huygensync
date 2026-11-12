@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cstdio>
 #include <memory>
+#include <string>
 
 #include "huysync/api/acoustic_calibrator.hpp"
 #include "huysync/api/api_server.hpp"

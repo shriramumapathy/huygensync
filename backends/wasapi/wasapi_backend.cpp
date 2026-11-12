@@ -11,8 +11,11 @@
 #include <wrl/client.h>
 // clang-format on
 
+#include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <vector>
