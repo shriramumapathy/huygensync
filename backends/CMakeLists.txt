@@ -2,6 +2,11 @@
 find_package(PkgConfig QUIET)
 
 add_subdirectory(fake)
+add_subdirectory(wasapi)
+add_subdirectory(winrt_bt)
+if(WIN32)
+  add_subdirectory(winpipe)
+endif()
 if(UNIX)
   add_subdirectory(posix)
   # Where huysyncd finds the web UI files by default: the source tree for a build, overridden at install.

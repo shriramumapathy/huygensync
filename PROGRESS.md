@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** Phase 13 in progress
+**Status:** final checks in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks+packaging, PASS
 
@@ -12,7 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 13: Windows (written, not verified)
+After the last phase: clean-clone gate, README, docs/HANDOVER.md.
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -160,6 +160,18 @@ CHANGELOG.md. scripts/check_packaging.sh (now in the gate): install into a temp 
 build and run an external consumer via find_package(huysync), build the .deb (contents checked) and .rpm.
 Nothing installed on the system.   Commit: git log "phase 12"
 
+### Phase 13: Windows (written, not verified)
+Written: backends/wasapi (shared-mode event render, IAudioClock timing, MMDevice provider with
+IMMNotificationClient, default-capture and loopback capture), backends/winrt_bt (DeviceWatcher scan,
+PairAsync/UnpairAsync; connect reports unsupported), backends/winpipe (named-pipe transport with a
+current-user DACL, and client), apps/windows/service (service host + --console, MMCSS "Pro Audio" and COM
+MTA per engine thread), apps/windows/tray (API client + WinUI 3 window skeleton, built in Visual Studio),
+huysyncctl on Windows via the named pipe, docs/windows-virtual-audio-driver.md (design only), CI
+windows-latest job (configure, build, unit+sim tests). Every Windows file carries the UNTESTED header.
+Portable logic (endpoint classification, UTF-8/16, QPC/position conversion, BT address conversion) is
+compiled and unit-tested on Linux (4 tests). Linux builds compile no Windows source.
+Commit: git log "phase 13"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -180,6 +192,12 @@ Nothing installed on the system.   Commit: git log "phase 12"
   is exactly the timeline position of the next device frame.
 - 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
   library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
+- 13: MSVC builds use /W4 without /WX: the code has never met MSVC, and a warning should not hide the
+  first real compile result. GCC and Clang keep -Werror.
+- 13: On Windows, connecting A2DP speakers is left to Windows (they appear as WASAPI endpoints once
+  paired); the WinRT manager scans, pairs and forgets.
+- 13: The Windows service does not serve the web UI (the HTTP transport is POSIX sockets); the tray app is
+  the Windows UI, as in the architecture.
 - 12: libhuysync is shipped as static module libraries plus an INTERFACE umbrella target; core modules
   take warning flags as private compile options and private dependencies as BUILD_INTERFACE so the
   exported package carries no build-only targets.
@@ -273,6 +291,16 @@ Nothing installed on the system.   Commit: git log "phase 12"
   silence only).
 
 ## Written, not verified
+Windows (never compiled here; the CI windows-latest job has never been observed):
+- backends/wasapi/wasapi_backend.*, backends/winrt_bt/winrt_bluetooth.*, backends/winpipe/*,
+  apps/windows/service/service_main.cpp, apps/windows/tray/*, huysyncctl's Windows client path.
+- Checks a human must run on Windows: (1) the windows-latest CI job compiles; (2) `huysync-service
+  --console` starts and `huysyncctl status` answers over the pipe; (3) `huysyncctl devices` lists the
+  WASAPI endpoints with correct kinds; (4) adding two endpoints plays a tone in sync (`top` shows locked,
+  error < 1 ms); (5) `calibrate --wait` with the laptop mic; (6) `scan on` then `pair ADDRESS` on a
+  speaker; (7) loopback source plays system audio; (8) install as a service (`sc create`) and stop it
+  cleanly; (9) the tray app connects and shows telemetry.
+- The virtual audio driver: design notes only (docs/windows-virtual-audio-driver.md).
 - packaging/arch/PKGBUILD: never built with makepkg.
 - Web UI in a real browser beyond first render (WebSocket session, controls) - not observed.
 - backends/pipewire (output, provider, virtual sink + loopback): compiled, logic unit-tested, never run.

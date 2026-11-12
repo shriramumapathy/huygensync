@@ -26,7 +26,8 @@ jobs:
         run: ./scripts/gate.sh
 
   windows:
-    # UNTESTED: this job has never been observed from the development machine.
+    # UNTESTED: this job has never been observed from the development machine. It configures and compiles
+    # the Windows targets (WASAPI, WinRT Bluetooth, named pipe, service) and runs the portable unit tests.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,5 +36,5 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build
-      - name: Test
-        run: ctest --test-dir build -LE hardware --output-on-failure
+      - name: Unit and simulation tests
+        run: ctest --test-dir build -L "unit|sim" --output-on-failure

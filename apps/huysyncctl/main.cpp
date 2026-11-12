@@ -1,4 +1,4 @@
-// huysyncctl: scriptable control of huysyncd over its Unix socket.
+// huysyncctl: scriptable control of huysyncd over its Unix socket (or the service's named pipe on Windows).
 // Exit codes: 0 success, 1 the daemon reported an error, 2 usage, 3 cannot reach the daemon.
 #include <cstdio>
 #include <fstream>
@@ -9,17 +9,33 @@
 #include "huysync/config/paths.hpp"
 
 #include "cli.hpp"
-#include "posix/unix_socket_transport.hpp"
 #include "render.hpp"
+#if defined(_WIN32)
+#include "winpipe/named_pipe_transport.hpp"  // UNTESTED on Windows: never compiled locally
+#else
+#include "posix/unix_socket_transport.hpp"
+#endif
 
 namespace {
 
 using namespace huysync;
 using api::Json;
 
+#if defined(_WIN32)
+using ControlClient = backends::winpipe::NamedPipeClient;
+std::string default_socket() { return backends::winpipe::default_pipe_name(); }
+#else
+using ControlClient = backends::posix::UnixSocketClient;
+std::string default_socket() {
+  auto paths = config::make_xdg_paths(config::process_environment());
+  if (!paths) return {};
+  return ((*paths)->runtime_dir() / "huysync.sock").string();
+}
+#endif
+
 class Session {
  public:
-  Session(backends::posix::UnixSocketClient c, Duration timeout) : client_(std::move(c)), timeout_(timeout) {}
+  Session(ControlClient c, Duration timeout) : client_(std::move(c)), timeout_(timeout) {}
 
   // Sends a request and returns its response, keeping any events that arrive meanwhile.
   Result<Json> call(const std::string& method, const Json& params) {
@@ -54,17 +70,11 @@ class Session {
   }
 
  private:
-  backends::posix::UnixSocketClient client_;
+  ControlClient client_;
   Duration timeout_;
   int next_id_ = 1;
   std::vector<Json> events_;
 };
-
-std::string default_socket() {
-  auto paths = config::make_xdg_paths(config::process_environment());
-  if (!paths) return {};
-  return ((*paths)->runtime_dir() / "huysync.sock").string();
-}
 
 int report_error(const Json& response) {
   const auto& e = response["error"];
@@ -165,7 +175,7 @@ int main(int argc, char** argv) {
     return 0;
   }
   const std::string path = g->socket.empty() ? default_socket() : g->socket;
-  auto client = backends::posix::UnixSocketClient::connect(path);
+  auto client = ControlClient::connect(path);
   if (!client) {
     std::fprintf(stderr, "huysyncctl: %s (is huysyncd running?)\n", client.error().message.c_str());
     return 3;

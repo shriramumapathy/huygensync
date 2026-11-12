@@ -1,6 +1,8 @@
 # Warning flags for every first-party target. Third-party code fetched with FetchContent does not get them.
 if(MSVC)
-  set(HUYSYNC_WARNING_FLAGS /W4 /WX /permissive-)
+  # No /WX on MSVC: this code has never been compiled with it, and an unseen warning should not hide the
+  # first real build result. GCC and Clang keep -Werror.
+  set(HUYSYNC_WARNING_FLAGS /W4 /permissive- /utf-8)
 else()
   set(HUYSYNC_WARNING_FLAGS -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
 endif()

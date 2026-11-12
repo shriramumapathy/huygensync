@@ -22,6 +22,7 @@ huysync_test(unit_engine LABEL unit
   SOURCES engine/fetcher_test.cpp engine/engine_api_test.cpp engine/fakes_test.cpp engine/ingest_test.cpp
   LINKS huysync_engine huysync_backend_fake)
 target_include_directories(unit_engine PRIVATE ${PROJECT_SOURCE_DIR}/core/engine)
+if(UNIX)
 huysync_test(unit_engine_rt LABEL unit
   SOURCES engine/rt_test.cpp ${PROJECT_SOURCE_DIR}/tests/support/alloc_counter.cpp
           ${PROJECT_SOURCE_DIR}/tests/support/lock_counter.cpp
@@ -29,6 +30,7 @@ huysync_test(unit_engine_rt LABEL unit
 target_include_directories(unit_engine_rt PRIVATE ${PROJECT_SOURCE_DIR}/core/engine)
 if(CMAKE_CXX_FLAGS MATCHES "sanitize")
   target_compile_definitions(unit_engine_rt PRIVATE HUYSYNC_NO_LOCK_COUNTER)
+endif()
 endif()
 huysync_test(unit_api LABEL unit
   SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp
@@ -72,3 +74,6 @@ if(TARGET huysync_webui)
     SOURCES backends/http_parse_test.cpp
     LINKS huysync_webui)
 endif()
+huysync_test(unit_backend_windows_logic LABEL unit
+  SOURCES backends/windows_logic_test.cpp
+  LINKS huysync_backend_wasapi_logic huysync_backend_winrt_bt_logic)
