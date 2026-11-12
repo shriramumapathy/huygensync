@@ -18,6 +18,11 @@ function(huysync_test name)
   add_executable(${name} ${T_SOURCES})
   target_link_libraries(${name} PRIVATE Catch2::Catch2WithMain huysync_warnings ${T_LINKS})
   target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+  if(UNIX AND NOT APPLE)
+    # Tests run against the libraries they were linked with: an inherited LD_LIBRARY_PATH (for example a
+    # Nix profile's alsa-lib built against another glibc) would otherwise be loaded instead and crash.
+    set_target_properties(${name} PROPERTIES CROSSCOMPILING_EMULATOR "env;-u;LD_LIBRARY_PATH")
+  endif()
   catch_discover_tests(${name}
     DISCOVERY_MODE PRE_TEST
     TEST_PREFIX "${name}:"

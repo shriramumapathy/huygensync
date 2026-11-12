@@ -13,3 +13,8 @@ if(UNIX)
     target_compile_definitions(integration_sources PRIVATE HUYSYNC_TEST_FFMPEG)
   endif()
 endif()
+if(HUYSYNC_HAVE_ALSA)
+  huysync_test(integration_alsa LABEL integration
+    SOURCES alsa_null_test.cpp
+    LINKS huysync_backend_alsa)
+endif()

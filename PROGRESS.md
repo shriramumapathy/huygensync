@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** Phase 9 in progress
+**Status:** Phase 10 in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks, PASS
 
@@ -12,7 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 9: Linux backends
+Phase 10: Daemon and CLI
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -111,6 +111,23 @@ source).
 Tests: 6 unit + 5 integration (real pipes and loopback TCP) + 2 engine, incl. finding_02, finding_13,
 finding_19, click-free switching, FFmpeg decode.   Commit: git log "phase 8"
 
+### Phase 9: Linux backends
+Built, each behind its own CMake option that switches off when its library is missing:
+- ALSA (huysync_backend_alsa): hw: playback and capture, RAII PCM, poll + eventfd wait with timeout, one
+  snd_pcm_status per wake (delay + monotonic htstamp), negotiated parameters read back, xrun recovery,
+  provider enumerating cards. COMPILED; RUN against the ALSA "null" PCM (no sound); real cards UNVERIFIED.
+- BlueZ (huysync_backend_bluez): sd-bus BluetoothManager (GetManagedObjects, Pair/Trust/Connect/Disconnect/
+  RemoveDevice/discovery, change signals, MediaTransport1.Delay). COMPILED; parsing tested with recorded
+  payloads; never connected to the system bus here: UNVERIFIED.
+- BlueALSA (huysync_backend_bluealsa): raw bluealsa PCM type via a validated ALSA config, on the ALSA
+  backend. COMPILED; config builder tested; UNVERIFIED.
+- PipeWire (huysync_backend_pipewire): sink enumeration and change notifications, one pinned pw_stream per
+  sink fed through a lock-free ring, timing from pw_stream_get_time_n, "HuygenSync" virtual sink + monitor
+  capture as the loopback source. COMPILED; pure logic tested; never run against PipeWire: UNVERIFIED.
+- posix: (from phase 5/6) Unix socket transport, durable filesystem: run in integration tests.
+Tests: 12 unit + 2 integration (ALSA null PCM, incl. finding_18); hardware tests written for ALSA, BlueZ and
+PipeWire (label "hardware", not run).   Commit: git log "phase 9"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -131,6 +148,15 @@ finding_19, click-free switching, FFmpeg decode.   Commit: git log "phase 8"
   is exactly the timeline position of the next device frame.
 - 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
   library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
+- 9: Backends take the injected Clock for timestamps before a stream runs (ALSA htstamp is 0 then);
+  both are CLOCK_MONOTONIC on Linux.
+- 9: Test binaries run through `env -u LD_LIBRARY_PATH` (CMake CROSSCOMPILING_EMULATOR): this machine's
+  shell exports LD_LIBRARY_PATH to a Nix alsa-lib built against another glibc, which crashed ALSA-linked
+  tests. Tests now use the libraries they were linked with.
+- 9: The PipeWire output asks PipeWire for the sink's rate and lets it convert other formats; it pins the
+  stream to its sink (node.dont-reconnect) because an automatic move would break sync.
+- 9: C macros with compound literals (SD_BUS_ERROR_NULL, SPA_POD_BUILDER_INIT) are replaced by C++
+  equivalents; Clang rejects them under -Wpedantic.
 - 8: Source switching is a 10 ms fade-out then a 10 ms fade-in, not an overlapping crossfade: it is
   click-free (tested) and needs no second source pulled in parallel. Recorded as a simplification.
 - 8: The network source declares its format up front and rejects senders with any other format; the
@@ -187,8 +213,18 @@ finding_19, click-free switching, FFmpeg decode.   Commit: git log "phase 8"
   accepts space, '=' or ',' separators. Needs one real cache file to confirm.
 
 ## Needs a human
+- The shell environment on this machine sets LD_LIBRARY_PATH to /nix/store/...-alsa-lib-1.2.16.1/lib, built
+  against a different glibc; ALSA-linked programs (including huysyncd) crash with "undefined symbol
+  __pointer_chk_guard" when it is set. Tests unset it; run the daemon with `env -u LD_LIBRARY_PATH` or fix
+  the profile.
+- Run the hardware tests by hand: `ctest --preset debug -L hardware` (ALSA card, BlueZ, PipeWire; plays
+  silence only).
 
 ## Written, not verified
+- backends/pipewire (output, provider, virtual sink + loopback): compiled, logic unit-tested, never run.
+- backends/bluez (sd-bus manager): compiled, parsing unit-tested, never connected to a bus.
+- backends/bluealsa: compiled, config tested, never opened.
+- backends/alsa on real cards (only the null PCM was exercised).
 
 ## Dependencies
 - Catch2 v3.7.1 (BSL-1.0), tests only, FetchContent.
@@ -196,4 +232,6 @@ finding_19, click-free switching, FFmpeg decode.   Commit: git log "phase 8"
 - toml++ v3.4.0 (MIT), header-only, FetchContent, used by huysync_config.
 - FFmpeg libavformat/libavcodec/libavutil/libswresample (LGPL-2.1+), system packages, dynamically linked
   only into huysync_source_ffmpeg (optional, never part of libhuysync).
+- alsa-lib (LGPL-2.1), libpipewire (MIT), libsystemd/sd-bus (LGPL-2.1): system libraries, dynamically
+  linked only by the backend libraries (not compiled into libhuysync's core).
 - libsamplerate (BSD-2-Clause), optional, system package, only in huysync_backend_samplerate.

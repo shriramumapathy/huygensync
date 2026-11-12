@@ -42,3 +42,23 @@ huysync_test(unit_calibration LABEL unit
 huysync_test(unit_sources LABEL unit
   SOURCES sources/wav_test.cpp sources/network_protocol_test.cpp
   LINKS huysync_sources)
+if(HUYSYNC_HAVE_ALSA)
+  huysync_test(unit_backend_alsa LABEL unit
+    SOURCES backends/alsa_logic_test.cpp
+    LINKS huysync_backend_alsa)
+endif()
+if(HUYSYNC_HAVE_BLUEZ)
+  huysync_test(unit_backend_bluez LABEL unit
+    SOURCES backends/bluez_logic_test.cpp
+    LINKS huysync_backend_bluez)
+endif()
+if(TARGET huysync_backend_bluealsa)
+  huysync_test(unit_backend_bluealsa LABEL unit
+    SOURCES backends/bluealsa_test.cpp
+    LINKS huysync_backend_bluealsa)
+endif()
+if(HUYSYNC_HAVE_PIPEWIRE)
+  huysync_test(unit_backend_pipewire LABEL unit
+    SOURCES backends/pipewire_logic_test.cpp
+    LINKS huysync_backend_pipewire_logic)
+endif()
