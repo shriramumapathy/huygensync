@@ -1,5 +1,7 @@
 # HuygenSync
 
+[![ci](https://github.com/shriramumapathy/huygensync/actions/workflows/ci.yml/badge.svg)](https://github.com/shriramumapathy/huygensync/actions/workflows/ci.yml)
+
 *An odd sympathy between speakers.*
 
 HuygenSync plays one audio stream on several speakers at once and keeps them in time with each other. The
@@ -11,8 +13,9 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
 
 > **Status: implemented, not yet run on real speakers.** Every part of the design is built and tested
 > against simulated devices, a simulated room and loopback sockets. Nothing has been played through a real
-> speaker, Bluetooth link or PipeWire graph yet, and the Windows code has never been compiled. The table in
-> "What works today" says exactly which is which; `docs/HANDOVER.md` lists what to try first.
+> speaker, Bluetooth link or PipeWire graph yet. The Windows code compiles in CI and its core tests pass
+> there, but it has never run against Windows audio. The table in "What works today" says exactly which is
+> which; `docs/HANDOVER.md` lists what to try first.
 
 ## What works today
 
@@ -28,7 +31,7 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
 | ALSA backend | Exercised against the ALSA null device only |
 | PipeWire, BlueZ, BlueALSA backends; capture/loopback sources | Compiled, logic unit-tested, never run |
 | Packaging (.deb, .rpm, CMake package, systemd user unit, man pages) | Built and inspected; not installed |
-| Windows (WASAPI, WinRT Bluetooth, service, tray app) | Written only; never compiled |
+| Windows (WASAPI, WinRT Bluetooth, service, tray app) | Compiles in CI (MSVC); core tests pass on Windows; never run against Windows audio |
 
 ## What it does
 
@@ -55,7 +58,8 @@ The full design is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Building
 
-Requirements: a C++20 compiler (GCC 11+ or Clang 14+), CMake 3.22+, Ninja recommended.
+Requirements: a C++20 compiler, CMake 3.22+, Ninja recommended. CI builds with GCC 13, Clang 18 and MSVC
+(Visual Studio 2022); development used GCC 15 and Clang 21. Older compilers may work but are not tested.
 
 ```sh
 cmake --preset release
@@ -72,6 +76,15 @@ they are not:
 | PipeWire | `libpipewire-0.3-dev` |
 | BlueZ over D-Bus | `libsystemd-dev` |
 | File decoding beyond WAV | `libavformat-dev libavcodec-dev libswresample-dev` |
+
+On Windows (from a Visual Studio 2022 developer prompt), the Windows backends and `huysync-service` are
+built automatically:
+
+```bat
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build -L "unit|sim"
+```
 
 ## Trying it without any hardware
 
@@ -132,12 +145,16 @@ and failures, and a virtual clock drives them, so sync behaviour is checked dete
 
 Tests labelled `hardware` need real speakers and are not part of the default run.
 
+Every push runs the same gate on GitHub Actions (Ubuntu 24.04, GCC and Clang) plus a Windows build with
+MSVC that runs the unit and simulation tests. Formatting is pinned to clang-format 21
+(`.clang-format-version`); `./scripts/check_format.sh --fix` reformats.
+
 ## Platform support
 
 | Platform | State |
 | --- | --- |
 | Linux (laptop or desktop, PipeWire or ALSA) | Primary target; built and tested here, not yet on real speakers |
-| Windows 10 and 11 | Code written against the same core; never compiled (a CI job exists, never observed) |
+| Windows 10 and 11 | Compiles in CI with MSVC and the core tests pass there; not yet run on a Windows machine with speakers |
 
 ## Documents
 

@@ -13,4 +13,7 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - Persistence: TOML config and profiles, JSON device database, atomic writes.
 - Sources: WAV, FFmpeg (optional), pipe/stdin, authenticated network source, capture and loopback.
 - Linux backends: ALSA, PipeWire, BlueZ over D-Bus, BlueALSA (compiled; see PROGRESS.md for what ran).
-- Windows: backends and app skeleton written, never compiled locally.
+- Windows: WASAPI, WinRT Bluetooth and named-pipe backends, service and tray client. Compiled with MSVC in
+  CI, where the unit and simulation tests pass; never run against Windows audio or Bluetooth.
+- CI: GitHub Actions runs the full gate (GCC and Clang, all sanitizers, packaging, layering and format
+  checks) and the Windows build and tests on every push.

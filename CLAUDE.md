@@ -176,7 +176,7 @@ cmake --preset asan    && cmake --build --preset asan    && ctest --preset asan 
 cmake --preset tsan    && cmake --build --preset tsan    && ctest --preset tsan    -LE hardware   # ThreadSanitizer
 cmake --preset release && cmake --build --preset release && ctest --preset release -LE hardware
 ./scripts/check_layering.sh     # core includes no platform headers; no backend named in core
-./scripts/check_format.sh       # clang-format clean (skip with a note if clang-format is not installed)
+./scripts/check_format.sh       # clang-format 21 clean (skips with a note if version 21 is not installed)
 ```
 
 If a tool is not installed (a sanitizer runtime, `clang-tidy`), run what is available, record what was

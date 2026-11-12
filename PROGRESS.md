@@ -1,14 +1,16 @@
 # Progress
 
-**Status:** all phases done (2026-11-12). Built and tested against fakes; not yet run on real speakers; Windows never compiled.
+**Status:** all phases done (2026-11-12). Built and tested against fakes; not yet run on real speakers.
+CI green on GitHub: the full gate on Ubuntu 24.04 with GCC and with Clang; MSVC build of every Windows target
+with warnings as errors, and the unit and simulation tests run on Windows.
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
-**Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks+packaging, PASS
+**Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks+packaging, PASS (local and CI)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
 Present: GCC 15.2, Clang 21.1, CMake 4.2, Ninja, pkg-config, git, ASan/UBSan/TSan runtimes, clang-format,
 clang-tidy, ALSA, PipeWire and sd-bus headers, FFmpeg libraries, libsamplerate, Firefox (snap), dpkg-dev, rpm.
-Missing: nothing.   Push to remote: not configured (commits stay local).
+Missing: nothing.   Push to remote: origin = https://github.com/shriramumapathy/huygensync.git added 2026-11-12; push works (gh credentials with workflow scope); main pushed 2026-11-12.
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
@@ -172,6 +174,23 @@ Portable logic (endpoint classification, UTF-8/16, QPC/position conversion, BT a
 compiled and unit-tested on Linux (4 tests). Linux builds compile no Windows source.
 Commit: git log "phase 13"
 
+### After the phases: continuous integration on GitHub
+Remote: https://github.com/shriramumapathy/huygensync (branch main). The first CI runs found what this
+machine could not show; all of it is fixed in one commit ("ci: make the GitHub workflow pass"):
+- Windows, compiled for the first time: clang-format had sorted Windows SDK headers out of dependency
+  order, and some files lacked standard includes MSVC does not pull in transitively. Every Windows target
+  (WASAPI, WinRT Bluetooth, named pipe, huysync-service.exe, huysyncctl.exe, the tray client library) now
+  compiles with /W4 /WX, and the 153 unit and simulation tests pass on windows-latest. Compiling is not
+  running: nothing has touched Windows audio or Bluetooth.
+- Ubuntu 24.04 toolchain (GCC 13, Clang 18, PipeWire 1.0): PipeWire macros use GNU statement expressions
+  (that one Clang warning is disabled for the PipeWire target only); GCC 13 -Warray-bounds false positives
+  in three initializer-list assignments; Clang's TSan runtime defines operator new statically, so sanitizer
+  builds count allocations through the sanitizer malloc hook (a self-check test proves the counter counts).
+- A real race in JobManager: a fast job's "queued" event could be emitted after its "done" event and
+  overwrite it. Exposed by TSan scheduling in the local gate; fixed, and the test passed 30 repeat runs.
+- Formatting is pinned to clang-format 21 (`.clang-format-version`); CI installs 21 from PyPI so the format
+  check runs there too. Locally it skips with a note if another version is installed.
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -192,8 +211,9 @@ Commit: git log "phase 13"
   is exactly the timeline position of the next device frame.
 - 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
   library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
-- 13: MSVC builds use /W4 without /WX: the code has never met MSVC, and a warning should not hide the
-  first real compile result. GCC and Clang keep -Werror.
+- 13 (revised after CI): MSVC builds use /W4 /WX like -Werror elsewhere. C4324 (padding from our
+  deliberate alignas(64)) is disabled and _CRT_SECURE_NO_WARNINGS is defined (C4996 on getenv); both were
+  the only warnings MSVC reported.
 - 13: On Windows, connecting A2DP speakers is left to Windows (they appear as WASAPI endpoints once
   paired); the WinRT manager scans, pairs and forgets.
 - 13: The Windows service does not serve the web UI (the HTTP transport is POSIX sockets); the tray app is
@@ -274,6 +294,8 @@ Commit: git log "phase 13"
 - 3: Balanced sinc widened from 24 taps/beta 6.5 to 32/8.0 after the SNR test measured 75 dB at drift ratios.
 - final: the clean-clone gate must run on disk: /tmp here is a 5.4 GB tmpfs and five build trees (4.2 GB)
   filled it (ar and cpack failed with I/O errors, not code errors). It now runs in build/clean-clone.
+- ci: clang-format output differs between major versions, so the version is pinned (21) and the check
+  skips with a note rather than failing on another version.
 - 0: Catch2 v3 over doctest: richer matchers and generators; test-only, BSL-1.0.
 - 0: clang-tidy config is provided but not part of the gate (CLAUDE.md gate does not list it); run by hand.
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
@@ -295,10 +317,11 @@ Commit: git log "phase 13"
   silence only).
 
 ## Written, not verified
-Windows (never compiled here; the CI windows-latest job has never been observed):
+Windows (compiled by the windows-latest CI job, unit+sim tests pass there; never run against Windows
+audio or Bluetooth):
 - backends/wasapi/wasapi_backend.*, backends/winrt_bt/winrt_bluetooth.*, backends/winpipe/*,
   apps/windows/service/service_main.cpp, apps/windows/tray/*, huysyncctl's Windows client path.
-- Checks a human must run on Windows: (1) the windows-latest CI job compiles; (2) `huysync-service
+- Checks a human must run on Windows: (1) [done: CI compiles and runs the core tests]; (2) `huysync-service
   --console` starts and `huysyncctl status` answers over the pipe; (3) `huysyncctl devices` lists the
   WASAPI endpoints with correct kinds; (4) adding two endpoints plays a tone in sync (`top` shows locked,
   error < 1 ms); (5) `calibrate --wait` with the laptop mic; (6) `scan on` then `pair ADDRESS` on a

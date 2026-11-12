@@ -1,6 +1,7 @@
 # HuygenSync for Windows: tray app (skeleton)
 
-UNTESTED: written on Linux, never compiled locally.
+UNTESTED: written on Linux, never compiled locally. `TrayClient.*` compiles in the Windows CI job; the
+XAML window is not built by CMake and has never been compiled.
 
 A WinUI 3 desktop app that talks to `huysync-service` over the named pipe `\\.\pipe\huysync-<user>`, using
 the same JSON protocol as `huysyncctl` (see `include/huysync/api/protocol.hpp`). It contains no engine
