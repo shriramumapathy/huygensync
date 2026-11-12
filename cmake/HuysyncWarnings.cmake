@@ -1,8 +1,11 @@
 # Warning flags for every first-party target. Third-party code fetched with FetchContent does not get them.
 if(MSVC)
-  # No /WX on MSVC: this code has never been compiled with it, and an unseen warning should not hide the
-  # first real build result. GCC and Clang keep -Werror.
-  set(HUYSYNC_WARNING_FLAGS /W4 /permissive- /utf-8)
+  # Warnings are errors on every compiler. The two MSVC reports that are not defects are disabled:
+  # C4324: "structure was padded due to alignment specifier" is the point of our alignas(64) cache-line
+  # separation in the lock-free structures, not a mistake.
+  set(HUYSYNC_WARNING_FLAGS /W4 /WX /permissive- /utf-8 /wd4324)
+  # C4996 for getenv and similar CRT functions: their portable standard forms are used deliberately.
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
 else()
   set(HUYSYNC_WARNING_FLAGS -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror)
 endif()

@@ -19,9 +19,17 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build clang clang-format clang-tidy pkg-config \
+          sudo apt-get install -y ninja-build clang clang-tidy pkg-config \
             libasound2-dev libpipewire-0.3-dev libsystemd-dev libsamplerate0-dev \
             libavformat-dev libavcodec-dev libavutil-dev libswresample-dev dpkg-dev rpm
+      - name: Install clang-format 21
+        # The formatting is pinned to clang-format 21 (.clang-format-version); Ubuntu 24.04 ships 18, which
+        # formats differently. PyPI's clang-format wheels track LLVM releases.
+        run: |
+          pipx install "clang-format>=21,<22"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Check clang-format version
+        run: clang-format --version | grep -q "version 21" || { clang-format --version; exit 1; }
       - name: Gate
         run: ./scripts/gate.sh
 
@@ -35,6 +43,6 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
-        run: cmake --build build
+        run: cmake --build build -- -k 0   # report every error in one run
       - name: Unit and simulation tests
         run: ctest --test-dir build -L "unit|sim" --output-on-failure

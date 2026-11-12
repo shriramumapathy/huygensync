@@ -152,7 +152,8 @@ TEST_CASE("a reflection 6 dB louder than the direct path does not win", "[sim][c
 TEST_CASE("low SNR, a silent speaker or a clipped recording are rejected", "[sim][calibration]") {
   SECTION("silent speaker") {
     CalRig c(3);
-    c.mic_cfg.sources[1].paths = {RoomPath{0ms, 0.0F}};
+    c.mic_cfg.sources[1].paths.assign(1,
+                                      RoomPath{0ms, 0.0F});  // GCC 13 -Warray-bounds false positive on ={x}
     c.rig.ramp_source();
     c.rig.start();
     c.rig.run_for(5s);
