@@ -1,0 +1,165 @@
+#include "fake/fake_provider.hpp"
+
+namespace huysync::backends::fake {
+
+std::vector<device::DeviceInfo> FakeProvider::enumerate() {
+  const std::lock_guard lock(mutex_);
+  std::vector<device::DeviceInfo> v;
+  for (const auto& [id, c] : configs_) v.push_back(c.info);
+  return v;
+}
+
+device::Subscription FakeProvider::on_change(device::DeviceCallback cb) {
+  const std::lock_guard lock(mutex_);
+  const int key = next_cb_++;
+  callbacks_[key] = std::move(cb);
+  return device::Subscription([this, key] {
+    const std::lock_guard l(mutex_);
+    callbacks_.erase(key);
+  });
+}
+
+std::unique_ptr<device::OutputDevice> FakeProvider::create(const DeviceId& id) {
+  const std::lock_guard lock(mutex_);
+  const auto it = configs_.find(id);
+  if (it == configs_.end()) return nullptr;
+  auto out = std::make_unique<FakeOutput>(it->second, clock_);
+  created_[id] = out.get();
+  return out;
+}
+
+FakeOutput* FakeProvider::last_created(const DeviceId& id) {
+  const std::lock_guard lock(mutex_);
+  const auto it = created_.find(id);
+  return it == created_.end() ? nullptr : it->second;
+}
+
+void FakeProvider::add(FakeOutputConfig config) {
+  std::vector<device::DeviceCallback> cbs;
+  const device::DeviceInfo info = config.info;
+  {
+    const std::lock_guard lock(mutex_);
+    configs_[info.id] = std::move(config);
+    for (const auto& [k, cb] : callbacks_) cbs.push_back(cb);
+  }
+  for (const auto& cb : cbs) cb(device::DeviceChange::kAdded, info);
+}
+
+void FakeProvider::remove(const DeviceId& id) {
+  std::vector<device::DeviceCallback> cbs;
+  device::DeviceInfo info;
+  {
+    const std::lock_guard lock(mutex_);
+    const auto it = configs_.find(id);
+    if (it == configs_.end()) return;
+    info = it->second.info;
+    configs_.erase(it);
+    created_.erase(id);
+    for (const auto& [k, cb] : callbacks_) cbs.push_back(cb);
+  }
+  for (const auto& cb : cbs) cb(device::DeviceChange::kRemoved, info);
+}
+
+std::vector<device::BluetoothDevice> FakeBluetooth::devices() {
+  const std::lock_guard lock(mutex_);
+  std::vector<device::BluetoothDevice> v;
+  for (const auto& [id, d] : known_) v.push_back(d);
+  return v;
+}
+
+Result<std::uint64_t> FakeBluetooth::request(device::BluetoothOp op, const DeviceId& address,
+                                             device::BluetoothCallback cb) {
+  const bool scan = op == device::BluetoothOp::kScanStart || op == device::BluetoothOp::kScanStop;
+  if (!scan && !device::is_valid_bluetooth_address(address.str())) {
+    return Error{ErrorCode::kInvalidArgument, "malformed Bluetooth address"};
+  }
+  const std::lock_guard lock(mutex_);
+  const std::uint64_t id = next_job_++;
+  jobs_.push_back(Job{id, op, address, std::move(cb)});
+  return id;
+}
+
+device::Subscription FakeBluetooth::on_change(std::function<void()> cb) {
+  const std::lock_guard lock(mutex_);
+  const int key = next_cb_++;
+  callbacks_[key] = std::move(cb);
+  return device::Subscription([this, key] {
+    const std::lock_guard l(mutex_);
+    callbacks_.erase(key);
+  });
+}
+
+void FakeBluetooth::add_nearby(device::BluetoothDevice d) {
+  const std::lock_guard lock(mutex_);
+  nearby_.push_back(std::move(d));
+}
+
+void FakeBluetooth::fail_next(device::BluetoothOp op, std::string message) {
+  const std::lock_guard lock(mutex_);
+  failures_[op] = std::move(message);
+}
+
+std::size_t FakeBluetooth::run_pending() {
+  std::vector<Job> jobs;
+  std::vector<std::pair<device::BluetoothCallback, device::BluetoothEvent>> events;
+  std::vector<std::function<void()>> changed;
+  {
+    const std::lock_guard lock(mutex_);
+    jobs.swap(jobs_);
+    for (auto& j : jobs) {
+      device::BluetoothEvent ev{j.id, j.op, j.address, device::BluetoothEvent::Phase::kDone, {}};
+      if (auto f = failures_.find(j.op); f != failures_.end()) {
+        ev.phase = device::BluetoothEvent::Phase::kFailed;
+        ev.message = f->second;
+        failures_.erase(f);
+      } else {
+        using Op = device::BluetoothOp;
+        auto it = known_.find(j.address);
+        const bool needs_known = j.op != Op::kScanStart && j.op != Op::kScanStop;
+        if (needs_known && it == known_.end()) {
+          ev.phase = device::BluetoothEvent::Phase::kFailed;
+          ev.message = "device not found";
+        } else {
+          switch (j.op) {
+            case Op::kScanStart:
+              scanning_ = true;
+              for (const auto& d : nearby_) known_.emplace(d.address, d);
+              break;
+            case Op::kScanStop:
+              scanning_ = false;
+              break;
+            case Op::kPair:
+              it->second.paired = true;
+              break;
+            case Op::kTrust:
+              it->second.trusted = true;
+              break;
+            case Op::kConnect:
+              if (!it->second.paired) {
+                ev.phase = device::BluetoothEvent::Phase::kFailed;
+                ev.message = "not paired";
+              } else {
+                it->second.connected = true;
+              }
+              break;
+            case Op::kDisconnect:
+              it->second.connected = false;
+              break;
+            case Op::kRemove:
+              known_.erase(it);
+              break;
+          }
+        }
+      }
+      if (j.cb) events.emplace_back(j.cb, ev);
+    }
+    for (const auto& [k, cb] : callbacks_) changed.push_back(cb);
+  }
+  for (auto& [cb, ev] : events) cb(ev);
+  if (!jobs.empty()) {
+    for (auto& cb : changed) cb();
+  }
+  return jobs.size();
+}
+
+}  // namespace huysync::backends::fake

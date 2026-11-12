@@ -1,0 +1,66 @@
+// Internal: the state one output shares with the sync thread and the control side. Holds only lock-free
+// structures and atomics; it never holds the device, so the sync thread can keep it alive past removal.
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string>
+
+#include "huysync/dsp/output_chain.hpp"
+#include "huysync/engine/engine.hpp"
+#include "huysync/sync/timing_model.hpp"
+#include "huysync/util/mailbox.hpp"
+#include "huysync/util/seqlock.hpp"
+
+namespace huysync::engine::detail {
+
+// Published by control, read by ingest, sync and outputs.
+struct ScheduleState {
+  bool started = false;
+  std::int64_t origin_ns = 0;
+  std::int64_t group_latency_ns = 0;
+};
+
+inline sync::Schedule to_schedule(const ScheduleState& s) {
+  return sync::Schedule{TimePoint{Duration{s.origin_ns}}, Duration{s.group_latency_ns}};
+}
+
+// Sync thread -> output thread.
+struct SyncCommand {
+  double trim = 0.0;
+  double seek_frames = 0.0;
+  std::uint64_t seek_seq = 0;  // a seek is applied once, when this exceeds the output's ack
+};
+
+// Sync thread -> status readers.
+struct SyncStatus {
+  bool valid = false;
+  double error_ms = 0.0;
+  double trim = 0.0;
+  std::uint64_t resyncs = 0;
+};
+
+struct OutputChannel {
+  OutputChannel(DeviceId device_id, std::string device_name, Duration latency, const dsp::ChainParams& p)
+      : id(std::move(device_id)), name(std::move(device_name)), params(p), latency_ns(latency.count()) {}
+
+  const DeviceId id;
+  const std::string name;
+  util::SeqLock<sync::OutputTiming> timing;
+  util::Mailbox<SyncCommand> command;
+  util::Mailbox<dsp::ChainParams> params;
+  util::SeqLock<SyncStatus> sync_status;
+  std::atomic<OutputState> state{OutputState::kOpening};
+  std::atomic<std::int64_t> latency_ns;
+  std::atomic<std::uint32_t> device_rate{0};
+  std::atomic<std::uint64_t> reconnects{0};
+  std::atomic<bool> retired{false};
+
+  // Moves state from `from` to `to` only if it is still `from` (never overwrites Lost from sync).
+  bool transition(OutputState from, OutputState to) noexcept {
+    return state.compare_exchange_strong(from, to, std::memory_order_acq_rel);
+  }
+};
+
+}  // namespace huysync::engine::detail

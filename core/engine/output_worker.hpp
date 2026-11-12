@@ -1,0 +1,89 @@
+// Internal: one output's audio loop. wait for the device -> read its timing -> update the DLL -> pick up
+// parameters and sync commands -> render exactly enough frames to refill the buffer target -> write ->
+// publish timing. On a write error or no progress for lost_timeout it parks in Lost and does nothing until
+// the supervisor has reopened the device.
+// Thread-safety: step()/run() on the output thread only. open() only while parked or before the thread
+// starts. resume()/wake() from any thread. Real-time safe: step().
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <stop_token>
+#include <vector>
+
+#include "huysync/device/output_device.hpp"
+#include "huysync/dsp/output_chain.hpp"
+#include "huysync/sync/delay_locked_loop.hpp"
+#include "huysync/timeline/timeline_ring.hpp"
+#include "huysync/util/clock.hpp"
+
+#include "output_channel.hpp"
+#include "timeline_fetcher.hpp"
+
+namespace huysync::engine::detail {
+
+struct WorkerConfig {
+  Duration period{};
+  Duration buffer_target{};
+  Duration lost_timeout{};
+  Duration crossfade{};
+  dsp::ResamplerQuality quality = dsp::ResamplerQuality::kBalanced;
+  sync::DllConfig dll{};
+  Frames ring_capacity{};
+};
+
+class OutputWorker {
+ public:
+  OutputWorker(device::OutputDevice& device, std::shared_ptr<OutputChannel> channel,
+               const timeline::TimelineRing& ring, const util::SeqLock<ScheduleState>& schedule,
+               util::Clock& clock, const WorkerConfig& config);
+
+  // Opens (or reopens) the device and (re)builds everything that depends on its format. Not RT.
+  Status open();
+  // One iteration. Returns false when parked in Lost. HUYSYNC_RT
+  bool step(Duration wait_timeout);
+  // Thread body: steps until stopped; while parked, sleeps on its waiter.
+  void run(const std::stop_token& stop);
+
+  [[nodiscard]] bool parked() const noexcept { return phase_.load(std::memory_order_acquire) == kParked; }
+  // Called by the supervisor after a successful open() of a parked worker.
+  void resume();
+  // Wakes the thread (stop requests).
+  void wake() noexcept;
+
+ private:
+  enum Phase : int { kRunning, kParked, kResumed };
+  void go_lost() noexcept;
+  void reset_position(double timeline_pos) noexcept;
+  void apply_seek(double frames) noexcept;
+  [[nodiscard]] double next_timeline_position() noexcept;
+  void publish(const device::TimingSnapshot& snap, std::int64_t written, std::int64_t queued) noexcept;
+
+  device::OutputDevice& device_;
+  std::shared_ptr<OutputChannel> channel_;
+  const util::SeqLock<ScheduleState>& schedule_;
+  util::Clock& clock_;
+  WorkerConfig config_;
+  std::unique_ptr<util::Waiter> waiter_;
+
+  device::StreamFormat format_{};
+  std::unique_ptr<dsp::OutputChain> chain_;
+  std::unique_ptr<sync::DelayLockedLoop> dll_;
+  TimelineFetcher fetcher_;
+  std::vector<float> out_;
+  std::int64_t target_frames_ = 0;
+
+  std::atomic<int> phase_{kRunning};
+  bool needs_position_ = true;
+  bool playing_ = false;
+  std::uint64_t xruns_ = 0;
+  std::uint64_t seek_ack_ = 0;
+  std::int64_t base_ = 0;  // timeline position of chain input index 0
+  bool seek_pending_ = false;
+  std::int64_t seek_index_ = 0;
+  std::int64_t seek_delta_ = 0;
+  TimePoint last_progress_{};
+};
+
+}  // namespace huysync::engine::detail

@@ -1,0 +1,6 @@
+huysync_test(sim_engine LABEL sim TIMEOUT 1500
+  SOURCES engine_sim_test.cpp engine_regression_test.cpp
+  LINKS huysync_engine huysync_backend_fake)
+huysync_test(sim_threads LABEL sim TIMEOUT 600
+  SOURCES engine_threads_test.cpp
+  LINKS huysync_engine huysync_backend_fake)

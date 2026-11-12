@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The full gate from CLAUDE.md. Every preset builds and runs every non-hardware test.
-#   gate.sh            all presets
+#   gate.sh            all presets (the four from CLAUDE.md plus a Clang debug build)
 #   gate.sh debug asan only the named presets (static checks always run)
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 1
 presets=("$@")
-[ ${#presets[@]} -eq 0 ] && presets=(debug asan tsan release)
+[ ${#presets[@]} -eq 0 ] && presets=(debug asan tsan release clang)
 failed=()
 for p in "${presets[@]}"; do
   echo "=== preset $p ==="

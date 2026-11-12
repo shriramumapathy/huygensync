@@ -1,4 +1,6 @@
 add_subdirectory(util)
 add_subdirectory(timeline)
+add_subdirectory(device)
 add_subdirectory(sync)
 add_subdirectory(dsp)
+add_subdirectory(engine)

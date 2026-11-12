@@ -18,3 +18,15 @@ if(HUYSYNC_HAVE_LIBSAMPLERATE)
     SOURCES dsp/samplerate_test.cpp
     LINKS huysync_backend_samplerate)
 endif()
+huysync_test(unit_engine LABEL unit
+  SOURCES engine/fetcher_test.cpp engine/engine_api_test.cpp engine/fakes_test.cpp
+  LINKS huysync_engine huysync_backend_fake)
+target_include_directories(unit_engine PRIVATE ${PROJECT_SOURCE_DIR}/core/engine)
+huysync_test(unit_engine_rt LABEL unit
+  SOURCES engine/rt_test.cpp ${PROJECT_SOURCE_DIR}/tests/support/alloc_counter.cpp
+          ${PROJECT_SOURCE_DIR}/tests/support/lock_counter.cpp
+  LINKS huysync_engine huysync_backend_fake ${CMAKE_DL_LIBS})
+target_include_directories(unit_engine_rt PRIVATE ${PROJECT_SOURCE_DIR}/core/engine)
+if(CMAKE_CXX_FLAGS MATCHES "sanitize")
+  target_compile_definitions(unit_engine_rt PRIVATE HUYSYNC_NO_LOCK_COUNTER)
+endif()

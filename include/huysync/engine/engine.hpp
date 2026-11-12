@@ -1,0 +1,130 @@
+// Engine: owns the timeline, the ingest, sync and supervisor threads and one thread per output.
+// Contract:
+//   - Outputs are owned objects. add_output() builds and opens one off the audio path and hands it to the
+//     engine in one step; remove_output() stops and joins its thread before closing the device. Slots are
+//     never reused in place (finding 8).
+//   - Every frame of the timeline is scheduled for one host time; each output is steered to it (see
+//     huysync/sync). Control-side changes reach audio threads through mailboxes only.
+//   - In deterministic mode no threads are started: step() runs one tick of every worker, driven by the
+//     injected (fake) clock. Tests use this to simulate minutes of playback reproducibly.
+// Thread-safety: the public methods are meant for one control thread (the API's command executor) plus
+// read-only status queries from any thread. Not real-time safe.
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "huysync/device/output_device.hpp"
+#include "huysync/dsp/output_chain.hpp"
+#include "huysync/source/audio_source.hpp"
+#include "huysync/sync/delay_locked_loop.hpp"
+#include "huysync/sync/schedule.hpp"
+#include "huysync/sync/sync_controller.hpp"
+#include "huysync/util/clock.hpp"
+#include "huysync/util/result.hpp"
+
+namespace huysync::engine {
+
+// Discovered .. Connecting belong to the Bluetooth layer; the engine moves outputs from Opening on.
+enum class OutputState : std::uint8_t {
+  kDiscovered,
+  kPaired,
+  kConnecting,
+  kOpening,
+  kPriming,  // playing muted until within 40 ms of schedule
+  kLocked,
+  kDegraded,  // playing, error above 5 ms
+  kLost,      // write error or wait timeout; reconnecting with backoff
+};
+std::string_view to_string(OutputState s) noexcept;
+
+struct EngineConfig {
+  Frames ring_capacity{1 << 17};  // 2.7 s at 48 kHz: more than the largest group latency plus lead
+  sync::LatencyMode latency_mode = sync::LatencyMode::kBalanced;
+  std::optional<Duration> custom_latency;
+  dsp::ResamplerQuality quality = dsp::ResamplerQuality::kBalanced;
+  Duration device_period = std::chrono::milliseconds(10);
+  Duration sync_period = std::chrono::milliseconds(10);
+  Duration lost_timeout = std::chrono::milliseconds(500);  // no progress for this long: Lost
+  Duration ingest_lead = std::chrono::milliseconds(60);
+  Duration crossfade = std::chrono::milliseconds(5);  // hard-resync crossfade
+  Duration reconnect_backoff_min = std::chrono::milliseconds(100);
+  Duration reconnect_backoff_max = std::chrono::seconds(2);
+  sync::ControllerConfig controller{};
+  sync::DllConfig dll{};
+  bool deterministic = false;
+};
+
+struct OutputSettings {
+  Duration downstream_latency{0};  // L_d: from the latency estimator, or the delay report as a prior
+  dsp::ChainParams params{};
+};
+
+struct OutputStatus {
+  DeviceId id;
+  std::string name;
+  OutputState state = OutputState::kOpening;
+  double sync_error_ms = 0.0;
+  double trim_ppm = 0.0;
+  double queued_ms = 0.0;
+  std::uint64_t xruns = 0;
+  std::uint64_t resyncs = 0;
+  std::uint64_t reconnects = 0;
+  Duration downstream_latency{0};
+  SampleRate device_rate;
+  bool dll_locked = false;
+  dsp::ChainParams params{};
+};
+
+struct EngineStatus {
+  bool running = false;
+  Duration group_latency{0};
+  sync::LatencyMode latency_mode = sync::LatencyMode::kBalanced;
+  double ring_fill_ms = 0.0;  // timeline written ahead of the nominal ingest position
+  double ingest_trim_ppm = 0.0;
+  std::string source_name;
+  bool source_active = false;
+  std::size_t outputs = 0;
+};
+
+class Engine {
+ public:
+  Engine(EngineConfig config, util::Clock& clock);
+  ~Engine();
+  Engine(const Engine&) = delete;
+  Engine& operator=(const Engine&) = delete;
+
+  // Starts the clock origin and, unless deterministic, all threads. Idempotent.
+  void start();
+  // Stops and joins every thread. Idempotent; also done by the destructor.
+  void stop();
+  // Deterministic mode only: one tick of supervisor, ingest, every output and (when due) sync.
+  void step();
+
+  void set_source(std::unique_ptr<source::AudioSource> src);
+  Status add_output(std::unique_ptr<device::OutputDevice> device, const OutputSettings& settings);
+  Status remove_output(const DeviceId& id);
+
+  Status set_params(const DeviceId& id, const dsp::ChainParams& params);
+  Status set_downstream_latency(const DeviceId& id, Duration latency);
+  Status set_latency_mode(sync::LatencyMode mode, std::optional<Duration> custom = std::nullopt);
+  Status set_master_gain(float gain);
+
+  [[nodiscard]] EngineStatus status() const;
+  [[nodiscard]] std::vector<OutputStatus> outputs() const;
+  [[nodiscard]] std::optional<OutputStatus> output(const DeviceId& id) const;
+  [[nodiscard]] sync::Schedule schedule() const;
+  [[nodiscard]] const EngineConfig& config() const noexcept;
+  // Number of threads the engine currently owns (for lifecycle tests).
+  [[nodiscard]] std::size_t thread_count() const;
+
+ private:
+  class Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace huysync::engine

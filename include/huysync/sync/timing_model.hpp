@@ -17,6 +17,7 @@ namespace huysync::sync {
 // What an output publishes after each write (trivially copyable: it travels through a SeqLock).
 struct OutputTiming {
   bool valid = false;
+  bool locked = false;              // the DLL has finished its lock period
   std::int64_t ref_frame = 0;       // DLL reference: device frame index ...
   std::int64_t ref_time_ns = 0;     // ... consumed at this host time
   double seconds_per_frame = 0.0;   // DLL period estimate

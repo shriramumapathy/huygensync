@@ -19,6 +19,9 @@ struct DllConfig {
   // if it is too wide; 0.5 Hz for 2 s keeps the rate error at handover in the tens of ppm.
   double lock_bandwidth_hz = 0.5;
   double lock_duration_s = 2.0;
+  // After reset() with a trusted rate estimate (a reconnect or underrun), the loop only has to re-learn
+  // its phase, which takes much less time.
+  double relock_duration_s = 0.5;
   double max_error_s = 0.25;  // an observation further off than this is a discontinuity: re-lock
 };
 
@@ -33,7 +36,7 @@ class DelayLockedLoop {
   bool update(std::int64_t frames, TimePoint t) noexcept;
 
   [[nodiscard]] bool initialised() const noexcept { return initialised_; }
-  [[nodiscard]] bool locked() const noexcept { return initialised_ && elapsed_s_ >= config_.lock_duration_s; }
+  [[nodiscard]] bool locked() const noexcept { return initialised_ && elapsed_s_ >= lock_duration_s_; }
   // Seconds per device frame, smoothed.
   [[nodiscard]] double seconds_per_frame() const noexcept { return period_s_; }
   [[nodiscard]] double rate_hz() const noexcept { return 1.0 / period_s_; }
@@ -52,6 +55,8 @@ class DelayLockedLoop {
   double ref_time_s_ = 0.0;  // filtered time of ref_frame_
   std::int64_t ref_frame_ = 0;
   double elapsed_s_ = 0.0;
+  double lock_duration_s_ = 0.0;
+  bool rate_trusted_ = false;  // the period estimate has been through a full lock
 };
 
 }  // namespace huysync::sync

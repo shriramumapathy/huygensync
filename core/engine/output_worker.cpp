@@ -1,0 +1,215 @@
+#include "output_worker.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace huysync::engine::detail {
+
+OutputWorker::OutputWorker(device::OutputDevice& device, std::shared_ptr<OutputChannel> channel,
+                           const timeline::TimelineRing& ring, const util::SeqLock<ScheduleState>& schedule,
+                           util::Clock& clock, const WorkerConfig& config)
+    : device_(device),
+      channel_(std::move(channel)),
+      schedule_(schedule),
+      clock_(clock),
+      config_(config),
+      waiter_(clock.make_waiter()),
+      fetcher_(ring, duration_to_frames(config.crossfade, kInternalRate).count()) {}
+
+Status OutputWorker::open() {
+  channel_->state.store(OutputState::kOpening, std::memory_order_release);
+  device::StreamRequest req;
+  const auto& rates = device_.info().rates;
+  req.rate = rates.empty() ? kInternalRate : SampleRate{rates.front()};
+  req.buffer_target = config_.buffer_target;
+  req.period = config_.period;
+  auto fmt = device_.open(req);
+  if (!fmt) return fmt.error();
+  if (fmt->channels != 2 || fmt->rate.hz() < timeline::kMinRate || fmt->rate.hz() > timeline::kMaxRate) {
+    device_.close();
+    return Error{ErrorCode::kUnsupported, "device negotiated an unsupported format"};
+  }
+  const bool rebuild = !chain_ || fmt->rate != format_.rate || fmt->sample != format_.sample;
+  format_ = *fmt;
+  if (rebuild) {
+    dsp::ChainConfig cc;
+    cc.device_rate = format_.rate.as_double();
+    cc.quality = config_.quality;
+    cc.device_bits = timeline::bit_depth(format_.sample);
+    cc.max_block_frames = static_cast<std::size_t>(std::max<std::int64_t>(format_.buffer_size.count(), 1));
+    chain_ = std::make_unique<dsp::OutputChain>(cc);
+    out_.assign(cc.max_block_frames * 2, 0.0F);
+    dll_ = std::make_unique<sync::DelayLockedLoop>(format_.rate, config_.dll);
+  } else {
+    dll_->reset();
+  }
+  target_frames_ =
+      std::min(duration_to_frames(config_.buffer_target, format_.rate).count(), format_.buffer_size.count());
+  channel_->device_rate.store(format_.rate.hz(), std::memory_order_relaxed);
+  chain_->set_params(channel_->params.current());
+  needs_position_ = true;
+  playing_ = false;
+  xruns_ = 0;
+  last_progress_ = clock_.now();
+  channel_->timing.store(sync::OutputTiming{});
+  channel_->state.store(OutputState::kPriming, std::memory_order_release);
+  return ok_status();
+}
+
+void OutputWorker::resume() {
+  phase_.store(kResumed, std::memory_order_release);
+  waiter_->notify();
+}
+
+void OutputWorker::wake() noexcept {
+  device_.interrupt();
+  waiter_->notify();
+}
+
+void OutputWorker::go_lost() noexcept {
+  channel_->state.store(OutputState::kLost, std::memory_order_release);
+  sync::OutputTiming t;
+  t.valid = false;
+  channel_->timing.store(t);
+  phase_.store(kParked, std::memory_order_release);
+}
+
+void OutputWorker::reset_position(double timeline_pos) noexcept {
+  const double fl = std::floor(timeline_pos);
+  const auto look = static_cast<std::int64_t>(chain_->lookahead());
+  base_ = static_cast<std::int64_t>(fl) - look;
+  chain_->reset(static_cast<double>(look) + (timeline_pos - fl));
+  fetcher_.start_at(base_);
+  seek_pending_ = false;
+}
+
+double OutputWorker::next_timeline_position() noexcept {
+  const double p = chain_->position();
+  if (seek_pending_ && p >= static_cast<double>(seek_index_)) {
+    base_ += seek_delta_;
+    seek_pending_ = false;
+  }
+  return static_cast<double>(base_) + p;
+}
+
+void OutputWorker::apply_seek(double frames) noexcept {
+  const auto delta = static_cast<std::int64_t>(std::llround(frames));
+  if (std::abs(delta) > config_.ring_capacity.count() / 4) {
+    reset_position(next_timeline_position() + frames);
+    return;
+  }
+  if (seek_pending_) {  // fold an unfinished mapping change first
+    base_ += seek_delta_;
+    seek_pending_ = false;
+  }
+  seek_index_ = chain_->frames_fetched();
+  seek_delta_ = delta;
+  seek_pending_ = true;
+  fetcher_.seek(delta);
+}
+
+void OutputWorker::publish(const device::TimingSnapshot& snap, std::int64_t written,
+                           std::int64_t queued) noexcept {
+  sync::OutputTiming t;
+  t.valid = true;
+  t.locked = dll_->locked();
+  t.ref_frame = dll_->reference_frame();
+  t.ref_time_ns = dll_->reference_time().time_since_epoch().count();
+  t.seconds_per_frame = dll_->seconds_per_frame();
+  t.frames_written = written;
+  t.next_position = next_timeline_position();
+  t.queued = queued;
+  t.xruns = snap.xruns;
+  t.seek_ack = seek_ack_;
+  t.measured_at_ns = snap.timestamp.time_since_epoch().count();
+  channel_->timing.store(t);
+}
+
+bool OutputWorker::step(Duration wait_timeout) {
+  int ph = phase_.load(std::memory_order_acquire);
+  if (ph == kParked) return false;
+  if (ph == kResumed) {
+    phase_.store(kRunning, std::memory_order_relaxed);
+    last_progress_ = clock_.now();
+  }
+  const device::WaitResult w = device_.wait_writable(wait_timeout);
+  const TimePoint now = clock_.now();
+  if (w == device::WaitResult::kInterrupted) return true;
+  if (w == device::WaitResult::kError) {
+    go_lost();
+    return false;
+  }
+  if (w == device::WaitResult::kTimeout) {
+    if (now - last_progress_ >= config_.lost_timeout) {
+      go_lost();
+      return false;
+    }
+    return true;
+  }
+  last_progress_ = now;
+
+  const device::TimingSnapshot snap = device_.timing();
+  if (!snap.valid) return true;
+  if (snap.xruns != xruns_) {
+    xruns_ = snap.xruns;
+    dll_->reset();
+  }
+  dll_->update(snap.frames_written - snap.frames_queued, snap.timestamp);
+
+  const ScheduleState sched = schedule_.load();
+  if (needs_position_) {
+    if (!sched.started) return true;
+    // Start where the schedule says the next written frame should be: no resync needed at start.
+    const double rate = format_.rate.as_double();
+    const TimePoint sound = snap.timestamp + from_seconds(static_cast<double>(snap.frames_queued) / rate) +
+                            Duration{channel_->latency_ns.load(std::memory_order_relaxed)};
+    reset_position(to_schedule(sched).sounding_position(sound));
+    needs_position_ = false;
+  }
+
+  // Parameters: muted unless the sync thread says this output is in time.
+  const OutputState state = channel_->state.load(std::memory_order_acquire);
+  const bool playing = state == OutputState::kLocked || state == OutputState::kDegraded;
+  if (channel_->params.fetch() || playing != playing_) {
+    dsp::ChainParams p = channel_->params.current();
+    p.muted = p.muted || !playing;
+    chain_->set_params(p);
+    playing_ = playing;
+  }
+  channel_->command.fetch();
+  const SyncCommand& cmd = channel_->command.current();
+  if (cmd.seek_seq > seek_ack_) {
+    apply_seek(cmd.seek_frames);
+    seek_ack_ = cmd.seek_seq;
+  }
+  chain_->set_ratio(dll_->seconds_per_frame() * kInternalRate.as_double() * (1.0 + cmd.trim));
+
+  const std::int64_t want = std::clamp<std::int64_t>(target_frames_ - snap.frames_queued, 0,
+                                                     static_cast<std::int64_t>(out_.size() / 2));
+  std::int64_t accepted = 0;
+  if (want > 0) {
+    std::span<float> block{out_.data(), static_cast<std::size_t>(want) * 2};
+    chain_->render(block, fetcher_);
+    const auto r = device_.write(block);
+    if (!r) {
+      go_lost();
+      return false;
+    }
+    accepted = static_cast<std::int64_t>(r.value());
+  }
+  publish(snap, snap.frames_written + accepted, snap.frames_queued + accepted);
+  return true;
+}
+
+void OutputWorker::run(const std::stop_token& stop) {
+  const std::stop_callback on_stop(stop, [this] { wake(); });
+  while (!stop.stop_requested()) {
+    if (!step(config_.lost_timeout)) {
+      while (!stop.stop_requested() && phase_.load(std::memory_order_acquire) == kParked) {
+        waiter_->wait_until(clock_.now() + std::chrono::seconds(1));
+      }
+    }
+  }
+}
+
+}  // namespace huysync::engine::detail

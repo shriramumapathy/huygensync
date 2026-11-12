@@ -1,8 +1,8 @@
 # Progress
 
-**Status:** Phase 4 in progress
+**Status:** Phase 5 in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
-**Last gate:** 2026-11-12, debug+asan+tsan+release+static checks, PASS
+**Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks, PASS
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -12,9 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 4: Engine and simulated devices
-Design note: hard resync is done by the output worker's fetcher crossfading old/new timeline positions at
-the input of the chain (integer seek), so no frame passes the EQ twice.
+Phase 5: Control and telemetry API
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -49,6 +47,22 @@ Tests: 15 unit (SNR at 1 kHz for 0.995..1.005 and 48k->44.1k: fast > 90 dB, bala
 81-92), best > 100 dB; long-run frame count; ratio-change continuity; no allocation in render;
 finding_16, finding_17) + 1 libsamplerate test.   Commit: git log "phase 3"
 
+### Phase 4: Engine and simulated devices
+Built: interfaces OutputDevice/DeviceProvider/BluetoothManager/AudioSource/Subscription (huysync_device);
+engine (huysync_engine): OutputChannel (seqlock timing, mailboxes, atomic state), TimelineFetcher
+(crossfaded seeks), OutputWorker (wait/timing/DLL/params/seek/render/write/publish; parks in Lost),
+IngestWorker (frame reassembly, conversion, resampling, pulled pacing, live rate control, source hand-over
+and retirement queues), SyncWorker (error, controller, Priming/Locked/Degraded), Engine (composition,
+supervisor with exponential backoff reconnect, deterministic step mode, threaded mode with jthreads).
+Fakes (huysync_backend_fake): FakeOutput (true-rate consumption, ppm, latency, wake/timestamp jitter,
+pointer granularity, stall/disconnect/reconnect/underrun scripts, sound log, probe), FakeSource (sine/ramp/
+impulses/silence, pulled/live, ppm, bursts, stalls, odd-sized reads, EOS), FakeProvider, FakeBluetooth.
+Measured in sim (all against fakes, virtual time): 8 mixed outputs (44.1/48/96 kHz, +/-200 ppm, 40-250 ms
+latency, 2 ms wake jitter) worst skew 0.48 ms over 30 s; +/-100 ppm live source absorbed at ingest (mean trim
+103/-95 ppm), no output resyncs; disconnect+return recovers < 3 s with others < 2 ms; stalled output parks.
+Tests: 24 sim/unit incl. finding_07, 08, 09, 11, 22, 23; 100x hot add/remove under TSan.
+Commit: git log "phase 4"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -69,6 +83,19 @@ finding_16, finding_17) + 1 libsamplerate test.   Commit: git log "phase 3"
   is exactly the timeline position of the next device frame.
 - 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
   library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
+- 4: The DLL relocks in 0.5 s (not 2 s) after a reset that kept a trusted rate (reconnect, underrun).
+- 4: Supervisor doubles the reconnect backoff on every attempt (successful or not) and resets it only once
+  the output is Locked again; a device that reopens but keeps stalling backs off to 2 s.
+- 4: Priming -> Locked needs 300 ms in Priming, no pending seek and |error| < 40 ms; Locked -> Degraded
+  above 5 ms; back below 2 ms. Before its DLL is locked an output only gets gross (> 40 ms) resyncs.
+- 4: Initial output position is computed from the schedule at the first timing snapshot, so outputs start
+  aligned without a resync.
+- 4: Hard resync seeks of more than a quarter ring are done as a reset (muted situations only).
+- 4: OutputDevice gained interrupt() (not in the architecture sketch) so stop() never waits for a timeout.
+- 4: Real-time check (finding_11) interposes pthread_mutex_lock in its test binary; this cannot run under
+  ASan/TSan (they intercept the symbol), so there only allocation counting runs. Recorded as a WARN.
+- 4: A Clang debug preset was added to scripts/gate.sh (beyond the four in CLAUDE.md) after Clang caught a
+  warning GCC did not.
 - 3: Balanced sinc widened from 24 taps/beta 6.5 to 32/8.0 after the SNR test measured 75 dB at drift ratios.
 - 0: Catch2 v3 over doctest: richer matchers and generators; test-only, BSL-1.0.
 - 0: clang-tidy config is provided but not part of the gate (CLAUDE.md gate does not list it); run by hand.
