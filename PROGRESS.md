@@ -8,7 +8,7 @@
 Completed: 2026-11-12 01:28   Owner's answer: installed
 Present: GCC 15.2, Clang 21.1, CMake 4.2, Ninja, pkg-config, git, ASan/UBSan/TSan runtimes, clang-format,
 clang-tidy, ALSA, PipeWire and sd-bus headers, FFmpeg libraries, libsamplerate, Firefox (snap), dpkg-dev, rpm.
-Missing: nothing.   Push to remote: origin = https://github.com/shriramumapathy/huygensync.git added 2026-11-12; push failed (no HTTPS credentials in this shell; gh not logged in). Commits are local.
+Missing: nothing.   Push to remote: origin = https://github.com/shriramumapathy/huygensync.git added 2026-11-12; push works (gh credentials with workflow scope); main pushed 2026-11-12.
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
