@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** final checks in progress
+**Status:** all phases done (2026-11-12). Built and tested against fakes; not yet run on real speakers; Windows never compiled.
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks+packaging, PASS
 
@@ -12,7 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-After the last phase: clean-clone gate, README, docs/HANDOVER.md.
+None. All fourteen phases are committed and the gate passes from a clean clone. See docs/HANDOVER.md.
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -272,6 +272,8 @@ Commit: git log "phase 13"
 - 4: A Clang debug preset was added to scripts/gate.sh (beyond the four in CLAUDE.md) after Clang caught a
   warning GCC did not.
 - 3: Balanced sinc widened from 24 taps/beta 6.5 to 32/8.0 after the SNR test measured 75 dB at drift ratios.
+- final: the clean-clone gate must run on disk: /tmp here is a 5.4 GB tmpfs and five build trees (4.2 GB)
+  filled it (ar and cpack failed with I/O errors, not code errors). It now runs in build/clean-clone.
 - 0: Catch2 v3 over doctest: richer matchers and generators; test-only, BSL-1.0.
 - 0: clang-tidy config is provided but not part of the gate (CLAUDE.md gate does not list it); run by hand.
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
@@ -282,6 +284,8 @@ Commit: git log "phase 13"
   accepts space, '=' or ',' separators. Needs one real cache file to confirm.
 
 ## Needs a human
+- The M0 measurements and hardware tests listed in docs/HANDOVER.md (five-speaker rig).
+- Windows: the checklist under "Written, not verified".
 - Choose the project licence (architecture "Decisions needed"); packages currently say "TBD".
 - The shell environment on this machine sets LD_LIBRARY_PATH to /nix/store/...-alsa-lib-1.2.16.1/lib, built
   against a different glibc; ALSA-linked programs (including huysyncd) crash with "undefined symbol

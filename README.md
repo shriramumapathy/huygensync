@@ -9,9 +9,26 @@ or USB outputs, in any mix.
 In 1665 Christiaan Huygens hung two pendulum clocks on the same beam and found that they fell into step on
 their own. He called it "an odd kind of sympathy". This project does the same for loudspeakers.
 
-> **Status: under construction.** This repository is a clean C++20 rewrite of a working proof of concept.
-> See `PROGRESS.md` for what is built and verified so far. Nothing here has been run on real speakers yet
-> unless `PROGRESS.md` says so.
+> **Status: implemented, not yet run on real speakers.** Every part of the design is built and tested
+> against simulated devices, a simulated room and loopback sockets. Nothing has been played through a real
+> speaker, Bluetooth link or PipeWire graph yet, and the Windows code has never been compiled. The table in
+> "What works today" says exactly which is which; `docs/HANDOVER.md` lists what to try first.
+
+## What works today
+
+| Feature | State |
+| --- | --- |
+| Sync engine (timeline, measured position, rate trim, resync, ingest rate control) | Tested in simulation: 8 mixed outputs within 0.5 ms |
+| DSP chain (routing, EQ, gain ramp, limiter, resampler, dither) | Tested (signal-level unit tests) |
+| Acoustic calibration | Tested against a simulated room; never with a real microphone |
+| Daemon, `huysyncctl`, Unix socket API | Working with the simulated backend (integration-tested end to end) |
+| Web UI | Server tested; page renders in headless Firefox; live browser session not observed |
+| Config, profiles, device database | Working (file tests incl. crash safety) |
+| Sources: WAV, tone, pipe/stdin, network (token), FFmpeg files | Working (tested over real pipes and loopback TCP) |
+| ALSA backend | Exercised against the ALSA null device only |
+| PipeWire, BlueZ, BlueALSA backends; capture/loopback sources | Compiled, logic unit-tested, never run |
+| Packaging (.deb, .rpm, CMake package, systemd user unit, man pages) | Built and inspected; not installed |
+| Windows (WASAPI, WinRT Bluetooth, service, tray app) | Written only; never compiled |
 
 ## What it does
 
@@ -61,8 +78,12 @@ they are not:
 The daemon can run against simulated speakers, which is also how the test suite works.
 
 ```sh
-./build/release/apps/huysyncd/huysyncd --backend fake &
-./build/release/apps/huysyncctl/huysyncctl device list
+./build/release/apps/huysyncd/huysyncd --backend fake --http &   # prints the web UI address
+./build/release/apps/huysyncctl/huysyncctl devices
+./build/release/apps/huysyncctl/huysyncctl group add fake-0
+./build/release/apps/huysyncctl/huysyncctl group add fake-1
+./build/release/apps/huysyncctl/huysyncctl source select tone
+./build/release/apps/huysyncctl/huysyncctl calibrate --wait        # against a simulated room
 ./build/release/apps/huysyncctl/huysyncctl top
 ```
 
@@ -70,25 +91,27 @@ The daemon can run against simulated speakers, which is also how the test suite 
 
 ```sh
 huysyncd                                   # start the daemon (or enable the systemd user unit)
-huysyncctl device list                     # every output the system offers
-huysyncctl device scan                     # look for Bluetooth speakers
-huysyncctl group add <device-id> ...       # choose the outputs
-huysyncctl source select system            # or: file <path>, pipe, network
-huysyncctl calibration start               # measure and align
+huysyncctl devices                         # every output the system offers
+huysyncctl scan on                         # look for Bluetooth speakers; then: pair / connect ADDRESS
+huysyncctl group add <device-id>           # choose the outputs (repeat)
+huysyncctl source select loopback          # or: file path=..., pipe ..., network token=..., tone
+huysyncctl calibrate --wait                # measure and align with the laptop microphone
 huysyncctl top                             # live view
 ```
 
-The web UI is served on `http://127.0.0.1:<port>` when enabled in the config. It is reachable from the same
-machine only.
+The web UI is served on `http://127.0.0.1:<port>` with `huysyncd --http` (or `api.http = true` in the
+config); the daemon logs the address with a one-session token. It is reachable from the same machine only.
+`huysyncctl --help` and `man huysyncctl` list every command.
 
-Exact commands may change while the project is being built; `huysyncctl --help` is authoritative.
+If your shell sets `LD_LIBRARY_PATH` to a different glibc's libraries (some Nix profiles do), run the
+programs with `env -u LD_LIBRARY_PATH`.
 
 ## Repository layout
 
 ```text
 include/huysync/   public interfaces and value types
 core/              platform-neutral implementation: timeline, sync, dsp, calibration, engine, api, config
-backends/          fake, alsa, pipewire, bluez, bluealsa, wasapi, winrt_bt
+backends/          fake, posix, http, alsa, pipewire, bluez, bluealsa, samplerate, wasapi, winrt_bt, winpipe
 sources/           file, pipe, network, capture, loopback
 apps/              huysyncd, huysyncctl, webui, windows
 tests/             unit, sim, integration, hardware
@@ -103,7 +126,8 @@ Tests need no hardware and no real time. Simulated outputs have configurable clo
 and failures, and a virtual clock drives them, so sync behaviour is checked deterministically.
 
 ```sh
-./scripts/gate.sh          # debug, ASan+UBSan, TSan and release builds, all tests, layering and format checks
+./scripts/gate.sh          # debug, ASan+UBSan, TSan, release and Clang builds, all tests, layering,
+                           # forbidden-call, format and packaging checks
 ```
 
 Tests labelled `hardware` need real speakers and are not part of the default run.
@@ -112,15 +136,16 @@ Tests labelled `hardware` need real speakers and are not part of the default run
 
 | Platform | State |
 | --- | --- |
-| Linux (laptop or desktop, PipeWire or ALSA) | Primary target |
-| Windows 10 and 11 | Code written against the same core; not yet verified on a Windows machine |
+| Linux (laptop or desktop, PipeWire or ALSA) | Primary target; built and tested here, not yet on real speakers |
+| Windows 10 and 11 | Code written against the same core; never compiled (a CI job exists, never observed) |
 
 ## Documents
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): design, audit of the proof of concept, and the reasoning.
 - [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md): the build phases and their exit criteria.
 - [`CLAUDE.md`](CLAUDE.md): working rules for AI-assisted development in this repository.
-- `PROGRESS.md`: current state.
+- [`PROGRESS.md`](PROGRESS.md): what was built in each phase, decisions, deferred work.
+- [`docs/HANDOVER.md`](docs/HANDOVER.md): what works, what is verified how, and what to try first.
 
 ## Origin
 
