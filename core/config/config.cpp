@@ -1,0 +1,162 @@
+#include "huysync/config/config.hpp"
+
+#include <set>
+#include <sstream>
+
+#include <toml++/toml.hpp>
+
+namespace huysync::config {
+namespace {
+
+Error corrupt(std::string msg) { return Error{ErrorCode::kCorrupt, std::move(msg)}; }
+
+// Rejects keys the schema does not know (typos must not be silently ignored).
+Status only_keys(const toml::table& t, std::set<std::string_view> allowed, std::string_view where) {
+  for (const auto& [k, v] : t) {
+    if (!allowed.contains(k.str())) {
+      return corrupt("unknown key '" + std::string(k.str()) + "' in " + std::string(where));
+    }
+  }
+  return ok_status();
+}
+
+template <typename T>
+Result<std::optional<T>> get(const toml::table& t, std::string_view key, std::string_view where) {
+  const toml::node* n = t.get(key);
+  if (n == nullptr) return std::optional<T>{};
+  if constexpr (std::is_same_v<T, double>) {
+    if (auto v = n->value<double>()) return std::optional<T>{*v};
+  } else {
+    if (auto v = n->value_exact<T>()) return std::optional<T>{*v};
+  }
+  return corrupt("'" + std::string(key) + "' in " + std::string(where) + " has the wrong type");
+}
+
+}  // namespace
+
+Status validate(const Config& c) {
+  if (c.latency_mode == sync::LatencyMode::kCustom) {
+    if (!c.latency_ms || *c.latency_ms <= 0.0 || *c.latency_ms > to_ms(sync::kMaxGroupLatency)) {
+      return Error{ErrorCode::kOutOfRange, "custom latency_ms must be within 0..2500"};
+    }
+  } else if (c.latency_ms) {
+    return Error{ErrorCode::kInvalidArgument, "latency_ms is only allowed with latency_mode = \"custom\""};
+  }
+  if (c.socket_path.size() > 100) return Error{ErrorCode::kOutOfRange, "socket path too long"};
+  if (!(c.controller_kp > 0.0 && c.controller_kp <= 10.0))
+    return Error{ErrorCode::kOutOfRange, "kp must be within 0..10"};
+  if (!(c.controller_ki >= 0.0 && c.controller_ki <= 1.0))
+    return Error{ErrorCode::kOutOfRange, "ki must be within 0..1"};
+  return ok_status();
+}
+
+Result<Config> parse_config(std::string_view text) {
+  toml::parse_result parsed = toml::parse(text);
+  if (!parsed) {
+    const auto& e = parsed.error();
+    std::ostringstream msg;
+    msg << "config is not valid TOML (line " << e.source().begin.line << "): " << e.description();
+    return corrupt(msg.str());
+  }
+  const toml::table& root = parsed.table();
+  Config c;
+  auto schema = get<int64_t>(root, "schema", "the file");
+  if (!schema) return schema.error();
+  auto version = get<int64_t>(root, "version", "the file");  // schema 1 called it "version"
+  if (!version) return version.error();
+  const std::int64_t v = schema->value_or(version->value_or(kConfigSchema));
+
+  auto apply_mode = [&](const std::string& m) -> Status {
+    const auto mode = sync::latency_mode_from_string(m);
+    if (!mode) return corrupt("unknown latency_mode '" + m + "'");
+    c.latency_mode = *mode;
+    return ok_status();
+  };
+  auto apply_quality = [&](const std::string& q) -> Status {
+    const auto qual = dsp::resampler_quality_from_string(q);
+    if (!qual) return corrupt("unknown resampler_quality '" + q + "'");
+    c.resampler_quality = *qual;
+    return ok_status();
+  };
+
+  if (v == 1) {
+    // Migration: [audio] latency/quality -> [engine]; everything else takes defaults.
+    if (auto s = only_keys(root, {"version", "audio"}, "the file"); !s) return s.error();
+    if (const auto* audio = root.get_as<toml::table>("audio")) {
+      if (auto s = only_keys(*audio, {"latency", "quality"}, "[audio]"); !s) return s.error();
+      auto lat = get<std::string>(*audio, "latency", "[audio]");
+      if (!lat) return lat.error();
+      if (*lat) {
+        if (auto s = apply_mode(**lat); !s) return s.error();
+      }
+      auto q = get<std::string>(*audio, "quality", "[audio]");
+      if (!q) return q.error();
+      if (*q) {
+        if (auto s = apply_quality(**q); !s) return s.error();
+      }
+    }
+  } else if (v == kConfigSchema) {
+    if (auto s = only_keys(root, {"schema", "engine", "api", "controller"}, "the file"); !s) return s.error();
+    if (const auto* e = root.get_as<toml::table>("engine")) {
+      if (auto s = only_keys(*e, {"latency_mode", "latency_ms", "resampler_quality"}, "[engine]"); !s)
+        return s.error();
+      auto m = get<std::string>(*e, "latency_mode", "[engine]");
+      if (!m) return m.error();
+      if (*m) {
+        if (auto s = apply_mode(**m); !s) return s.error();
+      }
+      auto ms = get<double>(*e, "latency_ms", "[engine]");
+      if (!ms) return ms.error();
+      c.latency_ms = *ms;
+      auto q = get<std::string>(*e, "resampler_quality", "[engine]");
+      if (!q) return q.error();
+      if (*q) {
+        if (auto s = apply_quality(**q); !s) return s.error();
+      }
+    }
+    if (const auto* a = root.get_as<toml::table>("api")) {
+      if (auto s = only_keys(*a, {"socket", "http", "http_port"}, "[api]"); !s) return s.error();
+      auto sock = get<std::string>(*a, "socket", "[api]");
+      if (!sock) return sock.error();
+      c.socket_path = sock->value_or("");
+      auto http = get<bool>(*a, "http", "[api]");
+      if (!http) return http.error();
+      c.http_enabled = http->value_or(false);
+      auto port = get<int64_t>(*a, "http_port", "[api]");
+      if (!port) return port.error();
+      if (port->value_or(0) < 0 || port->value_or(0) > 65535)
+        return Error{ErrorCode::kOutOfRange, "http_port must be 0..65535"};
+      c.http_port = static_cast<std::uint16_t>(port->value_or(0));
+    }
+    if (const auto* k = root.get_as<toml::table>("controller")) {
+      if (auto s = only_keys(*k, {"kp", "ki"}, "[controller]"); !s) return s.error();
+      auto kp = get<double>(*k, "kp", "[controller]");
+      if (!kp) return kp.error();
+      c.controller_kp = kp->value_or(c.controller_kp);
+      auto ki = get<double>(*k, "ki", "[controller]");
+      if (!ki) return ki.error();
+      c.controller_ki = ki->value_or(c.controller_ki);
+    }
+  } else {
+    return Error{ErrorCode::kUnsupported, "config schema " + std::to_string(v) + " is newer than this build"};
+  }
+  if (auto s = validate(c); !s) return s.error();
+  return c;
+}
+
+std::string serialize_config(const Config& c) {
+  toml::table engine{{"latency_mode", std::string(sync::to_string(c.latency_mode))},
+                     {"resampler_quality", std::string(dsp::to_string(c.resampler_quality))}};
+  if (c.latency_ms) engine.insert("latency_ms", *c.latency_ms);
+  toml::table root{{"schema", kConfigSchema},
+                   {"engine", engine},
+                   {"api", toml::table{{"socket", c.socket_path},
+                                       {"http", c.http_enabled},
+                                       {"http_port", static_cast<int64_t>(c.http_port)}}},
+                   {"controller", toml::table{{"kp", c.controller_kp}, {"ki", c.controller_ki}}}};
+  std::ostringstream out;
+  out << "# HuygenSync configuration\n" << root << "\n";
+  return out.str();
+}
+
+}  // namespace huysync::config

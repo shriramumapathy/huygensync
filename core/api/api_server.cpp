@@ -24,6 +24,7 @@ class ApiServer::Impl {
     ctx_.broadcast = [this](const Json& j) { broadcast(j); };
     detail::register_engine_commands(executor_, ctx_);
     detail::register_source_commands(executor_, ctx_);
+    detail::register_config_commands(executor_, ctx_);
     detail::register_device_commands(executor_, ctx_);
     detail::register_group_commands(executor_, ctx_);
     detail::register_output_commands(executor_, ctx_);

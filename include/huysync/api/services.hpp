@@ -59,6 +59,16 @@ class CalibrationService {
   [[nodiscard]] virtual Result<Json> last_report() const = 0;
 };
 
+// Persistent daemon settings (config.get / config.set). Values use the config file's sections:
+//   {"engine":{"latency_mode":"balanced","resampler_quality":"balanced"},"api":{...},"controller":{...}}
+class ConfigService {
+ public:
+  virtual ~ConfigService() = default;
+  virtual Json get() = 0;
+  // Merges `patch` (same shape, any subset), validates and saves. Nothing changes on error.
+  virtual Result<Json> set(const Json& patch) = 0;
+};
+
 struct Services {
   std::vector<device::DeviceProvider*> providers;
   device::BluetoothManager* bluetooth = nullptr;
@@ -66,6 +76,7 @@ struct Services {
   ProfileStore* profiles = nullptr;
   LatencyDatabase* latencies = nullptr;
   CalibrationService* calibration = nullptr;
+  ConfigService* config = nullptr;
   std::function<void()> on_shutdown;
 };
 

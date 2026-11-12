@@ -1,0 +1,52 @@
+// Config: daemon defaults, stored as TOML with a versioned schema.
+// Contract: parse() validates every value and rejects (not clamps) anything out of range; it migrates
+// older schema versions; serialize() writes the current schema. Unknown keys are rejected so a typo is
+// reported instead of silently ignored.
+//
+//   schema = 2
+//   [engine]
+//   latency_mode = "balanced"      # low | balanced | safe | custom
+//   latency_ms = 300               # only with custom
+//   resampler_quality = "balanced" # fast | balanced | best
+//   [api]
+//   socket = ""                    # empty: $XDG_RUNTIME_DIR/huysync.sock
+//   http = false
+//   http_port = 0                  # 0: pick a free port
+//   [controller]
+//   kp = 1.0
+//   ki = 0.05
+//
+// Schema 1 (the first draft) had [audio] latency / quality and no [controller]; it is migrated.
+// Thread-safety: value type. Not real-time safe.
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "huysync/dsp/resampler.hpp"
+#include "huysync/sync/schedule.hpp"
+#include "huysync/util/result.hpp"
+
+namespace huysync::config {
+
+inline constexpr int kConfigSchema = 2;
+
+struct Config {
+  sync::LatencyMode latency_mode = sync::LatencyMode::kBalanced;
+  std::optional<double> latency_ms;  // custom mode only
+  dsp::ResamplerQuality resampler_quality = dsp::ResamplerQuality::kBalanced;
+  std::string socket_path;  // empty: default runtime path
+  bool http_enabled = false;
+  std::uint16_t http_port = 0;
+  double controller_kp = 1.0;
+  double controller_ki = 0.05;
+  bool operator==(const Config&) const = default;
+};
+
+Result<Config> parse_config(std::string_view toml_text);
+std::string serialize_config(const Config& c);
+Status validate(const Config& c);
+
+}  // namespace huysync::config

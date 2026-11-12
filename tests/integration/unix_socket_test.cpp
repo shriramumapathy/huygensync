@@ -9,21 +9,13 @@
 #include "huysync/util/system_clock.hpp"
 
 #include "posix/unix_socket_transport.hpp"
+#include "support/temp_dir.hpp"
 
 using namespace huysync;
 using namespace huysync::api;
 using namespace std::chrono_literals;
 
 namespace {
-
-struct TempDir {
-  TempDir() {
-    std::string tmpl = (std::filesystem::temp_directory_path() / "huysync-test-XXXXXX").string();
-    path = ::mkdtemp(tmpl.data());
-  }
-  ~TempDir() { std::filesystem::remove_all(path); }
-  std::filesystem::path path;
-};
 
 // Echo sink: executes requests on a real executor and replies over the transport.
 class Sink final : public TransportSink {
@@ -45,8 +37,8 @@ class Sink final : public TransportSink {
 }  // namespace
 
 TEST_CASE("Unix socket transport round-trips requests and is owner-only", "[api][integration]") {
-  TempDir dir;
-  const std::string path = (dir.path / "huysync.sock").string();
+  test::TempDir dir;
+  const std::string path = (dir.path() / "huysync.sock").string();
   util::SystemClock clock;
   CommandExecutor ex(clock, true);
   ex.register_method("echo", [](const Json& p, const CallContext&) -> Result<Json> { return p; });

@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** Phase 6 in progress
+**Status:** Phase 7 in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks, PASS
 
@@ -12,7 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 6: Configuration and persistence
+Phase 7: Latency estimator and calibration
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -75,6 +75,17 @@ clients dropped) and UnixSocketClient.
 Tests: 20 unit + 1 integration (Unix socket in a temp dir) incl. finding_01, 04, 05, 12; malformed corpus.
 Commit: git log "phase 5"
 
+### Phase 6: Configuration and persistence
+Built (huysync_config): FileSystem interface + std implementation; FileStore (validated keys, temp file +
+rename, sweep of crash leftovers, quarantine of corrupt files); Config (TOML schema 2, strict keys, range
+validation, migration from schema 1); FileConfigService (config.get/config.set, atomic, no overwrite of a
+corrupt file); TomlProfileStore (one TOML per profile, collision-free file names); DeviceDatabase (JSON,
+absolute latency per device/codec/rate, source ranking, reconnect counts); XDG and Windows Paths (env
+injected; Windows untested); importer for bluealsa_offsets.cache. util::WallClock for stored timestamps.
+huysync_backend_posix: PosixFileSystem (fsync file + directory, 0600 files, 0700 dirs).
+Tests: 15 unit + 1 integration, incl. crash between write and rename, corrupt/truncated rejection,
+migration, and save -> restart -> load reproducing the same targets.   Commit: git log "phase 6"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -95,6 +106,14 @@ Commit: git log "phase 5"
   is exactly the timeline position of the next device frame.
 - 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
   library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
+- 6: huysync_config depends on huysync_api (it implements the API's ProfileStore, LatencyDatabase and
+  ConfigService). No cycle: api does not depend on config.
+- 6: Wall-clock timestamps (measured_at) come from an injected util::WallClock, separate from the monotonic
+  Clock that drives audio.
+- 6: A corrupt config or device database is reported and left on disk; the daemon runs on defaults, and
+  the device database can be quarantined (*.corrupt) before new data is written.
+- 6: Legacy offsets were relative to the fastest speaker of their session; they are imported with a 50 ms
+  stddev and source "imported" and never replace a better record.
 - 5: Bluetooth operations return the backend's own job id ("bt-N") and report through events; JobManager
   is for HuygenSync's own long work (calibration). Both appear to clients as "job" events.
 - 5: Profile store, latency database and calibration are interfaces in huysync_api's Services; Phase 6/7
@@ -122,6 +141,9 @@ Commit: git log "phase 5"
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
+- 6: The bluealsa_offsets.cache format was inferred from the architecture (per-MAC offset in ms); the PoC
+  repository was not consulted (CLAUDE.md forbids downloads other than build dependencies). The parser
+  accepts space, '=' or ',' separators. Needs one real cache file to confirm.
 
 ## Needs a human
 
@@ -130,4 +152,5 @@ Commit: git log "phase 5"
 ## Dependencies
 - Catch2 v3.7.1 (BSL-1.0), tests only, FetchContent.
 - nlohmann/json v3.11.3 (MIT), header-only, FetchContent (URL + SHA256), used by huysync_api.
+- toml++ v3.4.0 (MIT), header-only, FetchContent, used by huysync_config.
 - libsamplerate (BSD-2-Clause), optional, system package, only in huysync_backend_samplerate.

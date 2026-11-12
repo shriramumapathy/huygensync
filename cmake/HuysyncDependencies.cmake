@@ -11,3 +11,11 @@ FetchContent_Declare(nlohmann_json
 set(JSON_BuildTests OFF CACHE INTERNAL "")
 set(JSON_Install ON CACHE INTERNAL "")
 FetchContent_MakeAvailable(nlohmann_json)
+
+# toml++ (MIT), header-only: config and profile files (TOML).
+FetchContent_Declare(tomlplusplus
+  GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
+  GIT_TAG v3.4.0
+  GIT_SHALLOW TRUE
+  SYSTEM)
+FetchContent_MakeAvailable(tomlplusplus)

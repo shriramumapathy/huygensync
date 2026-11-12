@@ -31,5 +31,8 @@ if(CMAKE_CXX_FLAGS MATCHES "sanitize")
   target_compile_definitions(unit_engine_rt PRIVATE HUYSYNC_NO_LOCK_COUNTER)
 endif()
 huysync_test(unit_api LABEL unit
-  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp
-  LINKS huysync_api huysync_backend_fake)
+  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp
+  LINKS huysync_api huysync_config huysync_backend_fake)
+huysync_test(unit_config LABEL unit
+  SOURCES config/store_test.cpp config/config_test.cpp config/database_test.cpp
+  LINKS huysync_config)

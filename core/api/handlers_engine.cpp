@@ -49,6 +49,36 @@ void register_engine_commands(CommandExecutor& ex, ServerContext& ctx) {
   });
 }
 
+void register_config_commands(CommandExecutor& ex, ServerContext& ctx) {
+  ex.register_method("config.get", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    if (auto s = r.finish(); !s) return s.error();
+    if (!ctx.services.config) return Error{ErrorCode::kUnavailable, "configuration is not available"};
+    return ctx.services.config->get();
+  });
+  ex.register_method("config.set", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
+    ParamReader r(p);
+    const auto values = r.object("values");
+    if (auto s = r.finish(); !s) return s.error();
+    if (!ctx.services.config) return Error{ErrorCode::kUnavailable, "configuration is not available"};
+    auto saved = ctx.services.config->set(*values);
+    if (!saved) return saved.error();
+    // Settings the running engine can take at once are applied now; the rest at the next start.
+    const Json& e = (*saved)["engine"];
+    if (values->contains("engine")) {
+      const auto mode = sync::latency_mode_from_string(e["latency_mode"].get<std::string>());
+      std::optional<Duration> custom;
+      if (e.contains("latency_ms") && e["latency_ms"].is_number())
+        custom = from_ms(e["latency_ms"].get<double>());
+      if (mode) (void)ctx.engine.set_latency_mode(*mode, custom);
+      if (auto q = dsp::resampler_quality_from_string(e["resampler_quality"].get<std::string>())) {
+        ctx.engine.set_resampler_quality(*q);
+      }
+    }
+    return saved;
+  });
+}
+
 void register_source_commands(CommandExecutor& ex, ServerContext& ctx) {
   ex.register_method("source.list", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
     ParamReader r(p);

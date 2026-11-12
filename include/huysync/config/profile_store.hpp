@@ -1,0 +1,32 @@
+// TomlProfileStore: group profiles, one TOML file per group under "profiles/" in a Store. Implements the
+// API's ProfileStore (JSON in, JSON out); the file format is TOML with a schema number.
+// Contract: names are 1..64 printable characters; the file name is derived from the name, and the real
+// name is kept inside the file. A corrupt or truncated file is reported as kCorrupt and left untouched.
+// Thread-safety: as the underlying Store.
+#pragma once
+
+#include "huysync/api/services.hpp"
+#include "huysync/config/store.hpp"
+
+namespace huysync::config {
+
+inline constexpr int kProfileSchema = 1;
+
+class TomlProfileStore final : public api::ProfileStore {
+ public:
+  explicit TomlProfileStore(Store& store) : store_(store) {}
+  Status save(const std::string& name, const api::Json& profile) override;
+  Result<api::Json> load(const std::string& name) override;
+  std::vector<std::string> list() override;
+
+  static std::string file_key(std::string_view name);
+
+ private:
+  Store& store_;
+};
+
+// Conversion used by the store; exposed for tests.
+Result<std::string> profile_to_toml(const api::Json& profile);
+Result<api::Json> profile_from_toml(std::string_view text);
+
+}  // namespace huysync::config
