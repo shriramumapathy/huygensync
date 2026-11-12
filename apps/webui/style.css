@@ -1,0 +1,31 @@
+:root { --bg: #111418; --panel: #1b2027; --text: #e6e9ee; --muted: #8a93a3; --ok: #3fb950; --warn: #d29922; --bad: #f85149; --accent: #58a6ff; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+header { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 20px; background: var(--panel); }
+h1 { margin: 0; font-size: 20px; }
+h1 small { color: var(--muted); font-weight: normal; font-size: 13px; margin-left: 8px; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+h3 { font-size: 14px; color: var(--muted); }
+main { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 16px; padding: 16px 20px; }
+section { background: var(--panel); border-radius: 8px; padding: 14px; }
+#group-section { grid-column: 1 / -1; }
+.status { color: var(--muted); font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.card { border: 1px solid #2d333b; border-radius: 6px; padding: 10px; }
+.card .title { display: flex; justify-content: space-between; font-weight: 600; }
+.badge { font-size: 12px; padding: 1px 6px; border-radius: 10px; background: #2d333b; }
+.badge.locked { background: var(--ok); color: #000; }
+.badge.degraded, .badge.priming { background: var(--warn); color: #000; }
+.badge.lost { background: var(--bad); }
+.metrics { color: var(--muted); font-size: 12px; margin: 4px 0; }
+.card label { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; margin: 4px 0; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #2d333b; }
+button { background: #2d333b; color: var(--text); border: 1px solid #3d444d; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+input, select { background: #0d1117; color: var(--text); border: 1px solid #3d444d; border-radius: 4px; padding: 3px 6px; }
+canvas { width: 100%; height: 200px; background: #0d1117; border-radius: 6px; margin-top: 10px; }
+.hint { color: var(--muted); font-size: 13px; }
+footer { padding: 8px 20px; color: var(--muted); font-size: 13px; min-height: 2em; }
+footer .error { color: var(--bad); }

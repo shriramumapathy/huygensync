@@ -1,0 +1,418 @@
+#include "http_transport.hpp"
+
+#include <cerrno>
+#include <cstring>
+#include <fstream>
+#include <random>
+#include <vector>
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/eventfd.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include "huysync/api/protocol.hpp"
+
+#ifndef HUYSYNC_WEBUI_DIR
+#define HUYSYNC_WEBUI_DIR ""
+#endif
+
+namespace huysync::webui {
+namespace {
+
+std::string random_token() {
+  std::random_device rd;  // a non-deterministic source; this token is a credential
+  static constexpr char kHex[] = "0123456789abcdef";
+  std::string t;
+  for (int i = 0; i < 32; ++i) {
+    const unsigned v = rd() & 0xFFU;
+    t += kHex[v >> 4];
+    t += kHex[v & 0xF];
+  }
+  return t;
+}
+
+bool equal_ct(std::string_view a, std::string_view b) {
+  if (a.size() != b.size()) return false;
+  unsigned char d = 0;
+  for (std::size_t i = 0; i < a.size(); ++i) d = static_cast<unsigned char>(d | (a[i] ^ b[i]));
+  return d == 0;
+}
+
+const char* reason(int status) {
+  switch (status) {
+    case 101:
+      return "Switching Protocols";
+    case 200:
+      return "OK";
+    case 400:
+      return "Bad Request";
+    case 401:
+      return "Unauthorized";
+    case 403:
+      return "Forbidden";
+    case 404:
+      return "Not Found";
+    case 405:
+      return "Method Not Allowed";
+    case 413:
+      return "Payload Too Large";
+    case 503:
+      return "Service Unavailable";
+    case 504:
+      return "Gateway Timeout";
+    default:
+      return "Error";
+  }
+}
+
+struct StaticFile {
+  const char* file;
+  const char* type;
+};
+
+const std::map<std::string_view, StaticFile>& static_files() {
+  static const std::map<std::string_view, StaticFile> files{
+      {"/", {"index.html", "text/html; charset=utf-8"}},
+      {"/index.html", {"index.html", "text/html; charset=utf-8"}},
+      {"/app.js", {"app.js", "text/javascript; charset=utf-8"}},
+      {"/style.css", {"style.css", "text/css; charset=utf-8"}},
+  };
+  return files;
+}
+
+}  // namespace
+
+HttpTransport::HttpTransport(HttpConfig config) : config_(std::move(config)) {
+  if (config_.token.empty()) config_.token = random_token();
+  if (config_.static_dir.empty()) config_.static_dir = HUYSYNC_WEBUI_DIR;
+}
+
+HttpTransport::~HttpTransport() { stop(); }
+
+Status HttpTransport::start(api::TransportSink& sink) {
+  if (config_.bind != "127.0.0.1" && config_.bind != "localhost") {
+    return Error{ErrorCode::kPermission, "the web UI only listens on 127.0.0.1"};
+  }
+  sink_ = &sink;
+  listen_.reset(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
+  if (!listen_.valid()) return Error{ErrorCode::kIo, "socket failed"};
+  const int one = 1;
+  ::setsockopt(listen_.get(), SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(config_.port);
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (::bind(listen_.get(), reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0 ||
+      ::listen(listen_.get(), 16) != 0) {
+    return Error{ErrorCode::kIo, std::string("cannot listen: ") + std::strerror(errno)};
+  }
+  socklen_t len = sizeof(addr);
+  ::getsockname(listen_.get(), reinterpret_cast<sockaddr*>(&addr), &len);
+  port_ = ntohs(addr.sin_port);
+  wake_.reset(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
+  thread_ = std::jthread([this](const std::stop_token& st) { loop(st); });
+  return ok_status();
+}
+
+void HttpTransport::stop() {
+  if (thread_.joinable()) {
+    thread_.request_stop();
+    wake();
+    thread_.join();
+  }
+  std::vector<api::ClientId> clients;
+  {
+    const std::lock_guard lock(mutex_);
+    for (auto& [c, fd] : by_client_) clients.push_back(c);
+    by_client_.clear();
+    conns_.clear();
+  }
+  if (sink_ != nullptr) {
+    for (auto c : clients) sink_->on_close(c);
+  }
+  listen_.reset();
+}
+
+void HttpTransport::wake() const noexcept {
+  const std::uint64_t one = 1;
+  if (wake_.valid()) [[maybe_unused]]
+    const auto n = ::write(wake_.get(), &one, sizeof(one));
+}
+
+std::string HttpTransport::security_headers() const {
+  const std::string p = std::to_string(port_);
+  return "Content-Security-Policy: default-src 'self'; connect-src 'self' ws://127.0.0.1:" + p +
+         " ws://localhost:" + p +
+         "; frame-ancestors 'none'\r\n"
+         "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\n";
+}
+
+void HttpTransport::respond(Conn& c, int status, std::string_view type, std::string_view body, bool close) {
+  c.out += "HTTP/1.1 " + std::to_string(status) + " " + reason(status) +
+           "\r\nContent-Type: " + std::string(type) + "\r\nContent-Length: " + std::to_string(body.size()) +
+           "\r\n" + security_headers() + (close ? "Connection: close\r\n" : "") + "\r\n";
+  c.out.append(body);
+  if (close) c.state = State::kClosing;
+}
+
+bool HttpTransport::authorised(const HttpRequest& r) const {
+  const std::string auth = r.header("authorization");
+  if (auth.starts_with("Bearer ") && equal_ct(std::string_view(auth).substr(7), config_.token)) return true;
+  const auto q = query_param(r.query, "token");
+  return q && equal_ct(*q, config_.token);
+}
+
+void HttpTransport::upgrade(Conn& c) {
+  const HttpRequest& r = *c.request;
+  const std::string key = r.header("sec-websocket-key");
+  std::string upgrade = r.header("upgrade");
+  for (auto& ch : upgrade) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  if (upgrade != "websocket" || key.empty() || r.header("sec-websocket-version") != "13") {
+    respond(c, 400, "text/plain", "WebSocket upgrade expected\n");
+    return;
+  }
+  c.out +=
+      "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: "
+      "Upgrade\r\nSec-WebSocket-Accept: " +
+      websocket_accept(key) + "\r\n\r\n";
+  c.state = State::kWebSocket;
+  c.client = next_client_++;
+  by_client_[c.client] = c.fd.get();
+}
+
+void HttpTransport::handle_request(Conn& c) {
+  const HttpRequest& r = *c.request;
+  // The Host header must name this server: a page on another site resolving its name to 127.0.0.1
+  // (DNS rebinding) cannot reach the API.
+  const std::string host = r.header("host");
+  const std::string p = std::to_string(port_);
+  if (host != "127.0.0.1:" + p && host != "localhost:" + p) {
+    respond(c, 403, "text/plain", "unexpected Host\n");
+    return;
+  }
+  if (r.path == "/api/ws" || r.path == "/api/rpc") {
+    const std::string origin = r.header("origin");
+    if (!origin.empty() && !origin_allowed(origin, port_)) {
+      respond(c, 403, "text/plain", "cross-origin requests are not allowed\n");
+      return;
+    }
+    if (!authorised(r)) {
+      respond(c, 401, "text/plain", "token required\n");
+      return;
+    }
+    if (r.path == "/api/ws") {
+      if (origin.empty()) {  // browsers always send it for WebSockets; require it
+        respond(c, 403, "text/plain", "Origin required\n");
+        return;
+      }
+      if (r.method != "GET") {
+        respond(c, 405, "text/plain", "GET only\n");
+        return;
+      }
+      upgrade(c);
+      return;
+    }
+    if (r.method != "POST") {
+      respond(c, 405, "text/plain", "POST only\n");
+      return;
+    }
+    // Body was collected by on_readable; hand it to the API as a one-shot client.
+    c.state = State::kRpc;
+    c.client = next_client_++;
+    by_client_[c.client] = c.fd.get();
+    return;
+  }
+  if (r.method != "GET") {
+    respond(c, 405, "text/plain", "GET only\n");
+    return;
+  }
+  const auto it = static_files().find(r.path);
+  if (it == static_files().end()) {
+    respond(c, 404, "text/plain", "not found\n");
+    return;
+  }
+  std::ifstream f(config_.static_dir / it->second.file, std::ios::binary);
+  if (!f) {
+    respond(c, 404, "text/plain", "web UI files are not installed\n");
+    return;
+  }
+  std::string body((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  respond(c, 200, it->second.type, body);
+}
+
+bool HttpTransport::on_readable(Conn& c) {
+  char buf[8192];
+  for (;;) {
+    const ssize_t n = ::recv(c.fd.get(), buf, sizeof(buf), 0);
+    if (n == 0) return false;
+    if (n < 0) {
+      if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) break;
+      return false;
+    }
+    c.in.append(buf, static_cast<std::size_t>(n));
+    if (c.in.size() > kMaxHeadBytes + kMaxBodyBytes) return false;
+  }
+  if (c.state == State::kHead) {
+    auto head = parse_request_head(c.in);
+    if (!head) {
+      respond(c, 400, "text/plain", "bad request\n");
+      return true;
+    }
+    if (!*head) return true;  // need more
+    c.request = std::move(**head);
+    c.in.erase(0, c.request->head_bytes);
+    const std::string cl = c.request->header("content-length");
+    std::size_t len = 0;
+    for (char ch : cl) {
+      if (ch < '0' || ch > '9' || len > kMaxBodyBytes) {
+        respond(c, 413, "text/plain", "bad or excessive length\n");
+        return true;
+      }
+      len = len * 10 + static_cast<std::size_t>(ch - '0');
+    }
+    if (len > kMaxBodyBytes) {
+      respond(c, 413, "text/plain", "too large\n");
+      return true;
+    }
+    c.body_needed = len;
+    c.state = State::kBody;
+  }
+  if (c.state == State::kBody) {
+    if (c.in.size() < c.body_needed) return true;
+    handle_request(c);
+    if (c.state == State::kRpc) {
+      std::string body = c.in.substr(0, c.body_needed);
+      c.in.clear();
+      sink_->on_open(c.client);
+      sink_->on_message(c.client, std::move(body));
+    }
+    return true;
+  }
+  if (c.state == State::kWebSocket) {
+    auto msgs = c.ws.feed(c.in);
+    if (!msgs) return false;
+    for (auto& m : *msgs) {
+      if (m.opcode == WsOpcode::kText) {
+        sink_->on_message(c.client, std::move(m.payload));
+      } else if (m.opcode == WsOpcode::kPing) {
+        c.out += ws_frame(WsOpcode::kPong, m.payload);
+      } else if (m.opcode == WsOpcode::kClose) {
+        c.out += ws_frame(WsOpcode::kClose, {});
+        c.state = State::kClosing;
+      }
+    }
+  }
+  return true;
+}
+
+void HttpTransport::accept_all() {
+  for (;;) {
+    backends::posix::UniqueFd fd(::accept4(listen_.get(), nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
+    if (!fd.valid()) return;
+    if (conns_.size() >= 64) continue;  // a hard cap on connections
+    const int key = fd.get();
+    conns_[key].fd = std::move(fd);
+  }
+}
+
+bool HttpTransport::send(api::ClientId client, std::string message) {
+  {
+    const std::lock_guard lock(mutex_);
+    const auto it = by_client_.find(client);
+    if (it == by_client_.end()) return false;
+    Conn& c = conns_.at(it->second);
+    if (c.state == State::kWebSocket) {
+      if (c.out.size() > (8U << 20)) {  // a browser tab that stopped reading is dropped
+        c.state = State::kClosing;
+      } else {
+        c.out += ws_frame(WsOpcode::kText, message);
+      }
+    } else if (c.state == State::kRpc) {
+      // A one-shot client only wants its response, not broadcast events or telemetry.
+      const auto j = api::Json::parse(message, nullptr, false);
+      if (j.is_discarded() || !j.contains("id")) return true;
+      respond(c, 200, "application/json", message);
+    }
+  }
+  wake();
+  return true;
+}
+
+void HttpTransport::close(api::ClientId client) {
+  {
+    const std::lock_guard lock(mutex_);
+    const auto it = by_client_.find(client);
+    if (it == by_client_.end()) return;
+    conns_.at(it->second).state = State::kClosing;
+  }
+  wake();
+}
+
+void HttpTransport::loop(const std::stop_token& st) {
+  std::vector<pollfd> fds;
+  int drain_rounds = 0;
+  for (;;) {
+    if (st.stop_requested()) {
+      // Flush queued responses before closing; bounded.
+      bool pending = false;
+      {
+        const std::lock_guard lock(mutex_);
+        for (const auto& [fd, c] : conns_) pending = pending || !c.out.empty();
+      }
+      if (!pending || ++drain_rounds > 20) break;
+    }
+    fds.clear();
+    fds.push_back({listen_.get(), POLLIN, 0});
+    fds.push_back({wake_.get(), POLLIN, 0});
+    {
+      const std::lock_guard lock(mutex_);
+      for (auto& [fd, c] : conns_) {
+        short ev = POLLIN;
+        if (!c.out.empty()) ev = static_cast<short>(ev | POLLOUT);
+        fds.push_back({fd, ev, 0});
+      }
+    }
+    if (::poll(fds.data(), fds.size(), st.stop_requested() ? 50 : -1) < 0 && errno != EINTR) break;
+    if ((fds[1].revents & POLLIN) != 0) {
+      std::uint64_t v = 0;
+      [[maybe_unused]] const auto n = ::read(wake_.get(), &v, sizeof(v));
+    }
+    std::vector<api::ClientId> opened;
+    std::vector<api::ClientId> closed;
+    {
+      const std::lock_guard lock(mutex_);
+      if ((fds[0].revents & POLLIN) != 0 && !st.stop_requested()) accept_all();
+      for (std::size_t i = 2; i < fds.size(); ++i) {
+        auto it = conns_.find(fds[i].fd);
+        if (it == conns_.end()) continue;
+        Conn& c = it->second;
+        bool alive = true;
+        const bool was_ws = c.state == State::kWebSocket;
+        if ((fds[i].revents & POLLIN) != 0) alive = on_readable(c);
+        if (!was_ws && c.state == State::kWebSocket) opened.push_back(c.client);
+        if (alive && !c.out.empty() && (fds[i].revents & POLLOUT) != 0) {
+          const ssize_t n = ::send(c.fd.get(), c.out.data(), c.out.size(), MSG_NOSIGNAL);
+          if (n > 0) c.out.erase(0, static_cast<std::size_t>(n));
+          if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) alive = false;
+        }
+        if ((fds[i].revents & (POLLERR | POLLHUP)) != 0 && (fds[i].revents & POLLIN) == 0) alive = false;
+        if (c.state == State::kClosing && c.out.empty()) alive = false;
+        if (!alive) {
+          if (c.client != 0) {
+            by_client_.erase(c.client);
+            closed.push_back(c.client);
+          }
+          conns_.erase(it);
+        }
+      }
+    }
+    // Sink callbacks run without our lock held: the sink may call send() synchronously.
+    for (auto c : opened) sink_->on_open(c);
+    for (auto c : closed) sink_->on_close(c);
+  }
+}
+
+}  // namespace huysync::webui

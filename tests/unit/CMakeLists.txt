@@ -67,3 +67,8 @@ if(TARGET huysyncd_lib)
     SOURCES apps_test.cpp
     LINKS huysyncd_lib huysyncctl_lib)
 endif()
+if(TARGET huysync_webui)
+  huysync_test(unit_webui LABEL unit
+    SOURCES backends/http_parse_test.cpp
+    LINKS huysync_webui)
+endif()

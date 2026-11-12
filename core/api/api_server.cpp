@@ -56,6 +56,7 @@ class ApiServer::Impl {
   }
 
   Status start() {
+    stopped_ = false;
     executor_.start();
     jobs_.start();
     for (auto& a : adapters_) {
@@ -64,7 +65,10 @@ class ApiServer::Impl {
     return ok_status();
   }
 
+  // Idempotent: a stopped server never touches its transports again (they may already be gone).
   void stop() {
+    if (stopped_) return;
+    stopped_ = true;
     for (auto& a : adapters_) a->transport().stop();
     jobs_.stop();
     executor_.stop();
@@ -158,6 +162,7 @@ class ApiServer::Impl {
   mutable std::mutex mutex_;
   std::map<ClientId, Adapter*> clients_;
   std::map<DeviceId, engine::OutputState> last_state_;
+  bool stopped_ = true;
 };
 
 ApiServer::ApiServer(engine::Engine& engine, util::Clock& clock, Services services, ApiServerConfig config)

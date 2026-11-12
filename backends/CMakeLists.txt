@@ -4,6 +4,9 @@ find_package(PkgConfig QUIET)
 add_subdirectory(fake)
 if(UNIX)
   add_subdirectory(posix)
+  # Where huysyncd finds the web UI files by default: the source tree for a build, overridden at install.
+  set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui" CACHE PATH "Web UI static files")
+  add_subdirectory(http)
 endif()
 
 option(HUYSYNC_WITH_LIBSAMPLERATE "Build the optional libsamplerate resampler adapter" ON)

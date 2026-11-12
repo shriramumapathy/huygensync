@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** Phase 11 in progress
+**Status:** Phase 12 in progress
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks, PASS
 
@@ -12,7 +12,7 @@ Missing: nothing.   Push to remote: not configured (commits stay local).
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-Phase 11: Web UI
+Phase 12: Packaging
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -138,6 +138,20 @@ session incl. calibration against the fake room and profile save/load, client di
 SIGTERM clean shutdown, CLI usage/absent daemon). Passes under all presets incl. ASan and TSan.
 Commit: git log "phase 10"
 
+### Phase 11: Web UI
+Built: huysync_webui (backends/http): HTTP/1.1 + WebSocket (RFC 6455) transport written in-house (SHA-1,
+base64, framing, fragmentation), 127.0.0.1 only, Host check (DNS rebinding), per-session random token
+(WebSocket ?token= / RPC Bearer), exact Origin check, strict CSP, fixed static allowlist, POST /api/rpc,
+bounded flush on stop. apps/webui: static single-page app (plain HTML/CSS/JS module, no build step, no
+external assets, textContent only): device picker, Bluetooth pairing, per-speaker gain/mute/route/trim/
+bass/treble, volume, latency mode, resampler, sources, calibration with progress and report, profiles,
+live sync graph from telemetry. huysyncd --http [PORT] serves it and logs the URL with the token.
+Tests: 4 unit + 2 integration (token required, wrong origin, missing origin, foreign Host, non-localhost
+bind refused, static files local-only and typed, RPC, a WebSocket session whose telemetry matches the
+engine). Browser: the page loaded and rendered in headless Firefox 148 (snap) against a fake-backend daemon
+(screenshot checked); the screenshot is taken at load, so a live WebSocket session in a real browser was
+NOT observed. Commit: git log "phase 11"
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -158,6 +172,12 @@ Commit: git log "phase 10"
   is exactly the timeline position of the next device frame.
 - 3: The libsamplerate adapter lives in backends/samplerate (layering: core may not include external
   library headers). Its position excludes libsamplerate's constant group delay; documented in its header.
+- 11: HTTP/WebSocket is implemented in-house (~600 lines) rather than adding a library: the needs are
+  small (localhost, one page, JSON text frames) and every line is covered by tests.
+- 11: The session token travels in the URL fragment (never sent in HTTP requests), is moved to
+  sessionStorage, and removed from the address bar.
+- 11: Transports flush queued replies (bounded, ~1 s) when stopped: under load the reply to "shutdown" was
+  lost when the daemon closed the socket first (found by the ASan gate run, exit code 3).
 - 10: Signals are blocked first thing in main(), before the logger thread exists (found: SIGTERM was
   delivered to the logger thread and killed the process), and read through a signalfd.
 - 10: Calibration waits up to 10 s for its outputs to lock before playing sweeps (found when a script
@@ -240,6 +260,7 @@ Commit: git log "phase 10"
   silence only).
 
 ## Written, not verified
+- Web UI in a real browser beyond first render (WebSocket session, controls) - not observed.
 - backends/pipewire (output, provider, virtual sink + loopback): compiled, logic unit-tested, never run.
 - backends/bluez (sd-bus manager): compiled, parsing unit-tested, never connected to a bus.
 - backends/bluealsa: compiled, config tested, never opened.

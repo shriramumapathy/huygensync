@@ -176,7 +176,17 @@ bool UnixSocketTransport::write_to(Conn& c) {
 void UnixSocketTransport::loop(const std::stop_token& st) {
   std::vector<pollfd> fds;
   std::vector<api::ClientId> ids;
-  while (!st.stop_requested()) {
+  int drain_rounds = 0;
+  for (;;) {
+    if (st.stop_requested()) {
+      // Flush replies already queued (the answer to "shutdown", say) before closing; bounded.
+      bool pending = false;
+      {
+        const std::lock_guard lock(mutex_);
+        for (const auto& [id, c] : conns_) pending = pending || !c.out.empty();
+      }
+      if (!pending || ++drain_rounds > 20) break;
+    }
     fds.clear();
     ids.clear();
     fds.push_back(pollfd{listen_fd_.get(), POLLIN, 0});
@@ -190,12 +200,12 @@ void UnixSocketTransport::loop(const std::stop_token& st) {
         ids.push_back(id);
       }
     }
-    if (::poll(fds.data(), fds.size(), -1) < 0 && errno != EINTR) break;
+    if (::poll(fds.data(), fds.size(), st.stop_requested() ? 50 : -1) < 0 && errno != EINTR) break;
     if ((fds[1].revents & POLLIN) != 0) {
       std::uint64_t v = 0;
       [[maybe_unused]] const auto n = ::read(wake_fd_.get(), &v, sizeof(v));
     }
-    if ((fds[0].revents & POLLIN) != 0) accept_one();
+    if ((fds[0].revents & POLLIN) != 0 && !st.stop_requested()) accept_one();
     std::vector<api::ClientId> dead;
     for (std::size_t i = 0; i < ids.size(); ++i) {
       const auto rev = fds[i + 2].revents;

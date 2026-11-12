@@ -29,7 +29,8 @@ class ApiServer {
   ApiServer(const ApiServer&) = delete;
   ApiServer& operator=(const ApiServer&) = delete;
 
-  // Must be called before start(). The server does not own the transport.
+  // Must be called before start(). The server does not own the transport, which must outlive the server
+  // unless stop() has been called first.
   void add_transport(Transport& transport);
   Status start();
   void stop();

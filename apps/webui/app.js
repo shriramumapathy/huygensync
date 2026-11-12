@@ -1,0 +1,277 @@
+// HuygenSync web UI. Plain ES module, no build step, no external assets. It only talks to the daemon's
+// API over one WebSocket. Device names come from nearby devices and are untrusted: they are only ever
+// placed with textContent, never as HTML.
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e[k] = v;
+  }
+  for (const c of children) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+};
+
+// --- connection ---------------------------------------------------------------------------------------
+const token = (() => {
+  const m = location.hash.match(/token=([0-9a-f]{64})/);
+  if (m) {
+    sessionStorage.setItem('huysync-token', m[1]);
+    history.replaceState(null, '', location.pathname);  // keep the token out of the address bar
+    return m[1];
+  }
+  return sessionStorage.getItem('huysync-token') || '';
+})();
+
+let ws = null;
+let nextId = 1;
+const pending = new Map();
+const history_ = new Map();  // device id -> [{t, e}]
+const HISTORY_S = 30;
+
+function message(text, isError = false) {
+  const f = $('messages');
+  f.replaceChildren(el('span', { class: isError ? 'error' : '' }, text));
+}
+
+function call(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return reject(new Error('not connected'));
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ jsonrpc: '2.0', huysync: 1, id, method, params }));
+  });
+}
+
+async function act(method, params) {
+  try {
+    const r = await call(method, params);
+    await refresh();
+    return r;
+  } catch (e) {
+    message(e.message, true);
+    return null;
+  }
+}
+
+function connect() {
+  if (!token) {
+    $('status').textContent = 'no session token: open the address huysyncd printed at start-up';
+    return;
+  }
+  ws = new WebSocket(`ws://${location.host}/api/ws?token=${token}`);
+  ws.onopen = async () => {
+    $('status').textContent = 'connected';
+    await call('telemetry.subscribe', { rate_hz: 10 });
+    await loadStatic();
+    await refresh();
+  };
+  ws.onclose = () => {
+    $('status').textContent = 'disconnected, retrying…';
+    for (const p of pending.values()) p.reject(new Error('disconnected'));
+    pending.clear();
+    setTimeout(connect, 2000);
+  };
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id !== undefined && pending.has(m.id)) {
+      const p = pending.get(m.id);
+      pending.delete(m.id);
+      if (m.error) p.reject(new Error(`${m.error.data?.kind ?? 'error'}: ${m.error.message}`));
+      else p.resolve(m.result);
+    } else if (m.method === 'telemetry') {
+      onTelemetry(m.params);
+    } else if (m.method === 'event') {
+      onEvent(m.params);
+    }
+  };
+}
+
+// --- rendering -----------------------------------------------------------------------------------------
+function renderStatus(s) {
+  $('status').textContent = `source: ${s.source || 'none'}${s.source_active ? '' : ' (idle)'} · group latency ` +
+    `${s.group_latency_ms.toFixed(0)} ms · ${s.outputs} output(s)`;
+  $('latency-mode').value = s.latency_mode;
+  $('latency-ms').hidden = s.latency_mode !== 'custom';
+}
+
+function slider(label, min, max, step, value, onchange) {
+  const input = el('input', { type: 'range', min, max, step, value });
+  input.addEventListener('change', () => onchange(Number(input.value)));
+  return el('label', {}, label, input);
+}
+
+function eqBands(gainLow, gainHigh) {
+  const bands = [];
+  if (gainLow !== 0) bands.push({ type: 'low_shelf', frequency_hz: 150, q: 0.7, gain_db: gainLow });
+  if (gainHigh !== 0) bands.push({ type: 'high_shelf', frequency_hz: 6000, q: 0.7, gain_db: gainHigh });
+  return bands;
+}
+
+function renderMembers(members) {
+  const cards = members.map((m) => {
+    const low = m.eq.find((b) => b.type === 'low_shelf')?.gain_db ?? 0;
+    const high = m.eq.find((b) => b.type === 'high_shelf')?.gain_db ?? 0;
+    const route = el('select', {}, ...['stereo', 'left', 'right', 'mono'].map((r) => el('option', { value: r, selected: r === m.route }, r)));
+    route.addEventListener('change', () => act('output.set_route', { id: m.id, route: route.value }));
+    const trim = el('input', { type: 'number', min: -500, max: 500, step: 0.5, value: m.trim_ms ?? 0 });
+    trim.addEventListener('change', () => act('output.set_trim', { id: m.id, trim_ms: Number(trim.value) }));
+    const mute = el('input', { type: 'checkbox', checked: m.muted });
+    mute.addEventListener('change', () => act('output.mute', { id: m.id, muted: mute.checked }));
+    return el('div', { class: 'card' },
+      el('div', { class: 'title' }, el('span', {}, m.name), el('span', { class: `badge ${m.state}` }, m.state)),
+      el('div', { class: 'metrics', id: `metrics-${m.id}` },
+        `error ${m.sync_error_ms.toFixed(2)} ms · latency ${m.latency_ms.toFixed(1)} ms (${m.latency_source})`),
+      slider('Gain', 0, 2, 0.01, m.gain, (v) => act('output.set_gain', { id: m.id, gain: v })),
+      el('label', {}, 'Mute', mute),
+      el('label', {}, 'Route', route),
+      el('label', {}, 'Trim ms', trim),
+      slider('Bass dB', -12, 12, 0.5, low, (v) => act('output.set_eq', { id: m.id, bands: eqBands(v, high) })),
+      slider('Treble dB', -12, 12, 0.5, high, (v) => act('output.set_eq', { id: m.id, bands: eqBands(low, v) })),
+      el('div', { class: 'row' },
+        el('button', { onclick: () => startJob('calibration.verify', { id: m.id }) }, 'Verify'),
+        el('button', { onclick: () => act('group.remove', { id: m.id }) }, 'Remove')));
+  });
+  $('members').replaceChildren(...cards);
+}
+
+function renderDevices(list) {
+  const rows = list.outputs.map((d) => el('tr', {},
+    el('td', {}, d.name), el('td', {}, d.kind), el('td', {}, d.backend),
+    el('td', {}, d.in_group ? 'in group' : el('button', { onclick: () => act('group.add', { id: d.id }) }, 'Add'))));
+  $('devices').tBodies[0].replaceChildren(...rows);
+  const bt = list.bluetooth.map((d) => {
+    const actions = el('td', {});
+    if (!d.paired) actions.append(el('button', { onclick: () => act('device.pair', { address: d.address }) }, 'Pair'));
+    else if (!d.connected) actions.append(el('button', { onclick: () => act('device.connect', { address: d.address }) }, 'Connect'));
+    else actions.append(el('button', { onclick: () => act('device.disconnect', { address: d.address }) }, 'Disconnect'));
+    const state = d.connected ? 'connected' : d.paired ? 'paired' : 'nearby';
+    return el('tr', {}, el('td', {}, d.address), el('td', {}, d.name), el('td', {}, state), actions);
+  });
+  $('bluetooth').tBodies[0].replaceChildren(...bt);
+}
+
+function renderReport(r) {
+  const rows = (r.devices ?? []).map((d) => el('tr', {},
+    el('td', {}, d.id), el('td', {}, d.ok ? 'ok' : 'failed'),
+    el('td', {}, d.ok ? d.measured_ms.toFixed(2) : '–'), el('td', {}, d.ok ? d.error_ms.toFixed(2) : '–'),
+    el('td', {}, d.reason)));
+  $('cal-report').tBodies[0].replaceChildren(...rows);
+}
+
+async function refresh() {
+  const [status, group, devices, profiles] = await Promise.all([
+    call('engine.status'), call('group.list'), call('device.list'), call('group.list_profiles').catch(() => ({ profiles: [] })),
+  ]);
+  renderStatus(status);
+  renderMembers(group.members);
+  renderDevices(devices);
+  $('profiles').replaceChildren(...profiles.profiles.map((p) =>
+    el('li', {}, p, ' ', el('button', { onclick: () => act('group.load_profile', { name: p }) }, 'Load'))));
+}
+
+async function loadStatic() {
+  const s = await call('source.list');
+  $('source-kind').replaceChildren(...s.kinds.map((k) => el('option', { value: k.kind, title: k.description }, k.kind)));
+}
+
+// --- live data -----------------------------------------------------------------------------------------
+function onTelemetry(t) {
+  const now = t.t_ms / 1000;
+  for (const d of t.devices) {
+    if (!history_.has(d.id)) history_.set(d.id, []);
+    const h = history_.get(d.id);
+    h.push({ t: now, e: d.sync_error_ms });
+    while (h.length && h[0].t < now - HISTORY_S) h.shift();
+    const m = $(`metrics-${d.id}`);
+    if (m) m.textContent = `error ${d.sync_error_ms.toFixed(2)} ms · latency ${d.latency_ms.toFixed(1)} ms (${d.latency_source})`;
+  }
+  drawGraph(now);
+}
+
+const COLORS = ['#58a6ff', '#3fb950', '#d29922', '#f778ba', '#a371f7', '#79c0ff', '#ffa657', '#56d364'];
+function drawGraph(now) {
+  const c = $('graph');
+  const g = c.getContext('2d');
+  const w = c.width;
+  const h = c.height;
+  g.clearRect(0, 0, w, h);
+  const range = 5;  // +/- ms shown
+  g.strokeStyle = '#2d333b';
+  g.beginPath();
+  g.moveTo(0, h / 2);
+  g.lineTo(w, h / 2);
+  g.stroke();
+  g.fillStyle = '#8a93a3';
+  g.fillText(`+${range} ms`, 4, 12);
+  g.fillText(`-${range} ms`, 4, h - 4);
+  let i = 0;
+  for (const [id, pts] of history_) {
+    g.strokeStyle = COLORS[i++ % COLORS.length];
+    g.beginPath();
+    pts.forEach((p, k) => {
+      const x = w - ((now - p.t) / HISTORY_S) * w;
+      const y = h / 2 - (Math.max(-range, Math.min(range, p.e)) / range) * (h / 2 - 2);
+      if (k === 0) g.moveTo(x, y); else g.lineTo(x, y);
+    });
+    g.stroke();
+    g.fillStyle = g.strokeStyle;
+    g.fillText(id, w - 160, 14 * i);
+  }
+}
+
+const jobs = new Map();
+function onEvent(e) {
+  if (e.type === 'job' && jobs.has(e.job)) {
+    const p = $('cal-progress');
+    p.hidden = false;
+    p.value = e.progress ?? 0;
+    $('cal-state').textContent = e.state === 'running' ? (e.message || 'running') : e.state;
+    if (e.state === 'done') renderReport(e.result);
+    if (['done', 'failed', 'cancelled'].includes(e.state)) {
+      jobs.delete(e.job);
+      p.hidden = true;
+      if (e.state !== 'done') message(`${e.kind} ${e.state}: ${e.message}`, true);
+      refresh();
+    }
+  } else if (e.type === 'device_state' || e.type === 'group_changed' || e.type === 'calibration_applied') {
+    refresh();
+  }
+}
+
+async function startJob(method, params = {}) {
+  try {
+    const r = await call(method, params);
+    jobs.set(r.job, method);
+    $('cal-state').textContent = 'starting…';
+  } catch (e) {
+    message(e.message, true);
+  }
+}
+
+// --- controls ------------------------------------------------------------------------------------------
+$('calibrate').addEventListener('click', () => startJob('calibration.start'));
+$('scan').addEventListener('click', () => act('device.scan', { on: true }));
+$('volume').addEventListener('change', (e) => act('group.set_volume', { gain: Number(e.target.value) }));
+$('quality').addEventListener('change', (e) => act('engine.set_resampler_quality', { quality: e.target.value }));
+$('latency-mode').addEventListener('change', (e) => {
+  $('latency-ms').hidden = e.target.value !== 'custom';
+  if (e.target.value !== 'custom') act('engine.set_latency_mode', { mode: e.target.value });
+});
+$('latency-ms').addEventListener('change', (e) => act('engine.set_latency_mode', { mode: 'custom', ms: Number(e.target.value) }));
+$('profile-save').addEventListener('click', () => {
+  const name = $('profile-name').value.trim();
+  if (name) act('group.save_profile', { name });
+});
+$('source-select').addEventListener('click', () => {
+  const kind = $('source-kind').value;
+  const arg = $('source-arg').value.trim();
+  const params = {};
+  if (kind === 'file') params.path = arg;
+  else if (kind === 'tone' && arg) params.frequency = Number(arg);
+  act('source.select', { kind, params });
+});
+
+connect();
