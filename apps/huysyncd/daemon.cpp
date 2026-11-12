@@ -253,7 +253,9 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
           backends::fake::RoomSource src;
           src.output = f;
           src.distance_m = 2.0;
-          src.paths = {backends::fake::RoomPath{std::chrono::milliseconds(0), 0.5F}};
+          src.paths.assign(
+              1, backends::fake::RoomPath{std::chrono::milliseconds(0),
+                                          0.5F});  // assign(): GCC 13 -Warray-bounds false positive on ={...}
           mc.sources.push_back(src);
         }
       }

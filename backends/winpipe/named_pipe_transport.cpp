@@ -1,13 +1,16 @@
 // UNTESTED: written on Linux, never compiled locally.
 #include "named_pipe_transport.hpp"
 
+// Windows headers depend on each other's order; keep the formatter from sorting them.
+// clang-format off
+#include <windows.h>
+#include <lmcons.h>
+#include <sddl.h>
+// clang-format on
+
 #include <atomic>
 #include <deque>
 #include <vector>
-
-#include <lmcons.h>
-#include <sddl.h>
-#include <windows.h>
 
 #include "huysync/api/protocol.hpp"
 

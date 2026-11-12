@@ -5,13 +5,16 @@
 // transport for huysyncctl and the tray app. Audio threads get MMCSS "Pro Audio" scheduling.
 //   huysync-service.exe            run under the Service Control Manager
 //   huysync-service.exe --console  run in the foreground (Ctrl+C stops)
+// Windows headers depend on each other's order; keep the formatter from sorting them.
+// clang-format off
+#include <windows.h>
+#include <objbase.h>
+#include <avrt.h>
+// clang-format on
+
 #include <atomic>
 #include <cstdio>
 #include <memory>
-
-#include <avrt.h>
-#include <objbase.h>
-#include <windows.h>
 
 #include "huysync/api/acoustic_calibrator.hpp"
 #include "huysync/api/api_server.hpp"

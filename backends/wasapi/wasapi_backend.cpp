@@ -1,17 +1,21 @@
 // UNTESTED: written on Linux, never compiled locally.
 #include "wasapi_backend.hpp"
 
+// Windows headers depend on each other's order; keep the formatter from sorting them.
+// clang-format off
+#include <windows.h>
+#include <initguid.h>
+#include <mmdeviceapi.h>
+#include <audioclient.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <wrl/client.h>
+// clang-format on
+
 #include <atomic>
 #include <cstring>
 #include <map>
 #include <mutex>
 #include <vector>
-
-#include <audioclient.h>
-#include <functiondiscoverykeys_devpkey.h>
-#include <mmdeviceapi.h>
-#include <windows.h>
-#include <wrl/client.h>
 
 #include "wasapi_logic.hpp"
 
