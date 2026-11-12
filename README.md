@@ -11,7 +11,7 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
 
 > **Status: implemented, not yet run on real speakers.** Every part of the design is built and tested
 > against simulated devices, a simulated room and loopback sockets. Nothing has been played through a real
-> speaker, Bluetooth link or PipeWire graph yet, and the Windows code has never been compiled. The table in
+> speaker, Bluetooth link or PipeWire graph yet; the Windows code compiles in CI but has not run on Windows audio. The table in
 > "What works today" says exactly which is which; `docs/HANDOVER.md` lists what to try first.
 
 ## What works today
@@ -28,7 +28,7 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
 | ALSA backend | Exercised against the ALSA null device only |
 | PipeWire, BlueZ, BlueALSA backends; capture/loopback sources | Compiled, logic unit-tested, never run |
 | Packaging (.deb, .rpm, CMake package, systemd user unit, man pages) | Built and inspected; not installed |
-| Windows (WASAPI, WinRT Bluetooth, service, tray app) | Written only; never compiled |
+| Windows (WASAPI, WinRT Bluetooth, service, tray app) | Compiles in CI (MSVC); core tests pass on Windows; never run against Windows audio |
 
 ## What it does
 
@@ -137,7 +137,7 @@ Tests labelled `hardware` need real speakers and are not part of the default run
 | Platform | State |
 | --- | --- |
 | Linux (laptop or desktop, PipeWire or ALSA) | Primary target; built and tested here, not yet on real speakers |
-| Windows 10 and 11 | Code written against the same core; never compiled (a CI job exists, never observed) |
+| Windows 10 and 11 | Compiles in CI with MSVC and the core tests pass there; not yet run on a Windows machine with speakers |
 
 ## Documents
 

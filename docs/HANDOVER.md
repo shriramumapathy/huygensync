@@ -8,7 +8,8 @@ Nov 12, 2026. Written at the end of the unattended build of all fourteen phases 
 The whole design in `docs/ARCHITECTURE.md` is implemented in C++20: the core library, the Linux backends,
 the daemon, the CLI, the web UI, packaging, and the Windows side. All of it builds warning-free on GCC and
 Clang. The gate passes: debug, ASan+UBSan, TSan, release and Clang builds, about 190 tests, plus the
-layering, forbidden-call, format and packaging checks.
+layering, forbidden-call, format and packaging checks. CI on GitHub is green: the same gate on Ubuntu
+24.04 with GCC and with Clang, and an MSVC build of the Windows targets with the core tests run on Windows.
 
 **None of it has played through a real speaker yet.** Everything below says how each part was verified.
 
@@ -26,7 +27,7 @@ layering, forbidden-call, format and packaging checks.
 | ALSA | Run against the ALSA `null` device only (no sound). Real cards: unverified. |
 | PipeWire, BlueZ, BlueALSA | Compiled; parsing and classification logic unit-tested with recorded data. **Never run.** |
 | Packaging | `.deb` and `.rpm` built and inspected; installed CMake package consumed by an external project. Nothing was installed on the system. The Arch PKGBUILD was never built. |
-| Windows | Written only. **Never compiled.** Portable pieces (endpoint classification, string and clock conversions) are tested on Linux. |
+| Windows | Compiles with MSVC in the GitHub `windows-latest` job, where the 153 unit and simulation tests pass. **Never run against Windows audio or Bluetooth.** |
 
 ## Needs the five-speaker Bluetooth rig (milestone M0 and beyond)
 
@@ -43,8 +44,8 @@ layering, forbidden-call, format and packaging checks.
 
 ## Needs a Windows machine
 
-The checklist is in `PROGRESS.md` under "Written, not verified". In short: does the `windows-latest` CI
-job compile; does `huysync-service --console` answer `huysyncctl status`; do WASAPI endpoints list,
+The checklist is in `PROGRESS.md` under "Written, not verified". The CI job now compiles everything; what
+remains is runtime: does `huysync-service --console` answer `huysyncctl status`; do WASAPI endpoints list,
 play in sync and calibrate; does pairing work; does the tray app connect. The virtual audio driver exists
 only as design notes (`docs/windows-virtual-audio-driver.md`).
 

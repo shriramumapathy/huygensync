@@ -1,6 +1,6 @@
 # Progress
 
-**Status:** all phases done (2026-11-12). Built and tested against fakes; not yet run on real speakers; Windows never compiled.
+**Status:** all phases done (2026-11-12). Built and tested against fakes; not yet run on real speakers. CI green on GitHub (Linux GCC + Clang gate; Windows MSVC build + unit/sim tests).
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks+packaging, PASS
 
@@ -172,6 +172,20 @@ Portable logic (endpoint classification, UTF-8/16, QPC/position conversion, BT a
 compiled and unit-tested on Linux (4 tests). Linux builds compile no Windows source.
 Commit: git log "phase 13"
 
+## After the phases: first CI runs on GitHub
+The remote was added and CI ran for the first time. It found what this machine could not show:
+- Windows (first compile ever): clang-format had sorted Windows SDK headers out of dependency order;
+  missing standard includes under MSVC. Fixed; all Windows targets (WASAPI, WinRT Bluetooth, named pipe,
+  huysync-service.exe, huysyncctl.exe) now compile and the 153 unit+sim tests pass on windows-latest.
+  33 MSVC warnings remain (C4324 padding from deliberate alignas(64); C4996 getenv).
+- Ubuntu 24.04 toolchain (GCC 13, Clang 18, PipeWire 1.0): PipeWire macros use GNU statement
+  expressions (Clang warning silenced for that target); GCC 13 -Warray-bounds false positives; Clang's
+  TSan runtime defines operator new statically (allocation counting now uses sanitizer hooks there).
+- A real race in JobManager (a fast job's "queued" event could arrive after "done"), exposed by TSan
+  scheduling in the local gate. Fixed.
+- clang-format output differs between versions; the format check is pinned to version 21 and skips with
+  a note elsewhere (the runner has 18).
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -295,10 +309,11 @@ Commit: git log "phase 13"
   silence only).
 
 ## Written, not verified
-Windows (never compiled here; the CI windows-latest job has never been observed):
+Windows (compiled by the windows-latest CI job, unit+sim tests pass there; never run against Windows
+audio or Bluetooth):
 - backends/wasapi/wasapi_backend.*, backends/winrt_bt/winrt_bluetooth.*, backends/winpipe/*,
   apps/windows/service/service_main.cpp, apps/windows/tray/*, huysyncctl's Windows client path.
-- Checks a human must run on Windows: (1) the windows-latest CI job compiles; (2) `huysync-service
+- Checks a human must run on Windows: (1) [done: CI compiles]; (2) `huysync-service
   --console` starts and `huysyncctl status` answers over the pipe; (3) `huysyncctl devices` lists the
   WASAPI endpoints with correct kinds; (4) adding two endpoints plays a tone in sync (`top` shows locked,
   error < 1 ms); (5) `calibrate --wait` with the laptop mic; (6) `scan on` then `pair ADDRESS` on a
