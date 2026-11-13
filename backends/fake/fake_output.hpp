@@ -29,6 +29,9 @@ struct FakeOutputProbe {
   std::atomic<bool> destroyed{false};
   std::atomic<int> calls_after_close{0};  // wait/timing/write while closed: must stay 0
   std::atomic<std::uint64_t> wait_calls{0};
+  // kReady returned and the next call was another wait, with no write in between: the output thread
+  // would spin on a real device. Must stay 0.
+  std::atomic<std::uint64_t> idle_ready_waits{0};
 };
 
 struct FakeOutputConfig {
@@ -36,6 +39,9 @@ struct FakeOutputConfig {
   double native_rate = 48000.0;
   double ppm = 0.0;
   Duration downstream_latency{0};
+  // Like a sound server's graph: reported in frames_queued and frames_fixed, cannot be filled, and really
+  // delays the sound.
+  Duration graph_delay{0};
   Duration wake_jitter{0};
   Duration timestamp_jitter{0};
   std::int64_t pointer_granularity = 1;
@@ -74,6 +80,7 @@ class FakeOutput final : public device::OutputDevice {
   // Deterministic tests only: after a disconnect, open() succeeds from `t` on.
   void set_reconnect_at(TimePoint t) { config_.reconnect_at = t; }
   [[nodiscard]] std::uint64_t wait_calls() const noexcept { return probe_->wait_calls.load(); }
+  [[nodiscard]] std::uint64_t idle_ready_waits() const noexcept { return probe_->idle_ready_waits.load(); }
   [[nodiscard]] std::uint64_t xruns() const noexcept { return xruns_.load(std::memory_order_relaxed); }
   [[nodiscard]] int opens() const noexcept { return opens_.load(std::memory_order_relaxed); }
   [[nodiscard]] bool is_open() const noexcept { return open_.load(std::memory_order_relaxed); }
@@ -120,6 +127,7 @@ class FakeOutput final : public device::OutputDevice {
   std::int64_t written_ = 0;         // since open
   std::int64_t consumed_ = 0;        // since open
   bool running_ = false;
+  bool last_wait_ready_ = false;  // for idle_ready_waits
   double run_start_s_ = 0.0;
   std::int64_t run_start_consumed_ = 0;
   double stalled_since_s_ = -1.0;

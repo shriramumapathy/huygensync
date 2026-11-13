@@ -79,13 +79,15 @@ std::optional<device::DeviceInfo> node_to_device(const Props& p) {
 
 std::int64_t queued_frames(const StreamTime& t, std::int64_t ring_frames, std::uint32_t stream_rate,
                            std::uint32_t bytes_per_frame) noexcept {
-  std::int64_t graph = 0;
-  if (t.rate_denom != 0 && stream_rate != 0) {
-    graph = t.delay * static_cast<std::int64_t>(stream_rate) / static_cast<std::int64_t>(t.rate_denom);
-  }
+  const std::int64_t graph = graph_frames(t, stream_rate);
   const auto stream_q =
       bytes_per_frame == 0 ? 0 : static_cast<std::int64_t>(t.queued_bytes / bytes_per_frame);
   return std::max<std::int64_t>(0, ring_frames + stream_q + graph);
+}
+
+std::int64_t graph_frames(const StreamTime& t, std::uint32_t stream_rate) noexcept {
+  if (t.rate_denom == 0 || stream_rate == 0 || t.delay <= 0) return 0;
+  return t.delay * static_cast<std::int64_t>(stream_rate) / static_cast<std::int64_t>(t.rate_denom);
 }
 
 }  // namespace huysync::backends::pipewire

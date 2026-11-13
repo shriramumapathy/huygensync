@@ -124,6 +124,9 @@ void OutputWorker::publish(const device::TimingSnapshot& snap, std::int64_t writ
   t.probe_done = probe_done_;
   t.measured_at_ns = snap.timestamp.time_since_epoch().count();
   channel_->timing.store(t);
+  const double fixed_s =
+      static_cast<double>(std::max<std::int64_t>(snap.frames_fixed, 0)) / format_.rate.as_double();
+  channel_->fixed_delay_ns.store(from_seconds(fixed_s).count(), std::memory_order_relaxed);
 }
 
 void OutputWorker::mix_probe(std::span<float> block, double p0, double ratio) noexcept {
@@ -203,8 +206,7 @@ bool OutputWorker::step(Duration wait_timeout) {
   chain_->set_ratio(ratio);
   if (channel_->probe.fetch()) probe_ = channel_->probe.current();
 
-  const std::int64_t want = std::clamp<std::int64_t>(target_frames_ - snap.frames_queued, 0,
-                                                     static_cast<std::int64_t>(out_.size() / 2));
+  const std::int64_t want = frames_wanted(snap);
   std::int64_t accepted = 0;
   if (want > 0) {
     std::span<float> block{out_.data(), static_cast<std::size_t>(want) * 2};
@@ -220,6 +222,13 @@ bool OutputWorker::step(Duration wait_timeout) {
   }
   publish(snap, snap.frames_written + accepted, snap.frames_queued + accepted);
   return true;
+}
+
+// How many frames bring the fillable part of the queue up to the target. HUYSYNC_RT
+std::int64_t OutputWorker::frames_wanted(const device::TimingSnapshot& snap) const noexcept {
+  const std::int64_t fillable =
+      snap.frames_queued - std::clamp<std::int64_t>(snap.frames_fixed, 0, snap.frames_queued);
+  return std::clamp<std::int64_t>(target_frames_ - fillable, 0, static_cast<std::int64_t>(out_.size() / 2));
 }
 
 void OutputWorker::run(const std::stop_token& stop) {

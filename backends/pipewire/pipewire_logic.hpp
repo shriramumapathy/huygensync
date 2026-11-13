@@ -33,5 +33,8 @@ struct StreamTime {
 // graph's delay converted to the stream rate.
 std::int64_t queued_frames(const StreamTime& t, std::int64_t ring_frames, std::uint32_t stream_rate,
                            std::uint32_t bytes_per_frame) noexcept;
+// The graph's delay alone, at the stream rate: latency HuygenSync can neither fill nor drain. For a
+// Bluetooth sink it includes the codec and transport delay and can exceed the whole buffer target.
+std::int64_t graph_frames(const StreamTime& t, std::uint32_t stream_rate) noexcept;
 
 }  // namespace huysync::backends::pipewire

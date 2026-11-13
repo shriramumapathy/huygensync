@@ -82,6 +82,9 @@ class JobManager {
   JobSink sink_;
   bool threaded_;
   mutable std::mutex mutex_;
+  // Serialises submit(): id order, "queued" before the worker sees the job, and FIFO order all hold
+  // together. Never taken by the worker, so the sink is not called under mutex_. The sink must not submit.
+  std::mutex submit_mutex_;
   std::condition_variable_any cv_;
   std::deque<Job> queue_;
   std::map<JobId, std::shared_ptr<std::atomic<bool>>> running_;

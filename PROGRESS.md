@@ -191,6 +191,29 @@ machine could not show; all of it is fixed in one commit ("ci: make the GitHub w
 - Formatting is pinned to clang-format 21 (`.clang-format-version`); CI installs 21 from PyPI so the format
   check runs there too. Locally it skips with a note if another version is installed.
 
+### First run on real speakers (2026-11-13)
+The owner ran huysyncd on PipeWire with Bluetooth speakers. Adding a Bluetooth output killed the daemon
+(SIGKILL, no log line). Cause, fixed and covered by `rt_spin_01_graph_delay_larger_than_the_buffer_target`:
+- The output thread gets real-time priority from rtkit, which requires RLIMIT_RTTIME (200 ms of CPU without
+  blocking); exceeding it is a SIGKILL from the kernel.
+- A PipeWire Bluetooth sink reports a graph delay larger than the 40 ms buffer target. The engine counted
+  it in the queue it fills, so it wrote nothing; the backend reported "ready" because its own ring was
+  below target. The thread never blocked: 9,987 empty iterations per 10 s in simulation, a tight loop on
+  hardware.
+- Same root, second bug: the group latency ignored the graph delay, so such a sink would have been asked to
+  play audio not yet received (676 ms skew in simulation).
+Fix: `TimingSnapshot::frames_fixed` separates the graph delay from the fillable queue; the engine fills only
+the fillable part, the PipeWire backend's wait uses the same measure, and the observed fixed delay is added
+to each output's latency for the group schedule (5 ms hysteresis). FakeOutput gained `graph_delay` and an
+`idle_ready_waits` probe. Not yet re-verified on the speakers.
+Why the C proof of concept never hit it: its writers called blocking `snd_pcm_writei` on BlueALSA PCMs.
+A blocking write sleeps inside the kernel until there is room, so a writer cannot spin; there was no graph
+delay in its accounting at all (it never read the queue, finding 22); and it ran under `chrt` SCHED_FIFO
+without RLIMIT_RTTIME, so even a busy thread would not have been killed (finding 6).
+Also found by the gate that day: yesterday's JobManager race fix let two concurrent submissions enqueue
+out of id order (the queue is FIFO by id). submit() is now serialised by its own mutex; 200 debug and 50
+TSan repeats of the test pass.
+
 ## Decisions
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
@@ -304,6 +327,11 @@ machine could not show; all of it is fixed in one commit ("ci: make the GitHub w
 - 6: The bluealsa_offsets.cache format was inferred from the architecture (per-MAC offset in ms); the PoC
   repository was not consulted (CLAUDE.md forbids downloads other than build dependencies). The parser
   accepts space, '=' or ',' separators. Needs one real cache file to confirm.
+
+- 2026-11-13: `integration_daemon: a scripted session drives the daemon through huysyncctl` failed once
+  ("calibration failed") in a gate run that overlapped leftover processes from a stopped gate run. It then
+  passed 5/5 alone and 3/3 in full parallel debug runs, and in every other preset. Cause not found; it runs
+  a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
 - The M0 measurements and hardware tests listed in docs/HANDOVER.md (five-speaker rig).

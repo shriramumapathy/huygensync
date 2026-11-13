@@ -1,6 +1,7 @@
 #include "huysync/engine/engine.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <map>
 #include <mutex>
 #include <thread>
@@ -42,6 +43,8 @@ using detail::OutputChannel;
 using detail::OutputWorker;
 using detail::ScheduleState;
 
+constexpr std::chrono::milliseconds kFixedDelayHysteresis{5};
+
 // One output: its device, its worker and its thread. Destruction order matters: the thread is declared
 // last so it is stopped and joined first (finding 9), before the worker and device go away.
 struct Output {
@@ -53,6 +56,7 @@ struct Output {
   TimePoint next_attempt{};
   std::vector<std::pair<std::uint64_t, std::shared_ptr<const std::vector<float>>>> probes;  // keep-alive
   std::uint64_t probe_seq = 0;
+  std::int64_t fixed_delay_used_ns = 0;  // the channel's fixed delay as adopted into the schedule
   std::jthread thread;
 
   void stop_thread() {
@@ -354,10 +358,30 @@ class Engine::Impl {
     t.join();
   }
 
+  // Each output's latency for the schedule: what the speaker adds (measured or estimated) plus the fixed
+  // delay inside the host it cannot fill (PipeWire's graph). Without the second part a Bluetooth sink
+  // whose graph delay exceeds the margin is asked to play audio that has not arrived yet.
   std::vector<Duration> latencies_locked() const {
     std::vector<Duration> v;
-    for (const auto& [id, out] : outputs_) v.push_back(out->settings.downstream_latency);
+    for (const auto& [id, out] : outputs_) {
+      v.push_back(std::min(out->settings.downstream_latency + Duration{out->fixed_delay_used_ns},
+                           sync::kMaxDownstreamLatency));
+    }
     return v;
+  }
+
+  // Adopts a changed fixed delay into the schedule. The hysteresis keeps small graph changes (a new
+  // quantum) from moving the whole group.
+  void track_fixed_delays_locked() {
+    bool changed = false;
+    for (auto& [id, out] : outputs_) {
+      const std::int64_t live = out->channel->fixed_delay_ns.load(std::memory_order_relaxed);
+      if (std::abs(live - out->fixed_delay_used_ns) > kFixedDelayHysteresis.count()) {
+        out->fixed_delay_used_ns = live;
+        changed = true;
+      }
+    }
+    if (changed) publish_schedule_locked();
   }
 
   void publish_schedule() {
@@ -379,6 +403,7 @@ class Engine::Impl {
 
   // Reopens Lost outputs with exponential backoff. Called with mutex_ held.
   void supervise_locked(TimePoint now) {
+    track_fixed_delays_locked();
     for (auto& [id, out] : outputs_) {
       if (!out->worker->parked()) {
         // Only a device that made it back into sync earns a fresh backoff; one that keeps failing right

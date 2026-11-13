@@ -2,7 +2,10 @@
 // Contract:
 //   - open() negotiates and reports the real format; the engine converts to it (finding 18).
 //   - wait_writable() blocks until the device wants more audio, the timeout passes, or interrupt() is
-//     called. It never blocks longer than the timeout.
+//     called. It never blocks longer than the timeout. "Wants more audio" means the fillable part of the
+//     queue (frames_queued - frames_fixed) is below the requested buffer target, or the device is not
+//     running yet. Returning kReady while that queue is at or above the target makes the output thread
+//     spin, and at real-time priority the kernel kills the process (RLIMIT_RTTIME).
 //   - timing() reports frames written, frames still queued on the host side, and a host timestamp taken
 //     together with them. This is the measured position that drives synchronisation.
 //   - write() accepts interleaved float frames in the negotiated channel count. A device that recovered
@@ -64,8 +67,11 @@ struct TimingSnapshot {
   bool valid = false;
   std::int64_t frames_written = 0;  // total frames accepted since open
   std::int64_t frames_queued = 0;   // of those, not yet consumed by the device
-  TimePoint timestamp{};            // host time the two counts refer to
-  std::uint64_t xruns = 0;          // underruns since open
+  // Of frames_queued, the part the host can neither fill nor drain: a sound server's graph delay. It
+  // counts towards when a frame becomes sound, never towards the buffer target. 0 for ALSA.
+  std::int64_t frames_fixed = 0;
+  TimePoint timestamp{};    // host time the two counts refer to
+  std::uint64_t xruns = 0;  // underruns since open
 };
 
 class OutputDevice {

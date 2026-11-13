@@ -51,6 +51,7 @@ void JobManager::emit(const JobEvent& ev) {
 }
 
 JobId JobManager::submit(std::string kind, JobFn fn) {
+  const std::lock_guard submitting(submit_mutex_);
   JobEvent ev;
   {
     const std::lock_guard lock(mutex_);
@@ -58,7 +59,8 @@ JobId JobManager::submit(std::string kind, JobFn fn) {
   }
   ev.kind = kind;
   // "queued" goes out before the worker can see the job: otherwise a fast job could finish first and the
-  // late "queued" event would overwrite "done" (found by TSan scheduling in the gate).
+  // late "queued" event would overwrite "done" (found by TSan scheduling in the gate). submit_mutex_ keeps
+  // concurrent submissions in id order through all three steps, so the queue stays FIFO by id.
   emit(ev);
   {
     const std::lock_guard lock(mutex_);

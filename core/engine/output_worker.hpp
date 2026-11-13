@@ -55,6 +55,7 @@ class OutputWorker {
  private:
   enum Phase : int { kRunning, kParked, kResumed };
   void go_lost() noexcept;
+  [[nodiscard]] std::int64_t frames_wanted(const device::TimingSnapshot& snap) const noexcept;
   void reset_position(double timeline_pos) noexcept;
   void apply_seek(double frames) noexcept;
   [[nodiscard]] double next_timeline_position() noexcept;

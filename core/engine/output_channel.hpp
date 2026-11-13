@@ -64,6 +64,9 @@ struct OutputChannel {
   util::Mailbox<ProbeCommand> probe;
   std::atomic<OutputState> state{OutputState::kOpening};
   std::atomic<std::int64_t> latency_ns;
+  // Delay inside the host the output cannot fill or drain (a sound server's graph), as last observed by
+  // the output thread. Part of the output's latency for the group schedule.
+  std::atomic<std::int64_t> fixed_delay_ns{0};
   std::atomic<std::uint32_t> device_rate{0};
   std::atomic<std::uint64_t> reconnects{0};
   std::atomic<bool> retired{false};

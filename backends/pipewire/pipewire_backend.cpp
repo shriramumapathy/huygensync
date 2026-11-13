@@ -269,23 +269,30 @@ class PipeWireOutput final : public device::OutputDevice {
     return f;
   }
 
+  // Ready only when the fillable queue (our ring and the stream's queue, not the graph's delay) is below
+  // the target: the same measure the engine uses to decide how much to write. HUYSYNC_RT
   device::WaitResult wait_writable(Duration timeout) override {
     if (!stream_ || failed_.load(std::memory_order_acquire)) return device::WaitResult::kError;
-    if (static_cast<std::int64_t>(ring_->fill()) < target_) return device::WaitResult::kReady;
+    const StreamTime st = stream_time();
+    const std::int64_t fillable =
+        queued_frames(st, static_cast<std::int64_t>(ring_->fill()), rate_, 8) - graph_frames(st, rate_);
+    if (fillable < target_) return device::WaitResult::kReady;
     return wait_fd(ready_.get(), wake_.get(), timeout);
   }
 
   device::TimingSnapshot timing() override {
     device::TimingSnapshot t;
     if (!stream_) return t;
-    pw_time pt{};
-    pw_stream_get_time_n(stream_, &pt, sizeof(pt));
-    StreamTime st{pt.now, pt.delay, pt.queued, pt.rate.denom};
+    const StreamTime st = stream_time();
     t.valid = true;
     t.frames_written = written_;
-    t.frames_queued = std::min<std::int64_t>(
-        queued_frames(st, static_cast<std::int64_t>(ring_->fill()), rate_, 8), written_);
-    t.timestamp = pt.now != 0 ? TimePoint{Duration{pt.now}} : session_->clock().now();
+    const std::int64_t queued = queued_frames(st, static_cast<std::int64_t>(ring_->fill()), rate_, 8);
+    const std::int64_t fillable = queued - graph_frames(st, rate_);
+    // Before our audio has crossed the graph, the graph's delay is longer than what we wrote; never report
+    // more queued than written, and keep the fillable part exact so the engine does not overfill.
+    t.frames_queued = std::min(queued, written_);
+    t.frames_fixed = t.frames_queued - std::min(fillable, t.frames_queued);
+    t.timestamp = st.now_ns != 0 ? TimePoint{Duration{st.now_ns}} : session_->clock().now();
     t.xruns = xruns_.load(std::memory_order_relaxed);
     return t;
   }
@@ -307,6 +314,13 @@ class PipeWireOutput final : public device::OutputDevice {
   void interrupt() noexcept override { signal_fd(wake_.get()); }
 
  private:
+  // pw_stream_get_time_n is safe to call from any thread, including real-time ones. HUYSYNC_RT
+  StreamTime stream_time() const noexcept {
+    pw_time pt{};
+    pw_stream_get_time_n(stream_, &pt, sizeof(pt));
+    return StreamTime{pt.now, pt.delay, pt.queued, pt.rate.denom};
+  }
+
   // PipeWire's real-time process callback: drain the ring into the next buffer. HUYSYNC_RT
   static void on_process(void* data) {
     auto* self = static_cast<PipeWireOutput*>(data);

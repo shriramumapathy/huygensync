@@ -54,3 +54,14 @@ TEST_CASE("PipeWire stream time becomes queued frames", "[backends]") {
   t.rate_denom = 0;
   REQUIRE(queued_frames(t, 10, 48000, 8) == 266);
 }
+
+TEST_CASE("PipeWire graph delay is reported apart from the fillable queue", "[backends]") {
+  StreamTime t;
+  t.delay = 9600;  // 200 ms at 48 kHz: a Bluetooth sink's graph delay, larger than any buffer target
+  t.rate_denom = 48000;
+  REQUIRE(graph_frames(t, 48000) == 9600);
+  REQUIRE(graph_frames(t, 44100) == 8820);
+  REQUIRE(queued_frames(t, 0, 48000, 8) - graph_frames(t, 48000) == 0);  // nothing fillable is queued
+  t.delay = -5;
+  REQUIRE(graph_frames(t, 48000) == 0);
+}

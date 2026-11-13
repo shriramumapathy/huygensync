@@ -87,3 +87,35 @@ TEST_CASE("finding_23_fast_recovery_after_underrun", "[sim][regression]") {
   REQUIRE(after.worst < 2.0);
   REQUIRE(b_status->state == engine::OutputState::kLocked);
 }
+
+TEST_CASE("rt_spin_01_graph_delay_larger_than_the_buffer_target", "[sim][regression]") {
+  // Found on real hardware (2026-11-13): adding a Bluetooth speaker through PipeWire killed the daemon.
+  // Its sink reports a graph delay (codec, transport) larger than the 40 ms buffer target. The engine
+  // counted it as fillable queue and wrote nothing, while the backend said "ready" because its own ring
+  // was below target, so the output thread spun at real-time priority until the kernel killed the process
+  // (RLIMIT_RTTIME, which rtkit requires). The graph delay must count towards sound time and the group
+  // latency, never towards the buffer target.
+  SimRig rig;
+  auto bt_cfg = jittery("bt", 48000, 0, 30, 1);
+  bt_cfg.graph_delay = 200ms;
+  auto& bt = rig.add(bt_cfg);
+  auto& wired = rig.add(jittery("wired", 48000, 0, 30, 2));
+  rig.ramp_source();
+  rig.start();
+  rig.run_for(10s);
+  REQUIRE(bt.idle_ready_waits() == 0);
+  REQUIRE(wired.idle_ready_waits() == 0);
+  REQUIRE(bt.xruns() == 0);
+  REQUIRE(rig.engine().output(DeviceId{"bt"})->state == engine::OutputState::kLocked);
+  SkewStats stats;
+  rig.run_for(10s, [&] {
+    if (rig.clock().now().time_since_epoch() % 100ms == 0ms) stats.add(rig.skew_now());
+  });
+  const auto bs = rig.engine().output(DeviceId{"bt"});
+  const auto ws = rig.engine().output(DeviceId{"wired"});
+  INFO("worst skew " << stats.worst << " bt err " << bs->sync_error_ms << " q " << bs->queued_ms << " rs "
+                     << bs->resyncs << " | wired err " << ws->sync_error_ms << " q " << ws->queued_ms << " G "
+                     << to_seconds(rig.engine().status().group_latency) * 1000);
+  REQUIRE(stats.samples > 90);
+  REQUIRE(stats.worst < 2.0);
+}
