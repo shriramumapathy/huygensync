@@ -7,11 +7,15 @@ Wants=pipewire.service
 [Service]
 Type=simple
 ExecStart=/usr/bin/huysyncd
+# After a crash or a kill: give the outputs back to the desktop at once. Does nothing after a clean stop.
+ExecStopPost=/usr/bin/huysyncd --release
 Restart=on-failure
 RestartSec=2
 # Real-time priority comes from rtkit per audio thread; nothing here runs as root.
 NoNewPrivileges=yes
 ProtectSystem=strict
+# Its own settings and state, and the one WirePlumber file it writes while it holds the Bluetooth speakers.
+ReadWritePaths=%E %S
 PrivateTmp=yes
 
 [Install]

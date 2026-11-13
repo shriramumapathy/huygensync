@@ -32,7 +32,8 @@ if(TARGET huysyncd)
   install(FILES ${PROJECT_SOURCE_DIR}/packaging/man/huysyncd.1 ${PROJECT_SOURCE_DIR}/packaging/man/huysyncctl.1
           DESTINATION ${CMAKE_INSTALL_MANDIR}/man1 COMPONENT runtime)
 endif()
-install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/CHANGELOG.md ${PROJECT_SOURCE_DIR}/docs/ARCHITECTURE.md
+install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/CHANGELOG.md
+              ${PROJECT_SOURCE_DIR}/packaging/polkit/50-huysync-bluealsa.rules ${PROJECT_SOURCE_DIR}/docs/ARCHITECTURE.md
         DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT runtime)
 
 # --- CPack: .deb and .rpm (built, never installed here) ------------------------------------------------
@@ -47,11 +48,11 @@ set(CPACK_PACKAGING_INSTALL_PREFIX /usr)
 set(CPACK_GENERATOR "DEB;RPM")
 set(CPACK_DEBIAN_PACKAGE_SECTION sound)
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "rtkit, pipewire, bluez")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "rtkit, pipewire, bluez, bluez-alsa-utils, libasound2-plugin-bluez")
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_RPM_PACKAGE_LICENSE "TBD")
 set(CPACK_RPM_PACKAGE_GROUP "Applications/Multimedia")
 set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
-set(CPACK_RPM_PACKAGE_RECOMMENDS "rtkit pipewire bluez")
+set(CPACK_RPM_PACKAGE_RECOMMENDS "rtkit pipewire bluez bluez-alsa")
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION /usr/lib/systemd /usr/lib/systemd/user /usr/share/man /usr/share/man/man1)
 include(CPack)

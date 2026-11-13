@@ -25,6 +25,16 @@ TEST_CASE("daemon options parse and reject", "[apps]") {
   REQUIRE(o->http_port == 0);
   REQUIRE(parse(daemon::parse_options, {"--http", "8080"})->http_port == 8080);
   REQUIRE_FALSE(parse(daemon::parse_options, {"--backend", "oss"}).ok());
+  // The daemon owns its outputs; a sound server is not an output backend any more.
+  REQUIRE_FALSE(parse(daemon::parse_options, {"--backend", "pipewire"}).ok());
+  auto owned =
+      parse(daemon::parse_options, {"--backend", "owned", "--no-takeover", "--capture-device", "hw:0,0"});
+  REQUIRE(owned.ok());
+  REQUIRE_FALSE(owned->takeover);
+  REQUIRE(owned->capture_device == "hw:0,0");
+  REQUIRE(parse(daemon::parse_options, {})->takeover);
+  REQUIRE(parse(daemon::parse_options, {"--release"})->release_only);
+  REQUIRE_FALSE(parse(daemon::parse_options, {"--capture-device", "x;y"}).ok());
   REQUIRE_FALSE(parse(daemon::parse_options, {"--fake-devices", "99"}).ok());
   REQUIRE_FALSE(parse(daemon::parse_options, {"--socket"}).ok());
   REQUIRE_FALSE(parse(daemon::parse_options, {"--frob"}).ok());

@@ -25,6 +25,9 @@ struct BluetoothDevice {
   bool connected = false;
   std::optional<std::int16_t> rssi;
   std::optional<Duration> delay_report;  // AVDTP delay report, when the speaker sends one
+  // Plays audio (advertises the A2DP sink service). Keyboards, mice and phones are not outputs and are
+  // never reconnected by a takeover.
+  bool audio_sink = true;
 };
 
 enum class BluetoothOp : std::uint8_t {

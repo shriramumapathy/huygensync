@@ -19,12 +19,16 @@
 #include "default_source_factory.hpp"
 #include "fake/fake_mic.hpp"
 #include "fake/fake_provider.hpp"
+#include "ownership.hpp"
 #include "posix/posix_filesystem.hpp"
 #include "posix/unique_fd.hpp"
 #include "posix/unix_socket_transport.hpp"
 #include "realtime.hpp"
 #if defined(HUYSYNC_HAVE_ALSA_BACKEND)
 #include "alsa/alsa_output.hpp"
+#endif
+#if defined(HUYSYNC_HAVE_BLUEALSA_BACKEND)
+#include "bluealsa/bluealsa.hpp"
 #endif
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
 #include "pipewire/pipewire_backend.hpp"
@@ -56,9 +60,11 @@ struct Daemon::Parts {
   std::shared_ptr<backends::pipewire::Session> pipewire;
   std::unique_ptr<source::LoopbackProvider> loopback;
 #endif
+  // Before the providers and the ownership, which both refer to it.
+  std::unique_ptr<device::BluetoothManager> bluetooth;
+  OwnershipParts ownership;
   std::vector<std::unique_ptr<device::DeviceProvider>> providers;
   backends::fake::FakeProvider* fake_provider = nullptr;
-  std::unique_ptr<device::BluetoothManager> bluetooth;
   std::unique_ptr<sources::DefaultSourceFactory> sources;
   std::unique_ptr<api::AcousticCalibrator> calibrator;
   std::unique_ptr<backends::posix::UnixSocketTransport> socket;
@@ -135,13 +141,9 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   p.shutdown_fd.reset(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
 
   // --- paths and stores --------------------------------------------------------------------------------
-  auto paths = config::make_xdg_paths(config::process_environment());
-  const auto config_dir = !o.config_dir.empty() ? o.config_dir
-                          : paths               ? (*paths)->config_dir()
-                                                : std::filesystem::path();
-  const auto state_dir = !o.state_dir.empty() ? o.state_dir
-                         : paths              ? (*paths)->state_dir()
-                                              : std::filesystem::path();
+  const Directories dirs = resolve_directories(o);
+  const auto& config_dir = dirs.config;
+  const auto& state_dir = dirs.state;
   if (config_dir.empty() || state_dir.empty())
     return Error{ErrorCode::kUnavailable, "cannot work out config/state directories"};
   p.fs = backends::posix::make_posix_filesystem();
@@ -180,26 +182,11 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
 
   // --- backends -------------------------------------------------------------------------------------------
   std::string backend = o.backend;
-#if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
-  if (backend == "auto" || backend == "pipewire") {
-    auto s = backends::pipewire::connect(p.clock);
-    if (s) {
-      p.pipewire = *s;
-      p.providers.push_back(backends::pipewire::make_provider(p.pipewire));
-      p.loopback = backends::pipewire::make_loopback(p.pipewire);
-      backend = "pipewire";
-    } else if (backend == "pipewire") {
-      return Error{ErrorCode::kUnavailable, "PipeWire: " + s.error().describe()};
-    }
-  }
-#endif
 #if defined(HUYSYNC_HAVE_ALSA_BACKEND)
-  if (backend == "auto" || backend == "alsa") {
-    p.providers.push_back(backends::alsa::make_provider(p.clock));
-    backend = "alsa";
-  }
+  if (backend == "auto") backend = "owned";
 #endif
   if (backend == "auto") backend = "fake";
+  p.backend = backend;
   if (backend == "fake") {
     auto fake = make_fake_provider(p.clock, o.fake_devices);
     p.fake_provider = fake.get();
@@ -208,20 +195,11 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     bt->add_nearby(device::BluetoothDevice{DeviceId{"AA:BB:CC:00:00:01"}, "Simulated BT speaker", false,
                                            false, false, -48, std::chrono::milliseconds(150)});
     p.bluetooth = std::move(bt);
-  } else if (backend != "pipewire" && backend != "alsa") {
-    return Error{ErrorCode::kUnsupported, "backend '" + backend + "' is not built into this daemon"};
+    p.ownership = make_simulated_ownership();
+    (void)p.ownership.coordinator->take_over();
+  } else if (auto s = d->start_owned(o); !s) {
+    return s.error();
   }
-  p.backend = backend;
-#if defined(HUYSYNC_HAVE_BLUEZ_BACKEND)
-  if (!p.bluetooth && o.bluetooth) {
-    auto bt = backends::bluez::connect_bluez();
-    if (bt) {
-      p.bluetooth = std::move(bt).value();
-    } else {
-      log.log(Level::kWarn, "Bluetooth unavailable", {{"error", bt.error().describe()}});
-    }
-  }
-#endif
 
   // --- sources -------------------------------------------------------------------------------------------
   sources::Decoder decoder;
@@ -230,11 +208,12 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
 #endif
   sources::CaptureFactory capture;
 #if defined(HUYSYNC_HAVE_ALSA_BACKEND)
-  capture = [&clock = p.clock]() -> Result<std::unique_ptr<device::CaptureDevice>> {
+  capture = [&clock = p.clock,
+             device = o.capture_device]() -> Result<std::unique_ptr<device::CaptureDevice>> {
     device::DeviceInfo info;
-    info.id = DeviceId{"alsa:default"};
-    info.name = "default capture";
-    return backends::alsa::make_capture(info, "default", clock);
+    info.id = DeviceId{"alsa:" + device};
+    info.name = device + " capture";
+    return backends::alsa::make_capture(info, device, clock);
   };
 #endif
   source::LoopbackProvider* loopback = nullptr;
@@ -281,8 +260,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   };
   p.server = std::make_unique<api::ApiServer>(*p.engine, p.clock, services);
 
-  p.socket_path = !o.socket.empty() ? std::filesystem::path(o.socket)
-                                    : (paths ? (*paths)->runtime_dir() : state_dir) / "huysync.sock";
+  p.socket_path = !o.socket.empty() ? std::filesystem::path(o.socket) : dirs.runtime / "huysync.sock";
   p.socket = std::make_unique<backends::posix::UnixSocketTransport>(
       backends::posix::UnixSocketConfig{p.socket_path.string()});
   p.server->add_transport(*p.socket);
@@ -300,10 +278,62 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   return d;
 }
 
+// The owned backend: Bluetooth control, then the takeover, then the providers that play to what was taken.
+Status Daemon::start_owned([[maybe_unused]] const Options& o) {
+#if defined(HUYSYNC_HAVE_ALSA_BACKEND)
+  Parts& p = *p_;
+  Logger& log = *p.log;
+#if defined(HUYSYNC_HAVE_BLUEZ_BACKEND)
+  if (o.bluetooth) {
+    auto bt = backends::bluez::connect_bluez();
+    if (bt) {
+      p.bluetooth = std::move(bt).value();
+    } else {
+      log.log(Level::kWarn, "Bluetooth unavailable", {{"error", bt.error().describe()}});
+    }
+  }
+#endif
+  p.ownership = make_desktop_ownership(*p.fs, *p.state_store, p.bluetooth.get(), p.clock);
+  if (auto* own = p.ownership.coordinator.get()) {
+    // With --no-takeover a record left by a killed daemon is still undone, so the desktop is whole again.
+    const auto s = o.takeover ? own->take_over() : own->release();
+    if (!s) log.log(Level::kWarn, "takeover", {{"error", s.error().describe()}});
+    log_ownership(log, *own, o.takeover ? "took over the audio outputs" : "left the desktop's audio alone");
+  } else {
+    log.log(Level::kWarn, "this build cannot take the outputs from the desktop; they may be busy");
+  }
+  p.providers.push_back(backends::alsa::make_provider(p.clock));
+#if defined(HUYSYNC_HAVE_BLUEALSA_BACKEND)
+  if (p.bluetooth) p.providers.push_back(backends::bluealsa::make_provider(*p.bluetooth, p.clock));
+#endif
+#if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
+  // Input only: the "HuygenSync" virtual sink other applications play into.
+  if (auto s = backends::pipewire::connect(p.clock)) {
+    p.pipewire = *s;
+    p.loopback = backends::pipewire::make_loopback(p.pipewire);
+  } else {
+    log.log(Level::kWarn, "system-audio input unavailable", {{"error", s.error().describe()}});
+  }
+#endif
+  return {};
+#else
+  return Error{ErrorCode::kUnsupported, "the owned backend is not built into this daemon"};
+#endif
+}
+
+// Gives the outputs back. Called after the engine has closed every device; safe to call twice.
+void Daemon::release_outputs() {
+  auto* own = p_->ownership.coordinator.get();
+  if (own == nullptr || own->status().state != device::OwnershipState::kOwned) return;
+  const auto s = own->release();
+  log_ownership(*p_->log, *own, s ? "gave the audio outputs back" : "could not give every output back");
+}
+
 Daemon::~Daemon() {
   if (!p_) return;
   if (p_->server) p_->server->stop();
   if (p_->engine) p_->engine->stop();
+  release_outputs();  // also the path of a failed start
 }
 
 int Daemon::run() {
@@ -316,11 +346,12 @@ int Daemon::run() {
     return 1;
   }
   p.event_log = p.internal.connect();
-  Fields started{
-      {"version", std::string(util::version())},
-      {"backend", p.backend},
-      {"socket", p.socket_path.string()},
-      {"outputs", std::to_string(p.providers.empty() ? 0 : p.providers.front()->enumerate().size())}};
+  std::size_t outputs = 0;
+  for (const auto& prov : p.providers) outputs += prov->enumerate().size();
+  Fields started{{"version", std::string(util::version())},
+                 {"backend", p.backend},
+                 {"socket", p.socket_path.string()},
+                 {"outputs", std::to_string(outputs)}};
 #if defined(HUYSYNC_HAVE_WEBUI)
   if (p.http)
     started.emplace_back("http",
@@ -356,6 +387,7 @@ int Daemon::run() {
   // Orderly: no new requests, then the engine (which joins every thread before closing any device).
   p.server->stop();
   p.engine->stop();
+  release_outputs();
   log.log(Level::kInfo, "huysyncd stopped");
   return code;
 }

@@ -51,3 +51,15 @@ TEST_CASE("ALSA errors map to typed error codes", "[backends]") {
   REQUIRE(map_error(-EINVAL) == ErrorCode::kUnsupported);
   REQUIRE(map_error(-12345) == ErrorCode::kIo);
 }
+
+TEST_CASE("ALSA delay beyond our own buffer is reported as fixed", "[backends]") {
+  // hw: device: the delay is exactly what we queued.
+  REQUIRE(fixed_frames(1920, 7680, 7680 - 1920) == 0);
+  // Bluetooth PCM: 1000 frames in the buffer, 7200 more (150 ms) in the codec and on the air.
+  REQUIRE(fixed_frames(8200, 4800, 3800) == 7200);
+  // Never negative, never more than the delay, and safe on an underrun (avail > buffer) or junk.
+  REQUIRE(fixed_frames(100, 4800, 0) == 0);
+  REQUIRE(fixed_frames(500, 4800, 9000) == 500);
+  REQUIRE(fixed_frames(-5, 4800, 100) == 0);
+  REQUIRE(fixed_frames(500, 0, 0) == 0);
+}

@@ -7,6 +7,7 @@
 #include "huysync/util/version.hpp"
 
 #include "daemon.hpp"
+#include "ownership.hpp"
 
 int main(int argc, char** argv) {
   using namespace huysync::daemon;
@@ -31,6 +32,7 @@ int main(int argc, char** argv) {
   const bool journald =
       std::getenv("JOURNAL_STREAM") != nullptr;  // NOLINT(concurrency-mt-unsafe): before threads
   Logger log(wall, parse_level(opts->log_level), journald);
+  if (opts->release_only) return release_only(*opts, log);
   auto daemon = Daemon::create(*opts, log);
   if (!daemon) {
     log.log(Level::kError, "cannot start", {{"error", daemon.error().describe()}});

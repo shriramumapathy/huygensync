@@ -179,6 +179,20 @@ TEST_CASE("a scripted session drives the daemon through huysyncctl", "[integrati
   REQUIRE_FALSE(std::filesystem::exists(d.socket()));
 }
 
+TEST_CASE("ownership_17_release_with_no_record_changes_nothing_and_exits_cleanly", "[integration][daemon]") {
+  test::TempDir dir;
+  const auto state = dir.path() / "state";
+  const Child c = spawn({HUYSYNCD, "--release", "--state-dir", state.string(), "--config-dir",
+                         (dir.path() / "config").string()});
+  const std::string err = read_all(c.err, 20s);
+  REQUIRE(wait_exit(c.pid) == 0);
+  ::close(c.out);
+  ::close(c.err);
+  REQUIRE(err.find("nothing to release") != std::string::npos);
+  // No record, so nothing was created either.
+  REQUIRE((!std::filesystem::exists(state) || std::filesystem::is_empty(state)));
+}
+
 TEST_CASE("the daemon survives a client that disconnects mid-request", "[integration][daemon]") {
   DaemonFixture d;
   {

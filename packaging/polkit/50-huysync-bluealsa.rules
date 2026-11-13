@@ -1,0 +1,11 @@
+// Lets a logged-in, active, local user start and stop BlueALSA through systemd, and nothing else.
+// HuygenSync needs this to take the Bluetooth speakers over and to give them back.
+// Install by hand:  sudo install -m 0644 50-huysync-bluealsa.rules /etc/polkit-1/rules.d/
+// NOT VERIFIED on a real system yet.
+polkit.addRule(function(action, subject) {
+  if (action.id == "org.freedesktop.systemd1.manage-units" &&
+      (action.lookup("unit") == "bluealsa.service" || action.lookup("unit") == "bluez-alsa.service") &&
+      subject.local && subject.active) {
+    return polkit.Result.YES;
+  }
+});

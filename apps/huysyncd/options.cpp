@@ -1,12 +1,20 @@
 #include "options.hpp"
 
+#include <algorithm>
 #include <charconv>
 
 namespace huysync::daemon {
 
 std::string usage() {
   return "usage: huysyncd [options]\n"
-         "  --backend auto|pipewire|alsa|fake   output backend (default auto)\n"
+         "  --backend auto|owned|fake           owned: the daemon takes the sound cards and Bluetooth "
+         "speakers\n"
+         "                                      from the desktop and gives them back when it stops;\n"
+         "                                      fake: simulated speakers; auto: owned if built in (default)\n"
+         "  --no-takeover                       owned backend, but leave the desktop's audio as it is\n"
+         "  --release                           give back whatever a killed daemon still holds, then exit\n"
+         "  --capture-device NAME               ALSA device for line-in and calibration (default "
+         "\"default\")\n"
          "  --socket PATH                       control socket (default $XDG_RUNTIME_DIR/huysync.sock)\n"
          "  --config-dir DIR                    config directory (default $XDG_CONFIG_HOME/huysync)\n"
          "  --state-dir DIR                     state directory (default $XDG_STATE_HOME/huysync)\n"
@@ -34,7 +42,7 @@ Result<Options> parse_options(std::span<const std::string_view> args) {
     } else if (a == "--backend") {
       auto v = value(i, a);
       if (!v) return v.error();
-      if (*v != "auto" && *v != "pipewire" && *v != "alsa" && *v != "fake") {
+      if (*v != "auto" && *v != "owned" && *v != "fake") {
         return Error{ErrorCode::kInvalidArgument, "unknown backend '" + std::string(*v) + "'"};
       }
       o.backend = *v;
@@ -59,6 +67,20 @@ Result<Options> parse_options(std::span<const std::string_view> args) {
         return Error{ErrorCode::kOutOfRange, "--fake-devices must be 1..16"};
       }
       o.fake_devices = n;
+    } else if (a == "--capture-device") {
+      auto v = value(i, a);
+      if (!v) return v.error();
+      // An ALSA PCM name: letters, digits and the punctuation ALSA names use; nothing a config could abuse.
+      const bool ok = !v->empty() && v->size() <= 64 && std::all_of(v->begin(), v->end(), [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ':' ||
+               c == ',' || c == '_' || c == '-' || c == '.' || c == '=';
+      });
+      if (!ok) return Error{ErrorCode::kInvalidArgument, "--capture-device is not an ALSA device name"};
+      o.capture_device = *v;
+    } else if (a == "--no-takeover") {
+      o.takeover = false;
+    } else if (a == "--release") {
+      o.release_only = true;
     } else if (a == "--no-bluetooth") {
       o.bluetooth = false;
     } else if (a == "--no-realtime") {

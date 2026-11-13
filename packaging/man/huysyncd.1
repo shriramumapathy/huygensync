@@ -14,8 +14,21 @@ the laptop's microphone. It is controlled through
 or the web UI.
 .SH OPTIONS
 .TP
-.BR \-\-backend " " \fIauto|pipewire|alsa|fake\fR
-Output backend. \fBauto\fR prefers PipeWire, then ALSA. \fBfake\fR simulates speakers (for trying it out).
+.BR \-\-backend " " \fIauto|owned|fake\fR
+Output backend. \fBowned\fR opens the outputs directly (ALSA for wired outputs, BlueALSA for Bluetooth
+speakers) after taking them over from the desktop; see OWNERSHIP. \fBfake\fR simulates speakers and changes
+nothing on the system (for trying it out). \fBauto\fR is \fBowned\fR where that was built, otherwise \fBfake\fR.
+.TP
+.B \-\-no\-takeover
+With \fBowned\fR: open the outputs without taking them from the desktop. Outputs the desktop is using will
+be busy.
+.TP
+.B \-\-release
+Give back whatever an earlier daemon took over and did not return (after a crash or a kill), then exit.
+Does nothing when there is nothing to give back.
+.TP
+.BR \-\-capture\-device " " \fIname\fR
+ALSA capture device for calibration (default \fIdefault\fR).
 .TP
 .BR \-\-socket " " \fIpath\fR
 Control socket (default \fI$XDG_RUNTIME_DIR/huysync.sock\fR). It is created with mode 0600.
@@ -46,7 +59,23 @@ Measured latency per device, codec and rate.
 .TP
 .I ~/.local/state/huysync/profiles/
 Saved groups.
+.I ~/.local/state/huysync/takeover.journal
+What the daemon has taken from the desktop and not yet given back.
+.TP
+.I ~/.config/wireplumber/wireplumber.conf.d/90\-huysync\-takeover.conf
+Present only while the daemon holds the Bluetooth speakers. It is the one file the daemon writes outside its
+own directories, and it removes it again.
+.SH OWNERSHIP
+While it runs with the \fBowned\fR backend the daemon has exclusive control of every output it manages: it
+reserves the sound cards (the desktop's sound server lets go of them), switches the desktop's Bluetooth
+audio off and starts BlueALSA in its place. Other programs cannot play on those outputs during that time,
+except through the "HuygenSync" sink. Sound drops for about a second at the start and again at the end, and
+Bluetooth speakers reconnect. Each change is recorded before it is made and undone when the daemon stops,
+however it stops; after a kill, the next start or \fBhuysyncd \-\-release\fR undoes it. BlueALSA must be
+installed (packages \fIbluez\-alsa\-utils\fR and \fIlibasound2\-plugin\-bluez\fR), and starting it as a
+normal user needs the polkit rule shipped in \fIshare/doc/huysync/50\-huysync\-bluealsa.rules\fR.
 .SH SIGNALS
-SIGTERM and SIGINT stop the daemon cleanly: every audio thread is joined before any device is closed.
+SIGTERM and SIGINT stop the daemon cleanly: every audio thread is joined before any device is closed, and the
+outputs are given back to the desktop.
 .SH SEE ALSO
 .BR huysyncctl (1)

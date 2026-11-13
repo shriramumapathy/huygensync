@@ -1,0 +1,291 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+
+#include "huysync/ownership/ownership_coordinator.hpp"
+
+#include "fake/fake_takeover.hpp"
+#include "support/memory_store.hpp"
+
+using namespace huysync;
+using namespace huysync::ownership;
+using backends::fake::FakeTakeoverPlatform;
+using Holder = FakeTakeoverPlatform::Holder;
+using ConfigFile = FakeTakeoverPlatform::ConfigFile;
+using device::OwnershipState;
+
+namespace {
+
+// Checks, at every apply(), that the action about to be made is already the last entry on "disk".
+class RecordChecker final : public TakeoverPlatform {
+ public:
+  RecordChecker(TakeoverPlatform& inner, test::MemoryStore& store) : inner_(inner), store_(store) {}
+  Result<Survey> survey() override { return inner_.survey(); }
+  Status apply(const Action& a) override {
+    const auto text = store_.read(kJournalKey);
+    const auto recorded = text ? parse_journal(*text) : Result<std::vector<Action>>(text.error());
+    if (!recorded || recorded->empty() || !(recorded->back() == a)) ++unrecorded;
+    ++applied;
+    return inner_.apply(a);
+  }
+  Status undo(const Action& a) override { return inner_.undo(a); }
+  int applied = 0;
+  int unrecorded = 0;
+
+ private:
+  TakeoverPlatform& inner_;
+  test::MemoryStore& store_;
+};
+
+bool contains(const std::vector<std::string>& v, std::string_view needle) {
+  return std::any_of(v.begin(), v.end(),
+                     [&](const std::string& s) { return s.find(needle) != std::string::npos; });
+}
+
+}  // namespace
+
+TEST_CASE("ownership_01_every_action_is_recorded_before_it_is_made", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  test::MemoryStore store;
+  RecordChecker checker(platform, store);
+  OwnershipCoordinator own(checker, store);
+  REQUIRE(own.take_over().ok());
+  REQUIRE(checker.applied == 8);  // 2 cards, 2 remembered, session, service, 2 attached
+  REQUIRE(checker.unrecorded == 0);
+}
+
+TEST_CASE("ownership_02_takeover_follows_the_documented_order", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.status().state == OwnershipState::kReleased);
+  REQUIRE(own.take_over().ok());
+  const std::vector<std::string> expected{
+      "apply reserve_card 0",
+      "apply reserve_card 1",
+      "apply remember_speaker AA:BB:CC:DD:EE:01",
+      "apply remember_speaker AA:BB:CC:DD:EE:02",
+      "apply disable_session_bluetooth",
+      "apply start_bluetooth_audio",
+      "apply attach_speaker AA:BB:CC:DD:EE:01",
+      "apply attach_speaker AA:BB:CC:DD:EE:02",
+  };
+  REQUIRE(platform.log() == expected);
+  const auto& s = platform.state();
+  REQUIRE(s.cards.at("0") == Holder::kDaemon);
+  REQUIRE(s.cards.at("1") == Holder::kDaemon);
+  REQUIRE(s.speakers.at("AA:BB:CC:DD:EE:01") == Holder::kDaemon);
+  REQUIRE(s.speakers.at("AA:BB:CC:DD:EE:02") == Holder::kDaemon);
+  REQUIRE_FALSE(s.session_bluetooth);
+  REQUIRE(s.service_running);
+
+  const auto st = own.status();
+  REQUIRE(st.state == OwnershipState::kOwned);
+  REQUIRE(st.problems.empty());
+  REQUIRE(st.held.size() == 6);  // each speaker once
+  REQUIRE(contains(st.held, "sound card 0"));
+  REQUIRE(contains(st.held, "speaker AA:BB:CC:DD:EE:02"));
+
+  // Idempotent: a second takeover changes nothing.
+  REQUIRE(own.take_over().ok());
+  REQUIRE(platform.log() == expected);
+}
+
+TEST_CASE("ownership_03_release_is_the_record_backwards_and_restores_everything", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  const auto before = platform.state();
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  const auto taken = platform.log().size();
+  REQUIRE(own.release().ok());
+  const std::vector<std::string> undone(platform.log().begin() + static_cast<std::ptrdiff_t>(taken),
+                                        platform.log().end());
+  REQUIRE(undone == std::vector<std::string>{
+                        "undo attach_speaker AA:BB:CC:DD:EE:02",
+                        "undo attach_speaker AA:BB:CC:DD:EE:01",
+                        "undo start_bluetooth_audio",
+                        "undo disable_session_bluetooth",
+                        "undo remember_speaker AA:BB:CC:DD:EE:02",
+                        "undo remember_speaker AA:BB:CC:DD:EE:01",
+                        "undo reserve_card 1",
+                        "undo reserve_card 0",
+                    });
+  REQUIRE(platform.state() == before);
+  REQUIRE(store.docs.empty());  // no record left behind
+  REQUIRE(own.status().state == OwnershipState::kReleased);
+  REQUIRE(own.status().held.empty());
+
+  // Releasing again does nothing.
+  const auto calls = platform.log().size();
+  REQUIRE(own.release().ok());
+  REQUIRE(platform.log().size() == calls);
+}
+
+TEST_CASE("ownership_04_a_foreign_configuration_file_is_never_touched", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  platform.state().config = ConfigFile::kForeign;
+  const auto before = platform.state();
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  // Bluetooth is refused as a whole and left with the desktop; the cards are still taken.
+  REQUIRE(platform.state().config == ConfigFile::kForeign);
+  REQUIRE(platform.state().session_bluetooth);
+  REQUIRE_FALSE(platform.state().service_running);
+  REQUIRE(platform.state().speakers == before.speakers);
+  REQUIRE(platform.state().cards.at("0") == Holder::kDaemon);
+  REQUIRE(contains(own.status().problems, "did not write"));
+  REQUIRE(own.status().state == OwnershipState::kOwned);
+  REQUIRE(own.release().ok());
+  REQUIRE(platform.state() == before);
+}
+
+TEST_CASE("ownership_05_a_failed_bluetooth_step_puts_bluetooth_back", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  const auto before = platform.state();
+  platform.fail_apply(ActionKind::kStartBluetoothAudio, "not allowed to start the service");
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  auto bluetooth_only = platform.state();
+  bluetooth_only.cards = before.cards;
+  REQUIRE(bluetooth_only == before);  // session manager has Bluetooth again, speakers are back on it
+  REQUIRE(platform.state().cards.at("1") == Holder::kDaemon);
+  REQUIRE(contains(own.status().problems, "not allowed to start the service"));
+  REQUIRE_FALSE(contains(own.status().held, "Bluetooth"));
+  REQUIRE(own.release().ok());
+  REQUIRE(platform.state() == before);
+  REQUIRE(store.docs.empty());
+}
+
+TEST_CASE("ownership_06_missing_bluetooth_audio_is_reported_and_nothing_bluetooth_changes", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  platform.state().service_installed = false;
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  REQUIRE(platform.log() == std::vector<std::string>{"apply reserve_card 0", "apply reserve_card 1"});
+  REQUIRE(contains(own.status().problems, "not installed"));
+}
+
+TEST_CASE("ownership_07_a_service_somebody_else_started_is_not_stopped", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  platform.state().service_running = true;
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  REQUIRE(platform.state().speakers.at("AA:BB:CC:DD:EE:01") == Holder::kDaemon);
+  REQUIRE(own.release().ok());
+  REQUIRE(platform.state().service_running);
+  for (const auto& line : platform.log()) REQUIRE(line.find("start_bluetooth_audio") == std::string::npos);
+  REQUIRE(platform.state().session_bluetooth);
+  REQUIRE(platform.state().speakers.at("AA:BB:CC:DD:EE:01") == Holder::kDesktop);
+}
+
+TEST_CASE("ownership_08_a_card_that_cannot_be_reserved_is_skipped", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  platform.fail_apply(ActionKind::kReserveCard, "held by another program");
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  REQUIRE(platform.state().cards.at("0") == Holder::kDesktop);
+  REQUIRE(platform.state().cards.at("1") == Holder::kDaemon);
+  REQUIRE(contains(own.status().problems, "sound card 0 was not taken over: held by another program"));
+  REQUIRE_FALSE(contains(own.status().held, "sound card 0"));
+}
+
+TEST_CASE("ownership_09_what_cannot_be_given_back_stays_recorded_and_is_retried", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  const auto before = platform.state();
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  platform.fail_undo(ActionKind::kStartBluetoothAudio, "not allowed to stop the service");
+  const auto s = own.release();
+  REQUIRE_FALSE(s.ok());
+  REQUIRE(contains(own.status().problems, "not allowed to stop the service"));
+  // Everything else was given back; exactly the failed action is still on record.
+  const auto left = parse_journal(store.docs.at(kJournalKey));
+  REQUIRE(left.ok());
+  REQUIRE(*left == std::vector<Action>{{ActionKind::kStartBluetoothAudio, {}}});
+  REQUIRE(platform.state().cards == before.cards);
+  REQUIRE(own.release().ok());
+  REQUIRE(store.docs.empty());
+  REQUIRE_FALSE(platform.state().service_running);
+}
+
+TEST_CASE("ownership_10_nothing_is_changed_when_it_cannot_be_recorded", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  const auto before = platform.state();
+  test::MemoryStore store;
+  store.fail_writes = true;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  REQUIRE(platform.apply_count() == 0);
+  REQUIRE(platform.state() == before);
+  REQUIRE(own.status().state == OwnershipState::kReleased);
+  REQUIRE(contains(own.status().problems, "disk full"));
+  // Once the disk works again, a new takeover goes through.
+  store.fail_writes = false;
+  REQUIRE(own.take_over().ok());
+  REQUIRE(own.status().state == OwnershipState::kOwned);
+}
+
+TEST_CASE("ownership_11_a_damaged_record_is_set_aside_and_never_acted_on", "[ownership]") {
+  for (const char* bad : {
+           "not json",
+           R"({"version":2,"actions":[]})",
+           R"({"version":1,"actions":[{"kind":"format_disk","target":""}]})",
+           R"({"version":1,"actions":[{"kind":"reserve_card","target":"0; rm -rf"}]})",
+           R"({"version":1,"actions":[{"kind":"attach_speaker","target":"../../etc"}]})",
+           R"({"version":1,"actions":[{"kind":"start_bluetooth_audio","target":"x"}]})",
+       }) {
+    FakeTakeoverPlatform platform;
+    const auto before = platform.state();
+    test::MemoryStore store;
+    store.docs[kJournalKey] = bad;
+    OwnershipCoordinator own(platform, store);
+    const auto s = own.release();
+    REQUIRE_FALSE(s.ok());
+    REQUIRE(s.error().code == ErrorCode::kCorrupt);
+    REQUIRE(platform.log().empty());
+    REQUIRE(platform.state() == before);
+    REQUIRE(store.docs.contains(std::string(kJournalKey) + ".corrupt"));
+    REQUIRE_FALSE(store.docs.contains(kJournalKey));
+  }
+}
+
+TEST_CASE("ownership_12_a_survey_failure_changes_nothing", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  platform.fail_survey("no session bus");
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE_FALSE(own.take_over().ok());
+  REQUIRE(platform.apply_count() == 0);
+  REQUIRE(store.docs.empty());
+  REQUIRE(contains(own.status().problems, "no session bus"));
+}
+
+TEST_CASE("takeover record round-trips and validates its targets", "[ownership]") {
+  const std::vector<Action> actions{{ActionKind::kReserveCard, "12"},
+                                    {ActionKind::kRememberSpeaker, "AA:BB:CC:DD:EE:01"},
+                                    {ActionKind::kDisableSessionBluetooth, {}},
+                                    {ActionKind::kStartBluetoothAudio, {}},
+                                    {ActionKind::kAttachSpeaker, "AA:BB:CC:DD:EE:01"}};
+  const auto back = parse_journal(serialize_journal(actions));
+  REQUIRE(back.ok());
+  REQUIRE(*back == actions);
+  REQUIRE(parse_journal(serialize_journal({})).ok());
+  for (const auto& a : actions) REQUIRE(action_kind_from_string(to_string(a.kind)) == a.kind);
+  REQUIRE_FALSE(is_valid_action({ActionKind::kReserveCard, ""}));
+  REQUIRE_FALSE(is_valid_action({ActionKind::kReserveCard, "1234"}));
+  REQUIRE_FALSE(is_valid_action({ActionKind::kReserveCard, "-1"}));
+  REQUIRE_FALSE(is_valid_action({ActionKind::kAttachSpeaker, "AA:BB"}));
+  REQUIRE_FALSE(is_valid_action({ActionKind::kDisableSessionBluetooth, "x"}));
+
+  test::MemoryStore store;
+  Journal journal(store);
+  REQUIRE_FALSE(journal.push({ActionKind::kReserveCard, "x"}).ok());
+  REQUIRE(store.docs.empty());
+}

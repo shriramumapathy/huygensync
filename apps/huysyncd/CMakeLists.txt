@@ -1,11 +1,19 @@
-add_library(huysyncd_lib STATIC options.cpp logger.cpp realtime.cpp daemon.cpp)
+add_library(huysyncd_lib STATIC options.cpp logger.cpp realtime.cpp ownership.cpp daemon.cpp)
 target_link_libraries(huysyncd_lib
-  PUBLIC huysync_api huysync_config huysync_sources huysync_backend_fake huysync_backend_posix
+  PUBLIC huysync_api huysync_config huysync_sources huysync_ownership huysync_backend_fake huysync_backend_posix
   PRIVATE huysync_warnings)
 target_include_directories(huysyncd_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 if(HUYSYNC_HAVE_ALSA)
   target_link_libraries(huysyncd_lib PUBLIC huysync_backend_alsa)
   target_compile_definitions(huysyncd_lib PUBLIC HUYSYNC_HAVE_ALSA_BACKEND)
+endif()
+if(HUYSYNC_HAVE_BLUEALSA)
+  target_link_libraries(huysyncd_lib PUBLIC huysync_backend_bluealsa)
+  target_compile_definitions(huysyncd_lib PUBLIC HUYSYNC_HAVE_BLUEALSA_BACKEND)
+endif()
+if(HUYSYNC_HAVE_OWNERSHIP)
+  target_link_libraries(huysyncd_lib PUBLIC huysync_backend_linux_ownership)
+  target_compile_definitions(huysyncd_lib PUBLIC HUYSYNC_HAVE_OWNERSHIP_BACKEND)
 endif()
 if(HUYSYNC_HAVE_PIPEWIRE)
   target_link_libraries(huysyncd_lib PUBLIC huysync_backend_pipewire)

@@ -7,3 +7,6 @@ huysync_test(sim_threads LABEL sim TIMEOUT 600
 huysync_test(sim_calibration LABEL sim TIMEOUT 1500
   SOURCES calibration_sim_test.cpp
   LINKS huysync_engine huysync_backend_fake)
+huysync_test(sim_ownership LABEL sim
+  SOURCES ownership_sim_test.cpp
+  LINKS huysync_ownership huysync_backend_fake)

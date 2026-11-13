@@ -105,6 +105,8 @@ class AlsaOutput final : public device::OutputDevice {
     t.valid = true;
     t.frames_written = written_;
     t.frames_queued = std::clamp<std::int64_t>(snd_pcm_status_get_delay(st), 0, written_);
+    t.frames_fixed = fixed_frames(t.frames_queued, format_.buffer_size.count(),
+                                  static_cast<std::int64_t>(snd_pcm_status_get_avail(st)));
     t.timestamp = (ts.tv_sec == 0 && ts.tv_nsec == 0) ? clock_.now() : from_htstamp(ts);
     if (snd_pcm_status_get_state(st) == SND_PCM_STATE_XRUN) recover(-EPIPE);
     t.xruns = xruns_;

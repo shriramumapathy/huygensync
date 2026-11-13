@@ -359,8 +359,9 @@ class Engine::Impl {
   }
 
   // Each output's latency for the schedule: what the speaker adds (measured or estimated) plus the fixed
-  // delay inside the host it cannot fill (PipeWire's graph). Without the second part a Bluetooth sink
-  // whose graph delay exceeds the margin is asked to play audio that has not arrived yet.
+  // delay inside the host it cannot fill (a sound server's graph, where a backend has one). Without the
+  // second part an output whose fixed delay exceeds the margin is asked to play audio that has not arrived
+  // yet.
   std::vector<Duration> latencies_locked() const {
     std::vector<Duration> v;
     for (const auto& [id, out] : outputs_) {

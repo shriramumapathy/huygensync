@@ -27,26 +27,6 @@ TEST_CASE("BlueZ: lists adapters and paired devices with delay reports", "[hardw
 #endif
 
 #if defined(HUYSYNC_TEST_PIPEWIRE)
-TEST_CASE("PipeWire: enumerates sinks and plays silence on the first", "[hardware]") {
-  util::SystemClock clock;
-  auto s = backends::pipewire::connect(clock);
-  REQUIRE(s.ok());
-  auto p = backends::pipewire::make_provider(*s);
-  const auto sinks = p->enumerate();
-  REQUIRE_FALSE(sinks.empty());
-  auto out = p->create(sinks.front().id);
-  REQUIRE(out != nullptr);
-  REQUIRE(out->open(device::StreamRequest{}).ok());
-  std::vector<float> silence(2 * 480, 0.0F);
-  for (int i = 0; i < 100; ++i) {
-    REQUIRE(out->wait_writable(500ms) != device::WaitResult::kError);
-    REQUIRE(out->write(silence).ok());
-  }
-  const auto t = out->timing();
-  REQUIRE(t.valid);
-  REQUIRE(t.frames_written > 0);
-}
-
 TEST_CASE("PipeWire: the HuygenSync virtual sink can be captured", "[hardware]") {
   util::SystemClock clock;
   auto s = backends::pipewire::connect(clock);

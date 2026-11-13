@@ -1,0 +1,151 @@
+#include "huysync/ownership/ownership_coordinator.hpp"
+
+namespace huysync::ownership {
+
+OwnershipCoordinator::OwnershipCoordinator(TakeoverPlatform& platform, config::Store& state)
+    : platform_(platform), journal_(state) {}
+
+Status OwnershipCoordinator::ensure_loaded() {
+  if (loaded_) return {};
+  if (auto s = journal_.load(); !s) {
+    return Error{
+        s.error().code,
+        "cannot read the takeover record (" + s.error().message +
+            "); if the desktop's audio is not back to normal, see \"Restoring by hand\" in the README"};
+  }
+  loaded_ = true;
+  return {};
+}
+
+Result<bool> OwnershipCoordinator::has_record() {
+  const std::lock_guard lock(work_mutex_);
+  if (auto s = ensure_loaded(); !s) return s.error();
+  return !journal_.empty();
+}
+
+void OwnershipCoordinator::publish(std::vector<std::string> problems) {
+  device::OwnershipStatus st;
+  st.state = owned_ && !journal_.empty() ? device::OwnershipState::kOwned : device::OwnershipState::kReleased;
+  for (const auto& a : journal_.actions()) {
+    // One line per thing held: the two speaker entries describe the same speaker.
+    if (a.kind != ActionKind::kRememberSpeaker) st.held.push_back(describe(a));
+  }
+  st.problems = std::move(problems);
+  const std::lock_guard lock(status_mutex_);
+  status_ = std::move(st);
+}
+
+device::OwnershipStatus OwnershipCoordinator::status() {
+  const std::lock_guard lock(status_mutex_);
+  return status_;
+}
+
+Status OwnershipCoordinator::step(const Action& action) {
+  if (auto s = journal_.push(action); !s) return s;
+  auto applied = platform_.apply(action);
+  if (applied) return {};
+  // The action may have been made in part. Its record goes only once it has been undone.
+  if (platform_.undo(action)) (void)journal_.erase(journal_.actions().size() - 1);
+  return applied;
+}
+
+Status OwnershipCoordinator::release_locked(std::vector<std::string>& problems) {
+  bool failed = false;
+  for (std::size_t i = journal_.actions().size(); i-- > 0;) {
+    const Action action = journal_.actions()[i];
+    if (auto s = platform_.undo(action); !s) {
+      failed = true;
+      problems.push_back("could not give back " + describe(action) + ": " + s.error().message);
+      continue;  // stays recorded: the next release() tries again
+    }
+    if (auto s = journal_.erase(i); !s) {
+      problems.push_back("could not update the takeover record: " + s.error().message);
+    }
+  }
+  owned_ = false;
+  if (failed) return Error{ErrorCode::kIo, "some audio devices could not be given back"};
+  return {};
+}
+
+Status OwnershipCoordinator::take_over() {
+  const std::lock_guard lock(work_mutex_);
+  if (auto s = ensure_loaded(); !s) return s;
+  if (owned_) return {};
+  std::vector<std::string> problems;
+  if (!journal_.empty()) {
+    // A record this object did not make: an earlier process was killed. Restore before starting again.
+    if (auto s = release_locked(problems); !s) {
+      publish(std::move(problems));
+      return s;
+    }
+  }
+  auto survey = platform_.survey();
+  if (!survey) {
+    publish({survey.error().message});
+    return survey.error();
+  }
+  owned_ = true;
+
+  for (const auto& card : survey->cards) {
+    const Action a{ActionKind::kReserveCard, card};
+    if (!is_valid_action(a)) continue;
+    if (auto s = step(a); !s)
+      problems.push_back("sound card " + card + " was not taken over: " + s.error().message);
+  }
+
+  if (!survey->bluetooth_problem.empty()) {
+    problems.push_back(survey->bluetooth_problem);
+  } else {
+    std::vector<Action> group;
+    for (const auto& address : survey->speakers) {
+      if (is_valid_action({ActionKind::kRememberSpeaker, address})) {
+        group.push_back({ActionKind::kRememberSpeaker, address});
+      }
+    }
+    const std::size_t speakers = group.size();
+    group.push_back({ActionKind::kDisableSessionBluetooth, {}});
+    if (!survey->bluetooth_audio_running) group.push_back({ActionKind::kStartBluetoothAudio, {}});
+    const std::size_t first = journal_.actions().size();
+    bool ok = true;
+    for (const auto& a : group) {
+      if (auto s = step(a); !s) {
+        problems.push_back("Bluetooth speakers were not taken over: " + s.error().message);
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      for (std::size_t i = 0; i < speakers; ++i) {
+        const Action a{ActionKind::kAttachSpeaker, group[i].target};
+        if (auto s = step(a); !s) {
+          problems.push_back("speaker " + a.target + " did not reconnect (" + s.error().message +
+                             "); connect it again");
+        }
+      }
+    } else {
+      // Bluetooth is all or nothing: put back the steps already made, newest first.
+      for (std::size_t i = journal_.actions().size(); i-- > first;) {
+        const Action a = journal_.actions()[i];
+        if (auto s = platform_.undo(a); !s) {
+          problems.push_back("could not give back " + describe(a) + ": " + s.error().message);
+          continue;
+        }
+        (void)journal_.erase(i);
+      }
+    }
+  }
+  if (journal_.empty()) owned_ = false;  // nothing was taken: a later take_over() tries again
+  publish(std::move(problems));
+  return {};
+}
+
+Status OwnershipCoordinator::release() {
+  const std::lock_guard lock(work_mutex_);
+  if (auto s = ensure_loaded(); !s) return s;
+  std::vector<std::string> problems;
+  auto s = release_locked(problems);
+  publish(std::move(problems));
+  return s;
+}
+
+}  // namespace huysync::ownership

@@ -15,7 +15,8 @@ cmake --install "$build" --prefix "$tmp/prefix" >/dev/null || fail "install fail
 for f in bin/huysyncd bin/huysyncctl include/huysync/engine/engine.hpp include/huysync/api/api_server.hpp \
          lib/cmake/huysync/huysyncConfig.cmake lib/cmake/huysync/huysyncTargets.cmake lib/libhuysync_engine.a \
          share/huysync/webui/index.html share/huysync/webui/app.js lib/systemd/user/huysyncd.service \
-         share/man/man1/huysyncd.1 share/man/man1/huysyncctl.1 share/doc/huysync/README.md; do
+         share/man/man1/huysyncd.1 share/man/man1/huysyncctl.1 share/doc/huysync/README.md \
+         share/doc/huysync/50-huysync-bluealsa.rules; do
   [ -e "$tmp/prefix/$f" ] || fail "missing from the install tree: $f"
 done
 for f in include/catch2 bin/unit_util; do

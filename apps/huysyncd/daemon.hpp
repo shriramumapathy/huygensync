@@ -25,6 +25,8 @@ class Daemon {
 
  private:
   Daemon() = default;
+  Status start_owned(const Options& options);
+  void release_outputs();
   struct Parts;
   std::unique_ptr<Parts> p_;
 };

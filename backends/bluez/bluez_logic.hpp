@@ -20,6 +20,8 @@ std::optional<std::string> address_from_path(std::string_view path);
 // The first object implementing org.bluez.Adapter1.
 std::optional<std::string> find_adapter(const DbusDict& managed_objects);
 std::vector<device::BluetoothDevice> parse_devices(const DbusDict& managed_objects);
+// True for the A2DP sink service class: the device plays audio.
+bool is_audio_sink_uuid(std::string_view uuid) noexcept;
 // MediaTransport1.Delay -> duration.
 Duration delay_from_dbus(std::int64_t tenths_of_ms) noexcept;
 

@@ -18,6 +18,11 @@ if(HUYSYNC_HAVE_ALSA)
     SOURCES alsa_null_test.cpp
     LINKS huysync_backend_alsa)
 endif()
+if(TARGET huysync_backend_linux_ownership)
+  huysync_test(integration_ownership LABEL integration
+    SOURCES card_reservation_test.cpp
+    LINKS huysync_backend_linux_ownership PkgConfig::SYSTEMD)
+endif()
 if(TARGET huysyncd AND TARGET huysyncctl)
   huysync_test(integration_daemon LABEL integration TIMEOUT 600
     SOURCES daemon_test.cpp

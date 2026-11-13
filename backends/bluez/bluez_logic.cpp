@@ -32,6 +32,13 @@ std::optional<std::string> find_adapter(const DbusDict& objects) {
   return std::nullopt;
 }
 
+bool is_audio_sink_uuid(std::string_view uuid) noexcept {
+  constexpr std::string_view kA2dpSink = "0000110b-0000-1000-8000-00805f9b34fb";
+  return uuid.size() == kA2dpSink.size() &&
+         std::equal(uuid.begin(), uuid.end(), kA2dpSink.begin(),
+                    [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; });
+}
+
 Duration delay_from_dbus(std::int64_t tenths) noexcept { return std::chrono::microseconds(tenths * 100); }
 
 std::vector<device::BluetoothDevice> parse_devices(const DbusDict& objects) {
@@ -60,6 +67,12 @@ std::vector<device::BluetoothDevice> parse_devices(const DbusDict& objects) {
     dev.paired = flag("Paired");
     dev.trusted = flag("Trusted");
     dev.connected = flag("Connected");
+    dev.audio_sink = false;
+    if (const auto u = props.find("UUIDs"); u != props.end() && u->second.array()) {
+      for (const auto& uuid : *u->second.array()) {
+        if (uuid.str() && is_audio_sink_uuid(*uuid.str())) dev.audio_sink = true;
+      }
+    }
     if (const auto r = props.find("RSSI"); r != props.end()) {
       std::int64_t v = 0;
       if (r->second.integer(v) && v >= -127 && v <= 20) dev.rssi = static_cast<std::int16_t>(v);

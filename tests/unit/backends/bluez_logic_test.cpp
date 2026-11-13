@@ -19,7 +19,9 @@ DbusDict recorded() {
                                               {"Paired", true},
                                               {"Trusted", true},
                                               {"Connected", true},
-                                              {"RSSI", std::int64_t{-52}}}},
+                                              {"RSSI", std::int64_t{-52}},
+                                              {"UUIDs", DbusArray{"0000110B-0000-1000-8000-00805F9B34FB",
+                                                                  "0000110e-0000-1000-8000-00805f9b34fb"}}}},
                {"org.bluez.MediaControl1", DbusDict{}}};
   objects["/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01/fd3"] = DbusDict{
       {"org.bluez.MediaTransport1", DbusDict{{"Device", ObjectPath{"/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01"}},
@@ -59,7 +61,10 @@ TEST_CASE("BlueZ managed objects become devices with delay reports", "[backends]
   REQUIRE(one.trusted);
   REQUIRE(one.connected);
   REQUIRE(one.rssi == -52);
-  REQUIRE(one.delay_report == 152ms);            // 1520 tenths of a millisecond
+  REQUIRE(one.delay_report == 152ms);  // 1520 tenths of a millisecond
+  REQUIRE(one.audio_sink);             // advertises A2DP sink
+  REQUIRE_FALSE(devs[1].audio_sink);   // no UUIDs: a keyboard or a mouse is never an output
+  REQUIRE_FALSE(is_audio_sink_uuid("00001124-0000-1000-8000-00805f9b34fb"));  // HID
   REQUIRE(devs[1].name == "Speaker \"two\"\n");  // kept verbatim; the JSON layer escapes it
   REQUIRE_FALSE(devs[1].delay_report.has_value());
   REQUIRE(devs[2].name.size() == 248);

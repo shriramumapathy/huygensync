@@ -8,7 +8,8 @@ arch=('x86_64' 'aarch64')
 url="https://github.com/shriramumapathy/huysync"
 license=('unknown')
 depends=('alsa-lib' 'pipewire' 'systemd-libs' 'ffmpeg')
-optdepends=('rtkit: real-time priority for audio threads' 'bluez: Bluetooth speakers')
+optdepends=('rtkit: real-time priority for audio threads' 'bluez: Bluetooth speakers'
+            'bluez-alsa: Bluetooth speakers as outputs the daemon owns')
 makedepends=('cmake' 'ninja' 'git')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
 sha256sums=('SKIP')

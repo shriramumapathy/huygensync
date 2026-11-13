@@ -61,6 +61,12 @@ device::DeviceKind classify(std::string_view card, std::string_view dev, std::st
   return device::DeviceKind::kBuiltin;
 }
 
+std::int64_t fixed_frames(std::int64_t delay, std::int64_t buffer, std::int64_t avail) noexcept {
+  if (delay <= 0 || buffer <= 0) return 0;
+  const std::int64_t filled = std::clamp<std::int64_t>(buffer - avail, 0, buffer);
+  return std::clamp<std::int64_t>(delay - filled, 0, delay);
+}
+
 ErrorCode map_error(int err) noexcept {
   switch (-err) {
     case EPIPE:

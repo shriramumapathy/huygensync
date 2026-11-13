@@ -40,6 +40,10 @@ struct DbusValue {
     const auto* p = std::get_if<std::shared_ptr<DbusDict>>(&v);
     return p ? p->get() : nullptr;
   }
+  [[nodiscard]] const DbusArray* array() const {
+    const auto* p = std::get_if<std::shared_ptr<DbusArray>>(&v);
+    return p ? p->get() : nullptr;
+  }
   [[nodiscard]] const std::string* str() const { return std::get_if<std::string>(&v); }
   [[nodiscard]] const ObjectPath* path() const { return std::get_if<ObjectPath>(&v); }
   [[nodiscard]] const bool* boolean() const { return std::get_if<bool>(&v); }

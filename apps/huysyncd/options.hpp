@@ -11,12 +11,15 @@
 namespace huysync::daemon {
 
 struct Options {
-  std::string backend = "auto";  // auto | pipewire | alsa | fake
+  std::string backend = "auto";  // auto | owned | fake
   std::string socket;            // default: <runtime dir>/huysync.sock
   std::filesystem::path config_dir;
   std::filesystem::path state_dir;
   int fake_devices = 3;
   bool bluetooth = true;
+  bool takeover = true;                    // take the outputs from the desktop at start (owned backend)
+  bool release_only = false;               // --release: undo a takeover left by a killed daemon, then exit
+  std::string capture_device = "default";  // ALSA PCM for line-in and the calibration microphone
   bool realtime = true;
   bool http = false;   // web UI (phase 11); overrides the config file when given
   int http_port = -1;  // -1: from config

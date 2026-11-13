@@ -1,0 +1,60 @@
+// TakeoverPlatform: the handful of operating-system actions that taking over the audio devices consists
+// of, each with its undo. The order, the record and the recovery live in OwnershipCoordinator, in core;
+// a platform only has to do one action at a time.
+// Contract:
+//   - apply() does one action or fails leaving nothing half-done that undo() cannot clean up.
+//   - undo() is idempotent and safe when apply() never ran or ran only in part: the coordinator calls it
+//     for every recorded action after a crash, without knowing how far apply() got.
+//   - undo() never touches anything apply() did not create (a file somebody else wrote, a service somebody
+//     else started).
+// Thread-safety: the coordinator serialises its calls. Not real-time safe.
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "huysync/util/result.hpp"
+
+namespace huysync::ownership {
+
+enum class ActionKind : std::uint8_t {
+  kReserveCard,              // target: card index. Undo: give the card back.
+  kRememberSpeaker,          // target: address. Does nothing; undo reconnects the speaker to the desktop.
+  kDisableSessionBluetooth,  // the desktop's session manager lets go of Bluetooth audio. Undo: takes it back.
+  kStartBluetoothAudio,      // our Bluetooth audio service starts. Undo: stops it.
+  kAttachSpeaker,            // target: address. Reconnects the speaker so it attaches to our service.
+};
+std::string_view to_string(ActionKind k) noexcept;
+std::optional<ActionKind> action_kind_from_string(std::string_view s) noexcept;
+
+struct Action {
+  ActionKind kind = ActionKind::kReserveCard;
+  std::string target;
+  friend bool operator==(const Action&, const Action&) = default;
+};
+// True if `a.target` has the only form its kind allows (a card index, a Bluetooth address, or nothing).
+// Checked before an action is recorded and again when a record is read back.
+bool is_valid_action(const Action& a) noexcept;
+// For people: "sound card 0", "Bluetooth audio", "speaker AA:BB:CC:DD:EE:FF".
+std::string describe(const Action& a);
+
+struct Survey {
+  std::vector<std::string> cards;     // card indices that can be reserved
+  std::vector<std::string> speakers;  // addresses of the Bluetooth speakers connected now
+  // Empty when Bluetooth can be taken over; otherwise why not, and what the user should do.
+  std::string bluetooth_problem;
+  bool bluetooth_audio_running = false;  // already running: not ours to start or stop
+};
+
+class TakeoverPlatform {
+ public:
+  virtual ~TakeoverPlatform() = default;
+  virtual Result<Survey> survey() = 0;
+  virtual Status apply(const Action& action) = 0;
+  virtual Status undo(const Action& action) = 0;
+};
+
+}  // namespace huysync::ownership

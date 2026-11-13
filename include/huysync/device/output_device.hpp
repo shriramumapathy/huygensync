@@ -67,8 +67,9 @@ struct TimingSnapshot {
   bool valid = false;
   std::int64_t frames_written = 0;  // total frames accepted since open
   std::int64_t frames_queued = 0;   // of those, not yet consumed by the device
-  // Of frames_queued, the part the host can neither fill nor drain: a sound server's graph delay. It
-  // counts towards when a frame becomes sound, never towards the buffer target. 0 for ALSA.
+  // Of frames_queued, the part the host can neither fill nor drain: delay downstream of the buffer we
+  // write to (a Bluetooth codec and transport). It counts towards when a frame becomes sound, never
+  // towards the buffer target. 0 for a plain hardware device.
   std::int64_t frames_fixed = 0;
   TimePoint timestamp{};    // host time the two counts refer to
   std::uint64_t xruns = 0;  // underruns since open

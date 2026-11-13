@@ -33,6 +33,11 @@ std::optional<std::string> pcm_name_from_id(std::string_view id);
 device::DeviceKind classify(std::string_view card_name, std::string_view device_name,
                             std::string_view driver) noexcept;
 
+// Of the `delay` frames ALSA reports, the part that is not in the buffer we fill (buffer - avail): the
+// delay a plugin adds downstream of it. 0 for hw: devices; for a Bluetooth PCM it is the codec and
+// transport delay, which can exceed the whole buffer target and must not count towards it.
+std::int64_t fixed_frames(std::int64_t delay, std::int64_t buffer, std::int64_t avail) noexcept;
+
 // Maps a negative ALSA/errno return to our error kinds.
 ErrorCode map_error(int err) noexcept;
 

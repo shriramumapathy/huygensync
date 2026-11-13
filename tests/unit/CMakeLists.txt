@@ -38,6 +38,9 @@ huysync_test(unit_api LABEL unit
 huysync_test(unit_config LABEL unit
   SOURCES config/store_test.cpp config/config_test.cpp config/database_test.cpp
   LINKS huysync_config)
+huysync_test(unit_ownership LABEL unit
+  SOURCES ownership/coordinator_test.cpp
+  LINKS huysync_ownership huysync_backend_fake)
 huysync_test(unit_calibration LABEL unit
   SOURCES calibration/analyzer_test.cpp
   LINKS huysync_calibration)
@@ -57,12 +60,12 @@ endif()
 if(TARGET huysync_backend_bluealsa)
   huysync_test(unit_backend_bluealsa LABEL unit
     SOURCES backends/bluealsa_test.cpp
-    LINKS huysync_backend_bluealsa)
+    LINKS huysync_backend_bluealsa huysync_backend_fake)
 endif()
-if(HUYSYNC_HAVE_PIPEWIRE)
-  huysync_test(unit_backend_pipewire LABEL unit
-    SOURCES backends/pipewire_logic_test.cpp
-    LINKS huysync_backend_pipewire_logic)
+if(TARGET huysync_backend_linux_ownership_logic)
+  huysync_test(unit_backend_takeover_logic LABEL unit
+    SOURCES backends/takeover_logic_test.cpp
+    LINKS huysync_backend_linux_ownership_logic)
 endif()
 if(TARGET huysyncd_lib)
   huysync_test(unit_apps LABEL unit
