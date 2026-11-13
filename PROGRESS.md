@@ -1,8 +1,9 @@
 # Progress
 
-**Status:** all phases done (2026-11-12). Built and tested against fakes; not yet run on real speakers.
-CI green on GitHub: the full gate on Ubuntu 24.04 with GCC and with Clang; MSVC build of every Windows target
-with warnings as errors, and the unit and simulation tests run on Windows.
+**Status:** REDESIGN in progress (started 2026-11-14): the daemon takes exclusive ownership of its outputs
+(BlueALSA + ALSA `hw:`), PipeWire output is being removed. Step 0 (documents) done; no redesign code yet.
+The fourteen original phases are built and tested against fakes; the PipeWire output path they delivered
+failed on real speakers and is being replaced. Nothing in the redesign has been run on hardware.
 **Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
 **Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks+packaging, PASS (local and CI)
 
@@ -14,7 +15,17 @@ Missing: nothing.   Push to remote: origin = https://github.com/shriramumapathy/
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
 
 ## Current phase
-None. All fourteen phases are committed and the gate passes from a clean clone. See docs/HANDOVER.md.
+Redesign: daemon-owned outputs. Plan approved by the owner 2026-11-13. Work is on branch `impl/phase-work`.
+- [x] Step 0: `CLAUDE.md` and `docs/ARCHITECTURE.md` rewritten (backends table, Ownership section, M2/M4)
+- [ ] Owner reviews step 0 before any code
+- [ ] Step 1: measure on real speakers through the existing BlueALSA + ALSA backends (owner runs; this is
+      architecture milestone M0, which was skipped the first time). Owner installs BlueALSA first.
+- [ ] Step 2: `--backend auto|owned|fake`; BlueALSA `DeviceProvider`
+- [ ] Step 3: `DeviceOwnership` interface, fake, journal, sd-bus implementation, `huysyncd --release`
+- [ ] Step 4: PipeWire becomes input only; remove the output device, provider and the `frames_fixed` path
+- [ ] Step 5: ownership in the API, `huysyncctl` and web UI; token bugs; `connect` reports its result
+- [ ] Step 6: docs, preflight checks for BlueALSA, package dependency, polkit rule if needed
+- [ ] Step 7: owner verifies on speakers: takeover, sync, `kill -9`, restore
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -215,6 +226,12 @@ out of id order (the queue is FIFO by id). submit() is now serialised by its own
 TSan repeats of the test pass.
 
 ## Decisions
+- Redesign (2026-11-13, owner's decision): no sound server in the output path. Bluetooth through BlueALSA,
+  wired through ALSA `hw:`, PipeWire as input only, PipeWire output backend deleted. The daemon takes the
+  devices over on start and restores them on stop. This reverses the architecture's "PipeWire first" table,
+  which I had followed without doing the M0 measurement it asked for. The daemon as its own A2DP endpoint is
+  a later optional stage.
+- Redesign: pushing is now owner-initiated only (`CLAUDE.md` Git section changed to match).
 - 1: Lock-free structures store payloads as atomics (ring samples, seqlock words) with release/acquire
   per word instead of fences: GCC rejects atomic_thread_fence under TSan, and this keeps TSan exact.
 - 1: Waiter::notify() takes a mutex; it is only used for stop requests and timers, never from RT threads.

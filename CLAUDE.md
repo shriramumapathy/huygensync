@@ -8,6 +8,11 @@ HuygenSync plays one audio stream on several speakers at once and keeps them in 
 different brands, built-in speakers, the headphone jack, HDMI and USB outputs. Command and package prefix:
 `huysync`. Tagline: "an odd sympathy between speakers".
 
+While the daemon runs it has **exclusive control of every output it manages**: Bluetooth through BlueALSA,
+wired outputs through ALSA `hw:` devices. No sound server sits in the output path. Other applications lose
+direct access to those devices for that time; that is accepted. In return, stopping the daemon, however it
+stops, must restore the desktop's defaults with no manual step. PipeWire is used only as an input.
+
 It is a clean C++20 rewrite of a working C proof of concept. The proof of concept is **reference only**:
 
 - https://github.com/Shriram-10/embedded-project-bluetooth-synchroniser-relay
@@ -103,7 +108,7 @@ backends (pipewire, alsa, bluez, bluealsa, wasapi, winrt, fake)  ->  core interf
 **Abstraction is separate from implementation.**
 
 - Every boundary is a pure abstract interface in a public header: `OutputDevice`, `DeviceProvider`,
-  `BluetoothManager`, `AudioSource`, `Clock`, `Resampler`, `Transport`, `Store`.
+  `BluetoothManager`, `DeviceOwnership`, `AudioSource`, `Clock`, `Resampler`, `Transport`, `Store`.
 - Public headers live in `include/huysync/<module>/`. Implementations live under `core/`, `backends/` and
   `sources/` and their headers are not installed.
 - Construct through factories or dependency injection. No concrete backend type appears outside its own
@@ -111,6 +116,13 @@ backends (pipewire, alsa, bluez, bluealsa, wasapi, winrt, fake)  ->  core interf
 - Time is always injected through `Clock`. No code outside a `Clock` implementation calls a system clock
   directly. This is what makes the simulation tests deterministic.
 - Every interface has a fake in `backends/fake/` or `tests/support/`, written in the same phase as the interface.
+
+**Ownership.** Taking devices from the desktop is the one place the daemon changes anything outside itself.
+
+- Every takeover action is written to the journal before it is made, and has an undo covered by a test.
+- Release runs on exit, on signals, on a failed start, and from the journal after a kill.
+- The daemon creates only its own, named files and never edits or deletes one it did not create.
+- All of it goes through D-Bus (sd-bus). The "never `system()`" rule below has no exception here.
 
 **Real-time rules** for the ingest and output threads:
 
@@ -144,7 +156,9 @@ arithmetic; unvalidated external input.
 - **Formatting:** `.clang-format` and `.clang-tidy` from Phase 0 are authoritative. Run the formatter before
   each commit.
 - **Dependencies:** as few as possible, permissive licences only (MIT, BSD, Apache-2.0, zlib, MPL-2.0). No
-  GPL or LGPL code compiled into `libhuysync`. Record each added dependency and its licence in `PROGRESS.md`.
+  GPL or LGPL code compiled into `libhuysync`. A backend may link dynamically to an LGPL library installed on
+  the system (for example `libsbc`); it is never vendored or linked statically. Record each added dependency
+  and its licence in `PROGRESS.md`.
 
 ## Testing
 
@@ -186,10 +200,15 @@ skipped in `PROGRESS.md`, and continue. Never mark a skipped check as passed.
 
 Development happens on a Linux laptop. Assume no root and assume the laptop is someone's working machine.
 
-- **Never** run `sudo`, install system packages, edit files outside this repository, or change system audio
-  or Bluetooth configuration. Packages are installed by the owner, once, during preflight. Do not stop, mask or restart PipeWire, PulseAudio, WirePlumber, BlueZ or BlueALSA.
-- **Never** scan for, pair with, connect to or play audio on real devices as part of a test run. Real-device
-  code paths are exercised only by `hardware`-labelled tests, which you do not run.
+- **You (Claude) never** run `sudo`, install system packages, or edit files outside this repository by hand.
+  Packages are installed by the owner.
+- **The daemon's takeover code** may do exactly what "Ownership" in `docs/ARCHITECTURE.md` lists (reserve
+  ALSA cards, write its one WirePlumber file, restart WirePlumber, start and stop BlueALSA, reconnect
+  speakers) and nothing else. Tests reach that code only through the fake.
+- **You do not run the takeover, the real daemon against real devices, or any `hardware`-labelled test**
+  unless the owner asks for it in that message. Outside of that, do not stop, mask or restart PipeWire,
+  PulseAudio, WirePlumber, BlueZ or BlueALSA, and do not scan for, pair with, connect to or play audio on
+  real devices.
 - If a development library is missing (`libasound2-dev`, `libpipewire-0.3-dev`, `libsystemd-dev`, ...), the
   backend's CMake option turns itself off with a clear message, and the missing package is listed in
   `PROGRESS.md` under "Needs a human". Vendored or fetched header-only dependencies are fine.
@@ -218,8 +237,8 @@ Windows code is written in this repository but **cannot be built or run on this 
   force-push. Never rewrite history.
 - One commit per completed phase at minimum; smaller commits inside a phase are welcome when the gate is green.
 - Message format: `phase N: <what was built>` with a body listing tests added and anything deferred.
-- Push after each phase if a remote is configured and credentials work. If a push fails, keep committing
-  locally, note it in `PROGRESS.md`, and continue.
+- **Do not push** unless the owner asks for a push in that message. Commit locally and say the commits are
+  ready to push.
 - Do not commit build directories, binaries, or secrets.
 
 ## PROGRESS.md format

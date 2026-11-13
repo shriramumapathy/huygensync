@@ -140,7 +140,7 @@ v12 stays in sync because every stream is paced by one clock, the host's, and ev
                  |                                      |
 +----------------v-----------------+  +-----------------v---------------+
 | Linux backends                   |  | Windows backends                |
-| PipeWire, ALSA, BlueALSA,        |  | WASAPI, WinRT Bluetooth,        |
+| ALSA, BlueALSA, ownership,       |  | WASAPI, WinRT Bluetooth,        |
 | BlueZ over D-Bus                 |  | virtual audio endpoint          |
 +----------------+-----------------+  +-----------------+---------------+
                  |                                      |
@@ -164,7 +164,8 @@ huysync/
     api/           message schema, command executor, telemetry
     config/        config, profiles, device database
   backends/
-    pipewire/  alsa/  bluealsa/  bluez/
+    alsa/  bluealsa/  bluez/  linux_ownership/
+    pipewire/      input only: the virtual sink's monitor
     wasapi/  winrt_bt/
     fake/          simulated devices for tests
   sources/         file, pipe, network, capture, loopback
@@ -233,7 +234,7 @@ This gives exact host-side alignment without any acoustic measurement, continuou
 
 **What it cannot do.** With BlueALSA the PCM pointer advances when the plugin hands audio to the daemon, in period-sized steps. Nothing on the host observes the sound leaving the speaker. So `snd_pcm_wait` is a better answer to *when did the host release this frame* and no answer to *how long the speaker took*. It does narrow the error to the differences between the speakers' own latencies. Timing alone is therefore the default first tier: a group starts in rough sync with no test signal, and calibration refines it. M0 measures how close timing alone gets on the five test speakers.
 
-On Windows the same loop is fed by `IAudioClock::GetPosition`, which returns a device position with a QPC timestamp. On PipeWire it is fed by `pw_stream_get_time`.
+On Windows the same loop is fed by `IAudioClock::GetPosition`, which returns a device position with a QPC timestamp.
 
 ### Control
 
@@ -353,12 +354,33 @@ Discovered, Paired, Connecting, Opening, Priming, Locked, Degraded, Lost. A writ
 
 | Backend | For | Notes |
 | --- | --- | --- |
-| PipeWire | Laptop and desktop installs; the default and the first backend built | One `pw_stream` per sink. HuygenSync registers a virtual sink named "HuygenSync", so any application can play to the group. Bluetooth codecs come from PipeWire. |
 | ALSA | Built-in speakers, headphone jack, HDMI, USB | `hw:` devices opened directly. These have independent clocks; the per-output resampler tracks them. |
-| BlueALSA | Optional, for systems without PipeWire; low priority | Opens the raw `bluealsa` PCM type. The [predefined `bluealsa` PCM is a `plug` wrapper](https://manpages.ubuntu.com/manpages/noble/man7/bluealsa-plugins.7.html) that converts silently, which v12 used. |
+| BlueALSA | Every Bluetooth speaker | Opens the raw `bluealsa` PCM type. The [predefined `bluealsa` PCM is a `plug` wrapper](https://manpages.ubuntu.com/manpages/noble/man7/bluealsa-plugins.7.html) that converts silently, which v12 used. BlueALSA is MIT-licensed and runs as its own service. |
 | BlueZ over D-Bus | Scan, pair, trust, connect, delay reports | Through sd-bus. Replaces every `bluetoothctl` call. |
+| Ownership | Taking the outputs from the desktop sound server and giving them back | Through sd-bus. See "Ownership" below. |
+| PipeWire (input only) | Audio from other applications | The "HuygenSync" virtual sink and its monitor, read as a source. PipeWire is never an output. |
 
-PipeWire comes first because `commands.txt` requires masking PipeWire or PulseAudio. A desktop package cannot ask users to disable their sound server.
+**Why no sound server in the output path** (decided 2026-11-13, replacing the earlier "PipeWire first" design). The first run on real speakers went through one `pw_stream` per sink. PipeWire decides when audio is consumed, how large the quantum is and what its Bluetooth node buffers; the daemon could only observe that afterwards. A Bluetooth sink showed a graph delay larger than the whole buffer target. v12 worked because it owned the devices. So while the daemon runs it has exclusive control of every output it manages, and other applications reach those speakers only through the HuygenSync sink. This is an accepted cost. The condition attached to it is that stopping the daemon restores the desktop exactly.
+
+A later, optional stage replaces BlueALSA with the daemon as its own A2DP endpoint (BlueZ `MediaEndpoint1`, SBC through the system's shared `libsbc`, its own packet pacing). The Bluetooth output stays behind `OutputDevice` so that this is a swap, not a redesign.
+
+### Ownership
+
+`DeviceOwnership` is a core interface with a fake; the Linux implementation uses sd-bus only.
+
+Takeover, in this order:
+
+1. **Wired cards.** Claim `org.freedesktop.ReserveDevice1.Audio<N>` on the session bus and ask the holder to release. This is the reservation protocol the sound server already honours for JACK. Nothing is written to disk, and the card goes back by itself when the daemon's bus name disappears, including after `SIGKILL`.
+2. **Bluetooth.** The sound server's Bluetooth monitor and BlueALSA cannot both hold A2DP. The daemon writes one file of its own, `~/.config/wireplumber/wireplumber.conf.d/90-huysync-takeover.conf`, which disables the monitor; restarts `wireplumber.service` and starts `bluealsa.service` through systemd's D-Bus API; then reconnects the speakers that were connected.
+
+Rules:
+
+- Every action is written to a journal in the state directory **before** it is made, and every action has a tested undo. Release is the journal replayed backwards.
+- Release runs on normal exit, on `SIGINT` and `SIGTERM`, and when start-up fails part-way. After a kill the journal survives: the next start, or `huysyncd --release`, restores first. The systemd user unit runs `huysyncd --release` in `ExecStopPost`.
+- The daemon never edits or deletes a file it did not create, and refuses to take over if a file with its takeover name exists that it did not write.
+- The user is told what to expect: desktop audio drops for about a second at takeover and at release, and Bluetooth speakers reconnect.
+
+Not yet measured, to be settled in M0: whether restarting WirePlumber is the only way to drop its Bluetooth monitor; whether starting `bluealsa.service` from a user session needs a polkit rule installed by the package; whether the BlueALSA ALSA plugin reports delay finely enough or the daemon must use BlueALSA's D-Bus PCM interface.
 
 ### Windows backends
 
@@ -380,7 +402,7 @@ Sources implement one `AudioSource` interface and can be switched while playing,
 
 | Source | Clock | Notes |
 | --- | --- | --- |
-| System audio | Host | The virtual sink on PipeWire or the virtual endpoint on Windows. The sink reports the group latency, so video players that honour sink latency can delay their picture. |
+| System audio | Host | The "HuygenSync" virtual sink on PipeWire, read through its monitor (PipeWire is an input here, never an output), or the virtual endpoint on Windows. The sink reports the group latency, so video players that honour sink latency can delay their picture. |
 | File or playlist | Pulled | Decoded with FFmpeg's libraries on a worker thread. No ingest resampler needed. |
 | Pipe or stdin | Sender | Raw PCM with a declared format. Restores the `ffmpeg … \| huysyncd` workflow from `commands.txt`. |
 | Network | Sender | A small framed protocol over TCP: format header, then length-prefixed blocks. Requires a pairing token. This replaces the open port 9878. |
@@ -519,9 +541,9 @@ Eight milestones, ordered so that each one removes the largest remaining unknown
 
 1. **M0: Measure v12.** Add logging of `snd_pcm_delay` and status timestamps to the C code. Confirm that BlueALSA paces from the host clock. Record how much each of the five speakers' latency changes across 20 reconnects. Check which speakers send delay reports. Compare timing-only alignment against an acoustic reference. *Exit: the assumptions in §3 are confirmed or corrected.*
 2. **M1: Core library.** Timeline ring, output chain, delay-locked loop, controller, resampler wrapper, fake devices, CI with sanitizers. *Exit: simulated eight-device group converges and holds.*
-3. **M2: Linux parity.** PipeWire and ALSA backends, virtual sink, BlueZ over D-Bus, daemon, local socket, `huysyncctl`. *Exit: the five-speaker rig plays as stably as v12, with every finding in §2 closed.*
+3. **M2: Linux parity.** ALSA and BlueALSA backends, device ownership (takeover and release), virtual sink as input, BlueZ over D-Bus, daemon, local socket, `huysyncctl`. *Exit: the five-speaker rig plays as stably as v12, with every finding in §2 closed.*
 4. **M3: Latency estimator and calibration.** Delay reports, device database, staggered-sweep measurement, confidence gate, laptop-microphone capture. *Exit: calibration meets the skew target on the hardware rig.*
-5. **M4: Desktop Linux.** Web UI, optional BlueALSA backend, `.deb` and `.rpm` packages. *Exit: installs on a stock desktop without disabling the sound server.*
+5. **M4: Desktop Linux.** Web UI, `.deb` and `.rpm` packages that depend on BlueALSA. *Exit: on a stock desktop the daemon takes over and restores the audio devices with no manual steps, including after `kill -9`.*
 6. **M5: Product features.** Routing, EQ, level match, profiles, codec selection and bitrate governor, extra sources.
 7. **M6: Windows.** WASAPI backend, WinRT Bluetooth, service, WinUI app, virtual audio driver, MSI. *Exit: the same group plays from a Windows PC.*
 8. **M7: Next.** LE Audio and Auracast as an output backend, silent continuous tracking, source plugins.
