@@ -63,5 +63,6 @@ void register_group_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_output_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx);
+void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx);
 
 }  // namespace huysync::api::detail

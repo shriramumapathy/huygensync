@@ -1,6 +1,7 @@
 #include <cctype>
 
 #include "huysync/device/bluetooth_manager.hpp"
+#include "huysync/device/device_ownership.hpp"
 #include "huysync/device/output_device.hpp"
 
 namespace huysync::device {
@@ -72,6 +73,10 @@ bool is_valid_bluetooth_address(std::string_view s) noexcept {
     }
   }
   return true;
+}
+
+std::string_view to_string(OwnershipState s) noexcept {
+  return s == OwnershipState::kOwned ? "owned" : "released";
 }
 
 }  // namespace huysync::device

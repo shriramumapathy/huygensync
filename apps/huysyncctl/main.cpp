@@ -96,7 +96,14 @@ int wait_for_job(Session& s, const Json& start, const ctl::GlobalOptions& g) {
     if ((*ev).value("method", "") != "event" || p.value("type", "") != "job" || p["job"] != job) continue;
     const auto state = p.value("state", "");
     if (state == "done") {
-      std::cout << (g.json ? api::dump(p["result"]) : ctl::render("calibration.report", p["result"])) << "\n";
+      const std::string kind = p.value("kind", "");
+      if (!p.contains("result")) {  // a Bluetooth operation: it has an outcome, not a report
+        std::cout << (g.json ? api::dump(p) : p.value("op", "job") + " " + p.value("address", "") + ": done")
+                  << "\n";
+        return 0;
+      }
+      const char* shape = kind == "takeover" || kind == "release" ? "ownership.get" : "calibration.report";
+      std::cout << (g.json ? api::dump(p["result"]) : ctl::render(shape, p["result"])) << "\n";
       return 0;
     }
     if (state == "failed" || state == "cancelled") {

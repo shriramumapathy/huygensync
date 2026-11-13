@@ -194,6 +194,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     auto bt = std::make_unique<backends::fake::FakeBluetooth>();
     bt->add_nearby(device::BluetoothDevice{DeviceId{"AA:BB:CC:00:00:01"}, "Simulated BT speaker", false,
                                            false, false, -48, std::chrono::milliseconds(150)});
+    bt->set_immediate(true);
     p.bluetooth = std::move(bt);
     p.ownership = make_simulated_ownership();
     (void)p.ownership.coordinator->take_over();
@@ -249,6 +250,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   api::Services services;
   for (auto& prov : p.providers) services.providers.push_back(prov.get());
   services.bluetooth = p.bluetooth.get();
+  services.ownership = p.ownership.coordinator.get();
   services.sources = p.sources.get();
   services.profiles = p.profiles.get();
   services.latencies = p.devices_db.get();

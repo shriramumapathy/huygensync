@@ -12,6 +12,7 @@
 #include "huysync/api/job_manager.hpp"
 #include "huysync/api/protocol.hpp"
 #include "huysync/device/bluetooth_manager.hpp"
+#include "huysync/device/device_ownership.hpp"
 #include "huysync/device/output_device.hpp"
 #include "huysync/source/audio_source.hpp"
 
@@ -78,6 +79,7 @@ class ConfigService {
 struct Services {
   std::vector<device::DeviceProvider*> providers;
   device::BluetoothManager* bluetooth = nullptr;
+  device::DeviceOwnership* ownership = nullptr;  // absent: outputs are not taken from the desktop
   SourceFactory* sources = nullptr;
   ProfileStore* profiles = nullptr;
   LatencyDatabase* latencies = nullptr;

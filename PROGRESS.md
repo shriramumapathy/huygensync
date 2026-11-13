@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** REDESIGN in progress (started 2026-11-14): the daemon takes exclusive ownership of its outputs
-(BlueALSA + ALSA `hw:`), PipeWire output is being removed. Step 0 (documents) done; no redesign code yet.
-The fourteen original phases are built and tested against fakes; the PipeWire output path they delivered
-failed on real speakers and is being replaced. Nothing in the redesign has been run on hardware.
-**Model:** claude-opus-5-5 (Fable 5.2 was not the session model; work started on Opus 5.5)
-**Last gate:** 2026-11-12, debug+asan+tsan+release+clang+static checks+packaging, PASS (local and CI)
+**Status:** REDESIGN built, waiting for the owner's hardware run. The daemon owns its outputs (BlueALSA +
+ALSA `hw:`), PipeWire is an input only. Redesign steps 0 and 2-6 are done and tested against fakes; steps 1
+and 7 (measure and verify on real speakers) need the owner and are written out under "Needs a human".
+Nothing in the redesign has run on a real desktop, a real BlueALSA or a real speaker.
+**Model:** claude-fable-5-2 for the redesign (the fourteen phases were built on claude-opus-5-5)
+**Last gate:** 2026-11-14, debug+asan+tsan+release+clang (215 tests each)+layering+forbidden+format+packaging, PASS (local only; CI has not seen the redesign because nothing was pushed)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -13,19 +13,23 @@ Present: GCC 15.2, Clang 21.1, CMake 4.2, Ninja, pkg-config, git, ASan/UBSan/TSa
 clang-tidy, ALSA, PipeWire and sd-bus headers, FFmpeg libraries, libsamplerate, Firefox (snap), dpkg-dev, rpm.
 Missing: nothing.   Push to remote: origin = https://github.com/shriramumapathy/huygensync.git added 2026-11-12; push works (gh credentials with workflow scope); main pushed 2026-11-12.
 Network: CMake FetchContent works (Catch2 v3.7.1 fetched during preflight).
+Re-run 2026-11-14 (redesign; read-only checks added for BlueALSA): `bluealsa` daemon and the ALSA plugin are
+installed, `bluealsa.service` is disabled and inactive, `/etc/group` lists the owner in `audio` but the
+running session does not have the group yet (log out and in), and `/etc/polkit-1/rules.d` is not readable
+without root, so whether the polkit rule is installed is unknown. Nothing required or optional is missing.
 
 ## Current phase
 Redesign: daemon-owned outputs. Plan approved by the owner 2026-11-13. Work is on branch `impl/phase-work`.
+Commits are local; nothing has been pushed since the owner said not to push without being asked.
 - [x] Step 0: `CLAUDE.md` and `docs/ARCHITECTURE.md` rewritten (backends table, Ownership section, M2/M4)
-- [ ] Owner reviews step 0 before any code
-- [ ] Step 1: measure on real speakers through the existing BlueALSA + ALSA backends (owner runs; this is
-      architecture milestone M0, which was skipped the first time). Owner installs BlueALSA first.
-- [ ] Step 2: `--backend auto|owned|fake`; BlueALSA `DeviceProvider`
-- [ ] Step 3: `DeviceOwnership` interface, fake, journal, sd-bus implementation, `huysyncd --release`
-- [ ] Step 4: PipeWire becomes input only; remove the output device, provider and the `frames_fixed` path
-- [ ] Step 5: ownership in the API, `huysyncctl` and web UI; token bugs; `connect` reports its result
-- [ ] Step 6: docs, preflight checks for BlueALSA, package dependency, polkit rule if needed
-- [ ] Step 7: owner verifies on speakers: takeover, sync, `kill -9`, restore
+- [ ] Step 1: measure on real speakers through BlueALSA + ALSA (milestone M0). **Owner runs it**: the
+      measurement program is written (`tests/hardware/owned_outputs_hw_test.cpp`), never run.
+- [x] Step 2: `--backend auto|owned|fake`; BlueALSA `DeviceProvider`
+- [x] Step 3: `DeviceOwnership` interface, fake, journal, sd-bus implementation, `huysyncd --release`
+- [x] Step 4: PipeWire is input only; output device and provider deleted
+- [x] Step 5: ownership in the API, `huysyncctl` and web UI; token bugs; Bluetooth commands report results
+- [x] Step 6: docs, preflight checks for BlueALSA, package recommendations, polkit rule file
+- [ ] Step 7: **owner** verifies on speakers: takeover, sync, `kill -9`, restore
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -225,7 +229,58 @@ Also found by the gate that day: yesterday's JobManager race fix let two concurr
 out of id order (the queue is FIFO by id). submit() is now serialised by its own mutex; 200 debug and 50
 TSan repeats of the test pass.
 
+### Redesign: the daemon owns its outputs (steps 0, 2-6)
+Built: `device::DeviceOwnership`; core `OwnershipCoordinator` over a `TakeoverPlatform` with a journal
+(`takeover.journal` in the state store) written before every action and replayed backwards on release, on a
+failed start and after a kill; `backends/fake` simulated desktop with failure and kill injection;
+`backends/linux_ownership` over sd-bus (ReserveDevice1 card reservations, the one WirePlumber file
+`90-huysync-takeover.conf`, systemd unit start/stop/restart, speaker reconnect); BlueALSA `DeviceProvider`
+(one output per connected A2DP sink); `huysyncd --backend auto|owned|fake`, `--no-takeover`, `--release`,
+`--capture-device`; PipeWire output device and provider deleted; API `ownership.get / takeover / release`
+with an `ownership_changed` event; `huysyncctl ownership | takeover | release`; `pair | trust | connect |
+disconnect | forget` wait for and report their result (`--no-wait` to return at once); web UI ownership
+banner, Bluetooth results shown, a new `#token=` in the same tab is picked up, a refused token is reported;
+`scripts/preflight.sh` looks for BlueALSA, the `audio` group and the polkit rule; man pages; systemd unit
+`ExecStopPost`; polkit rule file; package recommendations; M0 measurement program (hardware label).
+Tests (fakes, or a private `dbus-daemon` in a temp directory; no desktop bus, no device): unit
+`ownership_01..12` and `ownership_15`, journal round trip, takeover naming and config-file logic, BlueALSA
+provider, option parsing, API ownership commands, CLI parsing and rendering; sim `ownership_13`,
+`ownership_14` (kill at every point, restart, everything restored); integration `ownership_16` (card
+reservation), `ownership_17` (`--release` with no record), and the scripted `huysyncctl` session against
+`huysyncd --backend fake` now covers pair, connect (success and failure), ownership, release and takeover.
+215 tests outside the hardware label.
+Commits: `76b37d4` (step 0), `4000bb3` (steps 2-4), steps 5-6 in the commit after it (see git log).
+
 ## Decisions
+- Redesign 2-4: done as one commit because deleting the PipeWire output (4) and selecting backends (2) touch
+  the same composition root as ownership (3).
+- Redesign 4: `TimingSnapshot::frames_fixed` is kept (the plan said to remove it). The BlueALSA delay is
+  downstream delay of exactly that kind and the spin guard depends on it; removing it would re-open the bug
+  that killed the daemon. Revisit after step 1 shows what the BlueALSA plugin reports.
+- Redesign 2: `BluetoothDevice::audio_sink` (from the A2DP sink UUID) decides what the BlueALSA provider
+  lists, so a connected keyboard or mouse is never offered as a speaker.
+- Redesign 3: both unit names, `bluealsa.service` and `bluez-alsa.service`, are tried; distributions differ.
+  This machine has `bluealsa.service`.
+- Redesign 3: with `--backend fake` ownership is simulated in memory (fake desktop, in-memory store), so the
+  simulated daemon can never write a journal or a WirePlumber file.
+- Redesign 3: `--capture-device` added because "default" may be a PipeWire PCM that behaves differently once
+  the cards are reserved; the owner can name a `hw:` device.
+- Redesign 3: the systemd unit got `ReadWritePaths=%E %S` so the daemon can write its WirePlumber file and
+  state under the unit's sandbox. Not verified under systemd.
+- Redesign 5: `ownership.release` empties the group first (on the control thread), then gives the outputs
+  back: an output that is still open would keep its card or speaker busy and the desktop could not have it.
+- Redesign 5: `to_string(OwnershipState)` lives in the device module, next to the type, so the API does not
+  have to link the ownership implementation.
+- Redesign 5: the fake Bluetooth manager completes requests at once in the simulated daemon
+  (`set_immediate`); tests that step it by hand are unchanged.
+- Redesign 5: the browser gives no reason when a WebSocket is refused, so the page cannot tell "daemon not
+  running" from "token refused"; when the socket closes before it opened, the message names both and retries
+  more slowly.
+- Redesign 6: the polkit rule is shipped as documentation (`share/doc/huysync/`), not installed into
+  `/etc`: a package that silently grants a systemd permission is the owner's call, not the build's.
+- Redesign: the owner went to sleep without answering the three approvals (run the takeover here, connect
+  to and play on the speakers, leave the speakers on). No answer is not approval: the takeover, the real
+  daemon and every hardware test were left unrun.
 - Redesign (2026-11-13, owner's decision): no sound server in the output path. Bluetooth through BlueALSA,
   wired through ALSA `hw:`, PipeWire as input only, PipeWire output backend deleted. The daemon takes the
   devices over on start and restores them on stop. This reverses the architecture's "PipeWire first" table,
@@ -351,15 +406,28 @@ TSan repeats of the test pass.
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
-- The M0 measurements and hardware tests listed in docs/HANDOVER.md (five-speaker rig).
+- **Redesign steps 1 and 7: the first run on real speakers.** Exact commands, in order, with what to expect
+  and how to undo the takeover by hand: `docs/HANDOVER.md`, "The first things to try". In short: log out and
+  in (for the `audio` group), make sure the polkit rule is installed
+  (`sudo install -m 0644 packaging/polkit/50-huysync-bluealsa.rules /etc/polkit-1/rules.d/`), start
+  `huysyncd`, read `huysyncctl ownership`, run `hardware_owned_outputs`, then group, calibrate, shutdown,
+  `kill -9` and `huysyncd --release`.
+- Unknowns that run settles: does WirePlumber give a card up over ReserveDevice1; is restarting WirePlumber
+  enough to drop its Bluetooth monitor and does the desktop recover cleanly; does polkit let the daemon
+  start BlueALSA; does the BlueALSA plugin report a usable delay; do the speakers reattach to BlueALSA and
+  later to the desktop without a race; does the calibration microphone open after the takeover; does the
+  systemd unit's `ExecStopPost` / `ReadWritePaths` work.
+- The M0 measurements listed in docs/HANDOVER.md (reconnect variance, delay reports, acoustic reference).
+- Web UI in a real browser: the ownership banner, Take over / Give back, a second `#token=` address in the
+  same tab, and the message for a refused token. Only a syntax check was possible here.
 - Windows: the checklist under "Written, not verified".
 - Choose the project licence (architecture "Decisions needed"); packages currently say "TBD".
 - The shell environment on this machine sets LD_LIBRARY_PATH to /nix/store/...-alsa-lib-1.2.16.1/lib, built
   against a different glibc; ALSA-linked programs (including huysyncd) crash with "undefined symbol
   __pointer_chk_guard" when it is set. Tests unset it; run the daemon with `env -u LD_LIBRARY_PATH` or fix
   the profile.
-- Run the hardware tests by hand: `ctest --preset debug -L hardware` (ALSA card, BlueZ, PipeWire; plays
-  silence only).
+- Run the other hardware tests by hand: `ctest --preset debug -L hardware` (ALSA card, BlueZ, PipeWire
+  input; they play silence only; `hardware_owned_outputs` skips unless `HUYSYNC_HW_OUTPUTS` is set).
 
 ## Written, not verified
 Windows (compiled by the windows-latest CI job, unit+sim tests pass there; never run against Windows
@@ -375,9 +443,17 @@ audio or Bluetooth):
 - The virtual audio driver: design notes only (docs/windows-virtual-audio-driver.md).
 - packaging/arch/PKGBUILD: never built with makepkg.
 - Web UI in a real browser beyond first render (WebSocket session, controls) - not observed.
-- backends/pipewire (output, provider, virtual sink + loopback): compiled, logic unit-tested, never run.
+- backends/pipewire (input only: virtual sink + loopback): compiled, logic unit-tested, never run.
 - backends/bluez (sd-bus manager): compiled, parsing unit-tested, never connected to a bus.
-- backends/bluealsa: compiled, config tested, never opened.
+- backends/bluealsa (raw PCM definition, provider): compiled, config and listing tested, never opened.
+- backends/linux_ownership: the whole real takeover. Card reservation ran against a private dbus-daemon
+  only; the WirePlumber file, the systemd calls (restart WirePlumber, start/stop BlueALSA) and the speaker
+  reconnect have never been executed anywhere. `huysyncd --backend owned|auto` and `huysyncd --release`
+  against a real journal: never run.
+- packaging/systemd/huysyncd.service (`ExecStopPost`, `ReadWritePaths`) and
+  packaging/polkit/50-huysync-bluealsa.rules: written, never installed or exercised.
+- tests/hardware/owned_outputs_hw_test.cpp (M0 measurement): compiles, never run.
+- Web UI ownership banner and token handling: syntax-checked, never seen in a browser.
 - backends/alsa on real cards (only the null PCM was exercised).
 
 ## Dependencies

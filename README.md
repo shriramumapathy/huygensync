@@ -11,11 +11,13 @@ or USB outputs, in any mix.
 In 1665 Christiaan Huygens hung two pendulum clocks on the same beam and found that they fell into step on
 their own. He called it "an odd kind of sympathy". This project does the same for loudspeakers.
 
-> **Status: implemented, not yet run on real speakers.** Every part of the design is built and tested
-> against simulated devices, a simulated room and loopback sockets. Nothing has been played through a real
-> speaker, Bluetooth link or PipeWire graph yet. The Windows code compiles in CI and its core tests pass
-> there, but it has never run against Windows audio. The table in "What works today" says exactly which is
-> which; `docs/HANDOVER.md` lists what to try first.
+> **Status: implemented and tested against simulated devices; the new output path has not run on real
+> speakers.** The first run on real speakers (through PipeWire) failed, and the output side was redesigned:
+> while the daemon runs it owns every output itself, Bluetooth through BlueALSA and wired outputs through
+> ALSA, and gives them back to the desktop when it stops. That takeover, and playing through BlueALSA, are
+> written and tested against fakes only. The Windows code compiles in CI and its core tests pass there, but
+> it has never run against Windows audio. The table below says exactly which is which; `docs/HANDOVER.md`
+> lists what to try first.
 
 ## What works today
 
@@ -28,8 +30,9 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
 | Web UI | Server tested; page renders in headless Firefox; live browser session not observed |
 | Config, profiles, device database | Working (file tests incl. crash safety) |
 | Sources: WAV, tone, pipe/stdin, network (token), FFmpeg files | Working (tested over real pipes and loopback TCP) |
-| ALSA backend | Exercised against the ALSA null device only |
-| PipeWire, BlueZ, BlueALSA backends; capture/loopback sources | Compiled, logic unit-tested, never run |
+| Taking the outputs from the desktop and giving them back | Logic tested against a simulated desktop, including a kill at every step; card reservation tested on a private D-Bus daemon; never run on a real desktop |
+| ALSA backend (wired outputs) | Exercised against the ALSA null device only |
+| BlueALSA outputs, BlueZ control, PipeWire input ("HuygenSync" sink) | Compiled, logic unit-tested, never run |
 | Packaging (.deb, .rpm, CMake package, systemd user unit, man pages) | Built and inspected; not installed |
 | Windows (WASAPI, WinRT Bluetooth, service, tray app) | Compiles in CI (MSVC); core tests pass on Windows; never run against Windows audio |
 
@@ -42,6 +45,9 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
   each speaker adds on its own. Results are cached per device.
 - **Several sources.** System audio, files, a pipe, a network sender or a capture device.
 - **Per-speaker control.** Volume, left/right/mono routing, equaliser and delay trim.
+- **Owns its outputs while it runs.** No sound server sits between HuygenSync and the speakers. Other
+  programs keep playing by sending their sound to the "HuygenSync" sink. When the daemon stops, however it
+  stops, the desktop gets its outputs back with no manual step.
 - **Three ways to drive it.** A command-line tool, a web UI on the same machine, and a Windows desktop app.
 
 ## How it works, briefly
@@ -73,8 +79,8 @@ they are not:
 | Backend | Debian/Ubuntu package |
 | --- | --- |
 | ALSA | `libasound2-dev` |
-| PipeWire | `libpipewire-0.3-dev` |
-| BlueZ over D-Bus | `libsystemd-dev` |
+| PipeWire (input only: the "HuygenSync" sink) | `libpipewire-0.3-dev` |
+| Bluetooth control and the takeover (D-Bus) | `libsystemd-dev` |
 | File decoding beyond WAV | `libavformat-dev libavcodec-dev libswresample-dev` |
 
 On Windows (from a Visual Studio 2022 developer prompt), the Windows backends and `huysync-service` are
@@ -102,15 +108,33 @@ The daemon can run against simulated speakers, which is also how the test suite 
 
 ## Using it
 
+Bluetooth speakers need BlueALSA, installed once (Debian/Ubuntu names; nothing else needs root):
+
 ```sh
-huysyncd                                   # start the daemon (or enable the systemd user unit)
-huysyncctl devices                         # every output the system offers
+sudo apt-get install -y bluez-alsa-utils libasound2-plugin-bluez
+sudo systemctl disable --now bluealsa.service        # HuygenSync starts it only while it runs
+sudo usermod -aG audio "$USER"                       # then log out and in again
+sudo install -m 0644 packaging/polkit/50-huysync-bluealsa.rules /etc/polkit-1/rules.d/
+```
+
+```sh
+huysyncd                                   # start the daemon: it takes the outputs from the desktop
+huysyncctl ownership                       # what it holds, and anything it could not take and why
+huysyncctl devices                         # every output it can play on
 huysyncctl scan on                         # look for Bluetooth speakers; then: pair / connect ADDRESS
 huysyncctl group add <device-id>           # choose the outputs (repeat)
 huysyncctl source select loopback          # or: file path=..., pipe ..., network token=..., tone
 huysyncctl calibrate --wait                # measure and align with the laptop microphone
 huysyncctl top                             # live view
+huysyncctl shutdown                        # stop; the desktop gets its outputs back
 ```
+
+What to expect: desktop sound drops for about a second when the daemon starts and again when it stops, and
+Bluetooth speakers reconnect both times. While it runs, other programs cannot open those outputs directly.
+`huysyncctl release` and `huysyncctl takeover` do the same hand-over without stopping the daemon. If the
+daemon is killed, the next `huysyncd` start, or `huysyncd --release`, puts everything back from its journal;
+the systemd user unit does that by itself. `huysyncd --no-takeover` leaves the desktop alone and plays only
+on what happens to be free.
 
 The web UI is served on `http://127.0.0.1:<port>` with `huysyncd --http` (or `api.http = true` in the
 config); the daemon logs the address with a one-session token. It is reachable from the same machine only.
@@ -124,7 +148,8 @@ programs with `env -u LD_LIBRARY_PATH`.
 ```text
 include/huysync/   public interfaces and value types
 core/              platform-neutral implementation: timeline, sync, dsp, calibration, engine, api, config
-backends/          fake, posix, http, alsa, pipewire, bluez, bluealsa, samplerate, wasapi, winrt_bt, winpipe
+backends/          fake, posix, http, alsa, bluealsa, bluez, linux_ownership, pipewire (input), samplerate,
+                   wasapi, winrt_bt, winpipe
 sources/           file, pipe, network, capture, loopback
 apps/              huysyncd, huysyncctl, webui, windows
 tests/             unit, sim, integration, hardware
@@ -153,7 +178,7 @@ MSVC that runs the unit and simulation tests. Formatting is pinned to clang-form
 
 | Platform | State |
 | --- | --- |
-| Linux (laptop or desktop, PipeWire or ALSA) | Primary target; built and tested here, not yet on real speakers |
+| Linux (ALSA, BlueZ and BlueALSA; PipeWire or none for the desktop) | Primary target; built and tested here, not yet on real speakers |
 | Windows 10 and 11 | Compiles in CI with MSVC and the core tests pass there; not yet run on a Windows machine with speakers |
 
 ## Documents

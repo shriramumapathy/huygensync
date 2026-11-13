@@ -15,15 +15,18 @@ const el = (tag, props = {}, ...children) => {
 };
 
 // --- connection ---------------------------------------------------------------------------------------
-const token = (() => {
+// The token arrives in the address (#token=...) and is kept for this tab only. A new address opened in the
+// same tab changes only the fragment, so the page is not reloaded: readToken() is called again for that.
+function readToken() {
   const m = location.hash.match(/token=([0-9a-f]{64})/);
   if (m) {
-    sessionStorage.setItem('huysync-token', m[1]);
+    try { sessionStorage.setItem('huysync-token', m[1]); } catch { /* private window: keep it in memory */ }
     history.replaceState(null, '', location.pathname);  // keep the token out of the address bar
     return m[1];
   }
-  return sessionStorage.getItem('huysync-token') || '';
-})();
+  try { return sessionStorage.getItem('huysync-token') || ''; } catch { return ''; }
+}
+let token = readToken();
 
 let ws = null;
 let nextId = 1;
@@ -56,25 +59,44 @@ async function act(method, params) {
   }
 }
 
+let retry = null;
 function connect() {
+  clearTimeout(retry);
   if (!token) {
     $('status').textContent = 'no session token: open the address huysyncd printed at start-up';
     return;
   }
-  ws = new WebSocket(`ws://${location.host}/api/ws?token=${token}`);
-  ws.onopen = async () => {
+  const socket = new WebSocket(`ws://${location.host}/api/ws?token=${token}`);
+  ws = socket;
+  let opened = false;
+  socket.onopen = async () => {
+    opened = true;
     $('status').textContent = 'connected';
-    await call('telemetry.subscribe', { rate_hz: 10 });
-    await loadStatic();
-    await refresh();
+    message('');
+    try {
+      await call('telemetry.subscribe', { rate_hz: 10 });
+      await loadStatic();
+      await refresh();
+    } catch (e) {
+      message(e.message, true);
+    }
   };
-  ws.onclose = () => {
-    $('status').textContent = 'disconnected, retrying…';
+  socket.onclose = () => {
+    if (ws !== socket) return;  // replaced by a newer connection (a new token)
     for (const p of pending.values()) p.reject(new Error('disconnected'));
     pending.clear();
-    setTimeout(connect, 2000);
+    if (opened) {
+      $('status').textContent = 'disconnected, retrying…';
+    } else {
+      // Closed before it opened: the daemon is not running, or it did not accept this token (each start
+      // of the daemon makes a new one). The browser does not say which, so say both.
+      $('status').textContent = 'not connected';
+      message('Cannot connect. If huysyncd is running, this session token is no longer valid: ' +
+        'open the address it printed at start-up.', true);
+    }
+    retry = setTimeout(connect, opened ? 2000 : 5000);
   };
-  ws.onmessage = (ev) => {
+  socket.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.id !== undefined && pending.has(m.id)) {
       const p = pending.get(m.id);
@@ -161,10 +183,26 @@ function renderReport(r) {
   $('cal-report').tBodies[0].replaceChildren(...rows);
 }
 
+function renderOwnership(o) {
+  const box = $('ownership');
+  box.hidden = !o.available;
+  if (!o.available) return;
+  const owned = o.state === 'owned';
+  $('ownership-state').textContent = owned
+    ? `HuygenSync holds the outputs (${o.held.length}). Other programs play through the "HuygenSync" sink.`
+    : 'The outputs are with the desktop.';
+  $('takeover').hidden = owned && o.problems.length === 0;
+  $('release').hidden = !owned;
+  $('ownership-problems').replaceChildren(...o.problems.map((p) => el('li', {}, p)));
+  box.className = o.problems.length ? 'banner warn' : 'banner';
+}
+
 async function refresh() {
-  const [status, group, devices, profiles] = await Promise.all([
+  const [status, group, devices, profiles, ownership] = await Promise.all([
     call('engine.status'), call('group.list'), call('device.list'), call('group.list_profiles').catch(() => ({ profiles: [] })),
+    call('ownership.get').catch(() => ({ available: false })),
   ]);
+  renderOwnership(ownership);
   renderStatus(status);
   renderMembers(group.members);
   renderDevices(devices);
@@ -224,7 +262,20 @@ function drawGraph(now) {
 
 const jobs = new Map();
 function onEvent(e) {
-  if (e.type === 'job' && jobs.has(e.job)) {
+  if (e.type === 'job' && e.op) {
+    // A Bluetooth operation: say how it ended instead of leaving the button looking as if nothing happened.
+    if (e.state === 'failed') message(`${e.op} ${e.address}: ${e.message || 'failed'}`, true);
+    else if (e.state === 'done') message(`${e.op} ${e.address}: done`);
+    else message(`${e.op} ${e.address}…`);
+    if (e.state === 'done' || e.state === 'failed') refresh();
+  } else if (e.type === 'job' && jobs.has(e.job) && jobs.get(e.job).startsWith('ownership.')) {
+    if (e.state === 'running') message(e.message || 'working…');
+    if (['done', 'failed', 'cancelled'].includes(e.state)) {
+      jobs.delete(e.job);
+      message(e.state === 'done' ? '' : `${e.kind} ${e.state}: ${e.message}`, e.state !== 'done');
+      refresh();
+    }
+  } else if (e.type === 'job' && jobs.has(e.job)) {
     const p = $('cal-progress');
     p.hidden = false;
     p.value = e.progress ?? 0;
@@ -236,7 +287,8 @@ function onEvent(e) {
       if (e.state !== 'done') message(`${e.kind} ${e.state}: ${e.message}`, true);
       refresh();
     }
-  } else if (e.type === 'device_state' || e.type === 'group_changed' || e.type === 'calibration_applied') {
+  } else if (e.type === 'device_state' || e.type === 'group_changed' || e.type === 'calibration_applied' ||
+    e.type === 'ownership_changed') {
     refresh();
   }
 }
@@ -245,7 +297,7 @@ async function startJob(method, params = {}) {
   try {
     const r = await call(method, params);
     jobs.set(r.job, method);
-    $('cal-state').textContent = 'starting…';
+    if (method.startsWith('calibration.')) $('cal-state').textContent = 'starting…';
   } catch (e) {
     message(e.message, true);
   }
@@ -272,6 +324,19 @@ $('source-select').addEventListener('click', () => {
   if (kind === 'file') params.path = arg;
   else if (kind === 'tone' && arg) params.frequency = Number(arg);
   act('source.select', { kind, params });
+});
+
+$('takeover').addEventListener('click', () => startJob('ownership.takeover'));
+$('release').addEventListener('click', () => startJob('ownership.release'));
+
+window.addEventListener('hashchange', () => {
+  const next = readToken();
+  if (!next || next === token) return;
+  token = next;
+  const old = ws;
+  ws = null;
+  if (old) old.close();
+  connect();
 });
 
 connect();

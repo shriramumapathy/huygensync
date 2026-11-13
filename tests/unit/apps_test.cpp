@@ -5,6 +5,7 @@
 #include "cli.hpp"
 #include "logger.hpp"
 #include "options.hpp"
+#include "render.hpp"
 
 using namespace huysync;
 
@@ -59,6 +60,27 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cfg->params["values"]["engine"]["latency_mode"] == "safe");
   REQUIRE(cfg->params["values"]["api"]["http"] == true);
   REQUIRE(cmd({"pair", "AA:BB:CC:DD:EE:FF"})->method == "device.pair");
+  // Bluetooth and ownership commands wait for their job unless told not to (the result used to be lost).
+  REQUIRE(cmd({"connect", "AA:BB:CC:DD:EE:FF"})->wait_for_job);
+  const auto quiet = cmd({"connect", "AA:BB:CC:DD:EE:FF", "--no-wait"});
+  REQUIRE(quiet.ok());
+  REQUIRE_FALSE(quiet->wait_for_job);
+  REQUIRE(quiet->params["address"] == "AA:BB:CC:DD:EE:FF");
+  REQUIRE_FALSE(cmd({"connect"}).ok());
+  REQUIRE_FALSE(cmd({"connect", "--no-wait"}).ok());
+  REQUIRE(cmd({"ownership"})->method == "ownership.get");
+  REQUIRE(cmd({"takeover"})->method == "ownership.takeover");
+  REQUIRE(cmd({"takeover"})->wait_for_job);
+  REQUIRE(cmd({"release", "--no-wait"})->method == "ownership.release");
+  REQUIRE_FALSE(cmd({"release", "--no-wait"})->wait_for_job);
+  REQUIRE_FALSE(cmd({"release", "now"}).ok());
+  const auto owned = ctl::render("ownership.get", api::Json{{"available", true},
+                                                            {"state", "owned"},
+                                                            {"held", {"sound card 0"}},
+                                                            {"problems", {"BlueALSA is not installed"}}});
+  REQUIRE(owned.find("held by HuygenSync") != std::string::npos);
+  REQUIRE(owned.find("sound card 0") != std::string::npos);
+  REQUIRE(owned.find("problem  BlueALSA is not installed") != std::string::npos);
   REQUIRE(cmd({"top", "--once"})->kind == ctl::Command::Kind::kTop);
   REQUIRE(cmd({"call", "engine.status", "{}"})->method == "engine.status");
   REQUIRE_FALSE(cmd({"output", "gain", "x", "loud"}).ok());

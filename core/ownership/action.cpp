@@ -3,16 +3,7 @@
 #include <utility>
 
 #include "huysync/device/bluetooth_manager.hpp"
-#include "huysync/device/device_ownership.hpp"
 #include "huysync/ownership/takeover_platform.hpp"
-
-namespace huysync::device {
-
-std::string_view to_string(OwnershipState s) noexcept {
-  return s == OwnershipState::kOwned ? "owned" : "released";
-}
-
-}  // namespace huysync::device
 
 namespace huysync::ownership {
 

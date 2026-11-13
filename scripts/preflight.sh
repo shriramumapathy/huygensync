@@ -108,6 +108,21 @@ report optional "Headless browser (phase 11)" $browser "$(pkgname chromium chrom
 report optional "dpkg-dev (phase 12)" "$(has dpkg-buildpackage)" "$(pkgname dpkg-dev dpkg dpkg)"
 report optional "rpm (phase 12)" "$(has rpmbuild)" "$(pkgname rpm rpm-build rpm-tools)"
 
+# --- Running on real speakers (not needed to build or to pass the gate) -----
+ba=0
+for b in bluealsad bluealsa; do command -v "$b" >/dev/null 2>&1 && ba=1; done
+for b in /usr/bin/bluealsad /usr/bin/bluealsa /usr/sbin/bluealsad /usr/sbin/bluealsa; do [ -x "$b" ] && ba=1; done
+report optional "BlueALSA daemon (Bluetooth speakers as owned outputs)" $ba "$(pkgname bluez-alsa-utils bluez-alsa bluez-alsa)"
+plug=0
+for d in /usr/lib/*/alsa-lib /usr/lib/alsa-lib /usr/lib64/alsa-lib; do
+  [ -e "$d/libasound_module_pcm_bluealsa.so" ] && plug=1
+done
+report optional "BlueALSA ALSA plugin" $plug "$(pkgname libasound2-plugin-bluez bluez-alsa bluez-alsa)"
+if id -nG 2>/dev/null | tr ' ' '\n' | grep -qx audio; then echo "OK                user is in the 'audio' group"
+else echo "INFO              user is not in the 'audio' group (BlueALSA's D-Bus policy usually needs it: sudo usermod -aG audio \$USER, then log in again)"; fi
+if ls /etc/polkit-1/rules.d/50-huysync-bluealsa.rules >/dev/null 2>&1; then echo "OK                polkit rule for starting BlueALSA"
+else echo "INFO              polkit rule for starting BlueALSA not seen (packaging/polkit/50-huysync-bluealsa.rules; the directory may be unreadable)"; fi
+
 # --- Environment facts ----------------------------------------------------
 echo
 here=$(cd "$(dirname "$0")/.." && pwd)

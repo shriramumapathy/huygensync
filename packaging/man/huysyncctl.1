@@ -27,6 +27,14 @@ Kinds: tone, silence, file (path=...), pipe, network, capture, loopback.
 Measure each speaker's delay with the microphone; \fB\-\-wait\fR prints the report when done.
 .TP
 .BI "scan on|off, pair|trust|connect|disconnect|forget " address
+Bluetooth. Each waits for the operation and reports how it ended; \fB\-\-no\-wait\fR returns at once.
+.TP
+.B ownership
+What the daemon has taken from the desktop, and anything it could not take, with what to do about it.
+.TP
+.B takeover, release [\-\-no\-wait]
+Take the outputs from the desktop, or give them back (the group is emptied first). The daemon does both by
+itself at start and stop; these are for doing it while it runs.
 .TP
 .BI "config get, config set " section.key=value ...
 .TP

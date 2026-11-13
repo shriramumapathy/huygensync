@@ -66,6 +66,17 @@ std::string render(const std::string& method, const Json& r) {
     }
     return o.str();
   }
+  if (method == "ownership.get") {
+    if (!r.value("available", false)) return "this daemon does not take outputs from the desktop";
+    o << "outputs:  " << (str(r, "state") == "owned" ? "held by HuygenSync" : "with the desktop") << "\n";
+    for (const auto& h : r.value("held", Json::array())) {
+      if (h.is_string()) o << "  holds    " << h.get<std::string>() << "\n";
+    }
+    for (const auto& h : r.value("problems", Json::array())) {
+      if (h.is_string()) o << "  problem  " << h.get<std::string>() << "\n";
+    }
+    return o.str();
+  }
   if (method == "group.list") return member_table(r.value("members", Json::array()));
   if (method == "calibration.report" && r.contains("devices")) {
     o << (r.value("ok", false) ? "calibration succeeded" : "calibration failed") << " (" << str(r, "kind")

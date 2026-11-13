@@ -1,5 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "huysync/ownership/ownership_coordinator.hpp"
+
+#include "fake/fake_takeover.hpp"
+#include "fake/memory_store.hpp"
 #include "support/api_harness.hpp"
 
 using namespace huysync;
@@ -220,4 +224,77 @@ TEST_CASE("calibration commands need the service", "[api]") {
   REQUIRE(kind(h.call("calibration.verify", {{"id", "spk0"}})) == "unavailable");
   REQUIRE(kind(h.call("calibration.cancel", {{"job", 99}})) == "not_found");
   REQUIRE(kind(h.call("job.status", {{"job", 99}})) == "not_found");
+}
+
+TEST_CASE("ownership commands take the outputs over and give them back", "[api][ownership]") {
+  backends::fake::MemoryStore store;
+  backends::fake::FakeTakeoverPlatform platform;
+  ownership::OwnershipCoordinator owner(platform, store);
+  api::Services extra;
+  extra.ownership = &owner;
+  ApiHarness h(extra);
+
+  auto get = h.call("ownership.get")["result"];
+  REQUIRE(get["available"] == true);
+  REQUIRE(get["state"] == "released");
+
+  const auto finished = [&h](const Json& start) {
+    REQUIRE(kind(start) == "ok");
+    h.server().run_pending();  // runs the job inline, then delivers what it posted
+    h.server().run_pending();
+    return h.call("job.status", {{"job", start["result"]["job"]}})["result"];
+  };
+
+  auto job = finished(h.call("ownership.takeover"));
+  REQUIRE(job["state"] == "done");
+  REQUIRE(job["result"]["state"] == "owned");
+  REQUIRE_FALSE(job["result"]["held"].empty());
+  REQUIRE(h.call("ownership.get")["result"]["state"] == "owned");
+  REQUIRE(platform.state().cards.at("0") == backends::fake::FakeTakeoverPlatform::Holder::kDaemon);
+
+  // Giving the outputs back empties the group first: nothing plays on a device as it changes hands.
+  REQUIRE(kind(h.call("group.add", {{"id", "spk0"}})) == "ok");
+  REQUIRE(h.engine().outputs().size() == 1);
+  job = finished(h.call("ownership.release"));
+  REQUIRE(job["state"] == "done");
+  REQUIRE(job["result"]["state"] == "released");
+  REQUIRE(h.engine().outputs().empty());
+  REQUIRE(platform.state() == backends::fake::FakeTakeoverPlatform().state());
+
+  bool told = false;
+  for (const auto& e : h.events()) {
+    if (e.value("method", "") == "event" && e["params"]["type"] == "ownership_changed") told = true;
+  }
+  h.run(10ms);
+  for (const auto& e : h.events()) {
+    if (e.value("method", "") == "event" && e["params"]["type"] == "ownership_changed") told = true;
+  }
+  REQUIRE(told);
+}
+
+TEST_CASE("a part that cannot be taken over is reported with what to do", "[api][ownership]") {
+  backends::fake::MemoryStore store;
+  backends::fake::FakeTakeoverPlatform platform;
+  platform.state().service_installed = false;
+  ownership::OwnershipCoordinator owner(platform, store);
+  api::Services extra;
+  extra.ownership = &owner;
+  ApiHarness h(extra);
+  const auto start = h.call("ownership.takeover");
+  REQUIRE(kind(start) == "ok");
+  h.server().run_pending();
+  const auto status = h.call("ownership.get")["result"];
+  REQUIRE(status["state"] == "owned");  // the cards were taken
+  REQUIRE(status["problems"].size() == 1);
+  REQUIRE(status["problems"][0].get<std::string>().find("not installed") != std::string::npos);
+}
+
+TEST_CASE("ownership commands without the service", "[api][ownership]") {
+  ApiHarness h;
+  const auto get = h.call("ownership.get");
+  REQUIRE(kind(get) == "ok");
+  REQUIRE(get["result"]["available"] == false);
+  REQUIRE(kind(h.call("ownership.takeover")) == "unavailable");
+  REQUIRE(kind(h.call("ownership.release")) == "unavailable");
+  REQUIRE(kind(h.call("ownership.get", {{"x", 1}})) == "invalid_argument");
 }

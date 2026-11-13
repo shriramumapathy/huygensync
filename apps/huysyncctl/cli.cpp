@@ -51,7 +51,9 @@ std::string usage() {
          "  latency-mode low|balanced|safe | custom MS\n"
          "  quality fast|balanced|best\n"
          "  calibrate [ID ...] [--wait] | verify ID [--wait] | report | job ID | cancel JOB\n"
-         "  scan on|off | pair|trust|connect|disconnect|forget ADDRESS\n"
+         "  scan on|off | pair|trust|connect|disconnect|forget ADDRESS [--no-wait]\n"
+         "  ownership                       what the daemon has taken from the desktop, and any problem\n"
+         "  takeover | release [--no-wait]  take the outputs from the desktop | give them back\n"
          "  config get | set section.key=value ...\n"
          "  call METHOD [JSON]              raw request\n"
          "  top [--once]                    live dashboard (--once: one frame, then exit)\n"
@@ -253,10 +255,21 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     c.params["on"] = args[0] == "on";
     return c;
   }
+  // These start a job in the daemon; the command waits for it and reports how it ended.
+  const bool no_wait = !args.empty() && args.back() == "--no-wait";
+  const auto job_args = no_wait ? args.first(args.size() - 1) : args;
   if (cmd == "pair" || cmd == "trust" || cmd == "connect" || cmd == "disconnect" || cmd == "forget") {
-    if (auto s = need(1); !s) return s.error();
+    if (job_args.size() != 1) return usage_error(std::string(cmd) + " ADDRESS [--no-wait]");
     c.method = "device." + std::string(cmd);
-    c.params["address"] = std::string(args[0]);
+    c.params["address"] = std::string(job_args[0]);
+    c.wait_for_job = !no_wait;
+    return c;
+  }
+  if (cmd == "ownership") return simple("ownership.get");
+  if (cmd == "takeover" || cmd == "release") {
+    if (!job_args.empty()) return usage_error(std::string(cmd) + " [--no-wait]");
+    c.method = "ownership." + std::string(cmd);
+    c.wait_for_job = !no_wait;
     return c;
   }
   if (cmd == "config" && !args.empty()) {

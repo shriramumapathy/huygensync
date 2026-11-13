@@ -173,6 +173,28 @@ TEST_CASE("a scripted session drives the daemon through huysyncctl", "[integrati
   REQUIRE(r.code == 0);
   REQUIRE(r.out.find("\"telemetry\"") != std::string::npos);
   REQUIRE(d.ctl({"config", "set", "engine.latency_mode=safe"}).code == 0);
+  // Bluetooth commands wait for the operation and say how it ended (simulated devices only).
+  REQUIRE(d.ctl({"scan", "on"}).code == 0);
+  REQUIRE(d.ctl({"pair", "AA:BB:CC:00:00:01"}).code == 0);
+  r = d.ctl({"connect", "AA:BB:CC:00:00:01"});
+  INFO(r.out << r.err);
+  REQUIRE(r.code == 0);
+  REQUIRE(r.out.find("connect AA:BB:CC:00:00:01: done") != std::string::npos);
+  r = d.ctl({"connect", "AA:BB:CC:00:00:99"});
+  REQUIRE(r.code == 1);
+  REQUIRE(r.err.find("failed") != std::string::npos);
+  // Ownership: the simulated daemon holds simulated outputs; giving them back empties the group.
+  r = d.ctl({"ownership"});
+  REQUIRE(r.out.find("held by HuygenSync") != std::string::npos);
+  r = d.ctl({"release"});
+  INFO(r.out << r.err);
+  REQUIRE(r.code == 0);
+  REQUIRE(r.out.find("with the desktop") != std::string::npos);
+  r = d.ctl({"--json", "group", "list"});
+  REQUIRE(r.out.find("\"fake-0\"") == std::string::npos);
+  r = d.ctl({"takeover"});
+  REQUIRE(r.code == 0);
+  REQUIRE(r.out.find("held by HuygenSync") != std::string::npos);
   REQUIRE(d.ctl({"shutdown"}).code == 0);
   REQUIRE(d.wait_for_exit() == 0);
   REQUIRE(d.log().find("huysyncd stopped") != std::string::npos);

@@ -73,10 +73,21 @@ Result<std::uint64_t> FakeBluetooth::request(device::BluetoothOp op, const Devic
   if (!scan && !device::is_valid_bluetooth_address(address.str())) {
     return Error{ErrorCode::kInvalidArgument, "malformed Bluetooth address"};
   }
-  const std::lock_guard lock(mutex_);
-  const std::uint64_t id = next_job_++;
-  jobs_.push_back(Job{id, op, address, std::move(cb)});
+  std::uint64_t id = 0;
+  bool now = false;
+  {
+    const std::lock_guard lock(mutex_);
+    id = next_job_++;
+    jobs_.push_back(Job{id, op, address, std::move(cb)});
+    now = immediate_;
+  }
+  if (now) run_pending();
   return id;
+}
+
+void FakeBluetooth::set_immediate(bool on) {
+  const std::lock_guard lock(mutex_);
+  immediate_ = on;
 }
 
 device::Subscription FakeBluetooth::on_change(std::function<void()> cb) {

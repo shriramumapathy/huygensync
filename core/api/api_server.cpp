@@ -29,6 +29,7 @@ class ApiServer::Impl {
     detail::register_output_commands(executor_, ctx_);
     detail::register_calibration_commands(executor_, ctx_);
     detail::register_telemetry_commands(executor_, ctx_);
+    detail::register_ownership_commands(executor_, ctx_);
     executor_.set_tick(config.tick, [this](TimePoint now) { tick(now); });
   }
 

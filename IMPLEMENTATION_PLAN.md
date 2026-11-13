@@ -476,8 +476,27 @@ tests are written and wired into the Windows CI job.
 
 These were milestone M0 in the architecture. Prepare the tooling for them; do not attempt them.
 
-- Confirm on real speakers that BlueALSA and PipeWire pace Bluetooth streams from the host clock.
+- Confirm on real speakers that BlueALSA paces Bluetooth streams from the host clock
+  (`tests/hardware/owned_outputs_hw_test.cpp` prints the numbers).
 - Measure how much each speaker's latency changes across 20 reconnects.
 - Find out which speakers send A2DP delay reports.
 - Compare timing-only alignment against an acoustic reference.
 - Run the `hardware`-labelled tests.
+
+## Redesign after the first hardware run (2026-11-13)
+
+The fourteen phases above delivered a PipeWire output path. On real speakers it could not do the job, and
+the owner decided that the daemon owns its outputs instead. `docs/ARCHITECTURE.md` is rewritten to match and
+remains the source of truth; where a phase above still says "PipeWire first" for outputs, the architecture
+wins. The redesign ran as these steps (state and results in `PROGRESS.md`):
+
+| Step | What | Verified here |
+| --- | --- | --- |
+| 0 | `CLAUDE.md` and architecture rewritten | documents |
+| 1 | Measure on the owner's speakers through BlueALSA and ALSA (milestone M0) | no: owner runs it |
+| 2 | `--backend auto\|owned\|fake`; BlueALSA device provider | unit tests against fakes |
+| 3 | `DeviceOwnership`: coordinator, journal, fake, sd-bus implementation, `huysyncd --release` | unit and sim tests against a fake desktop; card reservation on a private D-Bus daemon |
+| 4 | PipeWire becomes input only | gate |
+| 5 | Ownership in the API, `huysyncctl` and web UI; token bugs; Bluetooth commands report their result | unit and integration tests against the simulated daemon |
+| 6 | Documents, preflight checks for BlueALSA, package recommendations, polkit rule | gate |
+| 7 | Owner verifies on speakers: takeover, sync, `kill -9`, restore | no: owner runs it |

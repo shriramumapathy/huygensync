@@ -50,6 +50,8 @@ class FakeBluetooth final : public device::BluetoothManager {
   void add_nearby(device::BluetoothDevice d);  // becomes visible once a scan runs
   void fail_next(device::BluetoothOp op, std::string message);
   std::size_t run_pending();  // completes queued jobs; returns how many ran
+  // Complete every request as it is made (the simulated daemon, where nobody calls run_pending()).
+  void set_immediate(bool on);
 
  private:
   struct Job {
@@ -67,6 +69,7 @@ class FakeBluetooth final : public device::BluetoothManager {
   int next_cb_ = 0;
   std::uint64_t next_job_ = 1;
   bool scanning_ = false;
+  bool immediate_ = false;
 };
 
 }  // namespace huysync::backends::fake
