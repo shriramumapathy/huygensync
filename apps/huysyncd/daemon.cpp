@@ -20,6 +20,7 @@
 #include "fake/fake_mic.hpp"
 #include "fake/fake_provider.hpp"
 #include "ownership.hpp"
+#include "posix/instance_lock.hpp"
 #include "posix/posix_filesystem.hpp"
 #include "posix/unique_fd.hpp"
 #include "posix/unix_socket_transport.hpp"
@@ -50,6 +51,9 @@ struct Daemon::Parts {
   util::SystemClock clock;
   util::SystemWallClock wall;
   std::unique_ptr<config::FileSystem> fs;
+  // Held from before the takeover until after the release: two daemons must never work on one takeover
+  // record (a start during another daemon's shutdown did, on real hardware).
+  std::optional<backends::posix::InstanceLock> instance;
   std::unique_ptr<config::FileStore> config_store;
   std::unique_ptr<config::FileStore> state_store;
   std::unique_ptr<config::FileConfigService> config;
@@ -149,6 +153,9 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   p.fs = backends::posix::make_posix_filesystem();
   (void)p.fs->create_directories(config_dir);
   (void)p.fs->create_directories(state_dir);
+  auto instance = backends::posix::InstanceLock::acquire(state_dir);
+  if (!instance) return instance.error();
+  p.instance = std::move(instance).value();
   p.config_store = std::make_unique<config::FileStore>(*p.fs, config_dir);
   p.state_store = std::make_unique<config::FileStore>(*p.fs, state_dir);
   p.config = std::make_unique<config::FileConfigService>(*p.config_store);

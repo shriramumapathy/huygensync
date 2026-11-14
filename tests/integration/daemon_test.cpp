@@ -132,6 +132,7 @@ class DaemonFixture {
     return code;
   }
   const std::string& socket() const { return socket_; }
+  std::filesystem::path dir() const { return dir_.path(); }
   const std::string& log() const { return log_; }
 
  private:
@@ -219,6 +220,22 @@ TEST_CASE("ownership_17_release_with_no_record_changes_nothing_and_exits_cleanly
   REQUIRE(err.find("nothing to release") != std::string::npos);
   // No record, so nothing was created either.
   REQUIRE((!std::filesystem::exists(state) || std::filesystem::is_empty(state)));
+}
+
+TEST_CASE("instance_02_a_second_daemon_on_the_same_state_refuses_to_start_and_changes_nothing",
+          "[integration][daemon]") {
+  DaemonFixture d;
+  // Its own socket, so only the state directory is shared: the socket check alone would let it through.
+  const Child c = spawn({HUYSYNCD, "--backend", "fake", "--no-bluetooth", "--no-realtime", "--socket",
+                         (d.dir() / "second.sock").string(), "--config-dir", (d.dir() / "config").string(),
+                         "--state-dir", (d.dir() / "state").string()});
+  const std::string err = read_all(c.err, 20s);
+  REQUIRE(wait_exit(c.pid) != 0);
+  ::close(c.out);
+  ::close(c.err);
+  REQUIRE(err.find("another huysyncd is running") != std::string::npos);
+  REQUIRE(err.find("huysyncd started") == std::string::npos);
+  REQUIRE(d.ctl({"status"}).code == 0);  // the first one is untouched
 }
 
 TEST_CASE("the daemon survives a client that disconnects mid-request", "[integration][daemon]") {

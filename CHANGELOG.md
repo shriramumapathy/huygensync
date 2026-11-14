@@ -35,6 +35,8 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - `status`, `group list`, `top` and the web UI show the group's sync level: how many milliseconds apart the
   playing outputs are, against a 10 ms target, and whether the latencies under that figure were measured,
   reported by the devices or assumed.
+- Only one `huysyncd` can work on a state directory; a second one, or `--release` while a daemon runs,
+  refuses with a clear message instead of interfering with the takeover.
 - Windows: WASAPI, WinRT Bluetooth and named-pipe backends, service and tray client. Compiled with MSVC in
   CI, where the unit and simulation tests pass; never run against Windows audio or Bluetooth.
 - CI: GitHub Actions runs the full gate (GCC and Clang, all sanitizers, packaging, layering and format

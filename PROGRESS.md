@@ -5,7 +5,7 @@ takeover of the desktop, stereo BlueALSA and wired outputs opening and playing. 
 hardware: stable lock with three outputs (the fix below is tested against the fake only), a successful
 acoustic calibration, release after a kill, the M0 measurement log, the loopback (system audio) source.
 **Model:** claude-fable-5-2 for the redesign (the fourteen phases were built on claude-opus-5-5)
-**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 237/237 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 239/239 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -255,6 +255,11 @@ reservation), `ownership_17` (`--release` with no record), and the scripted `huy
 Commits: `76b37d4` (step 0), `4000bb3` (steps 2-4), steps 5-6 in the commit after it (see git log).
 
 ## Decisions
+- one daemon per state directory: an exclusive `flock` on `<state>/huysyncd.lock`, taken before the takeover
+  and held until after the release; `huysyncd --release` takes it too. The socket check came after the
+  takeover, so a daemon started while another was still releasing could work on the same takeover record
+  (seen in the owner's runs of 2026-11-14: a second daemon found the card held by the first, took Bluetooth,
+  failed on the socket, and on exit stopped BlueALSA under the first daemon).
 - third hardware run (2026-11-14): the daemon started but did not take over ("outputs: with the desktop").
   A record from the earlier run held "reconnect speaker 28:04:C6:68:87:A1"; the earbuds were off, the
   reconnect failed (`br-connection-page-timeout`), the record stayed, and the rule "restore before taking

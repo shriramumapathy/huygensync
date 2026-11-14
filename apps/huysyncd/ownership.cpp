@@ -6,6 +6,7 @@
 
 #include "fake/fake_takeover.hpp"
 #include "fake/memory_store.hpp"
+#include "posix/instance_lock.hpp"
 #include "posix/posix_filesystem.hpp"
 #if defined(HUYSYNC_HAVE_OWNERSHIP_BACKEND)
 #include "linux_ownership/linux_takeover.hpp"
@@ -81,6 +82,12 @@ int release_only(const Options& o, Logger& log) {
       log.log(Level::kInfo, "nothing to release");
       return 0;
     }
+  }
+  // A running daemon gives back what it took when it stops; undoing its record under it would not.
+  const auto instance = backends::posix::InstanceLock::acquire(dirs.state);
+  if (!instance) {
+    log.log(Level::kError, "nothing was released", {{"error", instance.error().describe()}});
+    return 1;
   }
   util::SystemClock clock;
   std::unique_ptr<device::BluetoothManager> bluetooth;
