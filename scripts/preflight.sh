@@ -105,6 +105,11 @@ for b in chromium chromium-browser google-chrome firefox; do
   if command -v "$b" >/dev/null 2>&1 && "$b" --version >/dev/null 2>&1; then browser=1; fi
 done
 report optional "Headless browser (phase 11)" $browser "$(pkgname chromium chromium chromium)"
+node_ok=0
+if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+  version_ge "$(node --version | tr -d v)" 20 && node_ok=1
+fi
+report optional "Node 20 or newer with npm (part 2, P7: web UI)" $node_ok "$(pkgname 'nodejs npm' 'nodejs npm' 'nodejs npm')"
 report optional "dpkg-dev (phase 12)" "$(has dpkg-buildpackage)" "$(pkgname dpkg-dev dpkg dpkg)"
 report optional "rpm (phase 12)" "$(has rpmbuild)" "$(pkgname rpm rpm-build rpm-tools)"
 

@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** REDESIGN built; first hardware runs by the owner under way (2026-11-14). Seen on real hardware:
-takeover of the desktop, stereo BlueALSA and wired outputs opening and playing. Not yet seen on real
-hardware: stable lock with three outputs (the fix below is tested against the fake only), a successful
-acoustic calibration, release after a kill, the M0 measurement log, the loopback (system audio) source.
+**Status:** Part 2 (product), P1 in progress. Engine seen on the owner's hardware 2026-11-14: takeover,
+two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
+ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
+restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign (the fourteen phases were built on claude-opus-5-5)
-**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 247/247 (local only; hardware tests not in the gate; `tune` work uncommitted, waiting for the owner to try it)
+**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 247/247 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -19,6 +19,23 @@ running session does not have the group yet (log out and in), and `/etc/polkit-1
 without root, so whether the polkit rule is installed is unknown. Nothing required or optional is missing.
 
 ## Current phase
+Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
+`feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
+before they are merged into `impl/phase-work`: none yet.
+- [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
+- [ ] P1 State and events
+- [ ] P2 Mixer and meters; `huysyncctl ui`
+- [ ] P3 Frequency
+- [ ] P4 Hot-plug
+- [ ] P5 Scenes and dynamics
+- [ ] P6 Room correction
+- [ ] P7 Web UI
+- [ ] P8 Windows shell, packaging, doctor
+- [ ] P9 Source mixer, lip-sync
+- [ ] P10 Phone remote (blocked: needs the owner's approval to bind beyond localhost)
+- [ ] P11 Zones
+
+Earlier, kept for the open items:
 Redesign: daemon-owned outputs. Plan approved by the owner 2026-11-13. Work is on branch `impl/phase-work`.
 Commits are local; nothing has been pushed since the owner said not to push without being asked.
 - [x] Step 0: `CLAUDE.md` and `docs/ARCHITECTURE.md` rewritten (backends table, Ownership section, M2/M4)
@@ -255,6 +272,13 @@ reservation), `ownership_17` (`--release` with no record), and the scripted `huy
 Commits: `76b37d4` (step 0), `4000bb3` (steps 2-4), steps 5-6 in the commit after it (see git log).
 
 ## Decisions
+- part 2 (owner, 2026-11-14): no accounts, cloud or licence checks; one `Entitlements` seam. Audio control
+  and the TUI before the web and Windows UIs. Commit per green gate on `feat/pN-<name>`; merge after the
+  owner's test; no push. Web UI on React with Astryx "or some nice framework".
+- part 2: the Windows UI becomes a WebView2 shell around the web UI instead of a separate WinUI 3 app, so
+  there is one interface to design and test and the Windows-only code stays thin.
+- part 2: the terminal UI uses FTXUI (MIT) through FetchContent; models and renderers stay pure. Node is
+  already on this machine (v25.9 through nvm), so the owner has nothing to install for P7.
 - gate: the `integration_daemon` tests now run one at a time (`RUN_SERIAL`). They run a real daemon in real
   time; under TSan, in parallel with other tests and with the owner's live daemon and a browser running,
   "a scripted session" failed twice (calibration: "the arrival does not look like the sweep") and passed

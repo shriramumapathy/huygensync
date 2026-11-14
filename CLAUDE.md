@@ -28,6 +28,10 @@ It is a clean C++20 rewrite of a working C proof of concept. The proof of concep
 2. `IMPLEMENTATION_PLAN.md`: the phases. It is the source of truth for *what order* and *when a phase is done*.
 3. `PROGRESS.md`: where the work stands. Create it in Phase 0 if it does not exist.
 
+The fourteen phases and the redesign are finished. Current work is **part 2** of the plan ("Part 2: product",
+milestones P0 to P11, at the end of `IMPLEMENTATION_PLAN.md`), approved by the owner on 2026-11-14. Every
+rule in this file that speaks of a "phase" applies to a part-2 milestone in the same way.
+
 If the plan and the architecture disagree, follow the architecture and record the conflict in `PROGRESS.md`.
 
 ## Preflight: the one time you talk to the owner
@@ -159,7 +163,7 @@ arithmetic; unvalidated external input.
 - **Dependencies:** as few as possible, permissive licences only (MIT, BSD, Apache-2.0, zlib, MPL-2.0). No
   GPL or LGPL code compiled into `libhuysync`. A backend may link dynamically to an LGPL library installed on
   the system (for example `libsbc`); it is never vendored or linked statically. Record each added dependency
-  and its licence in `PROGRESS.md`.
+  and its licence in `PROGRESS.md`. The same licence rule applies to every package shipped in the web bundle.
 
 ## Testing
 
@@ -215,6 +219,11 @@ Development happens on a Linux laptop. Assume no root and assume the laptop is s
   `PROGRESS.md` under "Needs a human". Vendored or fetched header-only dependencies are fine.
 - Network: fetching build dependencies through CMake `FetchContent` is allowed. If it fails, vendor a
   single-header alternative or defer the feature. Do not download or run anything else.
+- Web UI toolchain (part 2): inside `apps/webui/` only, `npm ci` and `npm install` of permissively licensed
+  packages are allowed, with the lockfile committed. Node itself is installed by the owner. Never install
+  packages globally, never run a package's code outside `apps/webui/`, and never let a package's install
+  script download a browser or a binary: use the browser already on the machine for headless checks.
+  `node_modules/` is never committed; the built bundle the daemon serves is.
 - The daemon binds to localhost only, and only inside tests that pick a free port or a socket in a temp directory.
 
 ## Windows
@@ -238,6 +247,11 @@ Windows code is written in this repository but **cannot be built or run on this 
   force-push. Never rewrite history.
 - One commit per completed phase at minimum; smaller commits inside a phase are welcome when the gate is green.
 - Message format: `phase N: <what was built>` with a body listing tests added and anything deferred.
+- **Part 2:** each milestone is built on its own branch `feat/pN-<name>`, started from the previous
+  milestone's branch. Commit there whenever the gate is green (message `pN: <what was built>`). A milestone
+  is merged into `impl/phase-work` only after the owner has tested it on their hardware and said so; until
+  then `PROGRESS.md` lists it as "waiting for the owner". Do not wait for that approval before starting the
+  next milestone.
 - **Do not push** unless the owner asks for a push in that message. Commit locally and say the commits are
   ready to push.
 - Do not commit build directories, binaries, or secrets.

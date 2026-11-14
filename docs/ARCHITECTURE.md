@@ -437,15 +437,34 @@ Each source declares rate, channels and sample format. Ingest converts to the in
 
 ## 10. Per-output processing and quality
 
-Each output runs the same fixed chain, and every stage is adjustable while playing.
+Each output runs the same fixed chain, and every stage is adjustable while playing. Stages marked (P*n*) are
+part 2 of the implementation plan and are not built yet.
 
-1. **Route.** Stereo, left only, right only, or mono sum. Two speakers can form a stereo pair; a later crossover stage can send bass to one device.
-2. **Equaliser.** Up to ten parametric bands as biquads, with presets. Coefficient changes are crossfaded.
-3. **Gain.** Ramped over 20 ms. A group master volume scales all outputs.
-4. **Level match.** Optional. The calibration recording also yields each speaker's loudness at the microphone, so the engine can suggest gains that equalise them.
-5. **Limiter.** A soft limiter in place of v12's hard clip.
-6. **Resampler.** Drift and rate conversion, from §6.
-7. **Format.** Dither to the device's bit depth.
+1. **Matrix.** A 2x2 gain matrix from the source's left and right to the output's left and right, with
+   balance and polarity. The four fixed routes (stereo, left only, right only, mono sum) are presets of it.
+   (P2; today the four routes are the only choices.)
+2. **Crossover.** Optional Linkwitz-Riley high-pass and low-pass per output, so that one speaker can carry the
+   bass and the others the rest. (P3)
+3. **Equaliser.** Up to ten parametric bands as biquads, with presets. Coefficient changes are crossfaded. A
+   second equaliser of the same kind is shared by the whole group. (group EQ: P3)
+4. **Dynamics.** Optional night-mode compressor. (P5)
+5. **Gain.** Ramped over 20 ms. A group master volume scales all outputs.
+6. **Level match and room correction.** The calibration recording also yields each speaker's loudness and
+   frequency response at the microphone. The engine proposes gains and an equaliser curve from them; the
+   user accepts or discards the proposal. Boosts are capped. (P6)
+7. **Limiter.** A soft limiter in place of v12's hard clip.
+8. **Resampler.** Drift and rate conversion, from §6.
+9. **Format.** Dither to the device's bit depth.
+
+All parameters of the chain travel as one fixed-size value through a mailbox, so the output thread never
+waits. What is computed for display only (peak and RMS level, limiter gain reduction, a block of samples for
+the spectrum) leaves the output thread through a lock-free snapshot; the spectrum itself is computed on a
+thread that is not real-time. (P2)
+
+**Roles and layouts.** A layout names what each speaker is (left, right, centre, subwoofer, full) and sets
+the matrix and crossover of each from that. (P3)
+
+**Scenes.** A scene is a named snapshot of everything above for every output, switched with a crossfade. (P5)
 
 ### Quality settings
 
@@ -491,6 +510,15 @@ Messages are JSON, modelled on JSON-RPC 2.0, with a version field.
 - **Events.** State changes: device state, group membership, source change, job progress, warnings.
 - **Telemetry.** A client subscribes with a rate, up to 20 Hz. Each snapshot carries, per device: sync error in ms, resample ratio in ppm, queued ms, underruns, state, latency estimate with its source and confidence. Per engine: source level, ring fill, group latency.
 
+**One state, every frontend (P1).** `state.get` returns everything a user can change: the group, every
+output's chain parameters, the source, scenes. Each request that changes something is followed by an event
+carrying the changed part. A frontend holds one copy of that state, applies events to it and draws it; it
+never reconstructs state from telemetry. Telemetry carries only what is measured.
+
+**The schema is data (P1).** Each method's parameters, types and ranges are declared once, where the handler
+is registered. The same declaration validates requests, is exported by `huysyncctl api-schema`, and generates
+the web client's types and the API reference. A test fails if a handler accepts what its declaration does not.
+
 ### Command groups
 
 | Group | Examples |
@@ -516,9 +544,14 @@ No frontend contains engine logic; each is a client of the API in §12.
 | Frontend | Platform | Built with | Scope |
 | --- | --- | --- | --- |
 | `huysyncd` | Linux | The core library | The daemon. Runs as a systemd user service. |
-| `huysyncctl` | Linux, Windows | C++ | Scriptable commands, plus `huysyncctl top`, a live terminal dashboard that replaces v12's built-in screen. |
-| Web UI | Any browser | A static single-page app served by the daemon | Device picker, group and profile editing, per-speaker controls, live sync graph, guided calibration with the laptop microphone. |
-| HuygenSync for Windows | Windows 10 and 11 | A Windows service hosting the core, and a WinUI 3 tray app | The same features as the web UI in a native window, plus driver install and start-at-login. |
+| `huysyncctl` | Linux, Windows | C++ | Scriptable commands; `top`, a live table; `tune`, lag by ear. |
+| `huysyncctl ui` (P2 onward) | Linux | C++ with FTXUI (MIT) | The full interactive terminal UI: Dashboard, Mixer, EQ, Tune, Devices, Scenes, Sources. Keyboard and mouse. `tune` becomes one of its tabs. |
+| Web UI (redesign: P7) | Any browser on the same machine | React, TypeScript and Vite; Astryx as the design system if its licence and offline use allow, otherwise Radix and Tailwind. Built once; the daemon serves the bundle and users need no Node. | Everything the terminal UI does, plus a first-run wizard and guided calibration. |
+| HuygenSync for Windows (P8) | Windows 10 and 11 | A Windows service hosting the core, and a small WebView2 shell with a tray icon that shows the web UI | One interface on every platform; the Windows-only code stays a thin adapter. Replaces the WinUI 3 app planned earlier, of which only a stub exists. |
+
+Each terminal and web screen is split the same way: a pure model (state in, requests out), a pure renderer,
+and a thin adapter for the terminal or the browser. The first two are unit-tested; the adapter is exercised
+in a pseudo-terminal or a headless browser against the simulated daemon.
 
 ## 14. Packaging and distribution
 
@@ -571,6 +604,11 @@ Eight milestones, ordered so that each one removes the largest remaining unknown
 6. **M5: Product features.** Routing, EQ, level match, profiles, codec selection and bitrate governor, extra sources.
 7. **M6: Windows.** WASAPI backend, WinRT Bluetooth, service, WinUI app, virtual audio driver, MSI. *Exit: the same group plays from a Windows PC.*
 8. **M7: Next.** LE Audio and Auracast as an output backend, silent continuous tracking, source plugins.
+
+**Part 2 (2026-11-14).** M5 is expanded into the product milestones P0 to P11 of `IMPLEMENTATION_PLAN.md`:
+state and events, mixer and meters, crossover and EQ, hot-plug, scenes and dynamics, room correction, the
+web UI, the Windows shell, a source mixer, and later a phone remote and zones. M6's WinUI app is replaced by
+the WebView2 shell of §13.
 
 ## 17. Risks and open questions
 

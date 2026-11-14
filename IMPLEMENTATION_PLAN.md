@@ -500,3 +500,39 @@ wins. The redesign ran as these steps (state and results in `PROGRESS.md`):
 | 5 | Ownership in the API, `huysyncctl` and web UI; token bugs; Bluetooth commands report their result | unit and integration tests against the simulated daemon |
 | 6 | Documents, preflight checks for BlueALSA, package recommendations, polkit rule | gate |
 | 7 | Owner verifies on speakers: takeover, sync, `kill -9`, restore | no: owner runs it |
+
+## Part 2: product (approved 2026-11-14)
+
+The engine holds two Bluetooth earphones in lock on the owner's laptop. Part 2 turns it into something
+people would choose to use: complete control of the audio, one interactive terminal UI, a designed web UI
+that is also the Windows UI, hot-plugging, and the features below. The owner's decisions: no accounts,
+cloud or licence checks yet (one `Entitlements` seam only); audio control and the TUI before the web and
+Windows UIs; commits per green gate on `feat/pN-<name>`, merged after the owner has tested.
+
+Rules for every milestone, in addition to "Ground rules for every phase":
+
+- Engine first, then API, then the TUI panel that shows it. The web UI (P7) is built once, on a finished API.
+- Every UI is a client of the API and holds no engine logic. UI models and renderers are pure and unit-tested;
+  only a thin adapter touches the terminal or the browser.
+- New DSP stays inside the fixed chain, real-time safe, with parameters as one fixed-size value through the
+  mailbox. Anything computed for display (meters, spectrum) leaves the output thread through a lock-free
+  snapshot and is processed elsewhere.
+- Each milestone ends with a hardware checklist for the owner in `PROGRESS.md`. Until they have run it, the
+  milestone is reported as "tested against fakes".
+
+| Milestone | Builds | Exit criteria (all against fakes unless stated) |
+| --- | --- | --- |
+| P0 Groundwork | `CLAUDE.md`, architecture sections 10, 12, 13, 16 and this part | Documents agree with each other; gate green |
+| P1 State and events | `state.get` (the whole controllable state), a change event for every mutation, API schema as data with `huysyncctl api-schema`, `Entitlements` interface and fake | A client that applies events to a `state.get` snapshot always equals a fresh `state.get` (sim test over a scripted session); every registered method is in the schema and rejects what the schema rejects |
+| P2 Mixer and meters | 2x2 matrix per output with balance and polarity (old route names kept as presets), solo, peak/RMS meters and spectrum in telemetry; `huysyncctl ui` with Dashboard, Mixer and Tune tabs | Matrix output equals the expected sums sample for sample; a matrix change ramps without a step larger than the gain ramp allows; meters read a known sine within 0.1 dB; the `ui` driven in a pseudo-terminal changes the fake daemon's state |
+| P3 Frequency | Linkwitz-Riley crossover per output, group EQ, presets, A/B, copy; roles and layouts; EQ tab with the response curve | Low-pass plus high-pass of one crossover sum to flat magnitude within 0.1 dB; the drawn curve equals the measured response of the chain within 0.5 dB at 31 points; a layout sets the documented matrix and crossover for each role |
+| P4 Hot-plug | Provider change notifications, auto-join of known outputs with saved settings, fade-in, drop-out and rejoin, battery and health; Devices tab | Sim: an output joins, drops and rejoins while the others stay inside the skew target and never underrun; a known speaker that appears is playing within 3 s of virtual time; an unknown one is only announced |
+| P5 Scenes and dynamics | Scenes with crossfade, schedule, sleep timer; night-mode compressor; source loudness normalisation | A scene switch reaches the stored state exactly and never exceeds the limiter ceiling on the way; compressor static curve within 0.5 dB of its definition; loudness of two test tracks ends within 1 LU |
+| P6 Room correction | Frequency response and level from the calibration sweep; proposed EQ and gains; before/after | Simulated room with a known response: the corrected response is within 2 dB of flat from 100 Hz to 10 kHz, and levels at the microphone within 1 dB; boosts are capped |
+| P7 Web UI | React + TypeScript + Vite, Astryx if its licence and offline use allow (else Radix + Tailwind); every tab of the TUI plus a first-run wizard; client generated from the schema | `npm run check` (types, lint, unit tests) clean; headless browser run against the fake daemon exercises every tab; bundle served by the daemon with no network access |
+| P8 Windows shell, packaging, doctor | WebView2 shell with tray icon replacing the WinUI stub; packages updated; `huysyncctl doctor` | Linux packages build and pass `check_packaging.sh`; `doctor` names each seeded fault of a fake desktop; Windows code compiles in CI only if a push is allowed, otherwise written and not verified |
+| P9 Source mixer, lip-sync | Several sources with gains and ducking; latency reported on the "HuygenSync" sink | Mixed output equals the weighted sum; ducking attack and release as specified; sink latency property equals the group latency |
+| P10 Phone remote | The web UI reachable on the local network, off by default, token and QR code | **Only after the owner approves binding beyond localhost.** |
+| P11 Zones | Several groups, each with its own source | Two zones hold their skew targets independently in simulation |
+
+Not in part 2: the Windows virtual audio driver, earphone microphones over HFP, accounts, cloud, payments.
