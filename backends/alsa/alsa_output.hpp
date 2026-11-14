@@ -11,6 +11,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "huysync/device/capture_device.hpp"
@@ -27,6 +28,10 @@ std::unique_ptr<device::OutputDevice> make_output(device::DeviceInfo info, std::
                                                   util::Clock& clock, std::string config = {});
 std::unique_ptr<device::CaptureDevice> make_capture(device::DeviceInfo info, std::string pcm_name,
                                                     util::Clock& clock);
+// The first capture device of the first card that has one ("hw:CARD=PCH,DEV=0"): the laptop's microphone
+// on most machines. Used when the daemon holds the cards, because ALSA's "default" then leads to a sound
+// server that no longer has them.
+std::optional<std::string> first_capture_pcm();
 std::unique_ptr<device::DeviceProvider> make_provider(util::Clock& clock);
 
 }  // namespace huysync::backends::alsa

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +38,27 @@ device::DeviceKind classify(std::string_view card_name, std::string_view device_
 // delay a plugin adds downstream of it. 0 for hw: devices; for a Bluetooth PCM it is the codec and
 // transport delay, which can exceed the whole buffer target and must not count towards it.
 std::int64_t fixed_frames(std::int64_t delay, std::int64_t buffer, std::int64_t avail) noexcept;
+
+// Interleaved stereo to mono, (L + R) / 2, for a device that takes one channel (BlueALSA started with
+// --a2dp-force-mono). Converts min(stereo.size() / 2, mono.size()) frames and returns that count. HUYSYNC_RT
+std::size_t downmix_to_mono(std::span<const float> stereo, std::span<float> mono) noexcept;
+
+// Puts captured chunks on one continuous timeline. The time measured for each chunk (status time minus
+// what is queued) jitters by a whole buffer on plugin devices, so only the first chunk and real breaks
+// set the position; in between, a chunk starts where the previous one ended. A break is an overrun
+// (`reset()`) or a measurement more than `kCaptureJump` away from that.
+inline constexpr Duration kCaptureJump = std::chrono::milliseconds(50);
+class CaptureTimeline {
+ public:
+  // Start time of a chunk of `frames` frames whose first frame was measured at `measured`.
+  TimePoint place(TimePoint measured, std::size_t frames, SampleRate rate) noexcept;
+  void reset() noexcept { anchored_ = false; }
+
+ private:
+  bool anchored_ = false;
+  TimePoint anchor_{};
+  std::int64_t frames_ = 0;
+};
 
 // Maps a negative ALSA/errno return to our error kinds.
 ErrorCode map_error(int err) noexcept;

@@ -5,7 +5,7 @@ ALSA `hw:`), PipeWire is an input only. Redesign steps 0 and 2-6 are done and te
 and 7 (measure and verify on real speakers) need the owner and are written out under "Needs a human".
 Nothing in the redesign has run on a real desktop, a real BlueALSA or a real speaker.
 **Model:** claude-fable-5-2 for the redesign (the fourteen phases were built on claude-opus-5-5)
-**Last gate:** 2026-11-14, debug+asan+tsan+release+clang (215 tests each)+layering+forbidden+format+packaging, PASS (local only; CI has not seen the redesign because nothing was pushed)
+**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 218/218 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -252,6 +252,13 @@ reservation), `ownership_17` (`--release` with no record), and the scripted `huy
 Commits: `76b37d4` (step 0), `4000bb3` (steps 2-4), steps 5-6 in the commit after it (see git log).
 
 ## Decisions
+- first hardware run (2026-11-14, owner's laptop): takeover succeeded on the real desktop (card 0, WirePlumber
+  Bluetooth monitor, bluealsa.service, two earbuds). Two bugs found and fixed, fixes covered by unit tests only,
+  not yet re-run on speakers: (1) ALSA output refused mono devices; the owner's BlueALSA override forces mono;
+  the output now downmixes. (2) calibration microphone opened ALSA "default" (PipeWire, which has lost the
+  card) and the drop check trusted jittery per-chunk timestamps; the daemon now opens the card's own capture
+  device when it holds the cards, and capture chunks go on a continuous timeline (break = overrun or >50 ms).
+- hardware test: HUYSYNC_HW_OUTPUTS is separated by ';' because ALSA ids contain commas.
 - Redesign 2-4: done as one commit because deleting the PipeWire output (4) and selecting backends (2) touch
   the same composition root as ownership (3).
 - Redesign 4: `TimingSnapshot::frames_fixed` is kept (the plan said to remove it). The BlueALSA delay is

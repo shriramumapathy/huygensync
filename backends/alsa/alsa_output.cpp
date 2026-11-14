@@ -74,16 +74,22 @@ class AlsaOutput final : public device::OutputDevice {
     if (!pcm) return pcm.error();
     auto n = detail::negotiate(pcm->get(), req, true);
     if (!n) return n.error();
-    if (n->format.channels != 2) return Error{ErrorCode::kUnsupported, "ALSA: device does not take stereo"};
+    if (n->format.channels != 1 && n->format.channels != 2) {
+      return Error{ErrorCode::kUnsupported, "ALSA: device takes neither mono nor stereo"};
+    }
     if (auto s = poller_.attach(pcm->get()); !s) return s.error();
     format_ = n->format;
+    mono_.assign(format_.channels == 1 ? static_cast<std::size_t>(format_.buffer_size.count()) : 0, 0.0F);
     conv_.assign(static_cast<std::size_t>(format_.buffer_size.count()) * format_.channels *
                      timeline::bytes_per_sample(format_.sample),
                  std::byte{0});
     written_ = 0;
     xruns_ = 0;
     pcm_ = std::move(pcm).value();
-    return format_;
+    // The engine always writes stereo; a mono device is fed the downmix (see write()).
+    device::StreamFormat reported = format_;
+    reported.channels = 2;
+    return reported;
   }
 
   device::WaitResult wait_writable(Duration timeout) override {
@@ -116,7 +122,12 @@ class AlsaOutput final : public device::OutputDevice {
   Result<std::size_t> write(std::span<const float> frames) override {
     if (!pcm_) return Error{ErrorCode::kDisconnected};
     const std::size_t n = std::min(frames.size() / 2, static_cast<std::size_t>(format_.buffer_size.count()));
-    timeline::from_float(frames.first(n * 2), format_.sample, conv_);
+    if (mono_.empty()) {
+      timeline::from_float(frames.first(n * 2), format_.sample, conv_);
+    } else {
+      downmix_to_mono(frames.first(n * 2), mono_);
+      timeline::from_float(std::span<const float>(mono_.data(), n), format_.sample, conv_);
+    }
     for (int attempt = 0; attempt < 2; ++attempt) {
       const snd_pcm_sframes_t r = snd_pcm_writei(pcm_.get(), conv_.data(), n);
       if (r >= 0) {
@@ -157,6 +168,7 @@ class AlsaOutput final : public device::OutputDevice {
   Poller poller_;
   device::StreamFormat format_{};
   std::vector<std::byte> conv_;
+  std::vector<float> mono_;  // downmix scratch; empty for a stereo device
   std::int64_t written_ = 0;
   std::uint64_t xruns_ = 0;
 };
@@ -178,6 +190,7 @@ class AlsaCapture final : public device::CaptureDevice {
     conv_.resize(static_cast<std::size_t>(format_.buffer_size.count()) * format_.channels *
                  timeline::bytes_per_sample(format_.sample));
     if (int e = snd_pcm_start(pcm->get()); e < 0) return Error{map_error(e), "ALSA: cannot start capture"};
+    timeline_.reset();
     pcm_ = std::move(pcm).value();
     return format_;
   }
@@ -199,6 +212,7 @@ class AlsaCapture final : public device::CaptureDevice {
     const snd_pcm_sframes_t r = snd_pcm_readi(pcm_.get(), conv_.data(), want);
     if (r < 0) {
       if (r == -EPIPE) snd_pcm_prepare(pcm_.get()), snd_pcm_start(pcm_.get());
+      timeline_.reset();
       return c;  // the gap shows up as a jump in the next chunk's timestamp
     }
     c.frames = static_cast<std::size_t>(r);
@@ -208,7 +222,8 @@ class AlsaCapture final : public device::CaptureDevice {
         format_.sample, out);
     const TimePoint now = (ts.tv_sec == 0 && ts.tv_nsec == 0) ? clock_.now() : from_htstamp(ts);
     // The oldest of the `avail` frames was captured avail/rate before the status timestamp.
-    c.first_frame_time = now - frames_to_duration(Frames{avail}, format_.rate);
+    c.first_frame_time =
+        timeline_.place(now - frames_to_duration(Frames{avail}, format_.rate), c.frames, format_.rate);
     return c;
   }
 
@@ -222,47 +237,51 @@ class AlsaCapture final : public device::CaptureDevice {
   Poller poller_;
   device::StreamFormat format_{};
   std::vector<std::byte> conv_;
+  CaptureTimeline timeline_;
 };
+
+// Every PCM device of every card for one direction, as device ids and names.
+std::vector<device::DeviceInfo> enumerate_pcms(snd_pcm_stream_t stream) {
+  std::vector<device::DeviceInfo> out;
+  int card = -1;
+  while (snd_card_next(&card) == 0 && card >= 0) {
+    snd_ctl_t* ctl = nullptr;
+    const std::string hw = "hw:" + std::to_string(card);
+    if (snd_ctl_open(&ctl, hw.c_str(), 0) < 0) continue;
+    snd_ctl_card_info_t* ci = nullptr;
+    snd_ctl_card_info_alloca(&ci);
+    if (snd_ctl_card_info(ctl, ci) == 0) {
+      const std::string card_id = snd_ctl_card_info_get_id(ci);
+      const std::string card_name = snd_ctl_card_info_get_name(ci);
+      const std::string driver = snd_ctl_card_info_get_driver(ci);
+      int dev = -1;
+      while (snd_ctl_pcm_next_device(ctl, &dev) == 0 && dev >= 0) {
+        snd_pcm_info_t* pi = nullptr;
+        snd_pcm_info_alloca(&pi);
+        snd_pcm_info_set_device(pi, static_cast<unsigned>(dev));
+        snd_pcm_info_set_subdevice(pi, 0);
+        snd_pcm_info_set_stream(pi, stream);
+        if (snd_ctl_pcm_info(ctl, pi) < 0) continue;
+        device::DeviceInfo d;
+        d.id = DeviceId{make_device_id(card_id, dev)};
+        const std::string dev_name = snd_pcm_info_get_name(pi);
+        d.name = card_name + ": " + dev_name;
+        d.kind = classify(card_name, dev_name, driver);
+        d.rates = {48000, 44100};
+        out.push_back(std::move(d));
+      }
+    }
+    snd_ctl_close(ctl);
+  }
+  return out;
+}
 
 class AlsaProvider final : public device::DeviceProvider {
  public:
   explicit AlsaProvider(util::Clock& clock) : clock_(clock) {}
   [[nodiscard]] std::string_view name() const noexcept override { return "alsa"; }
 
-  std::vector<device::DeviceInfo> enumerate() override {
-    std::vector<device::DeviceInfo> out;
-    int card = -1;
-    while (snd_card_next(&card) == 0 && card >= 0) {
-      snd_ctl_t* ctl = nullptr;
-      const std::string hw = "hw:" + std::to_string(card);
-      if (snd_ctl_open(&ctl, hw.c_str(), 0) < 0) continue;
-      snd_ctl_card_info_t* ci = nullptr;
-      snd_ctl_card_info_alloca(&ci);
-      if (snd_ctl_card_info(ctl, ci) == 0) {
-        const std::string card_id = snd_ctl_card_info_get_id(ci);
-        const std::string card_name = snd_ctl_card_info_get_name(ci);
-        const std::string driver = snd_ctl_card_info_get_driver(ci);
-        int dev = -1;
-        while (snd_ctl_pcm_next_device(ctl, &dev) == 0 && dev >= 0) {
-          snd_pcm_info_t* pi = nullptr;
-          snd_pcm_info_alloca(&pi);
-          snd_pcm_info_set_device(pi, static_cast<unsigned>(dev));
-          snd_pcm_info_set_subdevice(pi, 0);
-          snd_pcm_info_set_stream(pi, SND_PCM_STREAM_PLAYBACK);
-          if (snd_ctl_pcm_info(ctl, pi) < 0) continue;
-          device::DeviceInfo d;
-          d.id = DeviceId{make_device_id(card_id, dev)};
-          const std::string dev_name = snd_pcm_info_get_name(pi);
-          d.name = card_name + ": " + dev_name;
-          d.kind = classify(card_name, dev_name, driver);
-          d.rates = {48000, 44100};
-          out.push_back(std::move(d));
-        }
-      }
-      snd_ctl_close(ctl);
-    }
-    return out;
-  }
+  std::vector<device::DeviceInfo> enumerate() override { return enumerate_pcms(SND_PCM_STREAM_PLAYBACK); }
 
   device::Subscription on_change(device::DeviceCallback) override { return device::Subscription{}; }
 
@@ -280,6 +299,13 @@ class AlsaProvider final : public device::DeviceProvider {
 };
 
 }  // namespace
+
+std::optional<std::string> first_capture_pcm() {
+  for (const auto& d : enumerate_pcms(SND_PCM_STREAM_CAPTURE)) {
+    if (auto name = pcm_name_from_id(d.id.str())) return name;
+  }
+  return std::nullopt;
+}
 
 std::unique_ptr<device::OutputDevice> make_output(device::DeviceInfo info, std::string pcm_name,
                                                   util::Clock& clock, std::string config) {

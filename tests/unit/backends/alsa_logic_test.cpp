@@ -3,6 +3,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cerrno>
+#include <chrono>
+#include <vector>
 
 using namespace huysync;
 using namespace huysync::backends::alsa;
@@ -62,4 +64,38 @@ TEST_CASE("ALSA delay beyond our own buffer is reported as fixed", "[backends]")
   REQUIRE(fixed_frames(500, 4800, 9000) == 500);
   REQUIRE(fixed_frames(-5, 4800, 100) == 0);
   REQUIRE(fixed_frames(500, 0, 0) == 0);
+}
+
+TEST_CASE("a mono device gets the average of left and right", "[backends]") {
+  const std::vector<float> stereo{1.0F, 0.0F, -0.5F, -0.5F, 0.25F, 0.75F};
+  std::vector<float> mono(2, 9.0F);
+  REQUIRE(downmix_to_mono(stereo, mono) == 2);  // bounded by the smaller side
+  REQUIRE(mono == std::vector<float>{0.5F, -0.5F});
+  mono.assign(8, 9.0F);
+  REQUIRE(downmix_to_mono(stereo, mono) == 3);
+  REQUIRE(mono[2] == 0.5F);
+  REQUIRE(mono[3] == 9.0F);
+}
+
+TEST_CASE("capture chunks follow each other despite jitter in the measured time", "[backends]") {
+  using namespace std::chrono_literals;
+  const SampleRate rate{48000};
+  const TimePoint t0{10s};
+  CaptureTimeline tl;
+  REQUIRE(tl.place(t0, 480, rate) == t0);
+  // A plugin device reports the next chunk 20 ms off; it still starts where the first ended.
+  REQUIRE(tl.place(t0 + 30ms, 480, rate) == t0 + 10ms);
+  REQUIRE(tl.place(t0 + 1ms, 480, rate) == t0 + 20ms);
+}
+
+TEST_CASE("a real gap in the capture moves the timeline", "[backends]") {
+  using namespace std::chrono_literals;
+  const SampleRate rate{48000};
+  const TimePoint t0{10s};
+  CaptureTimeline tl;
+  REQUIRE(tl.place(t0, 480, rate) == t0);
+  REQUIRE(tl.place(t0 + 200ms, 480, rate) == t0 + 200ms);  // further off than any jitter
+  REQUIRE(tl.place(t0 + 205ms, 480, rate) == t0 + 210ms);
+  tl.reset();  // an overrun: the next measurement is taken as it is
+  REQUIRE(tl.place(t0 + 222ms, 480, rate) == t0 + 222ms);
 }

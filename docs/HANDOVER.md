@@ -109,7 +109,7 @@ sudo install -m 0644 packaging/polkit/50-huysync-bluealsa.rules /etc/polkit-1/ru
    Every "problem" line says what failed and what to do. Keep the daemon's log: it is the first real data.
 3. **Measure the outputs (milestone M0).** With the daemon still holding the outputs and its group empty:
    ```sh
-   HUYSYNC_HW_OUTPUTS="bluealsa:41:42:5E:28:AF:E0,bluealsa:F8:BA:98:15:B9:C5,<one alsa id from devices>" \
+   HUYSYNC_HW_OUTPUTS="bluealsa:41:42:5E:28:AF:E0;bluealsa:F8:BA:98:15:B9:C5;alsa:hw:CARD=PCH,DEV=0" \
    HUYSYNC_HW_SECONDS=60 env -u LD_LIBRARY_PATH build/release/tests/hardware/hardware_owned_outputs
    ```
    It plays a quiet 440 Hz tone on each and prints, once a second, the device's rate against the host clock

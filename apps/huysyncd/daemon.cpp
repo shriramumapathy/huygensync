@@ -209,8 +209,13 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
 #endif
   sources::CaptureFactory capture;
 #if defined(HUYSYNC_HAVE_ALSA_BACKEND)
-  capture = [&clock = p.clock,
-             device = o.capture_device]() -> Result<std::unique_ptr<device::CaptureDevice>> {
+  // With the cards taken from the desktop, "default" (the sound server) has no microphone left: open the
+  // card's own capture device instead.
+  capture = [&clock = p.clock, requested = o.capture_device,
+             owned = p.fake_provider == nullptr &&
+                     o.takeover]() -> Result<std::unique_ptr<device::CaptureDevice>> {
+    std::string device = requested;
+    if (owned && device == "default") device = backends::alsa::first_capture_pcm().value_or(device);
     device::DeviceInfo info;
     info.id = DeviceId{"alsa:" + device};
     info.name = device + " capture";

@@ -67,6 +67,24 @@ std::int64_t fixed_frames(std::int64_t delay, std::int64_t buffer, std::int64_t 
   return std::clamp<std::int64_t>(delay - filled, 0, delay);
 }
 
+std::size_t downmix_to_mono(std::span<const float> stereo, std::span<float> mono) noexcept {
+  const std::size_t n = std::min(stereo.size() / 2, mono.size());
+  for (std::size_t i = 0; i < n; ++i) mono[i] = 0.5F * (stereo[2 * i] + stereo[2 * i + 1]);
+  return n;
+}
+
+TimePoint CaptureTimeline::place(TimePoint measured, std::size_t frames, SampleRate rate) noexcept {
+  TimePoint at = anchor_ + frames_to_duration(Frames{frames_}, rate);
+  const Duration off = measured - at;
+  if (!anchored_ || off > kCaptureJump || off < -kCaptureJump) {
+    anchored_ = true;
+    anchor_ = at = measured;
+    frames_ = 0;
+  }
+  frames_ += static_cast<std::int64_t>(frames);
+  return at;
+}
+
 ErrorCode map_error(int err) noexcept {
   switch (-err) {
     case EPIPE:

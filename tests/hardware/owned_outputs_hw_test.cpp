@@ -24,9 +24,9 @@ using namespace std::chrono_literals;
 // second and per output, how fast the device consumes audio against the host clock, how much is queued
 // and how many underruns there were. Never run by the gate. It does NOT take the outputs from the
 // desktop: BlueALSA must already hold the speakers (see PROGRESS.md, "Needs a human").
-//   HUYSYNC_HW_OUTPUTS  comma-separated ids, for example
-//                       "bluealsa:41:42:5E:28:AF:E0,bluealsa:F8:BA:98:15:B9:C5,alsa:..." (ids as printed by
-//                       `huysyncctl devices`)
+//   HUYSYNC_HW_OUTPUTS  ids separated by ';' (ALSA ids contain commas), for example
+//                       "bluealsa:41:42:5E:28:AF:E0;bluealsa:F8:BA:98:15:B9:C5;alsa:hw:CARD=PCH,DEV=0" (ids
+//                       as printed by `huysyncctl devices`)
 //   HUYSYNC_HW_SECONDS  how long to play (default 30)
 // It measures each device's clock and queue. It cannot measure the skew between speakers: that needs a
 // microphone, which is what `huysyncctl calibrate` is for.
@@ -36,7 +36,7 @@ std::vector<std::string> split(const std::string& s) {
   std::vector<std::string> out;
   std::size_t at = 0;
   while (at <= s.size()) {
-    const std::size_t end = s.find(',', at);
+    const std::size_t end = s.find(';', at);
     const std::string part = s.substr(at, end == std::string::npos ? std::string::npos : end - at);
     if (!part.empty()) out.push_back(part);
     if (end == std::string::npos) break;
@@ -90,7 +90,7 @@ void play(device::OutputDevice& out, const device::StreamFormat& fmt, const util
 
 TEST_CASE("M0: device clocks, queues and underruns on owned outputs", "[hardware]") {
   const char* env = std::getenv("HUYSYNC_HW_OUTPUTS");
-  if (env == nullptr || *env == '\0') SKIP("set HUYSYNC_HW_OUTPUTS to a comma-separated list of output ids");
+  if (env == nullptr || *env == '\0') SKIP("set HUYSYNC_HW_OUTPUTS to output ids separated by ';'");
   const char* secs = std::getenv("HUYSYNC_HW_SECONDS");
   const std::chrono::seconds length{secs != nullptr ? std::max(5, std::atoi(secs)) : 30};
 
