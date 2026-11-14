@@ -92,6 +92,13 @@ class ApiHarness {
     server_->run_pending();
     return response(id);
   }
+  // Sends a request without running anything: its response arrives with the next call(), in events().
+  int post(const std::string& method, api::Json params = api::Json::object()) {
+    const int id = next_id_++;
+    client_->send(
+        api::dump(api::Json{{"jsonrpc", "2.0"}, {"id", id}, {"method", method}, {"params", params}}));
+    return id;
+  }
   api::Json raw(const std::string& text) {
     client_->send(text);
     server_->run_pending();

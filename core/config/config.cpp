@@ -47,6 +47,8 @@ Status validate(const Config& c) {
     return Error{ErrorCode::kOutOfRange, "kp must be within 0..10"};
   if (!(c.controller_ki >= 0.0 && c.controller_ki <= 1.0))
     return Error{ErrorCode::kOutOfRange, "ki must be within 0..1"};
+  if (c.group_kind != "speakers" && c.group_kind != "earphones")
+    return Error{ErrorCode::kInvalidArgument, "group kind must be \"speakers\" or \"earphones\""};
   return ok_status();
 }
 
@@ -96,7 +98,8 @@ Result<Config> parse_config(std::string_view text) {
       }
     }
   } else if (v == kConfigSchema) {
-    if (auto s = only_keys(root, {"schema", "engine", "api", "controller"}, "the file"); !s) return s.error();
+    if (auto s = only_keys(root, {"schema", "engine", "api", "controller", "group"}, "the file"); !s)
+      return s.error();
     if (const auto* e = root.get_as<toml::table>("engine")) {
       if (auto s = only_keys(*e, {"latency_mode", "latency_ms", "resampler_quality"}, "[engine]"); !s)
         return s.error();
@@ -137,6 +140,15 @@ Result<Config> parse_config(std::string_view text) {
       if (!ki) return ki.error();
       c.controller_ki = ki->value_or(c.controller_ki);
     }
+    if (const auto* g = root.get_as<toml::table>("group")) {
+      if (auto s = only_keys(*g, {"kind", "auto_calibrate"}, "[group]"); !s) return s.error();
+      auto kind = get<std::string>(*g, "kind", "[group]");
+      if (!kind) return kind.error();
+      c.group_kind = kind->value_or(c.group_kind);
+      auto ac = get<bool>(*g, "auto_calibrate", "[group]");
+      if (!ac) return ac.error();
+      c.auto_calibrate = ac->value_or(c.auto_calibrate);
+    }
   } else {
     return Error{ErrorCode::kUnsupported, "config schema " + std::to_string(v) + " is newer than this build"};
   }
@@ -153,7 +165,8 @@ std::string serialize_config(const Config& c) {
                    {"api", toml::table{{"socket", c.socket_path},
                                        {"http", c.http_enabled},
                                        {"http_port", static_cast<int64_t>(c.http_port)}}},
-                   {"controller", toml::table{{"kp", c.controller_kp}, {"ki", c.controller_ki}}}};
+                   {"controller", toml::table{{"kp", c.controller_kp}, {"ki", c.controller_ki}}},
+                   {"group", toml::table{{"kind", c.group_kind}, {"auto_calibrate", c.auto_calibrate}}}};
   std::ostringstream out;
   out << "# HuygenSync configuration\n" << root << "\n";
   return out.str();

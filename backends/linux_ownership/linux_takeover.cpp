@@ -3,7 +3,9 @@
 #include <array>
 #include <mutex>
 
+#include "card_mixer.hpp"
 #include "card_reservation.hpp"
+#include "mixer_logic.hpp"
 #include "systemd_units.hpp"
 #include "takeover_logic.hpp"
 
@@ -41,6 +43,7 @@ class LinuxTakeover final : public ownership::TakeoverPlatform {
   Result<ownership::Survey> survey() override {
     ownership::Survey s;
     if (const auto text = c_.fs->read(c_.card_list)) s.cards = parse_card_list(*text);
+    survey_mixers(s);
     if (c_.bluetooth == nullptr) {
       s.bluetooth_problem = "Bluetooth is not available, so Bluetooth speakers are not taken over";
       return s;
@@ -82,6 +85,12 @@ class LinuxTakeover final : public ownership::TakeoverPlatform {
       }
       case ActionKind::kAttachSpeaker:
         return reconnect(a.target);
+      case ActionKind::kPrepareMixer: {
+        // Read again: the desktop changes the mixer (mutes the outputs) as it lets go of the card.
+        const auto elements = read_card_mixer(a.target);
+        if (!elements) return elements.error();
+        return write_card_mixer(a.target, mixer_targets(*elements));
+      }
     }
     return Error{ErrorCode::kInternal, "unknown takeover action"};
   }
@@ -107,11 +116,29 @@ class LinuxTakeover final : public ownership::TakeoverPlatform {
       }
       case ActionKind::kAttachSpeaker:
         return {};
+      case ActionKind::kPrepareMixer: {
+        const auto found = parse_mixer_settings(a.detail);
+        if (!found) return found.error();
+        return write_card_mixer(a.target, *found);
+      }
     }
     return Error{ErrorCode::kInternal, "unknown takeover action"};
   }
 
  private:
+  // For each card whose mixer the daemon would change: what is there now, for the record. A card whose
+  // mixer cannot be read or written down is left alone.
+  void survey_mixers(ownership::Survey& s) {
+    if (!card_mixer_available()) return;
+    for (const auto& card : s.cards) {
+      const auto elements = read_card_mixer(card);
+      if (!elements) continue;
+      const std::string text = format_mixer_settings(current_settings(*elements, mixer_targets(*elements)),
+                                                     ownership::kMaxActionDetail);
+      if (!text.empty()) s.mixers.emplace_back(card, text);
+    }
+  }
+
   Status reservations() {
     if (cards_) return {};
     auto r = connect_reservations();

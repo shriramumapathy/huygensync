@@ -12,7 +12,11 @@ constexpr std::size_t kMaxActions = 256;  // far more than any machine has cards
 
 std::string serialize_journal(const std::vector<Action>& actions) {
   Json list = Json::array();
-  for (const auto& a : actions) list.push_back({{"kind", to_string(a.kind)}, {"target", a.target}});
+  for (const auto& a : actions) {
+    Json e{{"kind", to_string(a.kind)}, {"target", a.target}};
+    if (!a.detail.empty()) e["detail"] = a.detail;
+    list.push_back(std::move(e));
+  }
   return Json{{"version", kVersion}, {"actions", std::move(list)}}.dump(2) + "\n";
 }
 
@@ -36,6 +40,10 @@ Result<std::vector<Action>> parse_journal(std::string_view text) {
     const auto kind = action_kind_from_string(e["kind"].get<std::string>());
     if (!kind) return Error{ErrorCode::kCorrupt, "takeover record names an unknown action"};
     Action a{*kind, e["target"].get<std::string>()};
+    if (const auto detail = e.find("detail"); detail != e.end()) {
+      if (!detail->is_string()) return Error{ErrorCode::kCorrupt, "takeover record has a malformed action"};
+      a.detail = detail->get<std::string>();
+    }
     if (!is_valid_action(a)) return Error{ErrorCode::kCorrupt, "takeover record has an invalid target"};
     actions.push_back(std::move(a));
   }

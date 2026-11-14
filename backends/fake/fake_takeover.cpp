@@ -8,6 +8,7 @@ using ownership::ActionKind;
 FakeTakeoverPlatform::FakeTakeoverPlatform() {
   state_.cards = {{"0", Holder::kDesktop}, {"1", Holder::kDesktop}};
   state_.speakers = {{"AA:BB:CC:DD:EE:01", Holder::kDesktop}, {"AA:BB:CC:DD:EE:02", Holder::kDesktop}};
+  state_.mixers = {{"0", "Master=off"}};
 }
 
 Result<ownership::Survey> FakeTakeoverPlatform::survey() {
@@ -17,6 +18,7 @@ Result<ownership::Survey> FakeTakeoverPlatform::survey() {
   for (const auto& [address, holder] : state_.speakers) {
     if (holder != Holder::kNobody) s.speakers.push_back(address);
   }
+  for (const auto& [card, settings] : state_.mixers) s.mixers.emplace_back(card, settings);
   if (!state_.service_installed) s.bluetooth_problem = "the Bluetooth audio service is not installed";
   s.bluetooth_audio_running = state_.service_running;
   return s;
@@ -73,6 +75,9 @@ void FakeTakeoverPlatform::effect(const Action& a) {
     case ActionKind::kAttachSpeaker:
       reconnect(a.target);
       break;
+    case ActionKind::kPrepareMixer:
+      state_.mixers[a.target] = kPreparedMixer;
+      break;
   }
 }
 
@@ -88,6 +93,9 @@ Status FakeTakeoverPlatform::apply(const Action& a) {
   }
   if (a.kind == ActionKind::kReserveCard && !state_.cards.contains(a.target)) {
     return Error{ErrorCode::kNotFound, "no such card"};
+  }
+  if (a.kind == ActionKind::kPrepareMixer && !state_.mixers.contains(a.target)) {
+    return Error{ErrorCode::kNotFound, "the card has no mixer"};
   }
   if (a.kind == ActionKind::kDisableSessionBluetooth && state_.config == ConfigFile::kForeign) {
     return Error{ErrorCode::kAlreadyExists,
@@ -126,6 +134,10 @@ Status FakeTakeoverPlatform::undo(const Action& a) {
       drop_speakers(Holder::kDaemon);
       break;
     case ActionKind::kAttachSpeaker:
+      break;
+    case ActionKind::kPrepareMixer:
+      // Puts back what was recorded, whether or not apply() got as far as changing it.
+      if (auto it = state_.mixers.find(a.target); it != state_.mixers.end()) it->second = a.detail;
       break;
   }
   return {};

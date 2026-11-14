@@ -33,7 +33,7 @@ if(CMAKE_CXX_FLAGS MATCHES "sanitize")
 endif()
 endif()
 huysync_test(unit_api LABEL unit
-  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp
+  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp api/group_sync_test.cpp
   LINKS huysync_api huysync_config huysync_backend_fake)
 huysync_test(unit_config LABEL unit
   SOURCES config/store_test.cpp config/config_test.cpp config/database_test.cpp
@@ -64,8 +64,8 @@ if(TARGET huysync_backend_bluealsa)
 endif()
 if(TARGET huysync_backend_linux_ownership_logic)
   huysync_test(unit_backend_takeover_logic LABEL unit
-    SOURCES backends/takeover_logic_test.cpp
-    LINKS huysync_backend_linux_ownership_logic)
+    SOURCES backends/takeover_logic_test.cpp backends/mixer_logic_test.cpp
+    LINKS huysync_backend_linux_ownership_logic huysync_ownership)
 endif()
 if(TARGET huysyncd_lib)
   huysync_test(unit_apps LABEL unit

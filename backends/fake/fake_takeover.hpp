@@ -1,8 +1,8 @@
 // FakeTakeoverPlatform: a simulated desktop for ownership tests. It models who holds each sound card and
 // each Bluetooth speaker, whether the desktop's session manager handles Bluetooth audio, the takeover
-// configuration file and the Bluetooth audio service, and it can fail or "kill the process" at any action.
-// A speaker attaches to whoever handles Bluetooth audio at the moment it (re)connects, and loses its
-// holder when that side stops handling Bluetooth, as real speakers do.
+// configuration file, the Bluetooth audio service and each card's mixer settings, and it can fail or "kill
+// the process" at any action. A speaker attaches to whoever handles Bluetooth audio at the moment it
+// (re)connects, and loses its holder when that side stops handling Bluetooth, as real speakers do.
 // Thread-safety: none; tests drive it from one thread.
 #pragma once
 
@@ -18,6 +18,9 @@ namespace huysync::backends::fake {
 // coordinator without releasing, and call process_died().
 struct SimulatedKill {};
 
+// What a card's mixer reads once the daemon has prepared it.
+inline constexpr const char* kPreparedMixer = "Master=on";
+
 class FakeTakeoverPlatform final : public ownership::TakeoverPlatform {
  public:
   enum class Holder : std::uint8_t { kNobody, kDesktop, kDaemon };
@@ -25,7 +28,8 @@ class FakeTakeoverPlatform final : public ownership::TakeoverPlatform {
   struct State {
     std::map<std::string, Holder> cards;
     std::map<std::string, Holder> speakers;
-    bool session_bluetooth = true;  // the session manager handles Bluetooth audio
+    std::map<std::string, std::string> mixers;  // card -> its mixer settings, as text
+    bool session_bluetooth = true;              // the session manager handles Bluetooth audio
     ConfigFile config = ConfigFile::kAbsent;
     bool service_installed = true;
     bool service_running = false;
@@ -33,7 +37,7 @@ class FakeTakeoverPlatform final : public ownership::TakeoverPlatform {
   };
   enum class KillPoint : std::uint8_t { kBeforeEffect, kAfterEffect };
 
-  FakeTakeoverPlatform();  // two cards and two speakers, all held by the desktop
+  FakeTakeoverPlatform();  // two cards (card 0 with a mixer) and two speakers, all held by the desktop
 
   Result<ownership::Survey> survey() override;
   Status apply(const ownership::Action& action) override;

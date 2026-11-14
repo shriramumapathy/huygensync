@@ -153,43 +153,4 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
   });
 }
 
-void register_group_commands(CommandExecutor& ex, ServerContext& ctx) {
-  ex.register_method("group.list", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
-    ParamReader r(p);
-    if (auto s = r.finish(); !s) return s.error();
-    Json members = Json::array();
-    for (const auto& o : ctx.engine.outputs()) members.push_back(ctx.describe(o));
-    return Json{{"members", members}, {"engine", to_json(ctx.engine.status())}};
-  });
-
-  ex.register_method("group.add", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
-    ParamReader r(p);
-    const auto id = read_device_id(r);
-    const auto latency = r.number("latency_ms", 0.0, to_ms(sync::kMaxDownstreamLatency), false);
-    if (auto s = r.finish(); !s) return s.error();
-    std::optional<Duration> l;
-    if (latency) l = from_ms(*latency);
-    if (auto s = add_to_group(ctx, *id, l); !s) return s.error();
-    ctx.broadcast(make_event("group_changed", Json{{"added", id->str()}}));
-    return ctx.describe(*ctx.engine.output(*id));
-  });
-
-  ex.register_method("group.remove", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
-    ParamReader r(p);
-    const auto id = read_device_id(r);
-    if (auto s = r.finish(); !s) return s.error();
-    if (auto s = ctx.engine.remove_output(*id); !s) return s.error();
-    ctx.broadcast(make_event("group_changed", Json{{"removed", id->str()}}));
-    return Json{{"removed", id->str()}};
-  });
-
-  ex.register_method("group.set_volume", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
-    ParamReader r(p);
-    const auto gain = r.number("gain", 0.0, Gain::kMaxLinear);
-    if (auto s = r.finish(); !s) return s.error();
-    if (auto s = ctx.engine.set_master_gain(static_cast<float>(*gain)); !s) return s.error();
-    return Json{{"gain", *gain}};
-  });
-}
-
 }  // namespace huysync::api::detail

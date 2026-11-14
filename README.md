@@ -122,11 +122,12 @@ huysyncd                                   # start the daemon: it takes the outp
 huysyncctl ownership                       # what it holds, and anything it could not take and why
 huysyncctl devices                         # every output it can play on
 huysyncctl scan on                         # look for Bluetooth speakers; then: pair / connect ADDRESS
-huysyncctl group add <device-id>           # choose the outputs (repeat)
+huysyncctl group kind earphones            # only for earbuds/headphones: no test sweeps (default: speakers)
+huysyncctl group add <device-id>           # choose the outputs (repeat); a speakers group measures itself
 huysyncctl source select loopback          # system audio: play into the "HuygenSync" output
 huysyncctl source select file path=/music/song.mp3 loop=true   # or: pipe ..., network token=..., tone
-huysyncctl calibrate --wait                # measure and align with the laptop microphone
-huysyncctl top                             # live view
+huysyncctl calibrate --wait                # measure again by hand with the laptop microphone
+huysyncctl top                             # live view, with the group's sync level (target: under 10 ms)
 huysyncctl shutdown                        # stop; the desktop gets its outputs back
 ```
 

@@ -21,6 +21,10 @@ class ApiServer::Impl {
     ctx_.jobs = &jobs_;
     ctx_.telemetry = &telemetry_;
     ctx_.broadcast = [this](const Json& j) { broadcast(j); };
+    if (ctx_.services.config) {
+      const Json stored = ctx_.services.config->get();
+      if (const auto g = stored.find("group"); g != stored.end()) ctx_.adopt_group_config(*g);
+    }
     detail::register_engine_commands(executor_, ctx_);
     detail::register_source_commands(executor_, ctx_);
     detail::register_config_commands(executor_, ctx_);
@@ -138,6 +142,7 @@ class ApiServer::Impl {
     for (const auto& o : ctx_.engine.outputs()) devices.push_back(ctx_.describe(o));
     return Json{{"t_ms", to_ms(now.time_since_epoch())},
                 {"engine", detail::to_json(ctx_.engine.status())},
+                {"group", ctx_.group_summary()},
                 {"devices", devices}};
   }
 

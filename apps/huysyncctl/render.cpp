@@ -35,6 +35,47 @@ std::string member_table(const Json& members) {
   return o.str();
 }
 
+// One line a person can watch while testing: how far apart the outputs are, and what that figure rests on.
+std::string sync_line(const Json& group) {
+  if (!group.is_object() || !group.contains("sync")) return "";
+  const Json& s = group["sync"];
+  const std::string verdict = str(s, "verdict");
+  const std::string basis = str(s, "basis");
+  std::ostringstream o;
+  o << "sync:           ";
+  if (verdict == "idle") {
+    o << "no outputs in the group";
+  } else {
+    o << num(s, "skew_ms", 2) << " ms apart, "
+      << (verdict == "in_sync"       ? "IN SYNC"
+          : verdict == "acceptable"  ? "ACCEPTABLE"
+          : verdict == "out_of_sync" ? "OUT OF SYNC"
+                                     : "settling")
+      << " (target " << num(s, "target_ms", 0) << " ms; "
+      << (s.contains("playing") ? s["playing"].dump() : "0") << " of "
+      << (s.contains("members") ? s["members"].dump() : "0") << " playing)\n"
+      << "                latencies "
+      << (basis == "measured"   ? "measured: this is what you should hear"
+          : basis == "reported" ? "as the devices report them, not measured"
+                                : "assumed for at least one output: what you hear may be further apart");
+  }
+  o << "\ngroup kind:     " << str(group, "kind");
+  if (str(group, "kind") == "speakers")
+    o << (group.value("auto_calibrate", false) ? ", measured automatically when an output joins"
+                                               : ", automatic measurement off");
+  return o.str();
+}
+
+std::string calibration_note(const Json& r) {
+  if (!r.contains("calibration") || !r["calibration"].is_object()) return "";
+  const Json& c = r["calibration"];
+  if (c.contains("job")) {
+    return "calibration: started as job " + c["job"].dump() +
+           " (test sweeps will play; see 'huysyncctl report' when it is done)\n";
+  }
+  return "calibration: not started (" + str(c, "skipped") + ")\n";
+}
+
 }  // namespace
 
 std::string render(const std::string& method, const Json& r) {
@@ -48,6 +89,7 @@ std::string render(const std::string& method, const Json& r) {
       << " ms\n"
       << "ingest:         fill " << num(r, "ring_fill_ms") << " ms, trim " << num(r, "ingest_trim_ppm", 0)
       << " ppm";
+    if (const auto line = sync_line(r.value("group", Json::object())); !line.empty()) o << "\n" << line;
     return o.str();
   }
   if (method == "device.list") {
@@ -77,7 +119,13 @@ std::string render(const std::string& method, const Json& r) {
     }
     return o.str();
   }
-  if (method == "group.list") return member_table(r.value("members", Json::array()));
+  if (method == "group.list") {
+    o << member_table(r.value("members", Json::array()));
+    if (const auto line = sync_line(r.value("group", Json::object())); !line.empty())
+      o << "\n" << line << "\n";
+    return o.str();
+  }
+  if (method == "group.configure") return sync_line(r);
   if (method == "calibration.report" && r.contains("devices")) {
     o << (r.value("ok", false) ? "calibration succeeded" : "calibration failed") << " (" << str(r, "kind")
       << ")\n";
@@ -90,7 +138,8 @@ std::string render(const std::string& method, const Json& r) {
     }
     return o.str();
   }
-  if (r.is_object() && r.contains("id") && r.contains("state")) return member_table(Json::array({r}));
+  if (r.is_object() && r.contains("id") && r.contains("state"))
+    return member_table(Json::array({r})) + calibration_note(r);
   return r.dump(2, ' ', false, Json::error_handler_t::replace);
 }
 
@@ -101,6 +150,7 @@ std::string render_dashboard(const Json& t) {
     << " ms   ring " << num(e, "ring_fill_ms") << " ms   ingest " << num(e, "ingest_trim_ppm", 0)
     << " ppm\n\n";
   o << member_table(t.value("devices", Json::array()));
+  if (const auto line = sync_line(t.value("group", Json::object())); !line.empty()) o << "\n" << line << "\n";
   return o.str();
 }
 

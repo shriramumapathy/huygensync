@@ -50,7 +50,7 @@ TEST_CASE("ownership_01_every_action_is_recorded_before_it_is_made", "[ownership
   RecordChecker checker(platform, store);
   OwnershipCoordinator own(checker, store);
   REQUIRE(own.take_over().ok());
-  REQUIRE(checker.applied == 8);  // 2 cards, 2 remembered, session, service, 2 attached
+  REQUIRE(checker.applied == 9);  // 2 cards, 2 remembered, session, service, 2 attached, 1 mixer
   REQUIRE(checker.unrecorded == 0);
 }
 
@@ -69,6 +69,7 @@ TEST_CASE("ownership_02_takeover_follows_the_documented_order", "[ownership]") {
       "apply start_bluetooth_audio",
       "apply attach_speaker AA:BB:CC:DD:EE:01",
       "apply attach_speaker AA:BB:CC:DD:EE:02",
+      "apply prepare_mixer 0",
   };
   REQUIRE(platform.log() == expected);
   const auto& s = platform.state();
@@ -78,11 +79,13 @@ TEST_CASE("ownership_02_takeover_follows_the_documented_order", "[ownership]") {
   REQUIRE(s.speakers.at("AA:BB:CC:DD:EE:02") == Holder::kDaemon);
   REQUIRE_FALSE(s.session_bluetooth);
   REQUIRE(s.service_running);
+  REQUIRE(s.mixers.at("0") == backends::fake::kPreparedMixer);
 
   const auto st = own.status();
   REQUIRE(st.state == OwnershipState::kOwned);
   REQUIRE(st.problems.empty());
-  REQUIRE(st.held.size() == 6);  // each speaker once
+  REQUIRE(st.held.size() == 7);  // each speaker once
+  REQUIRE(contains(st.held, "mixer of sound card 0"));
   REQUIRE(contains(st.held, "sound card 0"));
   REQUIRE(contains(st.held, "speaker AA:BB:CC:DD:EE:02"));
 
@@ -102,6 +105,7 @@ TEST_CASE("ownership_03_release_is_the_record_backwards_and_restores_everything"
   const std::vector<std::string> undone(platform.log().begin() + static_cast<std::ptrdiff_t>(taken),
                                         platform.log().end());
   REQUIRE(undone == std::vector<std::string>{
+                        "undo prepare_mixer 0",
                         "undo attach_speaker AA:BB:CC:DD:EE:02",
                         "undo attach_speaker AA:BB:CC:DD:EE:01",
                         "undo start_bluetooth_audio",
@@ -150,7 +154,8 @@ TEST_CASE("ownership_05_a_failed_bluetooth_step_puts_bluetooth_back", "[ownershi
   REQUIRE(own.take_over().ok());
   auto bluetooth_only = platform.state();
   bluetooth_only.cards = before.cards;
-  REQUIRE(bluetooth_only == before);  // session manager has Bluetooth again, speakers are back on it
+  bluetooth_only.mixers = before.mixers;  // the cards are still held, and their mixers set
+  REQUIRE(bluetooth_only == before);      // session manager has Bluetooth again, speakers are back on it
   REQUIRE(platform.state().cards.at("1") == Holder::kDaemon);
   REQUIRE(contains(own.status().problems, "not allowed to start the service"));
   REQUIRE_FALSE(contains(own.status().held, "Bluetooth"));
@@ -165,7 +170,8 @@ TEST_CASE("ownership_06_missing_bluetooth_audio_is_reported_and_nothing_bluetoot
   test::MemoryStore store;
   OwnershipCoordinator own(platform, store);
   REQUIRE(own.take_over().ok());
-  REQUIRE(platform.log() == std::vector<std::string>{"apply reserve_card 0", "apply reserve_card 1"});
+  REQUIRE(platform.log() ==
+          std::vector<std::string>{"apply reserve_card 0", "apply reserve_card 1", "apply prepare_mixer 0"});
   REQUIRE(contains(own.status().problems, "not installed"));
 }
 
@@ -272,7 +278,8 @@ TEST_CASE("takeover record round-trips and validates its targets", "[ownership]"
                                     {ActionKind::kRememberSpeaker, "AA:BB:CC:DD:EE:01"},
                                     {ActionKind::kDisableSessionBluetooth, {}},
                                     {ActionKind::kStartBluetoothAudio, {}},
-                                    {ActionKind::kAttachSpeaker, "AA:BB:CC:DD:EE:01"}};
+                                    {ActionKind::kAttachSpeaker, "AA:BB:CC:DD:EE:01"},
+                                    {ActionKind::kPrepareMixer, "0", "Master:0:ps=0|Capture:0:cv=63,63"}};
   const auto back = parse_journal(serialize_journal(actions));
   REQUIRE(back.ok());
   REQUIRE(*back == actions);
@@ -283,9 +290,55 @@ TEST_CASE("takeover record round-trips and validates its targets", "[ownership]"
   REQUIRE_FALSE(is_valid_action({ActionKind::kReserveCard, "-1"}));
   REQUIRE_FALSE(is_valid_action({ActionKind::kAttachSpeaker, "AA:BB"}));
   REQUIRE_FALSE(is_valid_action({ActionKind::kDisableSessionBluetooth, "x"}));
+  REQUIRE_FALSE(is_valid_action({ActionKind::kReserveCard, "0", "detail"}));  // only a mixer has a detail
+  REQUIRE_FALSE(is_valid_action({ActionKind::kPrepareMixer, "0", ""}));
+  REQUIRE_FALSE(is_valid_action({ActionKind::kPrepareMixer, "x", "Master:0:ps=0"}));
+  REQUIRE_FALSE(is_valid_action({ActionKind::kPrepareMixer, "0", "Master\"; rm"}));
+  REQUIRE_FALSE(is_valid_action({ActionKind::kPrepareMixer, "0", std::string(kMaxActionDetail + 1, 'a')}));
 
   test::MemoryStore store;
   Journal journal(store);
   REQUIRE_FALSE(journal.push({ActionKind::kReserveCard, "x"}).ok());
   REQUIRE(store.docs.empty());
+}
+
+TEST_CASE("ownership_18_the_mixer_is_set_last_and_put_back_as_it_was_found", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  platform.state().mixers = {{"0", "Master=on Capture=100"}, {"1", "Master=on"}};
+  const auto before = platform.state();
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  REQUIRE(platform.log().back() == "apply prepare_mixer 1");
+  REQUIRE(platform.state().mixers.at("0") == backends::fake::kPreparedMixer);
+  // What was found is in the record, so a later process can put it back too.
+  const auto recorded = parse_journal(*store.read(kJournalKey));
+  REQUIRE(recorded.ok());
+  REQUIRE(recorded->back() == Action{ActionKind::kPrepareMixer, "1", "Master=on"});
+  REQUIRE(own.release().ok());
+  REQUIRE(platform.state() == before);
+}
+
+TEST_CASE("ownership_19_a_mixer_is_touched_only_on_a_card_that_was_taken", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  platform.fail_apply(ActionKind::kReserveCard, "the card is busy");  // card 0 stays with the desktop
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  REQUIRE(platform.state().mixers.at("0") == "Master=off");
+  REQUIRE_FALSE(contains(platform.log(), "prepare_mixer"));
+}
+
+TEST_CASE("ownership_20_a_mixer_that_cannot_be_set_is_reported_and_nothing_else_is_lost", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  const auto before = platform.state();
+  platform.fail_apply(ActionKind::kPrepareMixer, "no such control");
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  REQUIRE(own.status().state == OwnershipState::kOwned);
+  REQUIRE(contains(own.status().problems, "mixer of sound card 0"));
+  REQUIRE(platform.state().cards.at("0") == Holder::kDaemon);
+  REQUIRE(own.release().ok());
+  REQUIRE(platform.state() == before);
 }

@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "huysync/api/command_executor.hpp"
+#include "huysync/api/group_sync.hpp"
 #include "huysync/api/job_manager.hpp"
 #include "huysync/api/params.hpp"
 #include "huysync/api/services.hpp"
@@ -33,6 +34,9 @@ struct ServerContext {
   JobManager* jobs = nullptr;
   TelemetryHub* telemetry = nullptr;
   std::function<void(const Json&)> broadcast;
+  GroupKind group_kind = GroupKind::kSpeakers;
+  bool auto_calibrate = true;     // measure the group when an unmeasured output joins it
+  std::optional<JobId> auto_job;  // the last calibration started that way
 
   // Pushes latency + trim for one output into the engine (the single place this sum is formed).
   Status apply_latency(const DeviceId& id);
@@ -40,6 +44,14 @@ struct ServerContext {
   Status adopt_estimate(const DeviceId& id);
   // An output's status plus its latency source and confidence.
   [[nodiscard]] Json describe(const engine::OutputStatus& o) const;
+  // The group's kind and its sync level: {"kind", "auto_calibrate", "sync": {...}}.
+  [[nodiscard]] Json group_summary() const;
+  // Takes [group] settings in the config's JSON shape; unknown or invalid values are ignored here because
+  // the config service has already validated them.
+  void adopt_group_config(const Json& group);
+  // Starts a calibration of the whole group after `added` joined it, when that is wanted and possible.
+  // Returns what was done, for the reply: {"job": N} or {"skipped": "<why>"}.
+  Json calibrate_after_add(const DeviceId& added, bool explicit_latency);
 };
 
 // Validated device id: 1..128 printable ASCII characters.
@@ -54,6 +66,8 @@ Result<dsp::EqSettings> eq_from_json(const Json& bands);
 Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency);
 
 void apply_calibration(ServerContext& ctx, const Json& report);
+// Queues a calibration of `ids` (empty: the whole group); its result is applied on the control thread.
+JobId submit_calibration(ServerContext& ctx, std::vector<DeviceId> ids);
 
 void register_engine_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_source_commands(CommandExecutor& ex, ServerContext& ctx);

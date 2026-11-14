@@ -100,8 +100,18 @@ TEST_CASE("config.get and config.set persist and apply", "[api][config]") {
             "invalid_argument");
     REQUIRE(ApiHarness::error_kind(h.call("config.set", {{"values", {{"api", {{"http_port", 99999}}}}}})) ==
             "out_of_range");
+    // The group's kind is set through its own command or through config.set; both are saved and applied.
+    REQUIRE(h.call("group.configure", {{"kind", "earphones"}})["result"]["kind"] == "earphones");
+    REQUIRE(h.call("config.get")["result"]["group"]["kind"] == "earphones");
+    REQUIRE(ApiHarness::error_kind(
+                h.call("config.set", {{"values", {{"group", {{"auto_calibrate", false}}}}}})) == "ok");
+    REQUIRE(h.call("engine.status")["result"]["group"]["auto_calibrate"] == false);
+    REQUIRE(ApiHarness::error_kind(h.call("group.configure", {{"kind", "headset"}})) == "out_of_range");
   }
   Persistence p(dir.path());
+  REQUIRE(p.cfg.current().group_kind == "earphones");
+  ApiHarness again(p.services());  // a restarted daemon starts with the stored kind
+  REQUIRE(again.call("engine.status")["result"]["group"]["kind"] == "earphones");
   REQUIRE(p.cfg.current().latency_mode == sync::LatencyMode::kLow);
   REQUIRE(p.cfg.current().http_port == 0);
 }

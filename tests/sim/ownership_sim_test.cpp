@@ -18,7 +18,7 @@ TEST_CASE("ownership_13_a_kill_at_any_point_is_restored_by_the_next_process", "[
   int points = 0;
   for (const auto point :
        {FakeTakeoverPlatform::KillPoint::kBeforeEffect, FakeTakeoverPlatform::KillPoint::kAfterEffect}) {
-    for (int n = 0; n < 8; ++n) {
+    for (int n = 0; n < 9; ++n) {
       test::TempDir dir;
       auto fs = config::make_std_filesystem();
       FakeTakeoverPlatform platform;
@@ -52,7 +52,7 @@ TEST_CASE("ownership_13_a_kill_at_any_point_is_restored_by_the_next_process", "[
       ++points;
     }
   }
-  REQUIRE(points == 16);
+  REQUIRE(points == 18);
 }
 
 TEST_CASE("ownership_14_a_daemon_killed_while_owning_is_restored_then_takes_over_again", "[ownership][sim]") {

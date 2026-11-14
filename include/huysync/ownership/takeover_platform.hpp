@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "huysync/util/result.hpp"
@@ -26,6 +27,10 @@ enum class ActionKind : std::uint8_t {
   kDisableSessionBluetooth,  // the desktop's session manager lets go of Bluetooth audio. Undo: takes it back.
   kStartBluetoothAudio,      // our Bluetooth audio service starts. Undo: stops it.
   kAttachSpeaker,            // target: address. Reconnects the speaker so it attaches to our service.
+  // target: card index; detail: the mixer settings found before the takeover. Makes a card we hold audible
+  // and gives its microphone a usable gain (the desktop leaves a card it lets go of muted). Undo: puts the
+  // settings in `detail` back.
+  kPrepareMixer,
 };
 std::string_view to_string(ActionKind k) noexcept;
 std::optional<ActionKind> action_kind_from_string(std::string_view s) noexcept;
@@ -33,9 +38,12 @@ std::optional<ActionKind> action_kind_from_string(std::string_view s) noexcept;
 struct Action {
   ActionKind kind = ActionKind::kReserveCard;
   std::string target;
+  std::string detail = {};  // what undo needs to know; only kPrepareMixer has one
   friend bool operator==(const Action&, const Action&) = default;
 };
-// True if `a.target` has the only form its kind allows (a card index, a Bluetooth address, or nothing).
+inline constexpr std::size_t kMaxActionDetail = 4096;
+// True if `a.target` has the only form its kind allows (a card index, a Bluetooth address, or nothing)
+// and `a.detail` is empty or, for a mixer, short plain text (the platform reads it strictly itself).
 // Checked before an action is recorded and again when a record is read back.
 bool is_valid_action(const Action& a) noexcept;
 // For people: "sound card 0", "Bluetooth audio", "speaker AA:BB:CC:DD:EE:FF".
@@ -44,6 +52,8 @@ std::string describe(const Action& a);
 struct Survey {
   std::vector<std::string> cards;     // card indices that can be reserved
   std::vector<std::string> speakers;  // addresses of the Bluetooth speakers connected now
+  // Card index and its mixer settings as they are now, for each card whose mixer the platform can set.
+  std::vector<std::pair<std::string, std::string>> mixers;
   // Empty when Bluetooth can be taken over; otherwise why not, and what the user should do.
   std::string bluetooth_problem;
   bool bluetooth_audio_running = false;  // already running: not ours to start or stop

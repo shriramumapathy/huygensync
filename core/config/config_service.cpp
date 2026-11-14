@@ -12,7 +12,8 @@ Json config_to_json(const Config& c) {
   engine["latency_ms"] = c.latency_ms ? Json(*c.latency_ms) : Json(nullptr);
   return Json{{"engine", engine},
               {"api", {{"socket", c.socket_path}, {"http", c.http_enabled}, {"http_port", c.http_port}}},
-              {"controller", {{"kp", c.controller_kp}, {"ki", c.controller_ki}}}};
+              {"controller", {{"kp", c.controller_kp}, {"ki", c.controller_ki}}},
+              {"group", {{"kind", c.group_kind}, {"auto_calibrate", c.auto_calibrate}}}};
 }
 
 Result<Config> config_from_json(const Json& j) {
@@ -20,6 +21,7 @@ Result<Config> config_from_json(const Json& j) {
   const auto engine = top.object("engine");
   const auto apis = top.object("api");
   const auto controller = top.object("controller");
+  const auto group = top.object("group");
   if (auto s = top.finish(); !s) return s.error();
   Config c;
   api::ParamReader e(*engine);
@@ -36,6 +38,12 @@ Result<Config> config_from_json(const Json& j) {
   const auto kp = k.number("kp", 0.0, 10.0);
   const auto ki = k.number("ki", 0.0, 1.0);
   if (auto s = k.finish(); !s) return s.error();
+  api::ParamReader g(*group);
+  const auto gkind = g.choice("kind", {"speakers", "earphones"});
+  const auto gauto = g.boolean("auto_calibrate");
+  if (auto s = g.finish(); !s) return s.error();
+  c.group_kind = *gkind;
+  c.auto_calibrate = *gauto;
   c.latency_mode = *sync::latency_mode_from_string(*mode);
   c.latency_ms = ms;
   c.resampler_quality = *dsp::resampler_quality_from_string(*q);

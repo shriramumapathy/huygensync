@@ -11,6 +11,7 @@ void register_engine_commands(CommandExecutor& ex, ServerContext& ctx) {
     if (auto s = r.finish(); !s) return s.error();
     Json j = to_json(ctx.engine.status());
     j["protocol"] = kProtocolVersion;
+    j["group"] = ctx.group_summary();
     return j;
   });
 
@@ -64,6 +65,7 @@ void register_config_commands(CommandExecutor& ex, ServerContext& ctx) {
     auto saved = ctx.services.config->set(*values);
     if (!saved) return saved.error();
     // Settings the running engine can take at once are applied now; the rest at the next start.
+    if (values->contains("group")) ctx.adopt_group_config((*saved)["group"]);
     const Json& e = (*saved)["engine"];
     if (values->contains("engine")) {
       const auto mode = sync::latency_mode_from_string(e["latency_mode"].get<std::string>());
@@ -143,32 +145,37 @@ void apply_calibration(ServerContext& ctx, const Json& report) {
   ctx.broadcast(make_event("calibration_applied", Json{{"ok", report.value("ok", false)}}));
 }
 
+JobId submit_calibration(ServerContext& ctx, std::vector<DeviceId> ids) {
+  auto* cal = ctx.services.calibration;
+  auto* c = &ctx;
+  return ctx.jobs->submit("calibration", [cal, ids = std::move(ids), c](JobContext& job) -> Result<Json> {
+    auto report = cal->calibrate(job, ids);
+    // Results are applied on the control thread, never from the job.
+    if (report) c->executor->post([c, r = *report] { apply_calibration(*c, r); });
+    return report;
+  });
+}
+
 void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx) {
   auto job_json = [](JobId id) { return Json{{"job", id}}; };
 
-  ex.register_method(
-      "calibration.start", [&ctx, job_json](const Json& p, const CallContext&) -> Result<Json> {
-        ParamReader r(p);
-        const auto devices = r.array("devices", 32, false);
-        if (auto s = r.finish(); !s) return s.error();
-        std::vector<DeviceId> ids;
-        for (const auto& d : devices.value_or(Json::array())) {
-          if (!d.is_string() || d.get_ref<const std::string&>().empty() ||
-              d.get_ref<const std::string&>().size() > 128) {
-            return Error{ErrorCode::kInvalidArgument, "devices must be device ids"};
-          }
-          ids.emplace_back(d.get<std::string>());
-        }
-        if (!ctx.services.calibration) return Error{ErrorCode::kUnavailable, "calibration is not available"};
-        auto* cal = ctx.services.calibration;
-        auto* c = &ctx;
-        return job_json(ctx.jobs->submit("calibration", [cal, ids, c](JobContext& job) -> Result<Json> {
-          auto report = cal->calibrate(job, ids);
-          // Results are applied on the control thread, never from the job.
-          if (report) c->executor->post([c, r = *report] { apply_calibration(*c, r); });
-          return report;
-        }));
-      });
+  ex.register_method("calibration.start",
+                     [&ctx, job_json](const Json& p, const CallContext&) -> Result<Json> {
+                       ParamReader r(p);
+                       const auto devices = r.array("devices", 32, false);
+                       if (auto s = r.finish(); !s) return s.error();
+                       std::vector<DeviceId> ids;
+                       for (const auto& d : devices.value_or(Json::array())) {
+                         if (!d.is_string() || d.get_ref<const std::string&>().empty() ||
+                             d.get_ref<const std::string&>().size() > 128) {
+                           return Error{ErrorCode::kInvalidArgument, "devices must be device ids"};
+                         }
+                         ids.emplace_back(d.get<std::string>());
+                       }
+                       if (!ctx.services.calibration)
+                         return Error{ErrorCode::kUnavailable, "calibration is not available"};
+                       return job_json(submit_calibration(ctx, std::move(ids)));
+                     });
 
   ex.register_method(
       "calibration.verify", [&ctx, job_json](const Json& p, const CallContext&) -> Result<Json> {

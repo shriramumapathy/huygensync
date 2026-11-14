@@ -43,7 +43,8 @@ std::string usage() {
   return "usage: huysyncctl [--socket PATH] [--json] [--timeout S] COMMAND\n"
          "  status                          engine status\n"
          "  devices                         outputs and Bluetooth devices\n"
-         "  group list | add ID [LATENCY_MS] | remove ID | volume GAIN\n"
+         "  group list | add ID [LATENCY_MS] [--no-calibrate] | remove ID | volume GAIN\n"
+         "        kind speakers|earphones | auto-calibrate on|off\n"
          "  profile save NAME | load NAME | list\n"
          "  source list | select KIND [key=value ...]\n"
          "  output gain ID G | mute ID on|off | route ID stereo|left|right|mono\n"
@@ -128,16 +129,26 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
   if (cmd == "group" && !args.empty()) {
     const auto sub = args[0];
     if (sub == "list" && args.size() == 1) return c.method = "group.list", c;
-    if (sub == "add" && (args.size() == 2 || args.size() == 3)) {
+    if (sub == "add" && args.size() >= 2 && args.size() <= 4) {
       c.method = "group.add";
       c.params["id"] = std::string(args[1]);
-      if (args.size() == 3) {
-        auto n = number(args[2]);
-        if (!n) return n.error();
-        c.params["latency_ms"] = *n;
+      for (const auto a : args.subspan(2)) {
+        if (a == "--no-calibrate" && !c.params.contains("calibrate")) {
+          c.params["calibrate"] = false;
+        } else if (!c.params.contains("latency_ms")) {
+          auto n = number(a);
+          if (!n) return n.error();
+          c.params["latency_ms"] = *n;
+        } else {
+          return usage_error("group add ID [LATENCY_MS] [--no-calibrate]");
+        }
       }
       return c;
     }
+    if (sub == "kind" && args.size() == 2)
+      return c.method = "group.configure", c.params["kind"] = std::string(args[1]), c;
+    if (sub == "auto-calibrate" && args.size() == 2 && (args[1] == "on" || args[1] == "off"))
+      return c.method = "group.configure", c.params["auto_calibrate"] = args[1] == "on", c;
     if (sub == "remove" && args.size() == 2)
       return c.method = "group.remove", c.params["id"] = std::string(args[1]), c;
     if (sub == "volume" && args.size() == 2) {
@@ -147,7 +158,9 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
       c.params["gain"] = *n;
       return c;
     }
-    return usage_error("group list | add ID [LATENCY_MS] | remove ID | volume GAIN");
+    return usage_error(
+        "group list | add ID [LATENCY_MS] [--no-calibrate] | remove ID | volume GAIN | "
+        "kind speakers|earphones | auto-calibrate on|off");
   }
   if (cmd == "profile" && !args.empty()) {
     if (args[0] == "list" && args.size() == 1) return c.method = "group.list_profiles", c;

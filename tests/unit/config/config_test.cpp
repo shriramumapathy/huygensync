@@ -19,6 +19,8 @@ TEST_CASE("config round-trips through TOML", "[config]") {
   c.http_enabled = true;
   c.http_port = 8765;
   c.controller_kp = 0.8;
+  c.group_kind = "earphones";
+  c.auto_calibrate = false;
   const auto text = serialize_config(c);
   const auto back = parse_config(text);
   REQUIRE(back.ok());
@@ -47,6 +49,15 @@ TEST_CASE("corrupt, truncated and invalid configs are rejected with a clear erro
           ErrorCode::kOutOfRange);
   REQUIRE(parse_config("schema = 2\n[api]\nhttp_port = 70000\n").error().code == ErrorCode::kOutOfRange);
   REQUIRE(parse_config("schema = 2\n[controller]\nkp = -1.0\n").error().code == ErrorCode::kOutOfRange);
+  REQUIRE(parse_config("schema = 2\n[group]\nkind = \"headset\"\n").error().code ==
+          ErrorCode::kInvalidArgument);
+  REQUIRE(parse_config("schema = 2\n[group]\nauto_calibrate = \"yes\"\n").error().code ==
+          ErrorCode::kCorrupt);
+  // A file written before [group] existed still loads, with the defaults.
+  const auto old = parse_config("schema = 2\n[engine]\nlatency_mode = \"low\"\n");
+  REQUIRE(old.ok());
+  REQUIRE(old->group_kind == "speakers");
+  REQUIRE(old->auto_calibrate);
 }
 
 TEST_CASE("config service never overwrites a corrupt file and saves atomically", "[config]") {

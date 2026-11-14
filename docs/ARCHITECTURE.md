@@ -270,6 +270,28 @@ One variable-ratio resampler per output also converts 48 kHz to the device's nat
 | Device database | Typical latency for a model and codec | A shipped or community table | Prior for unknown devices |
 | Manual trim | The listener's ear | A click-track helper in the UI | Fallback and fine adjustment |
 
+### The group: kind, automatic measurement, sync level
+
+A group has a **kind**, stored in the configuration (`[group] kind`):
+
+- `speakers` (default): the outputs are heard in a room. When an output without a measured latency joins a
+  group of two or more, the daemon starts one acoustic calibration of the whole group by itself
+  (`[group] auto_calibrate`, on by default). Requests that arrive before that run starts share it. No run is
+  started when a latency was given by hand, when the output already has a measured latency, or when the
+  caller says not to.
+- `earphones`: the outputs sit in or on the ears, where a room microphone cannot hear them. The daemon never
+  starts test sweeps for this kind; latencies come from the delay reports, the cache, the database or manual
+  trim. Functions that use the earphones' own microphones are not designed yet: on Bluetooth they need the
+  hands-free profile, which cannot run at the same time as A2DP on one device.
+
+The **sync level** of a group is reported in `engine.status`, `group.list` and telemetry: the spread
+(largest minus smallest) of the sync error over the outputs that are playing. The target is **10 ms**, and
+5 ms or less is reported as tight: `in_sync` (<= 5 ms), `acceptable` (<= 10 ms), `out_of_sync`, `settling`
+while an output has not locked, `idle` for an empty group. The spread is the daemon's own figure: it says how
+well each output follows the position the daemon asked of it, and equals what is heard only if the
+latencies are right. So the level carries a **basis**, the weakest among the playing outputs: `measured`
+(acoustic or cached measurement), `reported` (delay report) or `assumed` (database or default).
+
 BlueZ exposes the delay report as the `Delay` property of [MediaTransport1](https://manpages.ubuntu.com/manpages/resolute/man5/org.bluez.MediaTransport.5.html), in tenths of a millisecond, alongside a `DelayReporting` flag. Coverage and honesty among low-cost speakers are unknown; milestone M0 surveys the five test speakers. A latency database is not a new idea: [AmpMe is reported to use one](https://whatsyourtech.ca/?p=34214).
 
 ### Why acoustic measurement is hard, and the answer to each problem
@@ -366,12 +388,13 @@ A later, optional stage replaces BlueALSA with the daemon as its own A2DP endpoi
 
 ### Ownership
 
-`DeviceOwnership` is a core interface with a fake; the Linux implementation uses sd-bus only.
+`DeviceOwnership` is a core interface with a fake; the Linux implementation uses sd-bus, and ALSA's mixer interface for step 3.
 
 Takeover, in this order:
 
 1. **Wired cards.** Claim `org.freedesktop.ReserveDevice1.Audio<N>` on the session bus and ask the holder to release. This is the reservation protocol the sound server already honours for JACK. Nothing is written to disk, and the card goes back by itself when the daemon's bus name disappears, including after `SIGKILL`.
 2. **Bluetooth.** The sound server's Bluetooth monitor and BlueALSA cannot both hold A2DP. The daemon writes one file of its own, `~/.config/wireplumber/wireplumber.conf.d/90-huysync-takeover.conf`, which disables the monitor; restarts `wireplumber.service` and starts `bluealsa.service` through systemd's D-Bus API; then reconnects the speakers that were connected.
+3. **Mixer.** Last, and only for cards reserved in step 1: the playback switches (Master, Speaker, Headphone and the like) are turned on, the capture switch is turned on, the capture volume is set to 60 % of its range and microphone boosts to their minimum. Playback volumes are not changed. The settings found before takeover are stored in the journal entry and written back at release. A mixer that cannot be set is reported as a problem and does not fail the takeover.
 
 Rules:
 
@@ -474,7 +497,7 @@ Messages are JSON, modelled on JSON-RPC 2.0, with a version field.
 | `engine` | status, set latency mode, set resampler quality, shutdown |
 | `source` | list, select, configure |
 | `device` | list all outputs, scan, pair, connect, forget, set codec |
-| `group` | add or remove a device, load or save a profile |
+| `group` | add or remove a device, load or save a profile, set the group's kind, read its sync level |
 | `output` | gain, mute, route, EQ, trim |
 | `calibration` | start, verify, cancel, upload recording, last report |
 | `telemetry` | subscribe, unsubscribe |

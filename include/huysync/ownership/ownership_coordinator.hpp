@@ -1,9 +1,10 @@
 // OwnershipCoordinator: DeviceOwnership as an ordered, recorded, undoable list of platform actions.
 // Takeover order: reserve each sound card; then, for Bluetooth, remember the connected speakers, make the
 // desktop's session manager let go of Bluetooth audio, start our Bluetooth audio service, and reconnect
-// the speakers so they attach to it. Release is the record replayed backwards: the service stops, the
-// session manager takes Bluetooth back, the speakers reconnect to it, the cards are given back.
-// Contract:
+// the speakers so they attach to it; last, set the mixer of each card it holds (unmuted, usable microphone
+// gain), keeping what it found there. Release is the record replayed backwards: the mixers are put back, the
+// service stops, the session manager takes Bluetooth back, the speakers reconnect to it, the cards are given
+// back. Contract:
 //   - Every action is recorded (Journal) before it is applied, and its record is removed only after it
 //     has been undone. A record left by a killed process is undone by the next take_over() or release().
 //   - A card that cannot be reserved is skipped. If any Bluetooth step fails, the Bluetooth steps made so

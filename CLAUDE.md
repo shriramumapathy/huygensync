@@ -122,7 +122,8 @@ backends (pipewire, alsa, bluez, bluealsa, wasapi, winrt, fake)  ->  core interf
 - Every takeover action is written to the journal before it is made, and has an undo covered by a test.
 - Release runs on exit, on signals, on a failed start, and from the journal after a kill.
 - The daemon creates only its own, named files and never edits or deletes one it did not create.
-- All of it goes through D-Bus (sd-bus). The "never `system()`" rule below has no exception here.
+- All of it goes through D-Bus (sd-bus), except the mixer of a card the daemon holds, which goes through
+  ALSA's mixer interface. The "never `system()`" rule below has no exception here.
 
 **Real-time rules** for the ingest and output threads:
 
@@ -203,8 +204,8 @@ Development happens on a Linux laptop. Assume no root and assume the laptop is s
 - **You (Claude) never** run `sudo`, install system packages, or edit files outside this repository by hand.
   Packages are installed by the owner.
 - **The daemon's takeover code** may do exactly what "Ownership" in `docs/ARCHITECTURE.md` lists (reserve
-  ALSA cards, write its one WirePlumber file, restart WirePlumber, start and stop BlueALSA, reconnect
-  speakers) and nothing else. Tests reach that code only through the fake.
+  ALSA cards, set and put back the mixer of the cards it holds, write its one WirePlumber file, restart
+  WirePlumber, start and stop BlueALSA, reconnect speakers) and nothing else. Tests reach that code only through the fake.
 - **You do not run the takeover, the real daemon against real devices, or any `hardware`-labelled test**
   unless the owner asks for it in that message. Outside of that, do not stop, mask or restart PipeWire,
   PulseAudio, WirePlumber, BlueZ or BlueALSA, and do not scan for, pair with, connect to or play audio on

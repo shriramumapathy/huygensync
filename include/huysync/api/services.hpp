@@ -67,7 +67,8 @@ class CalibrationService {
 };
 
 // Persistent daemon settings (config.get / config.set). Values use the config file's sections:
-//   {"engine":{"latency_mode":"balanced","resampler_quality":"balanced"},"api":{...},"controller":{...}}
+//   {"engine":{"latency_mode":"balanced","resampler_quality":"balanced"},"api":{...},"controller":{...},
+//    "group":{"kind":"speakers","auto_calibrate":true}}
 class ConfigService {
  public:
   virtual ~ConfigService() = default;

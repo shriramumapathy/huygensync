@@ -5,7 +5,7 @@ takeover of the desktop, stereo BlueALSA and wired outputs opening and playing. 
 hardware: stable lock with three outputs (the fix below is tested against the fake only), a successful
 acoustic calibration, release after a kill, the M0 measurement log, the loopback (system audio) source.
 **Model:** claude-fable-5-2 for the redesign (the fourteen phases were built on claude-opus-5-5)
-**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 222/222 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 236/236 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -30,6 +30,9 @@ Commits are local; nothing has been pushed since the owner said not to push with
 - [x] Step 5: ownership in the API, `huysyncctl` and web UI; token bugs; Bluetooth commands report results
 - [x] Step 6: docs, preflight checks for BlueALSA, package recommendations, polkit rule file
 - [ ] Step 7: **owner** verifies on speakers: takeover, sync, `kill -9`, restore
+- [x] Owner's requests of 2026-11-14: mixer of a held card set and restored; automatic calibration when an
+      output joins; group kind `speakers | earphones`; sync level per group in status, `top` and the web UI.
+      All tested against fakes only.
 
 ## Done
 ### Phase 0: Scaffold and tooling
@@ -252,6 +255,22 @@ reservation), `ownership_17` (`--release` with no record), and the scripted `huy
 Commits: `76b37d4` (step 0), `4000bb3` (steps 2-4), steps 5-6 in the commit after it (see git log).
 
 ## Decisions
+- mixer (2026-11-14, owner approved the rule change): step 3 of the takeover, last, only on cards that were
+  reserved. Targets: playback switches on, capture switch on, capture volume 60 % of its range (maximum gain
+  clipped the calibration recording), boosts at minimum; playback volumes untouched. What was found is
+  stored in the journal entry (`prepare_mixer`, detail up to 4096 bytes) and written back at release. A
+  mixer that cannot be set is a reported problem, not a failed takeover.
+- group kind: one setting for the daemon's group (`[group] kind`), `speakers` or `earphones`, not a second
+  group object: the daemon has one group. The owner asked for earphones as a first-class kind and did not
+  say which microphone functions they want, so the kind only decides how latencies are found: an earphones
+  group is never measured with room sweeps. The kind is set by hand; it is not guessed from the device.
+- automatic calibration: after `group.add`, one whole-group run is started unless it is switched off, no
+  calibrator exists, the kind is earphones, a latency was given, the output already has a measured latency,
+  the caller passed `calibrate: false`, or the output is alone in the group (nothing to be in sync with;
+  the run starts when the second one joins). A run still queued is shared rather than repeated.
+- sync level: spread of `sync_error_ms` over the playing outputs; 5 ms tight, 10 ms the target (the owner's
+  "under 5-10 ms per group"). It is an electrical figure, so it is always shown with its basis (measured /
+  reported / assumed, weakest output wins) rather than presented as what is heard.
 - second hardware run (2026-11-14): with three outputs every output flapped locked/degraded (wired output
   28 resyncs, trims at +/-5000 ppm, group latency moving 480-830 ms). Cause: a BlueALSA PCM reports its
   codec and transport delay with milliseconds of noise; the output thread took it as sync error and the
@@ -418,6 +437,11 @@ Commits: `76b37d4` (step 0), `4000bb3` (steps 2-4), steps 5-6 in the commit afte
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
+- earphones' own microphones (the owner's "additional functions because those things have mikes"): not
+  built. On Bluetooth a headset microphone needs HFP/SCO, which replaces A2DP on that device while it is
+  open, so music and microphone cannot run together on one pair. Needs the owner to say which functions
+  they want (asked 2026-11-14, no answer yet).
+- earphones kind is not detected from BlueZ (`Icon` = audio-headset / audio-headphones); set by hand.
 - 6: The bluealsa_offsets.cache format was inferred from the architecture (per-MAC offset in ms); the PoC
   repository was not consulted (CLAUDE.md forbids downloads other than build dependencies). The parser
   accepts space, '=' or ',' separators. Needs one real cache file to confirm.
@@ -428,9 +452,9 @@ Commits: `76b37d4` (step 0), `4000bb3` (steps 2-4), steps 5-6 in the commit afte
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
-- owner's decision: the sound card's mixer. After takeover the owned card's `Master` and `Speaker` switches
-  were found muted and the microphone gain back at maximum (calibration: "the recording is clipped"), on
-  every daemon start. Setting the mixer is not in the allowed takeover actions; asked 2026-11-14.
+- On real hardware after this change: `amixer -c0 sget Master` / `Speaker` / `Capture` while the daemon
+  runs (switches on, capture near 60 %) and again after `shutdown` (as before); adding outputs to a speakers
+  group starts a calibration by itself; `huysyncctl top` shows the sync line.
 - **Redesign steps 1 and 7: the first run on real speakers.** Exact commands, in order, with what to expect
   and how to undo the takeover by hand: `docs/HANDOVER.md`, "The first things to try". In short: log out and
   in (for the `audio` group), make sure the polkit rule is installed
@@ -480,6 +504,12 @@ audio or Bluetooth):
 - tests/hardware/owned_outputs_hw_test.cpp (M0 measurement): compiles, never run.
 - Web UI ownership banner and token handling: syntax-checked, never seen in a browser.
 - backends/alsa on real cards (only the null PCM was exercised).
+- backends/linux_ownership/card_mixer.cpp (ALSA simple mixer: read, set, restore): compiles; only its pure
+  logic (`mixer_logic`) and the coordinator's ordering are tested, against the fake. Never run on a card.
+- Automatic calibration on join, the earphones kind and the sync level: tested against fakes. On real
+  speakers the sync level's skew has been seen under 1 ms by hand (owner's `top` output), but the figure is
+  electrical; no acoustic measurement has succeeded on hardware yet, so "in sync" has basis `reported` or
+  `assumed` there, not `measured`.
 
 ## Dependencies
 - Catch2 v3.7.1 (BSL-1.0), tests only, FetchContent.

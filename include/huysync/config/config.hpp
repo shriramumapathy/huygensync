@@ -15,6 +15,9 @@
 //   [controller]
 //   kp = 1.0
 //   ki = 0.05
+//   [group]
+//   kind = "speakers"              # speakers | earphones (earphones are never measured with test sweeps)
+//   auto_calibrate = true          # measure the group when an unmeasured output joins it
 //
 // Schema 1 (the first draft) had [audio] latency / quality and no [controller]; it is migrated.
 // Thread-safety: value type. Not real-time safe.
@@ -42,6 +45,8 @@ struct Config {
   std::uint16_t http_port = 0;
   double controller_kp = 1.0;
   double controller_ki = 0.05;
+  std::string group_kind = "speakers";
+  bool auto_calibrate = true;
   bool operator==(const Config&) const = default;
 };
 

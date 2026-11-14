@@ -27,6 +27,14 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - Web UI: a banner showing who holds the outputs, with any problem and what to do about it; Bluetooth
   results are shown; a new `#token=` address opened in the same tab is picked up; a rejected token is
   reported instead of "disconnected, retrying".
+- The mixer of a sound card the daemon holds is set at takeover (playback and capture switches on, capture
+  gain 60 %, microphone boost off) and put back as it was found at release. Not yet seen on a real card.
+- Groups have a kind, `speakers` or `earphones` (`huysyncctl group kind`). A speakers group is measured
+  automatically when an unmeasured output joins (`group auto-calibrate on|off`, `group add ID
+  --no-calibrate`); an earphones group is never measured with test sweeps.
+- `status`, `group list`, `top` and the web UI show the group's sync level: how many milliseconds apart the
+  playing outputs are, against a 10 ms target, and whether the latencies under that figure were measured,
+  reported by the devices or assumed.
 - Windows: WASAPI, WinRT Bluetooth and named-pipe backends, service and tray client. Compiled with MSVC in
   CI, where the unit and simulation tests pass; never run against Windows audio or Bluetooth.
 - CI: GitHub Actions runs the full gate (GCC and Clang, all sanitizers, packaging, layering and format

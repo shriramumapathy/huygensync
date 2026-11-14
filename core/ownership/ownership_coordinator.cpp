@@ -1,5 +1,7 @@
 #include "huysync/ownership/ownership_coordinator.hpp"
 
+#include <algorithm>
+
 namespace huysync::ownership {
 
 OwnershipCoordinator::OwnershipCoordinator(TakeoverPlatform& platform, config::Store& state)
@@ -86,11 +88,15 @@ Status OwnershipCoordinator::take_over() {
   }
   owned_ = true;
 
+  std::vector<std::string> reserved;
   for (const auto& card : survey->cards) {
     const Action a{ActionKind::kReserveCard, card};
     if (!is_valid_action(a)) continue;
-    if (auto s = step(a); !s)
+    if (auto s = step(a); !s) {
       problems.push_back("sound card " + card + " was not taken over: " + s.error().message);
+    } else {
+      reserved.push_back(card);
+    }
   }
 
   if (!survey->bluetooth_problem.empty()) {
@@ -132,6 +138,16 @@ Status OwnershipCoordinator::take_over() {
         }
         (void)journal_.erase(i);
       }
+    }
+  }
+  // Last, once the desktop has let go of everything and settled: the mixers of the cards we hold.
+  for (const auto& [card, found] : survey->mixers) {
+    if (std::find(reserved.begin(), reserved.end(), card) == reserved.end()) continue;
+    const Action a{ActionKind::kPrepareMixer, card, found};
+    if (!is_valid_action(a)) continue;
+    if (auto s = step(a); !s) {
+      problems.push_back("the mixer of sound card " + card + " was not set (" + s.error().message +
+                         "); its outputs may be muted");
     }
   }
   if (journal_.empty()) owned_ = false;  // nothing was taken: a later take_over() tries again

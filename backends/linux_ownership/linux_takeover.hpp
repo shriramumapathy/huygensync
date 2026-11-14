@@ -1,10 +1,9 @@
 // The Linux TakeoverPlatform: sound cards through ReserveDevice1, Bluetooth by telling WirePlumber to let
 // go of it (one marked file, then a restart of wireplumber.service through systemd) and starting BlueALSA
-// (through systemd), speakers reconnected through the injected BluetoothManager. D-Bus only; nothing is
-// run through a shell.
-// NOT VERIFIED: written without a desktop to try it on. The card reservation is tested against a private
-// D-Bus daemon and the file handling against a temporary directory; the WirePlumber, systemd and speaker
-// steps have never run.
+// (through systemd), speakers reconnected through the injected BluetoothManager, and the mixer of each held
+// card through ALSA's mixer interface. Nothing is run through a shell. NOT VERIFIED: written without a
+// desktop to try it on. The card reservation is tested against a private D-Bus daemon and the file handling
+// against a temporary directory; the WirePlumber, systemd, speaker and mixer steps have never run.
 // Thread-safety: the coordinator serialises calls. Not real-time safe.
 #pragma once
 

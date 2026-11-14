@@ -112,9 +112,17 @@ function connect() {
 }
 
 // --- rendering -----------------------------------------------------------------------------------------
+// The group's skew is the daemon's own figure; the basis says whether the latencies under it were measured.
+function syncText(g) {
+  if (!g || !g.sync || g.sync.verdict === 'idle') return '';
+  const words = { in_sync: 'in sync', acceptable: 'acceptable', out_of_sync: 'OUT OF SYNC', settling: 'settling' };
+  return ` · ${g.sync.skew_ms.toFixed(2)} ms apart (${words[g.sync.verdict] || g.sync.verdict}, latencies ` +
+    `${g.sync.basis}) · ${g.kind}`;
+}
+
 function renderStatus(s) {
   $('status').textContent = `source: ${s.source || 'none'}${s.source_active ? '' : ' (idle)'} · group latency ` +
-    `${s.group_latency_ms.toFixed(0)} ms · ${s.outputs} output(s)`;
+    `${s.group_latency_ms.toFixed(0)} ms · ${s.outputs} output(s)` + syncText(s.group);
   $('latency-mode').value = s.latency_mode;
   $('latency-ms').hidden = s.latency_mode !== 'custom';
 }

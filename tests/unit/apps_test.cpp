@@ -49,6 +49,17 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   auto add = cmd({"group", "add", "fake-0", "120"});
   REQUIRE(add->method == "group.add");
   REQUIRE(add->params["latency_ms"] == 120.0);
+  REQUIRE_FALSE(add->params.contains("calibrate"));
+  auto no_cal = cmd({"group", "add", "fake-0", "--no-calibrate"});
+  REQUIRE(no_cal->params["calibrate"] == false);
+  REQUIRE_FALSE(no_cal->params.contains("latency_ms"));
+  REQUIRE(cmd({"group", "add", "fake-0", "120", "--no-calibrate"})->params["latency_ms"] == 120.0);
+  REQUIRE_FALSE(cmd({"group", "add", "fake-0", "120", "130"}).ok());
+  auto kind = cmd({"group", "kind", "earphones"});
+  REQUIRE(kind->method == "group.configure");
+  REQUIRE(kind->params["kind"] == "earphones");
+  REQUIRE(cmd({"group", "auto-calibrate", "off"})->params["auto_calibrate"] == false);
+  REQUIRE_FALSE(cmd({"group", "auto-calibrate", "maybe"}).ok());
   auto sel = cmd({"source", "select", "tone", "frequency=440", "amplitude=0.1"});
   REQUIRE(sel->params["params"]["frequency"] == 440.0);
   auto mute = cmd({"output", "mute", "x", "on"});
@@ -81,6 +92,21 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(owned.find("held by HuygenSync") != std::string::npos);
   REQUIRE(owned.find("sound card 0") != std::string::npos);
   REQUIRE(owned.find("problem  BlueALSA is not installed") != std::string::npos);
+  const api::Json group{{"kind", "speakers"},
+                        {"auto_calibrate", true},
+                        {"sync",
+                         {{"verdict", "out_of_sync"},
+                          {"skew_ms", 12.5},
+                          {"playing", 2},
+                          {"members", 2},
+                          {"basis", "assumed"},
+                          {"target_ms", 10.0}}}};
+  const auto frame = ctl::render_dashboard(api::Json{{"engine", api::Json::object()}, {"group", group}});
+  REQUIRE(frame.find("12.50 ms apart, OUT OF SYNC (target 10 ms; 2 of 2 playing)") != std::string::npos);
+  REQUIRE(frame.find("assumed for at least one output") != std::string::npos);
+  const auto added = ctl::render(
+      "group.add", api::Json{{"id", "spk0"}, {"state", "priming"}, {"calibration", {{"job", 3}}}});
+  REQUIRE(added.find("calibration: started as job 3") != std::string::npos);
   REQUIRE(cmd({"top", "--once"})->kind == ctl::Command::Kind::kTop);
   REQUIRE(cmd({"call", "engine.status", "{}"})->method == "engine.status");
   REQUIRE_FALSE(cmd({"output", "gain", "x", "loud"}).ok());

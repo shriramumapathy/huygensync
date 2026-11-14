@@ -36,6 +36,58 @@ Json ServerContext::describe(const engine::OutputStatus& o) const {
   return j;
 }
 
+Json ServerContext::group_summary() const {
+  std::vector<MemberSync> members;
+  for (const auto& o : engine.outputs()) {
+    MemberSync m;
+    m.playing = o.state == engine::OutputState::kLocked || o.state == engine::OutputState::kDegraded;
+    m.sync_error_ms = o.sync_error_ms;
+    const auto e = estimator.estimate(o.id);
+    m.basis = e ? basis_from_latency_source(sync::to_string(e->source)) : SyncBasis::kAssumed;
+    members.push_back(m);
+  }
+  const SyncLevel level = sync_level(members);
+  return Json{{"kind", std::string(to_string(group_kind))},
+              {"auto_calibrate", auto_calibrate},
+              {"sync",
+               {{"verdict", std::string(to_string(level.verdict))},
+                {"skew_ms", level.skew_ms},
+                {"playing", level.playing},
+                {"members", level.members},
+                {"basis", std::string(to_string(level.basis))},
+                {"target_ms", kSkewTargetMs}}}};
+}
+
+void ServerContext::adopt_group_config(const Json& group) {
+  if (!group.is_object()) return;
+  if (const auto k = group.find("kind"); k != group.end() && k->is_string()) {
+    if (const auto kind = group_kind_from_string(k->get<std::string>())) group_kind = *kind;
+  }
+  if (const auto a = group.find("auto_calibrate"); a != group.end() && a->is_boolean()) {
+    auto_calibrate = a->get<bool>();
+  }
+}
+
+Json ServerContext::calibrate_after_add(const DeviceId& added, bool explicit_latency) {
+  auto skipped = [](const char* why) { return Json{{"skipped", why}}; };
+  if (!auto_calibrate) return skipped("automatic calibration is off");
+  if (!services.calibration) return skipped("calibration is not available");
+  if (group_kind == GroupKind::kEarphones)
+    return skipped("an earphones group is not measured with the microphone");
+  if (explicit_latency) return skipped("a latency was given");
+  const auto e = estimator.estimate(added);
+  if (e && basis_from_latency_source(sync::to_string(e->source)) == SyncBasis::kMeasured)
+    return skipped("this output has a measured latency");
+  if (engine.outputs().size() < 2) return skipped("a single output has nothing to be in sync with");
+  // A run that has not started yet measures whoever is in the group when it starts: one is enough.
+  if (auto_job) {
+    const auto ev = jobs->last_event(*auto_job);
+    if (ev && ev->state == JobState::kQueued) return Json{{"job", *auto_job}};
+  }
+  auto_job = submit_calibration(*this, {});
+  return Json{{"job", *auto_job}};
+}
+
 std::optional<DeviceId> read_device_id(ParamReader& r, std::string_view name) {
   auto s = r.string(name, 128);
   if (!s) return std::nullopt;
