@@ -45,7 +45,7 @@ huysync_test(unit_calibration LABEL unit
   SOURCES calibration/analyzer_test.cpp
   LINKS huysync_calibration)
 huysync_test(unit_sources LABEL unit
-  SOURCES sources/wav_test.cpp sources/loop_source_test.cpp sources/network_protocol_test.cpp
+  SOURCES sources/wav_test.cpp sources/loop_source_test.cpp sources/click_source_test.cpp sources/network_protocol_test.cpp
   LINKS huysync_sources)
 if(HUYSYNC_HAVE_ALSA)
   huysync_test(unit_backend_alsa LABEL unit
@@ -69,7 +69,7 @@ if(TARGET huysync_backend_linux_ownership_logic)
 endif()
 if(TARGET huysyncd_lib)
   huysync_test(unit_apps LABEL unit
-    SOURCES apps_test.cpp
+    SOURCES apps_test.cpp apps_tune_test.cpp
     LINKS huysyncd_lib huysyncctl_lib)
 endif()
 if(TARGET huysync_webui)

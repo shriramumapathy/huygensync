@@ -16,7 +16,7 @@ struct GlobalOptions {
 };
 
 struct Command {
-  enum class Kind { kRequest, kTop, kDiagnose, kHelp } kind = Kind::kRequest;
+  enum class Kind { kRequest, kTop, kTune, kDiagnose, kHelp } kind = Kind::kRequest;
   std::string method;
   api::Json params = api::Json::object();
   bool wait_for_job = false;  // e.g. calibrate --wait: block until the job finishes

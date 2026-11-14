@@ -24,7 +24,10 @@ if(TARGET huysync_backend_linux_ownership)
     LINKS huysync_backend_linux_ownership PkgConfig::SYSTEMD)
 endif()
 if(TARGET huysyncd AND TARGET huysyncctl)
-  huysync_test(integration_daemon LABEL integration TIMEOUT 600
+  # SERIAL: these start a real daemon that plays to simulated outputs in real time. Next to three other
+  # test processes under TSan, on a machine that was also in use, its calibration recording broke up
+  # ("the arrival does not look like the sweep"); alone it passes.
+  huysync_test(integration_daemon SERIAL LABEL integration TIMEOUT 600
     SOURCES daemon_test.cpp
     LINKS huysync_backend_posix)
   target_compile_definitions(integration_daemon PRIVATE

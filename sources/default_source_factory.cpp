@@ -5,6 +5,7 @@
 #include "huysync/api/params.hpp"
 
 #include "capture_source.hpp"
+#include "click_source.hpp"
 #include "loop_source.hpp"
 #include "tone_source.hpp"
 #include "wav.hpp"
@@ -54,6 +55,7 @@ std::vector<api::SourceKind> DefaultSourceFactory::kinds() const {
   std::vector<api::SourceKind> k{
       {"tone", "a sine test tone"},
       {"silence", "silence"},
+      {"click", "a tick every period_ms (default 1000): for setting an output's lag by ear"},
       {"file", decoder_ ? "an audio file: path=FILE [loop=true] (WAV built in; others through FFmpeg)"
                         : "a WAV file: path=FILE [loop=true]"}};
 #if defined(HUYSYNC_POSIX_SOURCES)
@@ -74,6 +76,13 @@ Made DefaultSourceFactory::create(std::string_view kind, const api::Json& params
     if (auto s = r.finish(); !s) return s.error();
     const float amp = kind == "silence" ? 0.0F : static_cast<float>(a.value_or(0.25));
     return std::unique_ptr<source::AudioSource>(std::make_unique<ToneSource>(f.value_or(440.0), amp));
+  }
+  if (kind == "click") {
+    const auto period = r.number("period_ms", 100.0, 5000.0, false);
+    const auto a = r.number("amplitude", 0.0, 1.0, false);
+    if (auto s = r.finish(); !s) return s.error();
+    return std::unique_ptr<source::AudioSource>(
+        std::make_unique<ClickSource>(from_ms(period.value_or(1000.0)), static_cast<float>(a.value_or(0.5))));
   }
   if (kind == "file") {
     const auto path = r.string("path", 4096);

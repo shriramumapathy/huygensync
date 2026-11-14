@@ -281,8 +281,9 @@ A group has a **kind**, stored in the configuration (`[group] kind`):
   caller says not to.
 - `earphones`: the outputs sit in or on the ears, where a room microphone cannot hear them. The daemon never
   starts test sweeps for this kind; latencies come from the delay reports, the cache, the database or manual
-  trim. Functions that use the earphones' own microphones are not designed yet: on Bluetooth they need the
-  hands-free profile, which cannot run at the same time as A2DP on one device.
+  setting: `huysyncctl tune` is a terminal screen for setting each output's lag by ear against test ticks.
+  Functions that use the earphones' own microphones are not designed yet: on Bluetooth they need the hands-free
+  profile, which cannot run at the same time as A2DP on one device.
 
 The **sync level** of a group is reported in `engine.status`, `group.list` and telemetry: the spread
 (largest minus smallest) of the sync error over the outputs that are playing. The target is **10 ms**, and

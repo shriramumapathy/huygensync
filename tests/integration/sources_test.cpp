@@ -189,7 +189,7 @@ TEST_CASE("finding_19_declared_sources_actually_work", "[sources][integration][r
   DefaultSourceFactory factory;
   std::vector<std::string> kinds;
   for (const auto& k : factory.kinds()) kinds.push_back(k.name);
-  REQUIRE(kinds == std::vector<std::string>{"tone", "silence", "file", "pipe", "network"});
+  REQUIRE(kinds == std::vector<std::string>{"tone", "silence", "click", "file", "pipe", "network"});
 
   struct Made {
     std::string kind;
@@ -197,6 +197,7 @@ TEST_CASE("finding_19_declared_sources_actually_work", "[sources][integration][r
   };
   std::vector<Made> made;
   made.push_back({"tone", std::move(factory.create("tone", {{"frequency", 440}}).value())});
+  made.push_back({"click", std::move(factory.create("click", {{"period_ms", 100}}).value())});
   made.push_back(
       {"file", std::move(factory.create("file", {{"path", (dir.path() / "a.wav").string()}}).value())});
   made.push_back({"pipe", std::move(factory

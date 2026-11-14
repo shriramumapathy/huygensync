@@ -17,7 +17,7 @@ Outputs and Bluetooth devices.
 .BI "profile save " name ", profile load " name ", profile list"
 .TP
 .BI "source list, source select " kind " [" key=value ...]
-Kinds: tone, silence, file (path=...), pipe, network, capture, loopback.
+Kinds: tone, silence, click (period_ms=...), file (path=...), pipe, network, capture, loopback.
 .TP
 .BI "output gain|mute|route|trim|latency|eq " "id value"
 .TP
@@ -40,6 +40,12 @@ itself at start and stop; these are for doing it while it runs.
 .TP
 .B top [\-\-once]
 Live dashboard.
+.TP
+.B tune
+Set each output's lag (the delay a speaker or earbud adds on its own) by ear, on a full-screen display.
+Left and right change the lag of the selected output, up and down select, 1 to 4 choose the step,
+m mutes, s plays the selected output alone, c switches between test ticks and system audio, u goes back
+to the value the output had, q leaves. Values are saved per device. Needs a terminal.
 .TP
 .B diagnose [\-\-out \fIfile\fB]
 Bundle status, devices, configuration and recent telemetry for a bug report.

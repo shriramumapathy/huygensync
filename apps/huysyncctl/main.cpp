@@ -1,6 +1,7 @@
 // huysyncctl: scriptable control of huysyncd over its Unix socket (or the service's named pipe on Windows).
 // Exit codes: 0 success, 1 the daemon reported an error, 2 usage, 3 cannot reach the daemon.
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -13,7 +14,11 @@
 #if defined(_WIN32)
 #include "winpipe/named_pipe_transport.hpp"  // UNTESTED on Windows: never compiled locally
 #else
+#include "huysync/util/system_clock.hpp"
+
 #include "posix/unix_socket_transport.hpp"
+#include "terminal.hpp"
+#include "tune.hpp"
 #endif
 
 namespace {
@@ -136,6 +141,72 @@ int top(Session& s, bool once) {
   }
 }
 
+#if defined(_WIN32)
+int tune(Session&) {
+  std::fprintf(stderr, "huysyncctl: tune is not available on Windows yet\n");
+  return 2;
+}
+#else
+// Sends what the model has due and tells it how each request went. False when the daemon is gone.
+bool send_due(Session& s, ctl::TuneModel& model, std::int64_t now_ms) {
+  for (const auto& req : model.take_requests(now_ms)) {
+    auto r = s.call(req.method, req.params);
+    if (!r) return false;
+    model.on_reply(req, r->contains("error") ? (*r)["error"].value("message", "refused") : std::string(),
+                   now_ms);
+  }
+  return true;
+}
+
+int tune(Session& s) {
+  auto sub = s.call("telemetry.subscribe", Json{{"rate_hz", 10}});
+  if (!sub) return 3;
+  if (sub->contains("error")) return report_error(*sub);
+  auto term = ctl::Terminal::open();
+  if (!term) {
+    std::fprintf(stderr, "huysyncctl: %s\n", term.error().message.c_str());
+    return 2;
+  }
+  const bool color = std::getenv("NO_COLOR") == nullptr;
+  const util::SystemClock clock;
+  auto now_ms = [&] { return static_cast<std::int64_t>(to_ms(clock.now().time_since_epoch())); };
+  ctl::TuneModel model;
+  std::string lost;
+  while (!model.quit() && !(*term)->closed()) {
+    for (const auto key : ctl::decode_keys((*term)->read_keys(std::chrono::milliseconds(15))))
+      model.on_key(key);
+    if (!send_due(s, model, now_ms())) {
+      lost = "the daemon stopped answering";
+      break;
+    }
+    auto n = s.next_notification(std::chrono::milliseconds(15));
+    if (!n && n.error().code != ErrorCode::kTimeout) {
+      lost = n.error().describe();
+      break;
+    }
+    if (n && (*n).value("method", "") == "telemetry") model.update((*n)["params"], now_ms());
+    const auto size = (*term)->size();
+    (*term)->draw(ctl::render_tune(model, size.cols, size.rows, color));
+  }
+  (*term).reset();  // the terminal is back to normal before anything is printed
+  if (lost.empty()) {
+    for (const auto& req : model.closing_requests()) {
+      auto r = s.call(req.method, req.params);
+      if (!r || r->contains("error")) {
+        std::fprintf(stderr, "huysyncctl: could not put back %s: %s\n", req.method.c_str(),
+                     r ? (*r)["error"].value("message", "refused").c_str() : r.error().describe().c_str());
+      }
+    }
+  }
+  if (!lost.empty()) {
+    std::fprintf(stderr, "huysyncctl: %s\n", lost.c_str());
+    return 3;
+  }
+  for (const auto& o : model.outputs()) std::printf("%-34s lag %.0f ms\n", o.id.c_str(), o.shown_ms());
+  return 0;
+}
+#endif
+
 int diagnose(Session& s, const std::string& out) {
   Json bundle = Json::object();
   for (const char* m :
@@ -194,6 +265,7 @@ int main(int argc, char** argv) {
   }
   Session s(std::move(client).value(), from_seconds(g->timeout_s));
   if (cmd->kind == ctl::Command::Kind::kTop) return top(s, cmd->out_file == "once");
+  if (cmd->kind == ctl::Command::Kind::kTune) return tune(s);
   if (cmd->kind == ctl::Command::Kind::kDiagnose) return diagnose(s, cmd->out_file);
 
   auto r = s.call(cmd->method, cmd->params);

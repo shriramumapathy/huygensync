@@ -11,7 +11,7 @@ include(Catch)
 # huysync_test(<name> LABEL <unit|sim|integration|hardware> SOURCES ... LINKS ...)
 # Each Catch2 test case becomes its own ctest entry carrying the label.
 function(huysync_test name)
-  cmake_parse_arguments(T "" "LABEL;TIMEOUT" "SOURCES;LINKS" ${ARGN})
+  cmake_parse_arguments(T "SERIAL" "LABEL;TIMEOUT" "SOURCES;LINKS" ${ARGN})
   if(NOT T_TIMEOUT)
     set(T_TIMEOUT 300)
   endif()
@@ -23,8 +23,12 @@ function(huysync_test name)
     # Nix profile's alsa-lib built against another glibc) would otherwise be loaded instead and crash.
     set_target_properties(${name} PROPERTIES CROSSCOMPILING_EMULATOR "env;-u;LD_LIBRARY_PATH")
   endif()
+  set(serial "")
+  if(T_SERIAL)
+    set(serial RUN_SERIAL TRUE)
+  endif()
   catch_discover_tests(${name}
     DISCOVERY_MODE PRE_TEST
     TEST_PREFIX "${name}:"
-    PROPERTIES LABELS ${T_LABEL} TIMEOUT ${T_TIMEOUT})
+    PROPERTIES LABELS ${T_LABEL} TIMEOUT ${T_TIMEOUT} ${serial})
 endfunction()

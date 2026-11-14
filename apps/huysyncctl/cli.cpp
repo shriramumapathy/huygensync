@@ -58,6 +58,7 @@ std::string usage() {
          "  config get | set section.key=value ...\n"
          "  call METHOD [JSON]              raw request\n"
          "  top [--once]                    live dashboard (--once: one frame, then exit)\n"
+         "  tune                            set each output's lag by ear, with the arrow keys\n"
          "  diagnose [--out FILE]           bundle status, devices, config and telemetry for a bug report\n"
          "  shutdown                        stop the daemon\n";
 }
@@ -108,6 +109,11 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
   if (cmd == "devices") return simple("device.list");
   if (cmd == "report") return simple("calibration.report");
   if (cmd == "shutdown") return simple("engine.shutdown");
+  if (cmd == "tune") {
+    if (!args.empty()) return usage_error("tune takes no arguments");
+    c.kind = Command::Kind::kTune;
+    return c;
+  }
   if (cmd == "top") {
     c.kind = Command::Kind::kTop;
     if (args.size() == 1 && args[0] == "--once") {
