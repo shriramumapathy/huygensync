@@ -5,6 +5,7 @@
 #include "huysync/api/params.hpp"
 
 #include "capture_source.hpp"
+#include "loop_source.hpp"
 #include "tone_source.hpp"
 #include "wav.hpp"
 #if defined(HUYSYNC_POSIX_SOURCES)
@@ -33,6 +34,16 @@ std::optional<timeline::AudioFormat> read_format(api::ParamReader& r) {
                                *timeline::sample_format_from_string(*fmt)};
 }
 
+// WAV is read here; everything else goes to the decoder, when the build has one.
+Made open_file(const std::string& path, const Decoder& decoder) {
+  const std::filesystem::path p(path);
+  auto ext = p.extension().string();
+  for (auto& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  if (ext == ".wav") return upcast(WavSource::open(p));
+  if (decoder) return decoder(path);
+  return Error{ErrorCode::kUnsupported, "only WAV files are supported in this build"};
+}
+
 }  // namespace
 
 DefaultSourceFactory::DefaultSourceFactory(Decoder decoder, CaptureFactory capture,
@@ -43,13 +54,15 @@ std::vector<api::SourceKind> DefaultSourceFactory::kinds() const {
   std::vector<api::SourceKind> k{
       {"tone", "a sine test tone"},
       {"silence", "silence"},
-      {"file", decoder_ ? "an audio file (WAV built in; others through FFmpeg)" : "a WAV file"}};
+      {"file", decoder_ ? "an audio file: path=FILE [loop=true] (WAV built in; others through FFmpeg)"
+                        : "a WAV file: path=FILE [loop=true]"}};
 #if defined(HUYSYNC_POSIX_SOURCES)
   k.push_back({"pipe", "raw PCM from a pipe or standard input"});
   k.push_back({"network", "raw PCM from a paired sender over TCP"});
 #endif
   if (capture_) k.push_back({"capture", "a capture device (line-in)"});
-  if (loopback_) k.push_back({"loopback", "system audio"});
+  if (loopback_)
+    k.push_back({"loopback", "system audio: what other applications play into the HuygenSync output"});
   return k;
 }
 
@@ -64,13 +77,12 @@ Made DefaultSourceFactory::create(std::string_view kind, const api::Json& params
   }
   if (kind == "file") {
     const auto path = r.string("path", 4096);
+    const auto loop = r.boolean("loop", false);
     if (auto s = r.finish(); !s) return s.error();
-    std::filesystem::path p(*path);
-    auto ext = p.extension().string();
-    for (auto& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    if (ext == ".wav") return upcast(WavSource::open(p));
-    if (decoder_) return decoder_(*path);
-    return Error{ErrorCode::kUnsupported, "only WAV files are supported in this build"};
+    auto first = open_file(*path, decoder_);
+    if (!first || !loop.value_or(false)) return first;
+    return std::unique_ptr<source::AudioSource>(std::make_unique<LoopSource>(
+        std::move(first).value(), [p = *path, d = decoder_] { return open_file(p, d); }));
   }
 #if defined(HUYSYNC_POSIX_SOURCES)
   if (kind == "pipe") {

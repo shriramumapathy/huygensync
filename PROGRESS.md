@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** REDESIGN built, waiting for the owner's hardware run. The daemon owns its outputs (BlueALSA +
-ALSA `hw:`), PipeWire is an input only. Redesign steps 0 and 2-6 are done and tested against fakes; steps 1
-and 7 (measure and verify on real speakers) need the owner and are written out under "Needs a human".
-Nothing in the redesign has run on a real desktop, a real BlueALSA or a real speaker.
+**Status:** REDESIGN built; first hardware runs by the owner under way (2026-11-14). Seen on real hardware:
+takeover of the desktop, stereo BlueALSA and wired outputs opening and playing. Not yet seen on real
+hardware: stable lock with three outputs (the fix below is tested against the fake only), a successful
+acoustic calibration, release after a kill, the M0 measurement log, the loopback (system audio) source.
 **Model:** claude-fable-5-2 for the redesign (the fourteen phases were built on claude-opus-5-5)
-**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 218/218 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 222/222 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -252,6 +252,21 @@ reservation), `ownership_17` (`--release` with no record), and the scripted `huy
 Commits: `76b37d4` (step 0), `4000bb3` (steps 2-4), steps 5-6 in the commit after it (see git log).
 
 ## Decisions
+- second hardware run (2026-11-14): with three outputs every output flapped locked/degraded (wired output
+  28 resyncs, trims at +/-5000 ppm, group latency moving 480-830 ms). Cause: a BlueALSA PCM reports its
+  codec and transport delay with milliseconds of noise; the output thread took it as sync error and the
+  engine adopted every change over 5 ms into the group latency. Fix: the output thread averages the fixed
+  delay (about 1 s; a step over 20 ms is followed at once) and the engine re-adopts it only past 20 ms.
+  Regression test `hw_run_01_noisy_bluetooth_delay_does_not_move_the_group`. Tested against the fake only;
+  the owner had not yet rerun on speakers when this was written.
+- `huysyncctl ... --wait` gave up after one reply timeout (10 s) without a job event, so a long calibration
+  failed in the CLI while the daemon was still working (seen once in the gate under load, tsan). It now
+  asks the daemon for its status on a quiet timeout and keeps waiting while it answers. Test added to the
+  daemon integration test (fails without the fix).
+- file sources take `loop=true` (owner's request): `LoopSource` reopens the file at each end, because
+  `AudioSource` has no rewind; chosen over adding a seek to the interface (smaller, works for every decoder).
+- system audio is the existing `loopback` source (the "HuygenSync" PipeWire sink); not yet run on the
+  owner's desktop under takeover.
 - first hardware run (2026-11-14, owner's laptop): takeover succeeded on the real desktop (card 0, WirePlumber
   Bluetooth monitor, bluealsa.service, two earbuds). Two bugs found and fixed, fixes covered by unit tests only,
   not yet re-run on speakers: (1) ALSA output refused mono devices; the owner's BlueALSA override forces mono;
@@ -413,6 +428,9 @@ Commits: `76b37d4` (step 0), `4000bb3` (steps 2-4), steps 5-6 in the commit afte
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- owner's decision: the sound card's mixer. After takeover the owned card's `Master` and `Speaker` switches
+  were found muted and the microphone gain back at maximum (calibration: "the recording is clipped"), on
+  every daemon start. Setting the mixer is not in the allowed takeover actions; asked 2026-11-14.
 - **Redesign steps 1 and 7: the first run on real speakers.** Exact commands, in order, with what to expect
   and how to undo the takeover by hand: `docs/HANDOVER.md`, "The first things to try". In short: log out and
   in (for the `audio` group), make sure the polkit rule is installed

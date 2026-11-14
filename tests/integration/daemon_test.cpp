@@ -161,6 +161,12 @@ TEST_CASE("a scripted session drives the daemon through huysyncctl", "[integrati
   INFO(r.out << r.err);
   REQUIRE(r.code == 0);
   REQUIRE(r.out.find("calibration succeeded") != std::string::npos);
+  // A job that outlasts the reply timeout is still waited for (found under load: the wait gave up after
+  // one quiet timeout although the daemon was working).
+  r = d.ctl({"--timeout", "1", "calibrate", "--wait"}, 120s);
+  INFO(r.out << r.err);
+  REQUIRE(r.code == 0);
+  REQUIRE(r.out.find("calibration succeeded") != std::string::npos);
   r = d.ctl({"--json", "group", "list"});
   REQUIRE(r.out.find("\"latency_source\":\"acoustic\"") != std::string::npos);
   REQUIRE(d.ctl({"profile", "save", "Living room"}).code == 0);

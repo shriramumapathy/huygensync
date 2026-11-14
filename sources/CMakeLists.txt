@@ -1,4 +1,4 @@
-set(HUYSYNC_SOURCES_SRC wav.cpp network_protocol.cpp tone_source.cpp capture_source.cpp default_source_factory.cpp)
+set(HUYSYNC_SOURCES_SRC wav.cpp network_protocol.cpp tone_source.cpp capture_source.cpp loop_source.cpp default_source_factory.cpp)
 if(UNIX)
   list(APPEND HUYSYNC_SOURCES_SRC pipe_source.cpp network_source.cpp)
 endif()

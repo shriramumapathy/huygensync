@@ -183,7 +183,11 @@ device::TimingSnapshot FakeOutput::timing() {
   s.frames_written = written_;
   // The graph delay sits after the buffer; like PipeWire, never report more queued than written.
   const std::int64_t fillable = written_ - reported;
-  const auto graph = static_cast<std::int64_t>(std::llround(to_seconds(config_.graph_delay) * rate_));
+  auto graph = static_cast<std::int64_t>(std::llround(to_seconds(config_.graph_delay) * rate_));
+  if (config_.graph_delay_jitter > Duration{0}) {
+    const double noise = (unit_(rng_) * 2.0 - 1.0) * to_seconds(config_.graph_delay_jitter);
+    graph = std::max<std::int64_t>(graph + static_cast<std::int64_t>(std::llround(noise * rate_)), 0);
+  }
   s.frames_queued = std::min(fillable + graph, written_);
   s.frames_fixed = s.frames_queued - std::min(fillable, s.frames_queued);
   const double jitter = (unit_(rng_) * 2.0 - 1.0) * to_seconds(config_.timestamp_jitter);

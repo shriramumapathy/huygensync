@@ -42,6 +42,9 @@ struct FakeOutputConfig {
   // Like a sound server's graph: reported in frames_queued and frames_fixed, cannot be filled, and really
   // delays the sound.
   Duration graph_delay{0};
+  // Noise in the reported graph delay only (uniform, +/- this much per timing() call); the sound is not
+  // moved. A Bluetooth PCM reports its codec and transport delay this coarsely.
+  Duration graph_delay_jitter{0};
   Duration wake_jitter{0};
   Duration timestamp_jitter{0};
   std::int64_t pointer_granularity = 1;

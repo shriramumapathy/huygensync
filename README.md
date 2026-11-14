@@ -123,7 +123,8 @@ huysyncctl ownership                       # what it holds, and anything it coul
 huysyncctl devices                         # every output it can play on
 huysyncctl scan on                         # look for Bluetooth speakers; then: pair / connect ADDRESS
 huysyncctl group add <device-id>           # choose the outputs (repeat)
-huysyncctl source select loopback          # or: file path=..., pipe ..., network token=..., tone
+huysyncctl source select loopback          # system audio: play into the "HuygenSync" output
+huysyncctl source select file path=/music/song.mp3 loop=true   # or: pipe ..., network token=..., tone
 huysyncctl calibrate --wait                # measure and align with the laptop microphone
 huysyncctl top                             # live view
 huysyncctl shutdown                        # stop; the desktop gets its outputs back

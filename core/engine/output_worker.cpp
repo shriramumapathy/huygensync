@@ -47,6 +47,7 @@ Status OutputWorker::open() {
       std::min(duration_to_frames(config_.buffer_target, format_.rate).count(), format_.buffer_size.count());
   channel_->device_rate.store(format_.rate.hz(), std::memory_order_relaxed);
   chain_->set_params(channel_->params.current());
+  fixed_avg_ = -1.0;
   needs_position_ = true;
   playing_ = false;
   xruns_ = 0;
@@ -168,8 +169,9 @@ bool OutputWorker::step(Duration wait_timeout) {
   }
   last_progress_ = now;
 
-  const device::TimingSnapshot snap = device_.timing();
+  device::TimingSnapshot snap = device_.timing();
   if (!snap.valid) return true;
+  smooth_fixed_delay(snap);
   if (snap.xruns != xruns_) {
     xruns_ = snap.xruns;
     dll_->reset();
@@ -222,6 +224,21 @@ bool OutputWorker::step(Duration wait_timeout) {
   }
   publish(snap, snap.frames_written + accepted, snap.frames_queued + accepted);
   return true;
+}
+
+// A device reports the delay behind its buffer (codec, transport) coarsely: a Bluetooth PCM's value jumps
+// by milliseconds from one wake to the next while the sound does not. Taken as it comes, that noise reads
+// as sync error and causes resyncs. The buffer fill is exact, so only the fixed part is averaged; a change
+// larger than any noise (the stream starting, a codec switch) is followed at once. HUYSYNC_RT
+void OutputWorker::smooth_fixed_delay(device::TimingSnapshot& snap) noexcept {
+  const std::int64_t fixed = std::clamp<std::int64_t>(snap.frames_fixed, 0, snap.frames_queued);
+  const std::int64_t fillable = snap.frames_queued - fixed;
+  const auto raw = static_cast<double>(fixed);
+  const double step = to_seconds(kFixedStep) * format_.rate.as_double();
+  const bool jump = fixed_avg_ < 0.0 || std::abs(raw - fixed_avg_) > step;
+  fixed_avg_ = jump ? raw : fixed_avg_ + kFixedSmoothing * (raw - fixed_avg_);
+  snap.frames_fixed = static_cast<std::int64_t>(std::llround(fixed_avg_));
+  snap.frames_queued = fillable + snap.frames_fixed;
 }
 
 // How many frames bring the fillable part of the queue up to the target. HUYSYNC_RT

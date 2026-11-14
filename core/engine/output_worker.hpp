@@ -60,6 +60,7 @@ class OutputWorker {
   void apply_seek(double frames) noexcept;
   [[nodiscard]] double next_timeline_position() noexcept;
   void publish(const device::TimingSnapshot& snap, std::int64_t written, std::int64_t queued) noexcept;
+  void smooth_fixed_delay(device::TimingSnapshot& snap) noexcept;
   // Adds the active probe to `block`, whose first frame carries timeline position p0. HUYSYNC_RT
   void mix_probe(std::span<float> block, double p0, double ratio) noexcept;
 
@@ -81,6 +82,9 @@ class OutputWorker {
   bool needs_position_ = true;
   bool playing_ = false;
   std::uint64_t xruns_ = 0;
+  static constexpr double kFixedSmoothing = 0.01;  // per wake: about a second at a 10 ms period
+  static constexpr Duration kFixedStep = std::chrono::milliseconds(20);
+  double fixed_avg_ = -1.0;  // frames; < 0: no sample since open
   std::uint64_t seek_ack_ = 0;
   ProbeCommand probe_{};
   std::uint64_t probe_done_ = 0;

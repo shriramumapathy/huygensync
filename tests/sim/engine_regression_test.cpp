@@ -119,3 +119,38 @@ TEST_CASE("rt_spin_01_graph_delay_larger_than_the_buffer_target", "[sim][regress
   REQUIRE(stats.samples > 90);
   REQUIRE(stats.worst < 2.0);
 }
+
+TEST_CASE("hw_run_01_noisy_bluetooth_delay_does_not_move_the_group", "[sim][regression]") {
+  // Found on real speakers (2026-11-14): a BlueALSA PCM reports its codec and transport delay with several
+  // milliseconds of noise. The engine adopted every change over 5 ms into the group latency, so the whole
+  // group, the wired output included, was re-timed and resynced several times a second (28 resyncs on the
+  // laptop's own sound card) and every output flapped between locked and degraded.
+  SimRig rig;
+  auto bt_cfg = jittery("bt", 48000, 0, 30, 1);
+  bt_cfg.graph_delay = 200ms;
+  bt_cfg.graph_delay_jitter = 8ms;
+  rig.add(bt_cfg);
+  rig.add(jittery("wired", 48000, 0, 30, 2));
+  rig.ramp_source();
+  rig.start();
+  rig.run_for(10s);
+  const auto group = rig.engine().status().group_latency;
+  const auto wired_resyncs = rig.engine().output(DeviceId{"wired"})->resyncs;
+  const auto bt_resyncs = rig.engine().output(DeviceId{"bt"})->resyncs;
+  SkewStats stats;
+  bool wired_stayed_locked = true;
+  rig.run_for(30s, [&] {
+    if (rig.clock().now().time_since_epoch() % 100ms != 0ms) return;
+    stats.add(rig.skew_now());
+    wired_stayed_locked &= rig.engine().output(DeviceId{"wired"})->state == engine::OutputState::kLocked;
+  });
+  const auto bs = rig.engine().output(DeviceId{"bt"});
+  INFO("worst skew " << stats.worst << " bt err " << bs->sync_error_ms << " trim " << bs->trim_ppm << " rs "
+                     << bs->resyncs);
+  REQUIRE(rig.engine().status().group_latency == group);
+  REQUIRE(rig.engine().output(DeviceId{"wired"})->resyncs == wired_resyncs);
+  REQUIRE(wired_stayed_locked);
+  REQUIRE(bs->resyncs == bt_resyncs);
+  REQUIRE(bs->state == engine::OutputState::kLocked);
+  REQUIRE(stats.worst < 2.0);
+}

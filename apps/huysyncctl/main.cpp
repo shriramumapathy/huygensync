@@ -87,6 +87,11 @@ int wait_for_job(Session& s, const Json& start, const ctl::GlobalOptions& g) {
   const auto job = start["result"]["job"];
   for (;;) {
     auto ev = s.next_notification(from_seconds(g.timeout_s));
+    if (!ev && ev.error().code == ErrorCode::kTimeout) {
+      // A job may run for longer than one reply timeout without an event (a calibration of several
+      // speakers): that is not a failure as long as the daemon still answers.
+      if (auto alive = s.call("status", Json::object()); alive) continue;
+    }
     if (!ev) {
       std::fprintf(stderr, "error: %s while waiting for job %s\n", ev.error().describe().c_str(),
                    job.dump().c_str());

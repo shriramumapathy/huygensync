@@ -45,7 +45,7 @@ huysync_test(unit_calibration LABEL unit
   SOURCES calibration/analyzer_test.cpp
   LINKS huysync_calibration)
 huysync_test(unit_sources LABEL unit
-  SOURCES sources/wav_test.cpp sources/network_protocol_test.cpp
+  SOURCES sources/wav_test.cpp sources/loop_source_test.cpp sources/network_protocol_test.cpp
   LINKS huysync_sources)
 if(HUYSYNC_HAVE_ALSA)
   huysync_test(unit_backend_alsa LABEL unit

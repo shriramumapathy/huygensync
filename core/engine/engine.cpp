@@ -43,7 +43,9 @@ using detail::OutputChannel;
 using detail::OutputWorker;
 using detail::ScheduleState;
 
-constexpr std::chrono::milliseconds kFixedDelayHysteresis{5};
+// Every change of the schedule moves the whole group, and the group latency only has to cover an output's
+// fixed delay, not match it: the (already averaged) value is adopted again only once it has moved this far.
+constexpr std::chrono::milliseconds kFixedDelayHysteresis{20};
 
 // One output: its device, its worker and its thread. Destruction order matters: the thread is declared
 // last so it is stopped and joined first (finding 9), before the worker and device go away.
@@ -371,13 +373,14 @@ class Engine::Impl {
     return v;
   }
 
-  // Adopts a changed fixed delay into the schedule. The hysteresis keeps small graph changes (a new
-  // quantum) from moving the whole group.
+  // Adopts a changed fixed delay into the schedule. Found on real Bluetooth speakers: following the
+  // reported value closely moved the whole group several times a second.
   void track_fixed_delays_locked() {
     bool changed = false;
+    const auto limit = std::chrono::duration_cast<Duration>(kFixedDelayHysteresis).count();
     for (auto& [id, out] : outputs_) {
       const std::int64_t live = out->channel->fixed_delay_ns.load(std::memory_order_relaxed);
-      if (std::abs(live - out->fixed_delay_used_ns) > kFixedDelayHysteresis.count()) {
+      if (std::abs(live - out->fixed_delay_used_ns) > limit) {
         out->fixed_delay_used_ns = live;
         changed = true;
       }

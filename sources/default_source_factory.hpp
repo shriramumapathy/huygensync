@@ -1,7 +1,7 @@
 // DefaultSourceFactory: every built-in source kind, created from validated API parameters.
 //   tone      {frequency?, amplitude?}
 //   silence   {}
-//   file      {path}                       WAV built in; other formats through the injected decoder
+//   file      {path, loop?=false}          WAV built in; other formats through the injected decoder
 //   pipe      {path?="-", rate, channels, format, clock="live"|"pulled"}
 //   network   {token (64 hex), rate, channels, format, port?=0, bind?="127.0.0.1", allow_remote?=false}
 //   capture   {}                           the injected capture factory (line-in)
