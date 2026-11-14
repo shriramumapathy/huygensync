@@ -237,6 +237,15 @@ Silences one output, or lets it play again.
 | `id` | device_id | yes | 1 to 128 printable characters |  |
 | `muted` | boolean | yes |  |  |
 
+### `output.set_balance`
+
+Turns one side of an output down: -1 left only, 0 centre, 1 right only.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `balance` | number | yes | -1 to 1 |  |
+
 ### `output.set_eq`
 
 Replaces one output's equaliser. An empty list switches it off.
@@ -268,9 +277,30 @@ States one output's own delay, as a manual measurement; it is saved for the devi
 | `id` | device_id | yes | 1 to 128 printable characters |  |
 | `latency_ms` | number | yes | 0 to 2000 |  |
 
+### `output.set_matrix`
+
+How much of the source's left and right one output plays on each of its sides: left = ll*L + lr*R, right = rl*L + rr*R.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `ll` | number | yes | -1 to 1 |  |
+| `lr` | number | yes | -1 to 1 |  |
+| `rl` | number | yes | -1 to 1 |  |
+| `rr` | number | yes | -1 to 1 |  |
+
+### `output.set_polarity`
+
+Flips the sign of what one output plays, for a speaker wired or placed out of phase.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `inverted` | boolean | yes |  |  |
+
 ### `output.set_route`
 
-Which of the source's channels one output plays.
+Which of the source's channels one output plays, by name: a preset of the matrix.
 
 | Parameter | Type | Required | Allowed | Notes |
 | --- | --- | --- | --- | --- |
@@ -285,6 +315,15 @@ A correction added to one output's delay, set by ear. Kept apart from the measur
 | --- | --- | --- | --- | --- |
 | `id` | device_id | yes | 1 to 128 printable characters |  |
 | `trim_ms` | number | yes | -500 to 500 |  |
+
+### `output.solo`
+
+While any output is soloed, only the soloed ones play.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `solo` | boolean | yes |  |  |
 
 ### `ownership.get`
 
@@ -332,6 +371,7 @@ Starts (or changes the rate of) this client's telemetry notifications.
 | Parameter | Type | Required | Allowed | Notes |
 | --- | --- | --- | --- | --- |
 | `rate_hz` | number | yes | 0.1 to 20 |  |
+| `spectrum` | boolean | no |  | true: each output's spectrum is included; absent: false |
 
 ### `telemetry.unsubscribe`
 

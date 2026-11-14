@@ -1,0 +1,53 @@
+// The small drawn pieces of 'huysyncctl ui': level meters, sliders, a spectrum, a sparkline. Each is a pure
+// function from numbers to an FTXUI element or a string.
+// Thread-safety: none needed; no state. Not real-time safe.
+#pragma once
+
+#include <deque>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <ftxui/dom/elements.hpp>
+#include <ftxui/screen/color.hpp>
+
+namespace huysync::ctl {
+
+// The colours of the interface. Without colour every one is the terminal's own foreground.
+struct Palette {
+  explicit Palette(bool color);
+  ftxui::Color accent;
+  ftxui::Color lag;
+  ftxui::Color good;
+  ftxui::Color warn;
+  ftxui::Color bad;
+  ftxui::Color dim;
+  ftxui::Color faint;
+  ftxui::Color low;  // the quiet part of a spectrum
+};
+
+inline constexpr double kMeterFloorDb = -60.0;
+inline constexpr double kSpectrumFloorDb = -80.0;
+
+std::string fixed(double value, int decimals);
+// "-12.3 dB", or "-inf dB" at or below `silent_db`.
+std::string db_text(double db, double silent_db = kMeterFloorDb);
+// Device names and ids come from outside: control characters never reach the terminal.
+std::string clean(std::string_view text);
+// `text` cut to `width` cells with an ellipsis; every glyph drawn here is one cell wide.
+std::string clip(std::string_view text, std::size_t width);
+// The newest `width` values as bars; `full_scale` is the magnitude that fills a cell.
+std::string sparkline(const std::deque<double>& history, std::size_t width, double full_scale);
+
+// A level from kMeterFloorDb to 0 dBFS, green, yellow and red by height, with a mark at `hold_db`.
+ftxui::Element meter_bar(double level_db, double hold_db, int width, const Palette& p);
+// A knob at `fraction` (0..1) of a track, the part before it filled.
+ftxui::Element slider(double fraction, int width, ftxui::Color fill, const Palette& p);
+// A knob at `value` (-1..1) of a track with its centre marked, filled from the centre to the knob.
+ftxui::Element centre_slider(double value, int width, ftxui::Color fill, const Palette& p);
+// One bar per band from kSpectrumFloorDb to 0 dB, `height` rows and `bar` cells wide with a gap after it,
+// with a frequency scale under it when `hz` has the bands' centres.
+ftxui::Element spectrum(const std::vector<double>& db, const std::vector<double>& hz, int height, int bar,
+                        const Palette& p);
+
+}  // namespace huysync::ctl

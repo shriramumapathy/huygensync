@@ -4,9 +4,11 @@
 #include <string>
 #include <vector>
 
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <spawn.h>
+#include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -57,6 +59,39 @@ Child spawn(const std::vector<std::string>& argv) {
   ::close(e[1]);
   c.out = o[0];
   c.err = e[0];
+  return c;
+}
+
+// `argv` with a pseudo-terminal of `cols` x `rows` as its stdin, stdout and stderr. `out` of the result is
+// the terminal's other end: what the program draws is read from it and keys are written to it.
+Child spawn_on_terminal(const std::vector<std::string>& argv, unsigned short cols, unsigned short rows) {
+  const int master = ::posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
+  REQUIRE(master >= 0);
+  REQUIRE(::grantpt(master) == 0);
+  REQUIRE(::unlockpt(master) == 0);
+  char name[128];
+  REQUIRE(::ptsname_r(master, name, sizeof(name)) == 0);
+  const winsize size{rows, cols, 0, 0};
+  REQUIRE(::ioctl(master, TIOCSWINSZ, &size) == 0);
+  posix_spawn_file_actions_t fa;
+  posix_spawn_file_actions_init(&fa);
+  for (const int fd : {0, 1, 2}) posix_spawn_file_actions_addopen(&fa, fd, name, O_RDWR, 0);
+  std::vector<char*> args;
+  for (const auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
+  args.push_back(nullptr);
+  std::vector<std::string> env_s{"TERM=xterm-256color"};
+  for (char** e = environ; *e != nullptr; ++e) {
+    const std::string_view v(*e);
+    if (!v.starts_with("LD_LIBRARY_PATH=") && !v.starts_with("TERM=") && !v.starts_with("NO_COLOR="))
+      env_s.emplace_back(v);
+  }
+  std::vector<char*> env;
+  for (auto& v : env_s) env.push_back(v.data());
+  env.push_back(nullptr);
+  Child c;
+  REQUIRE(posix_spawn(&c.pid, args[0], &fa, nullptr, args.data(), env.data()) == 0);
+  posix_spawn_file_actions_destroy(&fa);
+  c.out = master;
   return c;
 }
 
@@ -263,6 +298,122 @@ TEST_CASE("SIGTERM leads to a clean, joined shutdown", "[integration][daemon]") 
   REQUIRE(d.log().find("signal received") != std::string::npos);
   REQUIRE(d.log().find("huysyncd stopped") != std::string::npos);
   REQUIRE_FALSE(std::filesystem::exists(d.socket()));
+}
+
+// The settings of one output in the daemon's state, as text: from its id to the end of its object.
+std::string output_state(DaemonFixture& d, const std::string& id) {
+  const auto r = d.ctl({"--json", "state"});
+  REQUIRE(r.code == 0);
+  const auto from = r.out.find("\"" + id + "\":{");
+  REQUIRE(from != std::string::npos);
+  return r.out.substr(from, r.out.find("\"trim_ms\"", from) - from);
+}
+
+// 'huysyncctl ui' on a pseudo-terminal, with the fake daemon behind it.
+class UiSession {
+ public:
+  explicit UiSession(DaemonFixture& d) : d_(d) {
+    ui_ = spawn_on_terminal({HUYSYNCCTL, "--socket", d.socket(), "ui"}, 110, 30);
+    screen_ = read_all(ui_.out, 20s, "LEVEL");  // the table of outputs: the first frame with telemetry in it
+  }
+  ~UiSession() {
+    if (ui_.pid > 0) {
+      ::kill(ui_.pid, SIGKILL);
+      wait_exit(ui_.pid);
+    }
+    ::close(ui_.out);
+  }
+  void type(std::string_view keys) {
+    REQUIRE(::write(ui_.out, keys.data(), keys.size()) == static_cast<ssize_t>(keys.size()));
+  }
+  // Waits until the daemon's state of `id` holds `text`. The terminal is read meanwhile: a program whose
+  // output nobody reads stops.
+  bool reaches(const std::string& id, const std::string& text) {
+    const auto deadline = std::chrono::steady_clock::now() + 20s;
+    while (std::chrono::steady_clock::now() < deadline) {
+      if (output_state(d_, id).find(text) != std::string::npos) return true;
+      screen_ += read_all(ui_.out, 100ms);
+    }
+    return false;
+  }
+  int finish() {
+    screen_ += read_all(ui_.out, 20s);  // until the terminal closes
+    const int code = wait_exit(ui_.pid);
+    ui_.pid = -1;
+    return code;
+  }
+  void signal(int sig) const { ::kill(ui_.pid, sig); }
+  const std::string& screen() const { return screen_; }
+
+ private:
+  DaemonFixture& d_;
+  Child ui_;
+  std::string screen_;
+};
+
+TEST_CASE("ui_19_keys_typed_into_a_terminal_change_the_daemon_and_quitting_puts_the_terminal_back",
+          "[integration][daemon][ui]") {
+  DaemonFixture d;
+  for (const char* id : {"fake-0", "fake-1"}) REQUIRE(d.ctl({"group", "add", id, "120"}).code == 0);
+  UiSession ui(d);
+  REQUIRE(ui.screen().find("LEVEL") != std::string::npos);
+  REQUIRE(ui.screen().find("\x1b[?1049h") != std::string::npos);  // on the alternate screen
+  ui.type("\x1bOQ");                                              // F2: Mixer
+  ui.type("hhh");                                                 // the first output 3 dB down
+  REQUIRE(ui.reaches("fake-0", "\"gain\":0.70794"));
+  ui.type("j");
+  ui.type("m");
+  REQUIRE(ui.reaches("fake-1", "\"muted\":true"));
+  ui.type("s");
+  REQUIRE(ui.reaches("fake-1", "\"solo\":true"));
+  ui.type("b");
+  ui.type("L");  // balance five steps to the right
+  REQUIRE(ui.reaches("fake-1", "\"balance\":0.25"));
+  ui.type("x");
+  ui.type("x");
+  ui.type("L");  // a quarter of the source's right into its left
+  REQUIRE(ui.reaches("fake-1", "\"lr\":0.25"));
+  REQUIRE(ui.reaches("fake-1", "\"route\":\"custom\""));
+  ui.type("i");
+  REQUIRE(ui.reaches("fake-1", "\"inverted\":true"));
+  ui.type("\x1b[13~");  // F3: Tune
+  ui.type("\x1b[C");    // the lag of the selected output one step (25 ms) up
+  REQUIRE(ui.reaches("fake-1", "\"latency_ms\":145.0"));
+  ui.type("]");
+  ui.type("q");
+  REQUIRE(ui.finish() == 0);
+  REQUIRE(ui.screen().find("\x1b[?1049l") != std::string::npos);  // back on the normal screen
+  // The solo was an aid of the screen and ended with it; the settings stay.
+  const std::string after = output_state(d, "fake-1");
+  REQUIRE(after.find("\"solo\":false") != std::string::npos);
+  REQUIRE(after.find("\"muted\":true") != std::string::npos);
+  REQUIRE(after.find("\"inverted\":true") != std::string::npos);
+  REQUIRE(d.ctl({"--json", "state"}).out.find("\"volume\":1.12201") != std::string::npos);  // +1 dB
+}
+
+TEST_CASE("ui_20_a_signal_or_a_closed_terminal_ends_the_interface_in_order", "[integration][daemon][ui]") {
+  DaemonFixture d;
+  for (const char* id : {"fake-0", "fake-1"}) REQUIRE(d.ctl({"group", "add", id, "120"}).code == 0);
+  for (const int sig : {SIGHUP, SIGTERM, SIGINT, SIGQUIT}) {
+    UiSession ui(d);
+    ui.type("s");
+    REQUIRE(ui.reaches("fake-0", "\"solo\":true"));
+    ui.signal(sig);
+    INFO("signal " << sig);
+    REQUIRE(ui.finish() == 0);
+    REQUIRE(ui.screen().find("\x1b[?1049l") != std::string::npos);
+    REQUIRE(output_state(d, "fake-0").find("\"solo\":false") != std::string::npos);
+  }
+  // Without a terminal there is nothing to draw on.
+  const auto r = d.ctl({"ui"});
+  REQUIRE(r.code == 2);
+  REQUIRE(r.err.find("needs a terminal") != std::string::npos);
+  // The daemon going away is said, on a terminal that is back to normal.
+  UiSession ui(d);
+  REQUIRE(d.ctl({"shutdown"}).code == 0);
+  REQUIRE(ui.finish() == 3);
+  REQUIRE(ui.screen().find("\x1b[?1049l") != std::string::npos);
+  REQUIRE(d.wait_for_exit() == 0);
 }
 
 TEST_CASE("huysyncctl reports usage errors and an absent daemon", "[integration][daemon]") {

@@ -1,5 +1,5 @@
 // OutputChain: the fixed per-output processing order
-//   route -> EQ -> gain -> limiter   (at the timeline rate, on frames as they are pulled)
+//   matrix -> EQ -> gain -> limiter -> meter   (at the timeline rate, on frames as they are pulled)
 //   -> resampler                     (drift correction and rate conversion to the device)
 //   -> dither                        (to the device's bit depth)
 // Contract: render() produces exactly the requested number of device frames, pulling as many timeline
@@ -16,6 +16,8 @@
 #include <vector>
 
 #include "huysync/dsp/biquad_eq.hpp"
+#include "huysync/dsp/meter.hpp"
+#include "huysync/dsp/mix_matrix.hpp"
 #include "huysync/dsp/processors.hpp"
 #include "huysync/dsp/resampler.hpp"
 
@@ -39,11 +41,15 @@ struct ChainConfig {
 
 // Everything the control side can change while playing. Fixed size: it travels through a Mailbox.
 struct ChainParams {
-  RouteMode route = RouteMode::kStereo;
+  MixSettings mix{};
   float gain = 1.0F;         // linear, already range-checked by the API
-  float master_gain = 1.0F;  // group volume
+  float master_gain = 1.0F;  // group volume; set by the engine
   bool muted = false;
+  bool solo = false;
+  bool solo_active = false;  // some output of the group is soloed; set by the engine
   EqSettings eq{};
+  // Muted, or left out because another output is soloed.
+  [[nodiscard]] bool silent() const noexcept { return muted || (solo_active && !solo); }
   bool operator==(const ChainParams&) const noexcept = default;
 };
 
@@ -66,15 +72,17 @@ class OutputChain {
   // Timeline frames pulled from the fetcher since the last reset.
   [[nodiscard]] std::int64_t frames_fetched() const noexcept { return fetched_; }
   [[nodiscard]] const ChainParams& params() const noexcept { return params_; }
+  [[nodiscard]] const Meter& meter() const noexcept { return meter_; }
 
  private:
   ChainConfig config_;
   double nominal_ratio_;
   std::unique_ptr<Resampler> resampler_;
-  Router router_;
+  MixMatrix mix_;
   BiquadEq eq_;
   GainRamp gain_;
   SoftLimiter limiter_;
+  Meter meter_;
   Dither dither_;
   ChainParams params_{};
   std::vector<float> scratch_;  // timeline frames on their way into the resampler

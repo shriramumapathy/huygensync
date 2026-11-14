@@ -1,6 +1,6 @@
-// Per-output processing stages that run at the timeline rate, before the resampler: routing, gain with a
-// ramp, and a soft limiter; plus TPDF dither after the resampler.
-// Contract: every parameter change is click-free: gain ramps over 20 ms, routing changes crossfade.
+// Per-output processing stages that run at the timeline rate, before the resampler: gain with a ramp and a
+// soft limiter; plus TPDF dither after the resampler. Routing is in mix_matrix.hpp.
+// Contract: every parameter change is click-free: gain ramps over 20 ms.
 // Thread-safety: not thread-safe; owned by one output thread. Real-time safe: no allocation after
 // construction, no locks, no I/O.
 #pragma once
@@ -12,26 +12,12 @@
 
 namespace huysync::dsp {
 
+// The named routes. Each is a preset of the mix matrix: kLeft/kRight play one channel on both sides (one
+// half of a stereo pair), kMono plays (L+R)/2 on both.
 enum class RouteMode : std::uint8_t { kStereo, kLeft, kRight, kMono };
 
 std::string_view to_string(RouteMode m) noexcept;
 std::optional<RouteMode> route_mode_from_string(std::string_view s) noexcept;
-
-// Stereo in, stereo out. kLeft/kRight play one channel on both outputs (one half of a stereo pair);
-// kMono plays (L+R)/2 on both.
-class Router {
- public:
-  explicit Router(double rate = 48000.0, double crossfade_ms = 10.0) noexcept;
-  void set_mode(RouteMode m) noexcept;  // HUYSYNC_RT
-  [[nodiscard]] RouteMode mode() const noexcept { return target_; }
-  void process(std::span<float> stereo) noexcept;  // HUYSYNC_RT
-
- private:
-  RouteMode current_ = RouteMode::kStereo;
-  RouteMode target_ = RouteMode::kStereo;
-  std::uint32_t fade_len_;
-  std::uint32_t fade_pos_ = 0;
-};
 
 // Linear amplitude ramp to a target over a fixed time; a new target restarts the ramp from wherever the
 // gain is now, so changes never step.
@@ -58,7 +44,8 @@ class SoftLimiter {
  public:
   explicit SoftLimiter(float threshold = 0.89F) noexcept : threshold_(threshold) {}
   [[nodiscard]] float apply(float x) const noexcept;
-  void process(std::span<float> samples) const noexcept;  // HUYSYNC_RT
+  // Returns the smallest gain it applied (output over input); 1 when nothing was above the threshold.
+  float process(std::span<float> samples) const noexcept;  // HUYSYNC_RT
 
  private:
   float threshold_;

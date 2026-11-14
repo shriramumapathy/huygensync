@@ -144,7 +144,9 @@ function renderMembers(members) {
   const cards = members.map((m) => {
     const low = m.eq.find((b) => b.type === 'low_shelf')?.gain_db ?? 0;
     const high = m.eq.find((b) => b.type === 'high_shelf')?.gain_db ?? 0;
-    const route = el('select', {}, ...['stereo', 'left', 'right', 'mono'].map((r) => el('option', { value: r, selected: r === m.route }, r)));
+    // A matrix set elsewhere that is none of the presets is shown as "custom"; it cannot be chosen here.
+    const routes = ['stereo', 'left', 'right', 'mono'].concat(m.route === 'custom' ? ['custom'] : []);
+    const route = el('select', {}, ...routes.map((r) => el('option', { value: r, selected: r === m.route, disabled: r === 'custom' }, r)));
     route.addEventListener('change', () => act('output.set_route', { id: m.id, route: route.value }));
     const trim = el('input', { type: 'number', min: -500, max: 500, step: 0.5, value: m.trim_ms ?? 0 });
     trim.addEventListener('change', () => act('output.set_trim', { id: m.id, trim_ms: Number(trim.value) }));

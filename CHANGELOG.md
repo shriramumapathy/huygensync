@@ -40,6 +40,12 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   `period_ms`) to tune against. Run against the simulated daemon only.
 - Only one `huysyncd` can work on a state directory; a second one, or `--release` while a daemon runs,
   refuses with a clear message instead of interfering with the takeover.
+- Mixer: each output has a 2x2 matrix (how much of the source's left and right it plays on each side),
+  balance, polarity and solo; `stereo`, `left`, `right` and `mono` are presets of the matrix. Telemetry
+  carries peak and RMS levels, limiter gain reduction and, on request, a 24-band spectrum per output.
+  `huysyncctl output matrix|balance|polarity|solo`. Tested against simulated outputs only.
+- `huysyncctl ui`: a full-screen interface with Dashboard, Mixer and Tune screens, keyboard and mouse.
+  Tested in a pseudo-terminal against the simulated daemon only.
 - API: `state.get` returns everything that can be set, with a revision; every change, whoever made it, is
   announced as a `state` event carrying a JSON merge patch. `api.schema` returns every method's parameters
   and limits and every event type; requests are checked against those declarations before a handler runs.

@@ -4,33 +4,6 @@
 #include <cmath>
 
 namespace huysync::dsp {
-namespace {
-
-void route_frame(RouteMode m, float l, float r, float& out_l, float& out_r) noexcept {
-  switch (m) {
-    case RouteMode::kStereo:
-      out_l = l;
-      out_r = r;
-      return;
-    case RouteMode::kLeft:
-      out_l = l;
-      out_r = l;
-      return;
-    case RouteMode::kRight:
-      out_l = r;
-      out_r = r;
-      return;
-    case RouteMode::kMono: {
-      const float m2 = 0.5F * (l + r);
-      out_l = m2;
-      out_r = m2;
-      return;
-    }
-  }
-}
-
-}  // namespace
-
 std::string_view to_string(RouteMode m) noexcept {
   switch (m) {
     case RouteMode::kStereo:
@@ -50,39 +23,6 @@ std::optional<RouteMode> route_mode_from_string(std::string_view s) noexcept {
     if (to_string(m) == s) return m;
   }
   return std::nullopt;
-}
-
-Router::Router(double rate, double crossfade_ms) noexcept
-    : fade_len_(static_cast<std::uint32_t>(std::max(1.0, rate * crossfade_ms / 1000.0))) {}
-
-void Router::set_mode(RouteMode m) noexcept {
-  if (m == target_) return;
-  if (fade_pos_ > 0) current_ = target_;  // a change during a fade: finish the old fade at once
-  target_ = m;
-  fade_pos_ = current_ == target_ ? 0 : fade_len_;
-}
-
-void Router::process(std::span<float> stereo) noexcept {
-  const std::size_t frames = stereo.size() / 2;
-  for (std::size_t i = 0; i < frames; ++i) {
-    const float l = stereo[2 * i];
-    const float r = stereo[2 * i + 1];
-    float nl = 0.0F;
-    float nr = 0.0F;
-    route_frame(target_, l, r, nl, nr);
-    if (fade_pos_ > 0) {
-      float ol = 0.0F;
-      float orr = 0.0F;
-      route_frame(current_, l, r, ol, orr);
-      // Weight of the old mode; reaches 0 on the last fade frame, so a 1-frame fade is an instant switch.
-      const float a = static_cast<float>(fade_pos_ - 1) / static_cast<float>(fade_len_);
-      nl = a * ol + (1.0F - a) * nl;
-      nr = a * orr + (1.0F - a) * nr;
-      if (--fade_pos_ == 0) current_ = target_;
-    }
-    stereo[2 * i] = nl;
-    stereo[2 * i + 1] = nr;
-  }
 }
 
 GainRamp::GainRamp(double rate, double ramp_ms, float initial) noexcept
@@ -125,8 +65,15 @@ float SoftLimiter::apply(float x) const noexcept {
   return x < 0.0F ? -capped : capped;
 }
 
-void SoftLimiter::process(std::span<float> samples) const noexcept {
-  for (float& s : samples) s = apply(s);
+float SoftLimiter::process(std::span<float> samples) const noexcept {
+  float least = 1.0F;
+  for (float& s : samples) {
+    const float in = std::abs(s);
+    if (in <= threshold_) continue;  // untouched, bit-exact
+    s = apply(s);
+    least = std::min(least, std::abs(s) / in);
+  }
+  return std::isfinite(least) ? least : 0.0F;
 }
 
 Dither::Dither(int bits, std::uint32_t seed) noexcept : bits_(bits), state_(seed == 0 ? 1U : seed) {

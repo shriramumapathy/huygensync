@@ -89,22 +89,51 @@ Json ServerContext::calibrate_after_add(const DeviceId& added, bool explicit_lat
 }
 
 Json to_json(const engine::OutputStatus& o) {
-  return Json{{"id", o.id.str()},
-              {"name", o.name},
-              {"state", std::string(engine::to_string(o.state))},
-              {"sync_error_ms", o.sync_error_ms},
-              {"trim_ppm", o.trim_ppm},
-              {"queued_ms", o.queued_ms},
-              {"xruns", o.xruns},
-              {"resyncs", o.resyncs},
-              {"reconnects", o.reconnects},
-              {"latency_ms", to_ms(o.downstream_latency)},
-              {"rate", o.device_rate.hz()},
-              {"locked", o.dll_locked},
-              {"gain", o.params.gain},
-              {"muted", o.params.muted},
-              {"route", std::string(dsp::to_string(o.params.route))},
-              {"eq", eq_to_json(o.params.eq)}};
+  Json j{{"id", o.id.str()},
+         {"name", o.name},
+         {"state", std::string(engine::to_string(o.state))},
+         {"sync_error_ms", o.sync_error_ms},
+         {"trim_ppm", o.trim_ppm},
+         {"queued_ms", o.queued_ms},
+         {"xruns", o.xruns},
+         {"resyncs", o.resyncs},
+         {"reconnects", o.reconnects},
+         {"latency_ms", to_ms(o.downstream_latency)},
+         {"rate", o.device_rate.hz()},
+         {"locked", o.dll_locked},
+         {"gain", o.params.gain},
+         {"muted", o.params.muted},
+         {"solo", o.params.solo},
+         {"eq", eq_to_json(o.params.eq)},
+         {"meter",
+          {{"peak_db", {dsp::to_dbfs(o.meter.peak[0]), dsp::to_dbfs(o.meter.peak[1])}},
+           {"rms_db", {dsp::to_dbfs(o.meter.rms[0]), dsp::to_dbfs(o.meter.rms[1])}},
+           {"limiter_db", dsp::to_dbfs(o.meter.limiter_gain)}}}};
+  add_mix(j, o.params.mix);
+  return j;
+}
+
+std::string route_name(const dsp::MixSettings& mix) {
+  const auto r = dsp::route_of(mix);
+  return r ? std::string(dsp::to_string(*r)) : "custom";
+}
+
+Json matrix_to_json(const dsp::MixSettings& mix) {
+  return Json{{"ll", mix.ll}, {"lr", mix.lr}, {"rl", mix.rl}, {"rr", mix.rr}};
+}
+
+std::vector<ParamSpec> matrix_fields() {
+  const auto c = [](const char* name) {
+    return param::number(name, -dsp::kMaxMixCoefficient, dsp::kMaxMixCoefficient);
+  };
+  return {c("ll"), c("lr"), c("rl"), c("rr")};
+}
+
+void add_mix(Json& j, const dsp::MixSettings& mix) {
+  j["route"] = route_name(mix);
+  j["matrix"] = matrix_to_json(mix);
+  j["balance"] = mix.balance;
+  j["inverted"] = mix.inverted;
 }
 
 Json to_json(const engine::EngineStatus& s) {

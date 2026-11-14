@@ -24,40 +24,8 @@ double max_step(const std::vector<float>& s) {
   }
   return worst;
 }
+
 }  // namespace
-
-TEST_CASE("router modes", "[dsp]") {
-  Router r;
-  std::vector<float> s{0.2F, 0.6F};
-  r.process(s);
-  REQUIRE(s == std::vector<float>{0.2F, 0.6F});
-  REQUIRE(route_mode_from_string("mono") == RouteMode::kMono);
-  Router m(48000.0, 0.0);  // no fade
-  m.set_mode(RouteMode::kMono);
-  std::vector<float> a{0.2F, 0.6F};
-  m.process(a);
-  REQUIRE(std::abs(a[0] - 0.4F) < 1e-6F);
-  REQUIRE(a[0] == a[1]);
-  Router l(48000.0, 0.0);
-  l.set_mode(RouteMode::kRight);
-  std::vector<float> b{0.2F, 0.6F};
-  l.process(b);
-  REQUIRE(b == std::vector<float>{0.6F, 0.6F});
-}
-
-TEST_CASE("routing change crossfades instead of stepping", "[dsp]") {
-  Router r;
-  std::vector<float> s(2 * 2000);
-  for (std::size_t i = 0; i < 2000; ++i) {
-    s[2 * i] = 1.0F;
-    s[2 * i + 1] = -1.0F;
-  }
-  r.set_mode(RouteMode::kRight);
-  r.process(s);
-  REQUIRE(max_step(s) < 2.0 / 480.0 + 1e-6);  // a 2.0 swing spread over 10 ms
-  REQUIRE(s[0] > 0.99F);
-  REQUIRE(s[2 * 1999] == -1.0F);
-}
 
 TEST_CASE("unity gain path is bit-transparent", "[dsp]") {
   GainRamp g;

@@ -86,6 +86,7 @@ class OutputWorker {
   static constexpr Duration kFixedStep = std::chrono::milliseconds(20);
   double fixed_avg_ = -1.0;  // frames; < 0: no sample since open
   std::uint64_t seek_ack_ = 0;
+  dsp::ScopeBlock scope_{};  // filled and published by the output thread; too large for its stack
   ProbeCommand probe_{};
   std::uint64_t probe_done_ = 0;
   std::int64_t base_ = 0;  // timeline position of chain input index 0

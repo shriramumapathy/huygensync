@@ -69,6 +69,13 @@ std::vector<ParamSpec> eq_band_fields();
 Json to_json(const engine::OutputStatus& o);
 Json to_json(const engine::EngineStatus& s);
 Json eq_to_json(const dsp::EqSettings& eq);
+// "stereo", "left", "right" or "mono" when the matrix is that preset, otherwise "custom".
+std::string route_name(const dsp::MixSettings& mix);
+// {"ll", "lr", "rl", "rr"}: first letter the output's channel, second the source's.
+Json matrix_to_json(const dsp::MixSettings& mix);
+std::vector<ParamSpec> matrix_fields();
+// Adds what the mixer sets (route, matrix, balance, inverted) to an output's JSON.
+void add_mix(Json& j, const dsp::MixSettings& mix);
 Result<dsp::EqSettings> eq_from_json(const Json& bands);
 
 // Creates the device from whichever provider has it and adds it to the engine with latency + trim.

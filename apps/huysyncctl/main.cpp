@@ -20,6 +20,9 @@
 #include "terminal.hpp"
 #include "tune.hpp"
 #endif
+#if defined(HUYSYNC_HAVE_TUI)
+#include "ui_app.hpp"
+#endif
 
 namespace {
 
@@ -207,6 +210,30 @@ int tune(Session& s) {
 }
 #endif
 
+#if defined(HUYSYNC_HAVE_TUI)
+class SessionLink final : public ctl::UiLink {
+ public:
+  explicit SessionLink(Session& s) : s_(s) {}
+  Result<Json> call(const std::string& method, const Json& params) override {
+    return s_.call(method, params);
+  }
+  Result<Json> next_notification(Duration timeout) override { return s_.next_notification(timeout); }
+
+ private:
+  Session& s_;
+};
+
+int ui(Session& s) {
+  SessionLink link(s);
+  return ctl::run_ui(link, util::SystemClock());
+}
+#else
+int ui(Session&) {
+  std::fprintf(stderr, "huysyncctl: ui is not available in this build\n");
+  return 2;
+}
+#endif
+
 int diagnose(Session& s, const std::string& out) {
   Json bundle = Json::object();
   for (const char* m :
@@ -266,6 +293,7 @@ int main(int argc, char** argv) {
   Session s(std::move(client).value(), from_seconds(g->timeout_s));
   if (cmd->kind == ctl::Command::Kind::kTop) return top(s, cmd->out_file == "once");
   if (cmd->kind == ctl::Command::Kind::kTune) return tune(s);
+  if (cmd->kind == ctl::Command::Kind::kUi) return ui(s);
   if (cmd->kind == ctl::Command::Kind::kDiagnose) return diagnose(s, cmd->out_file);
 
   auto r = s.call(cmd->method, cmd->params);

@@ -1,0 +1,30 @@
+// Pieces shared by the screens of 'huysyncctl ui'. Not used outside the view.
+#pragma once
+
+#include <string>
+
+#include "ui_view.hpp"
+
+namespace huysync::ctl::view {
+
+ftxui::Element label(std::string text, const Palette& p);
+// `e` in exactly `width` cells.
+ftxui::Element cell(ftxui::Element e, int width);
+ftxui::Element right(std::string text, int width);
+// A titled box whose frame stays in the background.
+ftxui::Element panel(const std::string& title, ftxui::Element content, const Palette& p);
+// The bar at the left of the selected output.
+ftxui::Element marker(bool selected, const Palette& p);
+ftxui::Element state_dot(const std::string& state, const Palette& p);
+ftxui::Element keys(std::initializer_list<std::pair<const char*, const char*>> pairs, const Palette& p);
+std::string shown_name(const std::string& name, const std::string& id, std::size_t width);
+std::string signed_fixed(double value, int decimals);
+// Where a gain sits on a volume slider: silence at 0, +12 dB at 1.
+double volume_fraction(double gain);
+std::string volume_text(double gain);
+
+ftxui::Element dashboard_screen(const UiModel& m, const Palette& p, UiHits& hits);
+ftxui::Element mixer_screen(const UiModel& m, const Palette& p, UiHits& hits);
+ftxui::Element tune_screen(const UiModel& m, const Palette& p, UiHits& hits);
+
+}  // namespace huysync::ctl::view

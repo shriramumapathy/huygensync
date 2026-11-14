@@ -125,7 +125,7 @@ TEST_CASE("output commands", "[api]") {
   REQUIRE(h.engine().output(id)->params.muted);
   REQUIRE(kind(h.call("output.mute", {{"id", "spk1"}, {"muted", "yes"}})) == "invalid_argument");
   REQUIRE(kind(h.call("output.set_route", {{"id", "spk1"}, {"route", "left"}})) == "ok");
-  REQUIRE(h.engine().output(id)->params.route == dsp::RouteMode::kLeft);
+  REQUIRE(dsp::route_of(h.engine().output(id)->params.mix) == dsp::RouteMode::kLeft);
   REQUIRE(kind(h.call("output.set_route", {{"id", "spk1"}, {"route", "up"}})) == "out_of_range");
   Json bands = Json::array({Json{{"type", "peaking"}, {"frequency_hz", 1000}, {"q", 1.0}, {"gain_db", 3}}});
   REQUIRE(kind(h.call("output.set_eq", {{"id", "spk1"}, {"bands", bands}})) == "ok");

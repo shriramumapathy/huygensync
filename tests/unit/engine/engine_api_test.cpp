@@ -54,13 +54,13 @@ TEST_CASE("outputs report state, rate and parameters", "[engine]") {
   REQUIRE(o->dll_locked);
   dsp::ChainParams p;
   p.gain = 0.5F;
-  p.route = dsp::RouteMode::kMono;
+  p.mix = dsp::mix_preset(dsp::RouteMode::kMono);
   REQUIRE(rig.engine().set_params(DeviceId{"a"}, p).ok());
   REQUIRE(rig.engine().set_master_gain(0.8F).ok());
   const auto o2 = rig.engine().output(DeviceId{"a"});
   REQUIRE(o2->params.gain == 0.5F);
   REQUIRE(o2->params.master_gain == 0.8F);
-  REQUIRE(o2->params.route == dsp::RouteMode::kMono);
+  REQUIRE(dsp::route_of(o2->params.mix) == dsp::RouteMode::kMono);
   REQUIRE(rig.engine().status().source_name == "ramp");
   REQUIRE(to_string(engine::OutputState::kDegraded) == "degraded");
 }

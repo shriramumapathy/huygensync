@@ -70,6 +70,10 @@ class TuneModel {
 
   void update(const api::Json& telemetry, std::int64_t now_ms);
   void on_key(Key key);
+  // Selects an output by its position; out of range is ignored.
+  void select(std::size_t output) {
+    if (output < outputs_.size()) selected_ = output;
+  }
   // Requests that are due. Lag changes are sent at most every 120 ms per output, so a held key does not
   // flood the daemon (each one is also written to its device database); the last value always goes out.
   std::vector<TuneRequest> take_requests(std::int64_t now_ms);
@@ -104,6 +108,11 @@ class TuneModel {
   api::Json engine_ = api::Json::object();
   api::Json group_ = api::Json::object();
 };
+
+// The lag that fills a lag bar: the smallest of a few round values that holds every output's lag.
+double lag_bar_scale(const std::vector<TuneOutput>& outputs);
+// Where an output's lag came from, in words.
+const char* lag_source_text(const std::string& source);
 
 // One full frame for a terminal of `cols` x `rows`, at most `rows` lines, no line wider than `cols`.
 // With `color` false the frame holds no escape sequences at all.

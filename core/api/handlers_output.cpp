@@ -1,4 +1,4 @@
-// Command groups: output (gain, mute, route, EQ, trim, latency) and group profiles.
+// Command groups: output (gain, mute, solo, matrix, balance, polarity, EQ, trim, latency) and profiles.
 #include "huysync/api/params.hpp"
 
 #include "server_context.hpp"
@@ -17,17 +17,27 @@ Result<Json> update_params(ServerContext& ctx, const DeviceId& id,
   return ctx.describe(*ctx.engine.output(id));
 }
 
+dsp::MixSettings mix_from(const Args& a) {
+  dsp::MixSettings m;
+  m.ll = static_cast<float>(a.num("ll"));
+  m.lr = static_cast<float>(a.num("lr"));
+  m.rl = static_cast<float>(a.num("rl"));
+  m.rr = static_cast<float>(a.num("rr"));
+  return m;
+}
+
 Json profile_from_engine(ServerContext& ctx, const std::string& name) {
   Json members = Json::array();
   float volume = 1.0F;
   for (const auto& o : ctx.engine.outputs()) {
     volume = o.params.master_gain;
-    members.push_back(Json{{"id", o.id.str()},
-                           {"gain", o.params.gain},
-                           {"muted", o.params.muted},
-                           {"route", std::string(dsp::to_string(o.params.route))},
-                           {"trim_ms", to_ms(ctx.offsets.trim(o.id))},
-                           {"eq", eq_to_json(o.params.eq)}});
+    Json m{{"id", o.id.str()},
+           {"gain", o.params.gain},
+           {"muted", o.params.muted},
+           {"trim_ms", to_ms(ctx.offsets.trim(o.id))},
+           {"eq", eq_to_json(o.params.eq)}};
+    add_mix(m, o.params.mix);  // solo is for the moment and is not saved
+    members.push_back(std::move(m));
   }
   return Json{{"name", name},
               {"members", members},
@@ -54,7 +64,11 @@ Result<Json> apply_profile(ServerContext& ctx, const Json& prof) {
     const auto id = mr.device_id();
     const auto gain = mr.number("gain", 0.0, Gain::kMaxLinear);
     const auto muted = mr.boolean("muted");
-    const auto route = mr.choice("route", {"stereo", "left", "right", "mono"});
+    // Profiles saved before the matrix existed have only the route.
+    const auto route = mr.choice("route", {"stereo", "left", "right", "mono", "custom"});
+    const auto matrix = mr.object("matrix", false);
+    const auto balance = mr.number("balance", -1.0, 1.0, false);
+    const auto inverted = mr.boolean("inverted", false);
     const auto trim = mr.number("trim_ms", -to_ms(sync::kMaxTrim), to_ms(sync::kMaxTrim));
     const auto eq = mr.array("eq", dsp::kMaxEqBands);
     if (auto s = mr.finish(); !s)
@@ -64,7 +78,17 @@ Result<Json> apply_profile(ServerContext& ctx, const Json& prof) {
     dsp::ChainParams p;
     p.gain = static_cast<float>(*gain);
     p.muted = *muted;
-    p.route = *dsp::route_mode_from_string(*route);
+    if (matrix) {
+      const auto coeffs = check(matrix_fields(), *matrix);
+      if (!coeffs) return Error{ErrorCode::kCorrupt, "profile matrix is invalid: " + coeffs.error().message};
+      p.mix = mix_from(*coeffs);
+    } else if (const auto preset = dsp::route_mode_from_string(*route)) {
+      p.mix = dsp::mix_preset(*preset);
+    } else {
+      return Error{ErrorCode::kCorrupt, "profile member has a custom route and no matrix"};
+    }
+    p.mix.balance = static_cast<float>(balance.value_or(0.0));
+    p.mix.inverted = inverted.value_or(false);
     p.eq = *eqs;
     list.push_back(Member{*id, p, from_ms(*trim)});
   }
@@ -109,11 +133,57 @@ void register_output_commands(CommandExecutor& ex, ServerContext& ctx) {
                      });
 
   ex.register_method({"output.set_route",
-                      "Which of the source's channels one output plays.",
+                      "Which of the source's channels one output plays, by name: a preset of the matrix.",
                       {param::device_id(), param::choice("route", {"stereo", "left", "right", "mono"})}},
                      [&ctx](const Args& a, const CallContext&) -> Result<Json> {
-                       const auto route = *dsp::route_mode_from_string(a.str("route"));
-                       return update_params(ctx, a.id(), [route](dsp::ChainParams& c) { c.route = route; });
+                       const auto preset = dsp::mix_preset(*dsp::route_mode_from_string(a.str("route")));
+                       return update_params(ctx, a.id(), [preset](dsp::ChainParams& c) {
+                         c.mix.ll = preset.ll;
+                         c.mix.lr = preset.lr;
+                         c.mix.rl = preset.rl;
+                         c.mix.rr = preset.rr;
+                       });
+                     });
+
+  auto matrix_params = matrix_fields();
+  matrix_params.insert(matrix_params.begin(), param::device_id());
+  ex.register_method({"output.set_matrix",
+                      "How much of the source's left and right one output plays on each of its sides: "
+                      "left = ll*L + lr*R, right = rl*L + rr*R.",
+                      std::move(matrix_params)},
+                     [&ctx](const Args& a, const CallContext&) -> Result<Json> {
+                       const auto m = mix_from(a);
+                       return update_params(ctx, a.id(), [m](dsp::ChainParams& c) {
+                         c.mix.ll = m.ll;
+                         c.mix.lr = m.lr;
+                         c.mix.rl = m.rl;
+                         c.mix.rr = m.rr;
+                       });
+                     });
+
+  ex.register_method({"output.set_balance",
+                      "Turns one side of an output down: -1 left only, 0 centre, 1 right only.",
+                      {param::device_id(), param::number("balance", -1.0, 1.0)}},
+                     [&ctx](const Args& a, const CallContext&) -> Result<Json> {
+                       const auto b = static_cast<float>(a.num("balance"));
+                       return update_params(ctx, a.id(), [b](dsp::ChainParams& c) { c.mix.balance = b; });
+                     });
+
+  ex.register_method({"output.set_polarity",
+                      "Flips the sign of what one output plays, for a speaker wired or placed out of phase.",
+                      {param::device_id(), param::boolean("inverted")}},
+                     [&ctx](const Args& a, const CallContext&) -> Result<Json> {
+                       const bool inv = a.flag("inverted");
+                       return update_params(ctx, a.id(),
+                                            [inv](dsp::ChainParams& c) { c.mix.inverted = inv; });
+                     });
+
+  ex.register_method({"output.solo",
+                      "While any output is soloed, only the soloed ones play.",
+                      {param::device_id(), param::boolean("solo")}},
+                     [&ctx](const Args& a, const CallContext&) -> Result<Json> {
+                       const bool solo = a.flag("solo");
+                       return update_params(ctx, a.id(), [solo](dsp::ChainParams& c) { c.solo = solo; });
                      });
 
   ex.register_method({"output.set_eq",

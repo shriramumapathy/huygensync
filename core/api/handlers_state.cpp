@@ -30,15 +30,17 @@ Json ServerContext::build_state() const {
   for (const auto& o : engine.outputs()) {
     members.push_back(o.id.str());
     const auto e = estimator.estimate(o.id);
-    outputs[o.id.str()] = Json{{"name", o.name},
-                               {"state", std::string(engine::to_string(o.state))},
-                               {"gain", o.params.gain},
-                               {"muted", o.params.muted},
-                               {"route", std::string(dsp::to_string(o.params.route))},
-                               {"eq", eq_to_json(o.params.eq)},
-                               {"trim_ms", to_ms(offsets.trim(o.id))},
-                               {"latency_ms", to_ms(o.downstream_latency)},
-                               {"latency_source", e ? std::string(sync::to_string(e->source)) : "default"}};
+    Json out{{"name", o.name},
+             {"state", std::string(engine::to_string(o.state))},
+             {"gain", o.params.gain},
+             {"muted", o.params.muted},
+             {"solo", o.params.solo},
+             {"eq", eq_to_json(o.params.eq)},
+             {"trim_ms", to_ms(offsets.trim(o.id))},
+             {"latency_ms", to_ms(o.downstream_latency)},
+             {"latency_source", e ? std::string(sync::to_string(e->source)) : "default"}};
+    add_mix(out, o.params.mix);
+    outputs[o.id.str()] = std::move(out);
   }
   return Json{{"engine",
                {{"latency_mode", std::string(sync::to_string(st.latency_mode))},

@@ -102,15 +102,6 @@ class Line {
   std::vector<Part> parts_;
 };
 
-double bar_scale(const std::vector<TuneOutput>& outputs) {
-  double top = 0.0;
-  for (const auto& o : outputs) top = std::max(top, o.shown_ms());
-  for (const double s : {100.0, 250.0, 500.0, 1000.0}) {
-    if (top <= s * 0.9) return s;
-  }
-  return TuneModel::kMaxLagMs;
-}
-
 std::string sparkline(const std::deque<double>& history, std::size_t width) {
   static constexpr const char* kLevels[] = {"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"};
   std::string out;
@@ -120,14 +111,6 @@ std::string sparkline(const std::deque<double>& history, std::size_t width) {
     out += kLevels[static_cast<std::size_t>(std::lround(level * 7.0))];
   }
   return repeat(" ", width - (history.size() - skip)) + out;
-}
-
-const char* lag_source_text(const std::string& source) {
-  if (source == "cached") return "saved";
-  if (source == "acoustic") return "measured";
-  if (source == "delay_report") return "reported by the device";
-  if (source == "database") return "from the device list";
-  return "not set";
 }
 
 const char* state_style(const std::string& state) {
@@ -234,12 +217,29 @@ void footer(std::vector<Line>& lines, const TuneModel& m, double scale, std::siz
 
 }  // namespace
 
+double lag_bar_scale(const std::vector<TuneOutput>& outputs) {
+  double top = 0.0;
+  for (const auto& o : outputs) top = std::max(top, o.shown_ms());
+  for (const double s : {100.0, 250.0, 500.0, 1000.0}) {
+    if (top <= s * 0.9) return s;
+  }
+  return TuneModel::kMaxLagMs;
+}
+
+const char* lag_source_text(const std::string& source) {
+  if (source == "cached") return "saved";
+  if (source == "acoustic") return "measured";
+  if (source == "delay_report") return "reported by the device";
+  if (source == "database") return "from the device list";
+  return "not set";
+}
+
 std::string render_tune(const TuneModel& m, int cols, int rows, bool color) {
   const auto width = static_cast<std::size_t>(std::clamp(cols, 1, 110));
   std::vector<Line> lines;
   header(lines, m, width);
   lines.emplace_back();
-  const double scale = bar_scale(m.outputs());
+  const double scale = lag_bar_scale(m.outputs());
   double slowest = 0.0;
   for (const auto& o : m.outputs()) slowest = std::max(slowest, o.shown_ms());
   if (m.outputs().empty()) {

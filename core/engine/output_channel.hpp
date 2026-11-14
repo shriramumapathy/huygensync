@@ -61,6 +61,8 @@ struct OutputChannel {
   util::Mailbox<SyncCommand> command;
   util::Mailbox<dsp::ChainParams> params;
   util::SeqLock<SyncStatus> sync_status;
+  util::SeqLock<dsp::MeterReading> meter;  // output thread -> status readers
+  util::SeqLock<dsp::ScopeBlock> scope;
   util::Mailbox<ProbeCommand> probe;
   std::atomic<OutputState> state{OutputState::kOpening};
   std::atomic<std::int64_t> latency_ns;

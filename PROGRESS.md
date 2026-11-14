@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product), P1 done, P2 in progress. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product), P2 done (tested against fakes), P3 next. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign (the fourteen phases were built on claude-opus-5-5)
-**Last gate:** 2026-11-14 (P1), debug asan tsan release clang, PASS 254/254 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-15 (P2), debug asan tsan release clang, PASS 292/292 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,10 +21,10 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1.
+before they are merged into `impl/phase-work`: P0, P1, P2.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
-- [x] P1 State and events (`feat/p1-state-events`); tested against fakes
-- [ ] P2 Mixer and meters; `huysyncctl ui`
+- [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
+- [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
 - [ ] P3 Frequency
 - [ ] P4 Hot-plug
 - [ ] P5 Scenes and dynamics
@@ -287,7 +287,43 @@ parsing. 254 tests outside the hardware label.
 For the owner to try (no speakers needed): `huysyncctl state`, change a gain, `huysyncctl state` again;
 `huysyncctl api-schema --markdown | less`.
 
+### Part 2, P2: Mixer and meters
+Built: `dsp::MixMatrix` (2x2 matrix, balance, polarity, ramped; the routes stereo/left/right/mono are its
+presets and a matrix that is none of them reads `custom`), solo across the group, `dsp::Meter` (peak, RMS,
+limiter gain reduction per output through a lock-free snapshot), a 24-band spectrum computed on the
+telemetry thread for clients that ask (`telemetry.subscribe {spectrum:true}`); API `output.set_matrix`,
+`set_balance`, `set_polarity`, `solo`, all in `state.get`, profiles and telemetry (`engine.volume` added);
+`huysyncctl output matrix|balance|polarity|solo`; `huysyncctl ui` on FTXUI with Dashboard, Mixer and Tune
+screens, keyboard and mouse (`ui_model` pure, `ui_view*` drawing, `ui_app` terminal and daemon); the old web
+page shows a custom matrix instead of calling it stereo.
+Tests (fakes only): unit `mix_matrix_test` (sums sample for sample, ramp step bound), `meter_test` (a known
+sine within 0.1 dB), `mixer_test`, `spectrum_test`, `apps_ui_test` (18 cases: keys, mouse, throttling, drawn
+screens at 80 and 110 columns), CLI parsing; integration `ui_19` (the interface in a pseudo-terminal: keys
+change gain, mute, solo, balance, matrix, polarity, lag and group volume of the fake daemon; quitting leaves
+the alternate screen and ends the solo) and `ui_20` (SIGHUP, SIGTERM, SIGINT, SIGQUIT each end it with exit
+0 and the solo undone; no terminal is exit 2; the daemon going away is exit 3). 292 tests outside the
+hardware label.
+Not seen by a person: the interface has only been drawn into test screens and a pseudo-terminal; nobody has
+looked at it in a real terminal emulator, and nothing of P2 has played on a speaker.
+For the owner to try, with the daemon running and a group playing:
+`huysyncctl ui` (F2 Mixer: change volume and balance and listen; `s` solo; `i` polarity on one of two
+speakers side by side should thin the bass; `x` then right arrow feeds the other channel in; the meters and
+spectrum should move with the music; `q` and check the terminal is normal). Then
+`huysyncctl output matrix ID 0.5 0.5 0.5 0.5` (mono) and `huysyncctl output route ID stereo`.
+
 ## Decisions
+- P2: FTXUI v6.1.9 (MIT) for `huysyncctl ui`, fetched, static, in `huysyncctl` only, install rules off;
+  `HUYSYNC_TUI=OFF` or a failed fetch leaves `ui` saying it is not in this build. `tune` keeps its own
+  renderer and stays as a command.
+- P2: the interface is laid out for 80 columns (78 inside the frame); narrower terminals squeeze it.
+- P2: solo is for the moment: not saved in profiles, and a solo set in `ui` is undone when it closes.
+- P2: values changed with a held key are sent at most every 60 ms, and telemetry older than an own change
+  is ignored for 400 ms, so a slider does not jump back while it is dragged.
+- P2: `ui` takes SIGINT, SIGTERM, SIGHUP and SIGQUIT off the process through a signalfd and leaves in
+  order (terminal restored, solos undone, exit 0); FTXUI's own handlers do not cover SIGHUP and SIGQUIT.
+- P2: the spectrum is computed outside the output threads, only while a subscriber asked for it.
+- P2: `core/engine/engine.cpp` is 538 lines (508 before P2), `ui_model.cpp` 424: over the ~400 guide; the
+  engine file is split when P4 (hot-plug) reworks the output lifecycle.
 - P1: the state event is a JSON merge patch computed by comparing the whole state after each piece of work,
   not an event written by each handler: a handler cannot forget one, and changes the engine makes by itself
   are covered. Cost: one state build per tick on the control thread (a few small JSON objects).
@@ -582,6 +618,7 @@ audio or Bluetooth):
   `assumed` there, not `measured`.
 
 ## Dependencies
+- FTXUI v6.1.9 (MIT), FetchContent, linked statically into huysyncctl only (`huysyncctl ui`).
 - Catch2 v3.7.1 (BSL-1.0), tests only, FetchContent.
 - nlohmann/json v3.11.3 (MIT), header-only, FetchContent (URL + SHA256), used by huysync_api.
 - toml++ v3.4.0 (MIT), header-only, FetchContent, used by huysync_config.

@@ -3,6 +3,7 @@
 #include <map>
 #include <mutex>
 
+#include "huysync/api/spectrum.hpp"
 #include "huysync/api/telemetry_hub.hpp"
 
 #include "server_context.hpp"
@@ -16,7 +17,7 @@ class ApiServer::Impl {
         ctx_(engine, clock, std::move(services), config.default_unknown_latency),
         executor_(clock, config.threaded),
         jobs_([this](const JobEvent& ev) { on_job_event(ev); }, config.threaded),
-        telemetry_([this](TimePoint now) { return snapshot(now); }) {
+        telemetry_([this](TimePoint now, bool spectrum) { return snapshot(now, spectrum); }) {
     ctx_.executor = &executor_;
     ctx_.jobs = &jobs_;
     ctx_.telemetry = &telemetry_;
@@ -142,13 +143,22 @@ class ApiServer::Impl {
                                      {"result", ev.result}}));
   }
 
-  Json snapshot(TimePoint now) {
+  Json snapshot(TimePoint now, bool spectrum) {
     Json devices = Json::array();
-    for (const auto& o : ctx_.engine.outputs()) devices.push_back(ctx_.describe(o));
-    return Json{{"t_ms", to_ms(now.time_since_epoch())},
-                {"engine", detail::to_json(ctx_.engine.status())},
-                {"group", ctx_.group_summary()},
-                {"devices", devices}};
+    for (const auto& o : ctx_.engine.outputs()) {
+      Json d = ctx_.describe(o);
+      if (spectrum) {
+        if (const auto block = ctx_.engine.scope(o.id)) d["spectrum_db"] = spectrum_.analyze(*block);
+      }
+      devices.push_back(std::move(d));
+    }
+    Json j{{"t_ms", to_ms(now.time_since_epoch())},
+           {"engine", detail::to_json(ctx_.engine.status())},
+           {"group", ctx_.group_summary()},
+           {"devices", devices}};
+    j["engine"]["volume"] = ctx_.engine.master_gain();
+    if (spectrum) j["spectrum_hz"] = spectrum_.centres();
+    return j;
   }
 
   void tick(TimePoint now) {
@@ -169,6 +179,7 @@ class ApiServer::Impl {
   CommandExecutor executor_;
   JobManager jobs_;
   TelemetryHub telemetry_;
+  SpectrumAnalyzer spectrum_;
   std::vector<std::unique_ptr<Adapter>> adapters_;
   mutable std::mutex mutex_;
   std::map<ClientId, Adapter*> clients_;

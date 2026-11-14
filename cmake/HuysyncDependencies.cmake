@@ -19,3 +19,20 @@ FetchContent_Declare(tomlplusplus
   GIT_SHALLOW TRUE
   SYSTEM)
 FetchContent_MakeAvailable(tomlplusplus)
+
+# FTXUI (MIT): layout, colour and mouse for 'huysyncctl ui'. Linked statically into huysyncctl only.
+option(HUYSYNC_TUI "Build the full-screen terminal interface (huysyncctl ui)" ON)
+if(HUYSYNC_TUI AND UNIX)
+  FetchContent_Declare(ftxui
+    GIT_REPOSITORY https://github.com/ArthurSonzogni/FTXUI.git
+    GIT_TAG v6.1.9
+    GIT_SHALLOW TRUE
+    EXCLUDE_FROM_ALL
+    SYSTEM)
+  set(FTXUI_BUILD_EXAMPLES OFF CACHE INTERNAL "")
+  set(FTXUI_BUILD_DOCS OFF CACHE INTERNAL "")
+  set(FTXUI_BUILD_TESTS OFF CACHE INTERNAL "")
+  set(FTXUI_ENABLE_INSTALL OFF CACHE INTERNAL "")
+  set(FTXUI_QUIET ON CACHE INTERNAL "")
+  FetchContent_MakeAvailable(ftxui)
+endif()

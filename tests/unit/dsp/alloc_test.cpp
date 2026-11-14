@@ -31,7 +31,7 @@ TEST_CASE("OutputChain render performs no allocation", "[dsp]") {
     std::vector<float> out(2 * 1024);
     ChainParams p;
     p.eq.bands[0] = EqBand{true, BandType::kLowShelf, 100.0F, 0.7F, 6.0F};
-    p.route = RouteMode::kMono;
+    p.mix = mix_preset(RouteMode::kMono);
     p.gain = 0.5F;
     test::arm_alloc_counter();
     for (int i = 0; i < 100; ++i) {

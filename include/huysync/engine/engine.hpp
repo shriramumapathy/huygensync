@@ -84,6 +84,7 @@ struct OutputStatus {
   SampleRate device_rate;
   bool dll_locked = false;
   dsp::ChainParams params{};
+  dsp::MeterReading meter{};  // after the limiter; what the output is playing
 };
 
 struct EngineStatus {
@@ -130,6 +131,8 @@ class Engine {
   // True once the output has finished the last probe scheduled on it.
   [[nodiscard]] bool probe_finished(const DeviceId& id) const;
   [[nodiscard]] float master_gain() const;
+  // The last frames one output played (mono, after the limiter), for a spectrum.
+  [[nodiscard]] std::optional<dsp::ScopeBlock> scope(const DeviceId& id) const;
 
   [[nodiscard]] EngineStatus status() const;
   [[nodiscard]] std::vector<OutputStatus> outputs() const;

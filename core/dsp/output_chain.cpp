@@ -10,9 +10,10 @@ OutputChain::OutputChain(const ChainConfig& config)
       resampler_(make_resampler(
           config.quality, 2, nominal_ratio_,
           static_cast<std::size_t>(static_cast<double>(config.max_block_frames) * kMaxRatio) + 64)),
-      router_(config.timeline_rate),
+      mix_(config.timeline_rate),
       eq_(config.timeline_rate),
       gain_(config.timeline_rate),
+      meter_(config.timeline_rate),
       dither_(config.device_bits, config.dither_seed),
       scratch_(resampler_->max_input_block() * 2) {
   resampler_->set_ratio(nominal_ratio_);
@@ -21,9 +22,9 @@ OutputChain::OutputChain(const ChainConfig& config)
 
 void OutputChain::set_params(const ChainParams& p) noexcept {
   params_ = p;
-  router_.set_mode(p.route);
+  mix_.set(p.mix);
   eq_.set(p.eq);
-  gain_.set_target(p.muted ? 0.0F : p.gain * p.master_gain);
+  gain_.set_target(p.silent() ? 0.0F : p.gain * p.master_gain);
 }
 
 void OutputChain::set_ratio(double ratio) noexcept { resampler_->set_ratio(ratio); }
@@ -43,10 +44,10 @@ void OutputChain::render(std::span<float> out, InputFetcher& in) noexcept {
     if (need > 0) {
       in.fetch(block);
       fetched_ += static_cast<std::int64_t>(need);
-      router_.process(block);
+      mix_.process(block);
       eq_.process(block);
       gain_.process(block);
-      limiter_.process(block);
+      meter_.process(block, limiter_.process(block));
     }
     const auto r = resampler_->process(block, out.subspan(done * 2));
     done += r.produced;

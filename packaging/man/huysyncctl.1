@@ -21,6 +21,12 @@ Kinds: tone, silence, click (period_ms=...), file (path=...), pipe, network, cap
 .TP
 .BI "output gain|mute|route|trim|latency|eq " "id value"
 .TP
+.BI "output matrix " "id ll lr rl rr" ", output balance " "id \-1..1" ", output polarity " "id " normal|inverted ", output solo " "id " on|off
+The mixer. The matrix says how much of the source's left and right an output plays on each of its sides
+(left = ll*L + lr*R, right = rl*L + rr*R); the routes stereo, left, right and mono are presets of it.
+Balance turns one side down. Polarity flips the sign, for a speaker wired or placed out of phase. While any
+output is soloed only the soloed ones play; solo is not saved.
+.TP
 .BI "latency\-mode low|balanced|safe|custom " [ms]
 .TP
 .BI "calibrate [" id ...] " [\-\-wait]" ", verify " id
@@ -47,6 +53,15 @@ itself at start and stop; these are for doing it while it runs.
 .TP
 .B top [\-\-once]
 Live dashboard.
+.TP
+.B ui
+The full-screen interface: Dashboard (the group, each output's sync error, levels, spectrum), Mixer (volume,
+balance, matrix, polarity, mute and solo of each output, with meters) and Tune (as \fBtune\fR below).
+Tab or F1 to F3 change the screen, up and down select an output, left and right change the focused value
+(Shift, or H and L, five steps), v b x choose volume, balance or a matrix cell, m mutes, s solos, i flips
+the polarity, r goes through the routes, 0 resets the focused value, [ and ] change the group's volume, q
+leaves. The mouse works too: click a tab, an output or a control, turn the wheel over it. Solos set here end
+when it closes. Needs a terminal of 80 columns or more.
 .TP
 .B tune
 Set each output's lag (the delay a speaker or earbud adds on its own) by ear, on a full-screen display.

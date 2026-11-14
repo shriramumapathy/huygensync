@@ -1,5 +1,6 @@
 #include "cli.hpp"
 
+#include <array>
 #include <charconv>
 #include <map>
 
@@ -47,7 +48,8 @@ std::string usage() {
          "        kind speakers|earphones | auto-calibrate on|off\n"
          "  profile save NAME | load NAME | list\n"
          "  source list | select KIND [key=value ...]\n"
-         "  output gain ID G | mute ID on|off | route ID stereo|left|right|mono\n"
+         "  output gain ID G | mute ID on|off | solo ID on|off | route ID stereo|left|right|mono\n"
+         "         matrix ID LL LR RL RR | balance ID -1..1 | polarity ID normal|inverted\n"
          "         trim ID MS | latency ID MS | eq ID JSON\n"
          "  latency-mode low|balanced|safe | custom MS\n"
          "  quality fast|balanced|best\n"
@@ -60,6 +62,7 @@ std::string usage() {
          "  api-schema [--markdown]         every API method with its parameters and limits\n"
          "  call METHOD [JSON]              raw request\n"
          "  top [--once]                    live dashboard (--once: one frame, then exit)\n"
+         "  ui                              full-screen dashboard, mixer and tuning, keys and mouse\n"
          "  tune                            set each output's lag by ear, with the arrow keys\n"
          "  diagnose [--out FILE]           bundle status, devices, config and telemetry for a bug report\n"
          "  shutdown                        stop the daemon\n";
@@ -111,6 +114,11 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
   if (cmd == "devices") return simple("device.list");
   if (cmd == "report") return simple("calibration.report");
   if (cmd == "shutdown") return simple("engine.shutdown");
+  if (cmd == "ui") {
+    if (!args.empty()) return usage_error("ui takes no arguments");
+    c.kind = Command::Kind::kUi;
+    return c;
+  }
   if (cmd == "tune") {
     if (!args.empty()) return usage_error("tune takes no arguments");
     c.kind = Command::Kind::kTune;
@@ -191,14 +199,30 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     }
     return usage_error("source list | select KIND [key=value ...]");
   }
+  if (cmd == "output" && args.size() == 6 && args[0] == "matrix") {
+    c.method = "output.set_matrix";
+    c.params["id"] = std::string(args[1]);
+    for (std::size_t i = 0; i < 4; ++i) {
+      auto n = number(args[2 + i]);
+      if (!n) return usage_error("output matrix ID LL LR RL RR");
+      c.params[std::array<const char*, 4>{"ll", "lr", "rl", "rr"}[i]] = *n;
+    }
+    return c;
+  }
   if (cmd == "output" && args.size() == 3) {
     const auto sub = args[0];
     c.params["id"] = std::string(args[1]);
     const auto v = args[2];
-    if (sub == "mute") {
-      if (v != "on" && v != "off") return usage_error("output mute ID on|off");
-      c.method = "output.mute";
-      c.params["muted"] = v == "on";
+    if (sub == "mute" || sub == "solo") {
+      if (v != "on" && v != "off") return usage_error("output " + std::string(sub) + " ID on|off");
+      c.method = sub == "mute" ? "output.mute" : "output.solo";
+      c.params[sub == "mute" ? "muted" : "solo"] = v == "on";
+      return c;
+    }
+    if (sub == "polarity") {
+      if (v != "normal" && v != "inverted") return usage_error("output polarity ID normal|inverted");
+      c.method = "output.set_polarity";
+      c.params["inverted"] = v == "inverted";
       return c;
     }
     if (sub == "route") {
@@ -215,6 +239,7 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     }
     const std::map<std::string_view, std::pair<const char*, const char*>> numeric{
         {"gain", {"output.set_gain", "gain"}},
+        {"balance", {"output.set_balance", "balance"}},
         {"trim", {"output.set_trim", "trim_ms"}},
         {"latency", {"output.set_latency", "latency_ms"}}};
     if (const auto it = numeric.find(sub); it != numeric.end()) {

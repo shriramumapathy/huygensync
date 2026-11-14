@@ -121,12 +121,16 @@ void register_source_commands(CommandExecutor& ex, ServerContext& ctx) {
 void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx) {
   ex.register_method({"telemetry.subscribe",
                       "Starts (or changes the rate of) this client's telemetry notifications.",
-                      {param::number("rate_hz", 0.1, kMaxTelemetryHz)}},
+                      {param::number("rate_hz", 0.1, kMaxTelemetryHz),
+                       param::boolean("spectrum")
+                           .optional()
+                           .note("true: each output's spectrum is included; absent: false")}},
                      [&ctx](const Args& a, const CallContext& c) -> Result<Json> {
                        const double rate = a.num("rate_hz");
-                       if (auto s = ctx.telemetry->subscribe(c.client, rate, ctx.clock.now()); !s)
+                       const bool spectrum = a.opt_flag("spectrum").value_or(false);
+                       if (auto s = ctx.telemetry->subscribe(c.client, rate, ctx.clock.now(), spectrum); !s)
                          return s.error();
-                       return Json{{"rate_hz", rate}};
+                       return Json{{"rate_hz", rate}, {"spectrum", spectrum}};
                      });
   ex.register_method({"telemetry.unsubscribe", "Stops this client's telemetry notifications.", {}},
                      [&ctx](const Args&, const CallContext& c) -> Result<Json> {

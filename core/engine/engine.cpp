@@ -146,6 +146,7 @@ class Engine::Impl {
         settings.downstream_latency > sync::kMaxDownstreamLatency) {
       return Error{ErrorCode::kOutOfRange, "downstream latency must be within 0..2000 ms"};
     }
+    if (auto v = dsp::validate(settings.params.mix); !v) return v;
     const DeviceId id = dev->info().id;
     {
       const std::lock_guard lock(mutex_);
@@ -167,6 +168,7 @@ class Engine::Impl {
     if (!sync_.add(out->channel)) return Error{ErrorCode::kBusy, "sync hand-over queue full; retry"};
     Output& ref = *out;
     outputs_.emplace(id, std::move(out));
+    refresh_solo_locked();
     publish_schedule_locked();
     if (running_ && !config_.deterministic) start_output_thread(ref);
     return ok_status();
@@ -180,6 +182,7 @@ class Engine::Impl {
       if (it == outputs_.end()) return Error{ErrorCode::kNotFound, "no such output"};
       out = std::move(it->second);
       outputs_.erase(it);
+      refresh_solo_locked();  // the soloed output leaving lets the others play again
       publish_schedule_locked();
     }
     out.reset();  // stops and joins the thread, then closes the device
@@ -189,12 +192,15 @@ class Engine::Impl {
   Status set_params(const DeviceId& id, const dsp::ChainParams& params) {
     if (!Gain::is_valid_linear(params.gain)) return Error{ErrorCode::kOutOfRange, "gain must be 0..4"};
     if (auto v = dsp::validate(params.eq); !v) return v;
+    if (auto v = dsp::validate(params.mix); !v) return v;
     const std::lock_guard lock(mutex_);
     const auto it = outputs_.find(id);
     if (it == outputs_.end()) return Error{ErrorCode::kNotFound, "no such output"};
     it->second->settings.params = params;
     it->second->settings.params.master_gain = master_gain_;
+    it->second->settings.params.solo_active = any_solo_locked();
     it->second->channel->params.publish(it->second->settings.params);
+    refresh_solo_locked();
     return ok_status();
   }
 
@@ -235,6 +241,13 @@ class Engine::Impl {
   float master_gain() const {
     const std::lock_guard lock(mutex_);
     return master_gain_;
+  }
+
+  std::optional<dsp::ScopeBlock> scope(const DeviceId& id) const {
+    const std::lock_guard lock(mutex_);
+    const auto it = outputs_.find(id);
+    if (it == outputs_.end()) return std::nullopt;
+    return it->second->channel->scope.load();
   }
 
   void set_resampler_quality(dsp::ResamplerQuality q) {
@@ -299,6 +312,7 @@ class Engine::Impl {
     s.downstream_latency = Duration{ch.latency_ns.load(std::memory_order_relaxed)};
     s.device_rate = SampleRate{rate};
     s.params = o.settings.params;
+    s.meter = ch.meter.load();
     return s;
   }
 
@@ -338,6 +352,21 @@ class Engine::Impl {
     w.dll = config_.dll;
     w.ring_capacity = ring_.capacity();
     return w;
+  }
+
+  bool any_solo_locked() const {
+    return std::any_of(outputs_.begin(), outputs_.end(),
+                       [](const auto& o) { return o.second->settings.params.solo; });
+  }
+
+  // Tells every output whether some output is soloed; only those for which that changed are republished.
+  void refresh_solo_locked() {
+    const bool any = any_solo_locked();
+    for (auto& [id, out] : outputs_) {
+      if (out->settings.params.solo_active == any) continue;
+      out->settings.params.solo_active = any;
+      out->channel->params.publish(out->settings.params);
+    }
   }
 
   void start_output_thread(Output& out) {
@@ -498,6 +527,7 @@ Status Engine::schedule_probe(const DeviceId& id, std::shared_ptr<const std::vec
 }
 bool Engine::probe_finished(const DeviceId& id) const { return impl_->probe_finished(id); }
 float Engine::master_gain() const { return impl_->master_gain(); }
+std::optional<dsp::ScopeBlock> Engine::scope(const DeviceId& id) const { return impl_->scope(id); }
 EngineStatus Engine::status() const { return impl_->status(); }
 std::vector<OutputStatus> Engine::outputs() const { return impl_->outputs(); }
 std::optional<OutputStatus> Engine::output(const DeviceId& id) const { return impl_->output(id); }

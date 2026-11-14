@@ -128,6 +128,7 @@ huysyncctl group add <device-id>           # choose the outputs (repeat); a spea
 huysyncctl source select loopback          # system audio: play into the "HuygenSync" output
 huysyncctl source select file path=/music/song.mp3 loop=true   # or: pipe ..., network token=..., tone
 huysyncctl calibrate --wait                # measure again by hand with the laptop microphone
+huysyncctl ui                              # full-screen: dashboard, mixer (volume, balance, matrix, solo), tune
 huysyncctl tune                            # set each output's lag by ear (arrow keys); for earphones
 huysyncctl top                             # live view, with the group's sync level (target: under 10 ms)
 huysyncctl shutdown                        # stop; the desktop gets its outputs back

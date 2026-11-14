@@ -214,6 +214,9 @@ bool OutputWorker::step(Duration wait_timeout) {
     std::span<float> block{out_.data(), static_cast<std::size_t>(want) * 2};
     const double p0 = next_timeline_position();
     chain_->render(block, fetcher_);
+    channel_->meter.store(chain_->meter().reading());
+    chain_->meter().scope(scope_);
+    channel_->scope.store(scope_);
     mix_probe(block, p0, ratio);
     const auto r = device_.write(block);
     if (!r) {
