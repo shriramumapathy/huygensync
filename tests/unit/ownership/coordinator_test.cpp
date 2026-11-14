@@ -221,6 +221,33 @@ TEST_CASE("ownership_09_what_cannot_be_given_back_stays_recorded_and_is_retried"
   REQUIRE_FALSE(platform.state().service_running);
 }
 
+TEST_CASE("ownership_21_a_speaker_that_does_not_reconnect_never_blocks_release_or_the_next_takeover",
+          "[ownership]") {
+  FakeTakeoverPlatform platform;
+  const auto before = platform.state();
+  test::MemoryStore store;
+  {
+    OwnershipCoordinator own(platform, store);
+    REQUIRE(own.take_over().ok());
+    // The speaker has been switched off: every reconnect fails from now on.
+    platform.fail_undo(ActionKind::kRememberSpeaker, "br-connection-page-timeout", 1000);
+    REQUIRE(own.release().ok());
+    REQUIRE(contains(own.status().problems, "did not reconnect to the desktop (br-connection-page-timeout)"));
+    REQUIRE(store.docs.empty());  // nothing is kept to fail again
+    REQUIRE(platform.state().cards == before.cards);
+    REQUIRE(platform.state().session_bluetooth);
+    REQUIRE_FALSE(platform.state().service_running);
+    REQUIRE(own.take_over().ok());
+    REQUIRE(own.status().state == device::OwnershipState::kOwned);
+  }
+  // The same after a kill: the next process restores what it can and then takes over.
+  OwnershipCoordinator next(platform, store);
+  REQUIRE(next.take_over().ok());
+  REQUIRE(next.status().state == device::OwnershipState::kOwned);
+  REQUIRE(next.release().ok());
+  REQUIRE(store.docs.empty());
+}
+
 TEST_CASE("ownership_10_nothing_is_changed_when_it_cannot_be_recorded", "[ownership]") {
   FakeTakeoverPlatform platform;
   const auto before = platform.state();

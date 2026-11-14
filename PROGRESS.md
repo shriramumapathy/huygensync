@@ -5,7 +5,7 @@ takeover of the desktop, stereo BlueALSA and wired outputs opening and playing. 
 hardware: stable lock with three outputs (the fix below is tested against the fake only), a successful
 acoustic calibration, release after a kill, the M0 measurement log, the loopback (system audio) source.
 **Model:** claude-fable-5-2 for the redesign (the fourteen phases were built on claude-opus-5-5)
-**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 236/236 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 237/237 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -255,6 +255,11 @@ reservation), `ownership_17` (`--release` with no record), and the scripted `huy
 Commits: `76b37d4` (step 0), `4000bb3` (steps 2-4), steps 5-6 in the commit after it (see git log).
 
 ## Decisions
+- third hardware run (2026-11-14): the daemon started but did not take over ("outputs: with the desktop").
+  A record from the earlier run held "reconnect speaker 28:04:C6:68:87:A1"; the earbuds were off, the
+  reconnect failed (`br-connection-page-timeout`), the record stayed, and the rule "restore before taking
+  over" then refused every takeover. Now a speaker that does not reconnect at release is reported and
+  dropped from the record (test `ownership_21`). The start-up log no longer says "took over" when it did not.
 - mixer (2026-11-14, owner approved the rule change): step 3 of the takeover, last, only on cards that were
   reserved. Targets: playback switches on, capture switch on, capture volume 60 % of its range (maximum gain
   clipped the calibration recording), boosts at minimum; playback volumes untouched. What was found is
@@ -504,8 +509,9 @@ audio or Bluetooth):
 - tests/hardware/owned_outputs_hw_test.cpp (M0 measurement): compiles, never run.
 - Web UI ownership banner and token handling: syntax-checked, never seen in a browser.
 - backends/alsa on real cards (only the null PCM was exercised).
-- backends/linux_ownership/card_mixer.cpp (ALSA simple mixer: read, set, restore): compiles; only its pure
-  logic (`mixer_logic`) and the coordinator's ordering are tested, against the fake. Never run on a card.
+- backends/linux_ownership/card_mixer.cpp (ALSA simple mixer: read, set, restore): setting was seen on the
+  owner's card 2026-11-14 (Master and Speaker on, Capture 60 %, boosts 0, found settings in the record);
+  putting the settings back at release has not been checked on the card yet.
 - Automatic calibration on join, the earphones kind and the sync level: tested against fakes. On real
   speakers the sync level's skew has been seen under 1 ms by hand (owner's `top` output), but the figure is
   electrical; no acoustic measurement has succeeded on hardware yet, so "in sync" has basis `reported` or

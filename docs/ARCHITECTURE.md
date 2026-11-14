@@ -398,7 +398,7 @@ Takeover, in this order:
 
 Rules:
 
-- Every action is written to a journal in the state directory **before** it is made, and every action has a tested undo. Release is the journal replayed backwards.
+- Every action is written to a journal in the state directory **before** it is made, and every action has a tested undo. Release is the journal replayed backwards. An undo that fails stays in the journal and is tried again, with one exception: a speaker that does not reconnect to the desktop (switched off, out of range) is reported and dropped from the journal, because no later try can succeed and nothing of the desktop's is left changed.
 - Release runs on normal exit, on `SIGINT` and `SIGTERM`, and when start-up fails part-way. After a kill the journal survives: the next start, or `huysyncd --release`, restores first. The systemd user unit runs `huysyncd --release` in `ExecStopPost`.
 - The daemon never edits or deletes a file it did not create, and refuses to take over if a file with its takeover name exists that it did not write.
 - The user is told what to expect: desktop audio drops for about a second at takeover and at release, and Bluetooth speakers reconnect.

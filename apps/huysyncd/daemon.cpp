@@ -305,7 +305,10 @@ Status Daemon::start_owned([[maybe_unused]] const Options& o) {
     // With --no-takeover a record left by a killed daemon is still undone, so the desktop is whole again.
     const auto s = o.takeover ? own->take_over() : own->release();
     if (!s) log.log(Level::kWarn, "takeover", {{"error", s.error().describe()}});
-    log_ownership(log, *own, o.takeover ? "took over the audio outputs" : "left the desktop's audio alone");
+    log_ownership(log, *own,
+                  !o.takeover ? "left the desktop's audio alone"
+                  : s         ? "took over the audio outputs"
+                              : "did NOT take over the audio outputs");
   } else {
     log.log(Level::kWarn, "this build cannot take the outputs from the desktop; they may be busy");
   }

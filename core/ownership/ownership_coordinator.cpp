@@ -56,6 +56,15 @@ Status OwnershipCoordinator::release_locked(std::vector<std::string>& problems) 
   for (std::size_t i = journal_.actions().size(); i-- > 0;) {
     const Action action = journal_.actions()[i];
     if (auto s = platform_.undo(action); !s) {
+      if (action.kind == ActionKind::kRememberSpeaker) {
+        // A speaker that is switched off or out of range cannot be reconnected, now or by a later try, and
+        // nothing of the desktop's is left changed by that. Kept on record it would fail every release and
+        // so block every later takeover (seen on real hardware, 2026-11-14).
+        problems.push_back("speaker " + action.target + " did not reconnect to the desktop (" +
+                           s.error().message + "); connect it again when it is on");
+        (void)journal_.erase(i);
+        continue;
+      }
       failed = true;
       problems.push_back("could not give back " + describe(action) + ": " + s.error().message);
       continue;  // stays recorded: the next release() tries again
