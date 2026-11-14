@@ -40,6 +40,11 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   `period_ms`) to tune against. Run against the simulated daemon only.
 - Only one `huysyncd` can work on a state directory; a second one, or `--release` while a daemon runs,
   refuses with a clear message instead of interfering with the takeover.
+- API: `state.get` returns everything that can be set, with a revision; every change, whoever made it, is
+  announced as a `state` event carrying a JSON merge patch. `api.schema` returns every method's parameters
+  and limits and every event type; requests are checked against those declarations before a handler runs.
+  `huysyncctl state`, `huysyncctl api-schema [--markdown]`; `docs/API.md` and `docs/api-schema.json` are
+  generated from it and checked by a test.
 - Windows: WASAPI, WinRT Bluetooth and named-pipe backends, service and tray client. Compiled with MSVC in
   CI, where the unit and simulation tests pass; never run against Windows audio or Bluetooth.
 - CI: GitHub Actions runs the full gate (GCC and Clang, all sanitizers, packaging, layering and format

@@ -41,7 +41,13 @@ TEST_CASE("Unix socket transport round-trips requests and is owner-only", "[api]
   const std::string path = (dir.path() / "huysync.sock").string();
   util::SystemClock clock;
   CommandExecutor ex(clock, true);
-  ex.register_method("echo", [](const Json& p, const CallContext&) -> Result<Json> { return p; });
+  ex.register_method({"echo", "", {param::string("a").optional(), param::integer("b", 0, 9).optional()}},
+                     [](const Args& a, const CallContext&) -> Result<Json> {
+                       Json out = Json::object();
+                       if (a.has("a")) out["a"] = a.str("a");
+                       if (a.has("b")) out["b"] = a.integer("b");
+                       return out;
+                     });
   ex.start();
   backends::posix::UnixSocketTransport t({path});
   Sink sink(t, ex);

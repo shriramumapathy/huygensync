@@ -56,6 +56,8 @@ std::string usage() {
          "  ownership                       what the daemon has taken from the desktop, and any problem\n"
          "  takeover | release [--no-wait]  take the outputs from the desktop | give them back\n"
          "  config get | set section.key=value ...\n"
+         "  state                           everything that can be set, as the frontends see it\n"
+         "  api-schema [--markdown]         every API method with its parameters and limits\n"
          "  call METHOD [JSON]              raw request\n"
          "  top [--once]                    live dashboard (--once: one frame, then exit)\n"
          "  tune                            set each output's lag by ear, with the arrow keys\n"
@@ -285,6 +287,16 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     return c;
   }
   if (cmd == "ownership") return simple("ownership.get");
+  if (cmd == "state") return simple("state.get");
+  if (cmd == "api-schema") {
+    if (args.size() == 1 && args[0] == "--markdown") {
+      c.params["format"] = "markdown";
+    } else if (!args.empty()) {
+      return usage_error("api-schema [--markdown]");
+    }
+    c.method = "api.schema";
+    return c;
+  }
   if (cmd == "takeover" || cmd == "release") {
     if (!job_args.empty()) return usage_error(std::string(cmd) + " [--no-wait]");
     c.method = "ownership." + std::string(cmd);

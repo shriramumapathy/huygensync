@@ -15,17 +15,18 @@ Json to_json(const device::OwnershipStatus& s) {
 
 }  // namespace
 
+Json ownership_json(const ServerContext& ctx) {
+  // Absent is an answer, not an error: clients show "not managed here" instead of failing.
+  if (!ctx.services.ownership) {
+    return Json{
+        {"available", false}, {"state", "released"}, {"held", Json::array()}, {"problems", Json::array()}};
+  }
+  return to_json(ctx.services.ownership->status());
+}
+
 void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx) {
-  ex.register_method("ownership.get", [&ctx](const Json& p, const CallContext&) -> Result<Json> {
-    ParamReader r(p);
-    if (auto s = r.finish(); !s) return s.error();
-    // Absent is an answer, not an error: clients show "not managed here" instead of failing.
-    if (!ctx.services.ownership) {
-      return Json{
-          {"available", false}, {"state", "released"}, {"held", Json::array()}, {"problems", Json::array()}};
-    }
-    return to_json(ctx.services.ownership->status());
-  });
+  ex.register_method({"ownership.get", "What the daemon holds, and what it could not take or give back.", {}},
+                     [&ctx](const Args&, const CallContext&) -> Result<Json> { return ownership_json(ctx); });
 
   // Both can take seconds (the session manager restarts, speakers reconnect), so they run as jobs.
   auto submit = [&ctx](bool take) -> Result<Json> {
@@ -42,26 +43,26 @@ void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx) {
                  })}};
   };
 
-  ex.register_method("ownership.takeover", [submit](const Json& p, const CallContext&) -> Result<Json> {
-    ParamReader r(p);
-    if (auto s = r.finish(); !s) return s.error();
-    return submit(true);
-  });
+  ex.register_method({"ownership.takeover", "Takes the outputs from the desktop. Returns a job.", {}},
+                     [submit](const Args&, const CallContext&) -> Result<Json> { return submit(true); });
 
-  ex.register_method("ownership.release", [&ctx, submit](const Json& p, const CallContext&) -> Result<Json> {
-    ParamReader r(p);
-    if (auto s = r.finish(); !s) return s.error();
-    if (!ctx.services.ownership) {
-      return Error{ErrorCode::kUnavailable, "this daemon does not manage device ownership"};
-    }
-    // Nothing may be playing on a device at the moment it goes back to the desktop: the group is emptied
-    // first, here on the control thread, so every output thread is joined and every device closed.
-    for (const auto& o : ctx.engine.outputs()) {
-      if (auto s = ctx.engine.remove_output(o.id); !s) return s.error();
-      ctx.broadcast(make_event("group_changed", Json{{"removed", o.id.str()}}));
-    }
-    return submit(false);
-  });
+  ex.register_method({"ownership.release",
+                      "Empties the group and gives the outputs back to the desktop. Returns a job.",
+                      {}},
+                     [&ctx, submit](const Args&, const CallContext&) -> Result<Json> {
+                       if (!ctx.services.ownership) {
+                         return Error{ErrorCode::kUnavailable,
+                                      "this daemon does not manage device ownership"};
+                       }
+                       // Nothing may be playing on a device at the moment it goes back to the desktop: the
+                       // group is emptied first, here on the control thread, so every output thread is joined
+                       // and every device closed.
+                       for (const auto& o : ctx.engine.outputs()) {
+                         if (auto s = ctx.engine.remove_output(o.id); !s) return s.error();
+                         ctx.broadcast(make_event("group_changed", Json{{"removed", o.id.str()}}));
+                       }
+                       return submit(false);
+                     });
 }
 
 }  // namespace huysync::api::detail

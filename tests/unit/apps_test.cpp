@@ -80,6 +80,13 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE_FALSE(cmd({"connect"}).ok());
   REQUIRE_FALSE(cmd({"connect", "--no-wait"}).ok());
   REQUIRE(cmd({"ownership"})->method == "ownership.get");
+  REQUIRE(cmd({"state"})->method == "state.get");
+  REQUIRE_FALSE(cmd({"state", "now"}).ok());
+  REQUIRE(cmd({"api-schema"})->method == "api.schema");
+  REQUIRE(cmd({"api-schema"})->params.empty());
+  REQUIRE(cmd({"api-schema", "--markdown"})->params["format"] == "markdown");
+  REQUIRE_FALSE(cmd({"api-schema", "--yaml"}).ok());
+  REQUIRE(ctl::render("api.schema", api::Json{{"markdown", "# API\n"}}) == "# API\n");
   REQUIRE(cmd({"takeover"})->method == "ownership.takeover");
   REQUIRE(cmd({"takeover"})->wait_for_job);
   REQUIRE(cmd({"release", "--no-wait"})->method == "ownership.release");

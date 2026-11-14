@@ -108,6 +108,12 @@ std::string render(const std::string& method, const Json& r) {
     }
     return o.str();
   }
+  if (method == "api.schema") {
+    // The Markdown form is the document itself; the JSON form is meant for tools, so keep it readable.
+    if (r.contains("markdown") && r["markdown"].is_string()) return r["markdown"].get<std::string>();
+    return r.dump(2);
+  }
+  if (method == "state.get") return r.dump(2);
   if (method == "ownership.get") {
     if (!r.value("available", false)) return "this daemon does not take outputs from the desktop";
     o << "outputs:  " << (str(r, "state") == "owned" ? "held by HuygenSync" : "with the desktop") << "\n";

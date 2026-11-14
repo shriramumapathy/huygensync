@@ -89,6 +89,17 @@ std::optional<bool> ParamReader::boolean(std::string_view name, bool required) {
   return v->get<bool>();
 }
 
+std::optional<DeviceId> ParamReader::device_id(std::string_view name, bool required) {
+  auto s = string(name, 128, required);
+  if (!s) return std::nullopt;
+  const bool printable = std::all_of(s->begin(), s->end(), [](char c) { return c >= 0x20 && c <= 0x7E; });
+  if (s->empty() || !printable) {
+    reject(ErrorCode::kInvalidArgument, "'" + std::string(name) + "' must be 1..128 printable characters");
+    return std::nullopt;
+  }
+  return DeviceId{*s};
+}
+
 std::optional<std::string> ParamReader::choice(std::string_view name,
                                                const std::vector<std::string_view>& choices, bool required) {
   auto s = string(name, 64, required);

@@ -1,0 +1,91 @@
+// Command groups: api (the schema) and state (the whole controllable state and its change events).
+#include "huysync/api/state.hpp"
+
+#include "server_context.hpp"
+
+namespace huysync::api {
+
+const std::vector<EventSpec>& event_catalogue() {
+  static const std::vector<EventSpec> events{
+      {"state",
+       "The controllable state changed: {revision, patch}, a merge patch on what state.get returns."},
+      {"group_changed", "An output was added or removed, the group was configured, or a profile was loaded."},
+      {"source_changed", "Another source was selected."},
+      {"device_state", "One output changed state (starting, locked, degraded, ...)."},
+      {"job", "A job was queued, made progress, or ended; its result is in the last one."},
+      {"calibration_applied", "The results of a calibration were taken over as the outputs' delays."},
+      {"ownership_changed", "The outputs were taken from the desktop or given back."},
+  };
+  return events;
+}
+
+}  // namespace huysync::api
+
+namespace huysync::api::detail {
+
+Json ServerContext::build_state() const {
+  const auto st = engine.status();
+  Json members = Json::array();
+  Json outputs = Json::object();
+  for (const auto& o : engine.outputs()) {
+    members.push_back(o.id.str());
+    const auto e = estimator.estimate(o.id);
+    outputs[o.id.str()] = Json{{"name", o.name},
+                               {"state", std::string(engine::to_string(o.state))},
+                               {"gain", o.params.gain},
+                               {"muted", o.params.muted},
+                               {"route", std::string(dsp::to_string(o.params.route))},
+                               {"eq", eq_to_json(o.params.eq)},
+                               {"trim_ms", to_ms(offsets.trim(o.id))},
+                               {"latency_ms", to_ms(o.downstream_latency)},
+                               {"latency_source", e ? std::string(sync::to_string(e->source)) : "default"}};
+  }
+  return Json{{"engine",
+               {{"latency_mode", std::string(sync::to_string(st.latency_mode))},
+                {"group_latency_ms", to_ms(st.group_latency)},
+                {"resampler_quality", std::string(dsp::to_string(engine.config().quality))},
+                {"volume", engine.master_gain()}}},
+              {"group",
+               {{"kind", std::string(to_string(group_kind))},
+                {"auto_calibrate", auto_calibrate},
+                {"members", std::move(members)}}},
+              {"outputs", std::move(outputs)},
+              {"source", {{"kind", source_kind}, {"name", st.source_name}, {"active", st.source_active}}},
+              {"ownership", ownership_json(*this)}};
+}
+
+void ServerContext::publish_state() {
+  Json now = build_state();
+  if (now == published_state) return;
+  Json patch = state_diff(published_state, now);
+  published_state = std::move(now);
+  ++revision;
+  if (broadcast) broadcast(make_event("state", Json{{"revision", revision}, {"patch", std::move(patch)}}));
+}
+
+void register_api_commands(CommandExecutor& ex, ServerContext& ctx) {
+  ex.register_method(
+      {"state.get",
+       "Everything a frontend can change, with a revision; later changes arrive as 'state' events.",
+       {}},
+      [&ctx](const Args&, const CallContext&) -> Result<Json> {
+        // Anything not yet announced goes out first, so the reply and the events never disagree.
+        ctx.publish_state();
+        Json j = ctx.published_state;
+        j["revision"] = ctx.revision;
+        return j;
+      });
+
+  ex.register_method({"api.schema",
+                      "Every method with its parameters and their limits, and every event type.",
+                      {param::choice("format", {"json", "markdown"}).optional().note("absent: json")}},
+                     [&ex](const Args& a, const CallContext&) -> Result<Json> {
+                       const auto methods = ex.methods();
+                       if (a.opt_str("format").value_or("json") == "markdown") {
+                         return Json{{"markdown", schema_markdown(methods, event_catalogue())}};
+                       }
+                       return schema_json(methods, event_catalogue());
+                     });
+}
+
+}  // namespace huysync::api::detail

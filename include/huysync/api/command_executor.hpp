@@ -3,6 +3,8 @@
 // hot-plug. It also runs posted work (job results) and a periodic tick (telemetry).
 // Contract: submit() never runs a handler on the caller's thread (unless in deterministic mode, where
 // run_pending() does it on the test's thread). Handlers must not block for long; long work belongs in a job.
+// Every method is registered with its MethodSpec; a request is checked against it, and against the
+// entitlements if there are any, before the handler sees it.
 // Thread-safety: submit()/post() from any thread. Not real-time safe.
 #pragma once
 
@@ -13,8 +15,11 @@
 #include <stop_token>
 #include <string>
 #include <thread>
+#include <vector>
 
+#include "huysync/api/entitlements.hpp"
 #include "huysync/api/protocol.hpp"
+#include "huysync/api/schema.hpp"
 #include "huysync/api/transport.hpp"
 #include "huysync/util/clock.hpp"
 
@@ -24,7 +29,7 @@ struct CallContext {
   ClientId client = 0;
 };
 
-using Handler = std::function<Result<Json>(const Json& params, const CallContext& ctx)>;
+using Handler = std::function<Result<Json>(const Args& args, const CallContext& ctx)>;
 using Reply = std::function<void(std::string message)>;
 
 class CommandExecutor {
@@ -35,8 +40,14 @@ class CommandExecutor {
   CommandExecutor& operator=(const CommandExecutor&) = delete;
 
   // Registration happens before start().
-  void register_method(std::string name, Handler handler);
+  void register_method(MethodSpec spec, Handler handler);
   [[nodiscard]] bool has_method(const std::string& name) const;
+  // Every registered method's declaration, in name order.
+  [[nodiscard]] std::vector<MethodSpec> methods() const;
+  // Not owned; must outlive the executor. Absent: everything is allowed.
+  void set_entitlements(const Entitlements* entitlements);
+  // Runs on the control thread after each request, each posted item and each tick.
+  void set_after_work(std::function<void()> fn);
   void set_tick(Duration period, std::function<void(TimePoint)> tick);
 
   void start();
@@ -57,11 +68,17 @@ class CommandExecutor {
     std::function<void()> fn;
   };
   void loop(const std::stop_token& st);
-  void maybe_tick();
+  bool maybe_tick();
 
   util::Clock& clock_;
   bool threaded_;
-  std::map<std::string, Handler, std::less<>> handlers_;
+  struct Method {
+    MethodSpec spec;
+    Handler handler;
+  };
+  std::map<std::string, Method, std::less<>> handlers_;
+  const Entitlements* entitlements_ = nullptr;
+  std::function<void()> after_work_;
   std::unique_ptr<util::Waiter> waiter_;
   std::mutex mutex_;
   std::deque<Item> queue_;

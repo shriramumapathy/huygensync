@@ -1,0 +1,645 @@
+{
+  "events": [
+    {
+      "summary": "The controllable state changed: {revision, patch}, a merge patch on what state.get returns.",
+      "type": "state"
+    },
+    {
+      "summary": "An output was added or removed, the group was configured, or a profile was loaded.",
+      "type": "group_changed"
+    },
+    {
+      "summary": "Another source was selected.",
+      "type": "source_changed"
+    },
+    {
+      "summary": "One output changed state (starting, locked, degraded, ...).",
+      "type": "device_state"
+    },
+    {
+      "summary": "A job was queued, made progress, or ended; its result is in the last one.",
+      "type": "job"
+    },
+    {
+      "summary": "The results of a calibration were taken over as the outputs' delays.",
+      "type": "calibration_applied"
+    },
+    {
+      "summary": "The outputs were taken from the desktop or given back.",
+      "type": "ownership_changed"
+    }
+  ],
+  "methods": [
+    {
+      "feature": "api",
+      "name": "api.schema",
+      "params": [
+        {
+          "choices": [
+            "json",
+            "markdown"
+          ],
+          "doc": "absent: json",
+          "name": "format",
+          "required": false,
+          "type": "choice"
+        }
+      ],
+      "summary": "Every method with its parameters and their limits, and every event type."
+    },
+    {
+      "feature": "calibration",
+      "name": "calibration.cancel",
+      "params": [
+        {
+          "max": 9223372036854775807,
+          "min": 1,
+          "name": "job",
+          "required": true,
+          "type": "integer"
+        }
+      ],
+      "summary": "Cancels a calibration job."
+    },
+    {
+      "feature": "calibration",
+      "name": "calibration.report",
+      "params": [],
+      "summary": "The result of the last calibration."
+    },
+    {
+      "feature": "calibration",
+      "name": "calibration.start",
+      "params": [
+        {
+          "doc": "device ids; absent: the whole group",
+          "max_items": 32,
+          "name": "devices",
+          "required": false,
+          "type": "array"
+        }
+      ],
+      "summary": "Measures each output's delay with test sweeps and the microphone. Returns a job."
+    },
+    {
+      "feature": "calibration",
+      "name": "calibration.verify",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        }
+      ],
+      "summary": "Measures one output again without changing anything, to check a calibration. Returns a job."
+    },
+    {
+      "feature": "config",
+      "name": "config.get",
+      "params": [],
+      "summary": "The saved settings, in the configuration file's sections."
+    },
+    {
+      "feature": "config",
+      "name": "config.set",
+      "params": [
+        {
+          "doc": "any subset of what config.get returns; checked by the configuration",
+          "name": "values",
+          "required": true,
+          "type": "object"
+        }
+      ],
+      "summary": "Merges settings into the saved configuration; what the running engine can take is applied at once."
+    },
+    {
+      "feature": "device",
+      "name": "device.connect",
+      "params": [
+        {
+          "doc": "AA:BB:CC:DD:EE:FF",
+          "max_bytes": 17,
+          "name": "address",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Bluetooth: connect the device with this address. Returns a job."
+    },
+    {
+      "feature": "device",
+      "name": "device.disconnect",
+      "params": [
+        {
+          "doc": "AA:BB:CC:DD:EE:FF",
+          "max_bytes": 17,
+          "name": "address",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Bluetooth: disconnect the device with this address. Returns a job."
+    },
+    {
+      "feature": "device",
+      "name": "device.forget",
+      "params": [
+        {
+          "doc": "AA:BB:CC:DD:EE:FF",
+          "max_bytes": 17,
+          "name": "address",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Bluetooth: forget the device with this address. Returns a job."
+    },
+    {
+      "feature": "device",
+      "name": "device.list",
+      "params": [],
+      "summary": "Every output the daemon can play on, and the Bluetooth devices it knows."
+    },
+    {
+      "feature": "device",
+      "name": "device.pair",
+      "params": [
+        {
+          "doc": "AA:BB:CC:DD:EE:FF",
+          "max_bytes": 17,
+          "name": "address",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Bluetooth: pair the device with this address. Returns a job."
+    },
+    {
+      "feature": "device",
+      "name": "device.scan",
+      "params": [
+        {
+          "doc": "absent: on",
+          "name": "on",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "summary": "Starts or stops looking for Bluetooth devices. Returns a job."
+    },
+    {
+      "feature": "device",
+      "name": "device.set_codec",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "choices": [
+            "sbc",
+            "aac",
+            "aptx",
+            "aptx_hd",
+            "ldac"
+          ],
+          "name": "codec",
+          "required": true,
+          "type": "choice"
+        }
+      ],
+      "summary": "Chooses a Bluetooth codec for one device. No backend supports it yet."
+    },
+    {
+      "feature": "device",
+      "name": "device.trust",
+      "params": [
+        {
+          "doc": "AA:BB:CC:DD:EE:FF",
+          "max_bytes": 17,
+          "name": "address",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Bluetooth: trust the device with this address. Returns a job."
+    },
+    {
+      "feature": "engine",
+      "name": "engine.set_latency_mode",
+      "params": [
+        {
+          "choices": [
+            "low",
+            "balanced",
+            "safe",
+            "custom"
+          ],
+          "name": "mode",
+          "required": true,
+          "type": "choice"
+        },
+        {
+          "doc": "only with mode 'custom'",
+          "max": 2500.0,
+          "min": 0.0,
+          "name": "ms",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "summary": "How far ahead of the speakers the group plays: a named mode, or 'custom' with a value."
+    },
+    {
+      "feature": "engine",
+      "name": "engine.set_resampler_quality",
+      "params": [
+        {
+          "choices": [
+            "fast",
+            "balanced",
+            "best"
+          ],
+          "name": "quality",
+          "required": true,
+          "type": "choice"
+        }
+      ],
+      "summary": "The resampler used by outputs added from now on."
+    },
+    {
+      "feature": "engine",
+      "name": "engine.shutdown",
+      "params": [],
+      "summary": "Stops the daemon; the desktop gets its outputs back."
+    },
+    {
+      "feature": "engine",
+      "name": "engine.status",
+      "params": [],
+      "summary": "What the engine is doing now, and the group's sync level."
+    },
+    {
+      "feature": "group",
+      "name": "group.add",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "doc": "the output's own delay, if known; absent: the best stored or reported value",
+          "max": 2000.0,
+          "min": 0.0,
+          "name": "latency_ms",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "absent: true",
+          "name": "calibrate",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "summary": "Adds an output to the group. A speakers group then measures itself unless told not to."
+    },
+    {
+      "feature": "group",
+      "name": "group.configure",
+      "params": [
+        {
+          "choices": [
+            "speakers",
+            "earphones"
+          ],
+          "name": "kind",
+          "required": false,
+          "type": "choice"
+        },
+        {
+          "name": "auto_calibrate",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "summary": "What the group is made of, and whether joining it starts a measurement."
+    },
+    {
+      "feature": "group",
+      "name": "group.list",
+      "params": [],
+      "summary": "The group's members with their live status, and the engine's."
+    },
+    {
+      "feature": "group",
+      "name": "group.list_profiles",
+      "params": [],
+      "summary": "The names of the saved profiles."
+    },
+    {
+      "feature": "group",
+      "name": "group.load_profile",
+      "params": [
+        {
+          "max_bytes": 64,
+          "name": "name",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Replaces the group with a saved profile."
+    },
+    {
+      "feature": "group",
+      "name": "group.remove",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        }
+      ],
+      "summary": "Takes an output out of the group."
+    },
+    {
+      "feature": "group",
+      "name": "group.save_profile",
+      "params": [
+        {
+          "max_bytes": 64,
+          "name": "name",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Saves the group as it is now under a name."
+    },
+    {
+      "feature": "group",
+      "name": "group.set_volume",
+      "params": [
+        {
+          "max": 4.0,
+          "min": 0.0,
+          "name": "gain",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "summary": "The volume of the whole group, as a linear gain."
+    },
+    {
+      "feature": "job",
+      "name": "job.cancel",
+      "params": [
+        {
+          "max": 9223372036854775807,
+          "min": 1,
+          "name": "job",
+          "required": true,
+          "type": "integer"
+        }
+      ],
+      "summary": "Cancels a queued or running job."
+    },
+    {
+      "feature": "job",
+      "name": "job.status",
+      "params": [
+        {
+          "max": 9223372036854775807,
+          "min": 1,
+          "name": "job",
+          "required": true,
+          "type": "integer"
+        }
+      ],
+      "summary": "The last reported state of a job."
+    },
+    {
+      "feature": "output",
+      "name": "output.mute",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "name": "muted",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "summary": "Silences one output, or lets it play again."
+    },
+    {
+      "feature": "output",
+      "name": "output.set_eq",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "fields": [
+            {
+              "choices": [
+                "peaking",
+                "low_shelf",
+                "high_shelf",
+                "low_pass",
+                "high_pass"
+              ],
+              "name": "type",
+              "required": true,
+              "type": "choice"
+            },
+            {
+              "max": 20000.0,
+              "min": 20.0,
+              "name": "frequency_hz",
+              "required": true,
+              "type": "number"
+            },
+            {
+              "max": 20.0,
+              "min": 0.1,
+              "name": "q",
+              "required": true,
+              "type": "number"
+            },
+            {
+              "doc": "absent: 0; ignored by the pass filters",
+              "max": 12.0,
+              "min": -24.0,
+              "name": "gain_db",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "max_items": 10,
+          "name": "bands",
+          "required": true,
+          "type": "array"
+        }
+      ],
+      "summary": "Replaces one output's equaliser. An empty list switches it off."
+    },
+    {
+      "feature": "output",
+      "name": "output.set_gain",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "max": 4.0,
+          "min": 0.0,
+          "name": "gain",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "summary": "One output's volume, as a linear gain."
+    },
+    {
+      "feature": "output",
+      "name": "output.set_latency",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "max": 2000.0,
+          "min": 0.0,
+          "name": "latency_ms",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "summary": "States one output's own delay, as a manual measurement; it is saved for the device."
+    },
+    {
+      "feature": "output",
+      "name": "output.set_route",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "choices": [
+            "stereo",
+            "left",
+            "right",
+            "mono"
+          ],
+          "name": "route",
+          "required": true,
+          "type": "choice"
+        }
+      ],
+      "summary": "Which of the source's channels one output plays."
+    },
+    {
+      "feature": "output",
+      "name": "output.set_trim",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "max": 500.0,
+          "min": -500.0,
+          "name": "trim_ms",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "summary": "A correction added to one output's delay, set by ear. Kept apart from the measured delay."
+    },
+    {
+      "feature": "ownership",
+      "name": "ownership.get",
+      "params": [],
+      "summary": "What the daemon holds, and what it could not take or give back."
+    },
+    {
+      "feature": "ownership",
+      "name": "ownership.release",
+      "params": [],
+      "summary": "Empties the group and gives the outputs back to the desktop. Returns a job."
+    },
+    {
+      "feature": "ownership",
+      "name": "ownership.takeover",
+      "params": [],
+      "summary": "Takes the outputs from the desktop. Returns a job."
+    },
+    {
+      "feature": "source",
+      "name": "source.list",
+      "params": [],
+      "summary": "The kinds of source that can be selected, and the current one."
+    },
+    {
+      "feature": "source",
+      "name": "source.select",
+      "params": [
+        {
+          "doc": "one of the kinds source.list returns",
+          "max_bytes": 32,
+          "name": "kind",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "depends on the kind; checked by the source",
+          "name": "params",
+          "required": false,
+          "type": "object"
+        }
+      ],
+      "summary": "Replaces what the group plays."
+    },
+    {
+      "feature": "state",
+      "name": "state.get",
+      "params": [],
+      "summary": "Everything a frontend can change, with a revision; later changes arrive as 'state' events."
+    },
+    {
+      "feature": "telemetry",
+      "name": "telemetry.subscribe",
+      "params": [
+        {
+          "max": 20.0,
+          "min": 0.1,
+          "name": "rate_hz",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "summary": "Starts (or changes the rate of) this client's telemetry notifications."
+    },
+    {
+      "feature": "telemetry",
+      "name": "telemetry.unsubscribe",
+      "params": [],
+      "summary": "Stops this client's telemetry notifications."
+    }
+  ],
+  "protocol": 1
+}

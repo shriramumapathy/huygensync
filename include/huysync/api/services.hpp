@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "huysync/api/entitlements.hpp"
 #include "huysync/api/job_manager.hpp"
 #include "huysync/api/protocol.hpp"
 #include "huysync/device/bluetooth_manager.hpp"
@@ -86,6 +87,7 @@ struct Services {
   LatencyDatabase* latencies = nullptr;
   CalibrationService* calibration = nullptr;
   ConfigService* config = nullptr;
+  const Entitlements* entitlements = nullptr;  // absent: every feature is allowed
   std::function<void()> on_shutdown;
 };
 

@@ -10,3 +10,6 @@ huysync_test(sim_calibration LABEL sim TIMEOUT 1500
 huysync_test(sim_ownership LABEL sim
   SOURCES ownership_sim_test.cpp
   LINKS huysync_ownership huysync_backend_fake)
+huysync_test(sim_state LABEL sim
+  SOURCES state_sim_test.cpp
+  LINKS huysync_api huysync_ownership huysync_backend_fake)

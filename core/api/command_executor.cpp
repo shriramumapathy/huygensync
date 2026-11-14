@@ -9,9 +9,20 @@ CommandExecutor::CommandExecutor(util::Clock& clock, bool threaded)
 
 CommandExecutor::~CommandExecutor() { stop(); }
 
-void CommandExecutor::register_method(std::string name, Handler handler) {
-  handlers_[std::move(name)] = std::move(handler);
+void CommandExecutor::register_method(MethodSpec spec, Handler handler) {
+  std::string name = spec.name;
+  handlers_[std::move(name)] = Method{std::move(spec), std::move(handler)};
 }
+
+std::vector<MethodSpec> CommandExecutor::methods() const {
+  std::vector<MethodSpec> out;
+  out.reserve(handlers_.size());
+  for (const auto& [name, m] : handlers_) out.push_back(m.spec);
+  return out;
+}
+
+void CommandExecutor::set_entitlements(const Entitlements* entitlements) { entitlements_ = entitlements; }
+void CommandExecutor::set_after_work(std::function<void()> fn) { after_work_ = std::move(fn); }
 
 bool CommandExecutor::has_method(const std::string& name) const { return handlers_.contains(name); }
 
@@ -58,9 +69,16 @@ std::string CommandExecutor::execute(ClientId client, std::string_view raw, bool
   if (it == handlers_.end()) {
     return dump(make_error(req->id, kMethodNotFound, Error{ErrorCode::kNotFound, "unknown method"}));
   }
+  const Method& method = it->second;
+  if (entitlements_ != nullptr && !entitlements_->allows(method.spec.feature())) {
+    const Error e{ErrorCode::kPermission, "this feature is not included"};
+    return dump(make_error(req->id, rpc_code_for(e.code), e));
+  }
+  const auto args = check(method.spec.params, req->params);
+  if (!args) return dump(make_error(req->id, rpc_code_for(args.error().code), args.error()));
   Result<Json> result = Error{ErrorCode::kInternal};
   try {
-    result = it->second(req->params, CallContext{client});
+    result = method.handler(*args, CallContext{client});
   } catch (const std::exception&) {
     // Handlers report errors through Result; an exception is a bug. Contain it to this request.
     result = Error{ErrorCode::kInternal, "internal error"};
@@ -69,13 +87,14 @@ std::string CommandExecutor::execute(ClientId client, std::string_view raw, bool
   return dump(make_response(req->id, std::move(result).value()));
 }
 
-void CommandExecutor::maybe_tick() {
-  if (!tick_) return;
+bool CommandExecutor::maybe_tick() {
+  if (!tick_) return false;
   const TimePoint now = clock_.now();
-  if (now < next_tick_) return;
+  if (now < next_tick_) return false;
   tick_(now);
   next_tick_ += tick_period_;
   if (next_tick_ <= now) next_tick_ = now + tick_period_;
+  return true;
 }
 
 std::size_t CommandExecutor::run_pending() {
@@ -89,9 +108,10 @@ std::size_t CommandExecutor::run_pending() {
       queue_.pop_front();
     }
     item.fn();
+    if (after_work_) after_work_();
     ++n;
   }
-  maybe_tick();
+  if (maybe_tick() && after_work_) after_work_();
   return n;
 }
 

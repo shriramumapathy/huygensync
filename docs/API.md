@@ -1,0 +1,354 @@
+# HuygenSync API reference
+
+Generated from the daemon's own declarations (`huysyncctl api-schema --markdown`); do not edit by hand. The
+message format is described in `docs/ARCHITECTURE.md`, section 12.
+
+## Methods
+
+### `api.schema`
+
+Every method with its parameters and their limits, and every event type.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `format` | choice | no | `json`, `markdown` | absent: json |
+
+### `calibration.cancel`
+
+Cancels a calibration job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `job` | integer | yes | 1 to 9223372036854775807 |  |
+
+### `calibration.report`
+
+The result of the last calibration.
+
+No parameters.
+
+### `calibration.start`
+
+Measures each output's delay with test sweeps and the microphone. Returns a job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `devices` | array | no | at most 32 items | device ids; absent: the whole group |
+
+### `calibration.verify`
+
+Measures one output again without changing anything, to check a calibration. Returns a job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+
+### `config.get`
+
+The saved settings, in the configuration file's sections.
+
+No parameters.
+
+### `config.set`
+
+Merges settings into the saved configuration; what the running engine can take is applied at once.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `values` | object | yes |  | any subset of what config.get returns; checked by the configuration |
+
+### `device.connect`
+
+Bluetooth: connect the device with this address. Returns a job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `address` | string | yes | at most 17 bytes | AA:BB:CC:DD:EE:FF |
+
+### `device.disconnect`
+
+Bluetooth: disconnect the device with this address. Returns a job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `address` | string | yes | at most 17 bytes | AA:BB:CC:DD:EE:FF |
+
+### `device.forget`
+
+Bluetooth: forget the device with this address. Returns a job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `address` | string | yes | at most 17 bytes | AA:BB:CC:DD:EE:FF |
+
+### `device.list`
+
+Every output the daemon can play on, and the Bluetooth devices it knows.
+
+No parameters.
+
+### `device.pair`
+
+Bluetooth: pair the device with this address. Returns a job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `address` | string | yes | at most 17 bytes | AA:BB:CC:DD:EE:FF |
+
+### `device.scan`
+
+Starts or stops looking for Bluetooth devices. Returns a job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `on` | boolean | no |  | absent: on |
+
+### `device.set_codec`
+
+Chooses a Bluetooth codec for one device. No backend supports it yet.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `codec` | choice | yes | `sbc`, `aac`, `aptx`, `aptx_hd`, `ldac` |  |
+
+### `device.trust`
+
+Bluetooth: trust the device with this address. Returns a job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `address` | string | yes | at most 17 bytes | AA:BB:CC:DD:EE:FF |
+
+### `engine.set_latency_mode`
+
+How far ahead of the speakers the group plays: a named mode, or 'custom' with a value.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `mode` | choice | yes | `low`, `balanced`, `safe`, `custom` |  |
+| `ms` | number | no | 0 to 2500 | only with mode 'custom' |
+
+### `engine.set_resampler_quality`
+
+The resampler used by outputs added from now on.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `quality` | choice | yes | `fast`, `balanced`, `best` |  |
+
+### `engine.shutdown`
+
+Stops the daemon; the desktop gets its outputs back.
+
+No parameters.
+
+### `engine.status`
+
+What the engine is doing now, and the group's sync level.
+
+No parameters.
+
+### `group.add`
+
+Adds an output to the group. A speakers group then measures itself unless told not to.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `latency_ms` | number | no | 0 to 2000 | the output's own delay, if known; absent: the best stored or reported value |
+| `calibrate` | boolean | no |  | absent: true |
+
+### `group.configure`
+
+What the group is made of, and whether joining it starts a measurement.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `kind` | choice | no | `speakers`, `earphones` |  |
+| `auto_calibrate` | boolean | no |  |  |
+
+### `group.list`
+
+The group's members with their live status, and the engine's.
+
+No parameters.
+
+### `group.list_profiles`
+
+The names of the saved profiles.
+
+No parameters.
+
+### `group.load_profile`
+
+Replaces the group with a saved profile.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | at most 64 bytes |  |
+
+### `group.remove`
+
+Takes an output out of the group.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+
+### `group.save_profile`
+
+Saves the group as it is now under a name.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | at most 64 bytes |  |
+
+### `group.set_volume`
+
+The volume of the whole group, as a linear gain.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `gain` | number | yes | 0 to 4 |  |
+
+### `job.cancel`
+
+Cancels a queued or running job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `job` | integer | yes | 1 to 9223372036854775807 |  |
+
+### `job.status`
+
+The last reported state of a job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `job` | integer | yes | 1 to 9223372036854775807 |  |
+
+### `output.mute`
+
+Silences one output, or lets it play again.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `muted` | boolean | yes |  |  |
+
+### `output.set_eq`
+
+Replaces one output's equaliser. An empty list switches it off.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `bands` | array | yes | at most 10 items |  |
+| `bands[].type` | choice | yes | `peaking`, `low_shelf`, `high_shelf`, `low_pass`, `high_pass` |  |
+| `bands[].frequency_hz` | number | yes | 20 to 20000 |  |
+| `bands[].q` | number | yes | 0.1 to 20 |  |
+| `bands[].gain_db` | number | no | -24 to 12 | absent: 0; ignored by the pass filters |
+
+### `output.set_gain`
+
+One output's volume, as a linear gain.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `gain` | number | yes | 0 to 4 |  |
+
+### `output.set_latency`
+
+States one output's own delay, as a manual measurement; it is saved for the device.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `latency_ms` | number | yes | 0 to 2000 |  |
+
+### `output.set_route`
+
+Which of the source's channels one output plays.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `route` | choice | yes | `stereo`, `left`, `right`, `mono` |  |
+
+### `output.set_trim`
+
+A correction added to one output's delay, set by ear. Kept apart from the measured delay.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `trim_ms` | number | yes | -500 to 500 |  |
+
+### `ownership.get`
+
+What the daemon holds, and what it could not take or give back.
+
+No parameters.
+
+### `ownership.release`
+
+Empties the group and gives the outputs back to the desktop. Returns a job.
+
+No parameters.
+
+### `ownership.takeover`
+
+Takes the outputs from the desktop. Returns a job.
+
+No parameters.
+
+### `source.list`
+
+The kinds of source that can be selected, and the current one.
+
+No parameters.
+
+### `source.select`
+
+Replaces what the group plays.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `kind` | string | yes | at most 32 bytes | one of the kinds source.list returns |
+| `params` | object | no |  | depends on the kind; checked by the source |
+
+### `state.get`
+
+Everything a frontend can change, with a revision; later changes arrive as 'state' events.
+
+No parameters.
+
+### `telemetry.subscribe`
+
+Starts (or changes the rate of) this client's telemetry notifications.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `rate_hz` | number | yes | 0.1 to 20 |  |
+
+### `telemetry.unsubscribe`
+
+Stops this client's telemetry notifications.
+
+No parameters.
+
+## Events
+
+Sent to every client as `event` notifications; `type` says which.
+
+| Type | Meaning |
+| --- | --- |
+| `state` | The controllable state changed: {revision, patch}, a merge patch on what state.get returns. |
+| `group_changed` | An output was added or removed, the group was configured, or a profile was loaded. |
+| `source_changed` | Another source was selected. |
+| `device_state` | One output changed state (starting, locked, degraded, ...). |
+| `job` | A job was queued, made progress, or ended; its result is in the last one. |
+| `calibration_applied` | The results of a calibration were taken over as the outputs' delays. |
+| `ownership_changed` | The outputs were taken from the desktop or given back. |

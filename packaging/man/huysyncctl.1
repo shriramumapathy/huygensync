@@ -29,6 +29,13 @@ Measure each speaker's delay with the microphone; \fB\-\-wait\fR prints the repo
 .BI "scan on|off, pair|trust|connect|disconnect|forget " address
 Bluetooth. Each waits for the operation and reports how it ended; \fB\-\-no\-wait\fR returns at once.
 .TP
+.B state
+Everything that can be set (group, outputs, source, engine), as one JSON document with a revision. The
+frontends start from this and follow the daemon's "state" events.
+.TP
+.B api\-schema [\-\-markdown]
+Every API method with its parameters and their limits, and every event type, as the daemon declares them.
+.TP
 .B ownership
 What the daemon has taken from the desktop, and anything it could not take, with what to do about it.
 .TP

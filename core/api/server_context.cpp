@@ -88,17 +88,6 @@ Json ServerContext::calibrate_after_add(const DeviceId& added, bool explicit_lat
   return Json{{"job", *auto_job}};
 }
 
-std::optional<DeviceId> read_device_id(ParamReader& r, std::string_view name) {
-  auto s = r.string(name, 128);
-  if (!s) return std::nullopt;
-  const bool printable = std::all_of(s->begin(), s->end(), [](char c) { return c >= 0x20 && c <= 0x7E; });
-  if (s->empty() || !printable) {
-    r.reject(ErrorCode::kInvalidArgument, "'" + std::string(name) + "' must be 1..128 printable characters");
-    return std::nullopt;
-  }
-  return DeviceId{*s};
-}
-
 Json to_json(const engine::OutputStatus& o) {
   return Json{{"id", o.id.str()},
               {"name", o.name},
@@ -141,20 +130,24 @@ Json eq_to_json(const dsp::EqSettings& eq) {
   return bands;
 }
 
+std::vector<ParamSpec> eq_band_fields() {
+  return {param::choice("type", {"peaking", "low_shelf", "high_shelf", "low_pass", "high_pass"}),
+          param::number("frequency_hz", 20.0, 20000.0), param::number("q", 0.1, 20.0),
+          param::number("gain_db", -24.0, 12.0).optional().note("absent: 0; ignored by the pass filters")};
+}
+
 Result<dsp::EqSettings> eq_from_json(const Json& bands) {
   if (!bands.is_array() || bands.size() > dsp::kMaxEqBands) {
     return Error{ErrorCode::kOutOfRange, "eq must be an array of at most 10 bands"};
   }
+  const auto fields = eq_band_fields();
   dsp::EqSettings eq;
   for (std::size_t i = 0; i < bands.size(); ++i) {
-    ParamReader r(bands[i]);
-    const auto type = r.choice("type", {"peaking", "low_shelf", "high_shelf", "low_pass", "high_pass"});
-    const auto f = r.number("frequency_hz", 20.0, 20000.0);
-    const auto q = r.number("q", 0.1, 20.0);
-    const auto g = r.number("gain_db", -24.0, 12.0, false);
-    if (auto s = r.finish(); !s) return s.error();
-    eq.bands[i] = dsp::EqBand{true, *dsp::band_type_from_string(*type), static_cast<float>(*f),
-                              static_cast<float>(*q), static_cast<float>(g.value_or(0.0))};
+    const auto band = check(fields, bands[i]);
+    if (!band) return band.error();
+    eq.bands[i] = dsp::EqBand{
+        true, *dsp::band_type_from_string(band->str("type")), static_cast<float>(band->num("frequency_hz")),
+        static_cast<float>(band->num("q")), static_cast<float>(band->opt_num("gain_db").value_or(0.0))};
   }
   if (auto s = dsp::validate(eq); !s) return s.error();
   return eq;

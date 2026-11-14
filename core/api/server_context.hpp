@@ -35,8 +35,11 @@ struct ServerContext {
   TelemetryHub* telemetry = nullptr;
   std::function<void(const Json&)> broadcast;
   GroupKind group_kind = GroupKind::kSpeakers;
-  bool auto_calibrate = true;     // measure the group when an unmeasured output joins it
-  std::optional<JobId> auto_job;  // the last calibration started that way
+  bool auto_calibrate = true;             // measure the group when an unmeasured output joins it
+  std::optional<JobId> auto_job;          // the last calibration started that way
+  std::string source_kind;                // what source.select last chose; empty until then
+  Json published_state = Json::object();  // what clients were last told (state.get, "state" events)
+  std::uint64_t revision = 0;             // goes up with every "state" event
 
   // Pushes latency + trim for one output into the engine (the single place this sum is formed).
   Status apply_latency(const DeviceId& id);
@@ -52,10 +55,16 @@ struct ServerContext {
   // Starts a calibration of the whole group after `added` joined it, when that is wanted and possible.
   // Returns what was done, for the reply: {"job": N} or {"skipped": "<why>"}.
   Json calibrate_after_add(const DeviceId& added, bool explicit_latency);
+  // Everything a frontend can change or needs to draw its controls, without the fast-moving numbers
+  // (those are telemetry). No member is ever null, so a merge patch can describe any change.
+  [[nodiscard]] Json build_state() const;
+  // Compares the state with what was last published; a difference goes out as one "state" event.
+  void publish_state();
 };
 
-// Validated device id: 1..128 printable ASCII characters.
-std::optional<DeviceId> read_device_id(ParamReader& r, std::string_view name = "id");
+Json ownership_json(const ServerContext& ctx);
+// The members of one equaliser band, for output.set_eq and for stored profiles.
+std::vector<ParamSpec> eq_band_fields();
 
 Json to_json(const engine::OutputStatus& o);
 Json to_json(const engine::EngineStatus& s);
@@ -78,5 +87,7 @@ void register_output_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx);
+// api.schema and state.get; registered last, so the schema lists every method.
+void register_api_commands(CommandExecutor& ex, ServerContext& ctx);
 
 }  // namespace huysync::api::detail

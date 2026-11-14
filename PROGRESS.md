@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product), P1 in progress. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product), P1 done, P2 in progress. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign (the fourteen phases were built on claude-opus-5-5)
-**Last gate:** 2026-11-14, debug asan tsan release clang, PASS 247/247 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-14 (P1), debug asan tsan release clang, PASS 254/254 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,9 +21,9 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: none yet.
+before they are merged into `impl/phase-work`: P0, P1.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
-- [ ] P1 State and events
+- [x] P1 State and events (`feat/p1-state-events`); tested against fakes
 - [ ] P2 Mixer and meters; `huysyncctl ui`
 - [ ] P3 Frequency
 - [ ] P4 Hot-plug
@@ -271,7 +271,31 @@ reservation), `ownership_17` (`--release` with no record), and the scripted `huy
 215 tests outside the hardware label.
 Commits: `76b37d4` (step 0), `4000bb3` (steps 2-4), steps 5-6 in the commit after it (see git log).
 
+### Part 2, P1: State and events
+Built: API schema as data (`include/huysync/api/schema.hpp`: `ParamSpec`, `MethodSpec`, `Args`, `check`);
+every method registered with its declaration and validated by the executor before its handler runs;
+`api.schema` (JSON or Markdown) and the event catalogue; `state.get` and `state` events (merge patch and
+revision, sent after any request, task or tick that changed the state); `Entitlements` interface, consulted
+per method area, with `FakeEntitlements`; `huysyncctl state` and `api-schema [--markdown]`; committed
+`docs/API.md` and `docs/api-schema.json` with `scripts/update_api_docs.sh`.
+Tests (fakes only): sim `sim_state` (a mirror client over a 21-step session with takeover, group, outputs,
+source, profile and release equals a fresh `state.get` after every step; one change gives one event with
+only that member; a minute of playing gives none; diff/patch round trip); unit `schema_test` (`check`; every
+method and every declared parameter, 190+ generated bad requests, each refused with the declared kind and
+naming the member, none reaching a handler; entitlement refusal; the committed reference is current); CLI
+parsing. 254 tests outside the hardware label.
+For the owner to try (no speakers needed): `huysyncctl state`, change a gain, `huysyncctl state` again;
+`huysyncctl api-schema --markdown | less`.
+
 ## Decisions
+- P1: the state event is a JSON merge patch computed by comparing the whole state after each piece of work,
+  not an event written by each handler: a handler cannot forget one, and changes the engine makes by itself
+  are covered. Cost: one state build per tick on the control thread (a few small JSON objects).
+- P1: the entitlement check comes before validation and is keyed by the method's area (`output`, `group`,
+  ...); finer keys can be added to `MethodSpec` when there is something to sell.
+- P1: `source.kind` in the state is what `source.select` last chose; a source set another way shows its
+  name with an empty kind.
+- P1: the old events (`group_changed`, `source_changed`, ...) stay; the web page and `tune` still use them.
 - part 2 (owner, 2026-11-14): no accounts, cloud or licence checks; one `Entitlements` seam. Audio control
   and the TUI before the web and Windows UIs. Commit per green gate on `feat/pN-<name>`; merge after the
   owner's test; no push. Web UI on React with Astryx "or some nice framework".

@@ -19,7 +19,7 @@ TEST_CASE("finding_12_commands_are_serialised", "[api][regression]") {
   std::atomic<int> active{0};
   std::atomic<int> max_active{0};
   std::atomic<int> done{0};
-  ex.register_method("test.probe", [&](const Json&, const CallContext&) -> Result<Json> {
+  ex.register_method({"test.probe", "", {}}, [&](const Args&, const CallContext&) -> Result<Json> {
     const int now = ++active;
     int prev = max_active.load();
     while (now > prev && !max_active.compare_exchange_weak(prev, now)) {
@@ -109,8 +109,9 @@ TEST_CASE("jobs can be cancelled and failures are reported", "[api]") {
 TEST_CASE("a handler exception is contained to its request", "[api]") {
   util::FakeClock clock;
   CommandExecutor ex(clock, false);
-  ex.register_method(
-      "boom", [](const Json&, const CallContext&) -> Result<Json> { throw std::runtime_error("bug"); });
+  ex.register_method({"boom", "", {}}, [](const Args&, const CallContext&) -> Result<Json> {
+    throw std::runtime_error("bug");
+  });
   const auto reply = Json::parse(ex.execute(1, R"({"jsonrpc":"2.0","id":5,"method":"boom"})"));
   REQUIRE(reply["error"]["data"]["kind"] == "internal");
   REQUIRE(reply["id"] == 5);

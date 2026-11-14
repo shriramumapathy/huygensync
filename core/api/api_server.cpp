@@ -34,6 +34,11 @@ class ApiServer::Impl {
     detail::register_calibration_commands(executor_, ctx_);
     detail::register_telemetry_commands(executor_, ctx_);
     detail::register_ownership_commands(executor_, ctx_);
+    detail::register_api_commands(executor_, ctx_);
+    executor_.set_entitlements(ctx_.services.entitlements);
+    // What exists before the first client connects is the starting point, not a change.
+    ctx_.published_state = ctx_.build_state();
+    executor_.set_after_work([this] { ctx_.publish_state(); });
     executor_.set_tick(config.tick, [this](TimePoint now) { tick(now); });
   }
 

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "huysync/api/protocol.hpp"
+#include "huysync/util/types.hpp"
 
 namespace huysync::api {
 
@@ -23,6 +24,8 @@ class ParamReader {
   std::optional<std::int64_t> integer(std::string_view name, std::int64_t min, std::int64_t max,
                                       bool required = true);
   std::optional<bool> boolean(std::string_view name, bool required = true);
+  // 1..128 printable ASCII characters.
+  std::optional<DeviceId> device_id(std::string_view name = "id", bool required = true);
   // One of `choices`.
   std::optional<std::string> choice(std::string_view name, const std::vector<std::string_view>& choices,
                                     bool required = true);

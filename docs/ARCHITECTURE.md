@@ -515,9 +515,23 @@ output's chain parameters, the source, scenes. Each request that changes somethi
 carrying the changed part. A frontend holds one copy of that state, applies events to it and draws it; it
 never reconstructs state from telemetry. Telemetry carries only what is measured.
 
+As built: the daemon keeps the state it last announced. After every executed request, posted task and tick
+it builds the state again; if it differs, it sends one `state` event `{revision, patch}`, where `patch` is a
+JSON merge patch (RFC 7386: members to set, `null` for members to remove) and `revision` goes up by one.
+Nothing is sent when nothing changed, so a change made by the engine itself (an output that locks or drops)
+is announced the same way as one a client asked for. No value in the state is ever `null`. `state.get`
+returns the state with its revision; a client that sees a gap in the revisions asks again.
+
 **The schema is data (P1).** Each method's parameters, types and ranges are declared once, where the handler
 is registered. The same declaration validates requests, is exported by `huysyncctl api-schema`, and generates
 the web client's types and the API reference. A test fails if a handler accepts what its declaration does not.
+
+As built: the executor checks the request against the declaration before the handler runs, so a handler only
+ever sees valid parameters. `api.schema` returns the declarations and the list of event types;
+`docs/api-schema.json` and `docs/API.md` are that answer, committed, and a test fails when they are stale
+(`scripts/update_api_docs.sh` rewrites them). The area before the dot in a method's name is its feature: the
+executor asks `Entitlements` about it first and answers `permission` when it is not included. The daemon
+passes no `Entitlements`, which allows everything.
 
 ### Command groups
 
