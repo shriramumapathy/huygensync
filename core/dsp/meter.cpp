@@ -11,7 +11,7 @@ constexpr double kRmsSeconds = 0.3;
 
 Meter::Meter(double rate) noexcept : rate_(rate > 0.0 ? rate : 48000.0) {}
 
-void Meter::process(std::span<const float> stereo, float limiter_gain) noexcept {
+void Meter::process(std::span<const float> stereo, float limiter_gain, float compressor_gain) noexcept {
   const std::size_t frames = stereo.size() / 2;
   if (frames == 0) return;
   const double seconds = static_cast<double>(frames) / rate_;
@@ -37,6 +37,7 @@ void Meter::process(std::span<const float> stereo, float limiter_gain) noexcept 
   // The reduction (1 - gain) falls back the way the peak does.
   const float recovered = 1.0F - (1.0F - reading_.limiter_gain) * fall;
   reading_.limiter_gain = std::clamp(std::min(limiter_gain, recovered), 0.0F, 1.0F);
+  reading_.compressor_gain = std::clamp(compressor_gain, 0.0F, 1.0F);
 }
 
 void Meter::scope(ScopeBlock& out) const noexcept {

@@ -31,6 +31,14 @@
     {
       "summary": "The outputs were taken from the desktop or given back.",
       "type": "ownership_changed"
+    },
+    {
+      "summary": "A scene began to crossfade ({name, crossfade_ms}) or reached its stored state ({name, done}).",
+      "type": "scene"
+    },
+    {
+      "summary": "The sleep timer ran out: the volume faded and the source stopped ({ended: true}).",
+      "type": "sleep"
     }
   ],
   "methods": [
@@ -369,6 +377,18 @@
     },
     {
       "feature": "group",
+      "name": "group.night_mode",
+      "params": [
+        {
+          "name": "on",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "summary": "Night mode: quiet passages come up and loud ones go down, for listening at a low volume."
+    },
+    {
+      "feature": "group",
       "name": "group.remove",
       "params": [
         {
@@ -391,6 +411,61 @@
         }
       ],
       "summary": "Saves the group as it is now under a name."
+    },
+    {
+      "feature": "group",
+      "name": "group.set_compressor",
+      "params": [
+        {
+          "name": "enabled",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "max": 0.0,
+          "min": -60.0,
+          "name": "threshold_db",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "max": 20.0,
+          "min": 1.0,
+          "name": "ratio",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "max": 24.0,
+          "min": 0.0,
+          "name": "knee_db",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "max": 200.0,
+          "min": 0.1,
+          "name": "attack_ms",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "max": 3000.0,
+          "min": 5.0,
+          "name": "release_ms",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "absent: unchanged",
+          "max": 24.0,
+          "min": 0.0,
+          "name": "makeup_db",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "summary": "The group's compressor, on every output after the equalisers. Absent members are unchanged."
     },
     {
       "feature": "group",
@@ -508,6 +583,28 @@
         }
       ],
       "summary": "The volume of the whole group, as a linear gain."
+    },
+    {
+      "feature": "group",
+      "name": "group.sleep",
+      "params": [
+        {
+          "max": 720.0,
+          "min": 0.0,
+          "name": "minutes",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "doc": "absent: 30, or the whole time if shorter",
+          "max": 300.0,
+          "min": 0.0,
+          "name": "fade_s",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "summary": "Sleep timer: after this many minutes the volume fades out and the source stops. 0 cancels."
     },
     {
       "feature": "job",
@@ -956,6 +1053,66 @@
       "summary": "Takes the outputs from the desktop. Returns a job."
     },
     {
+      "feature": "scene",
+      "name": "scene.apply",
+      "params": [
+        {
+          "max_bytes": 64,
+          "name": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "absent: 2000",
+          "max": 30000.0,
+          "min": 0.0,
+          "name": "crossfade_ms",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "summary": "Crossfades to a saved scene. Outputs of the scene that are not in the group are listed as missing; outputs of the group that are not in the scene keep their settings."
+    },
+    {
+      "feature": "scene",
+      "name": "scene.list",
+      "params": [],
+      "summary": "The saved scenes, with the time of day each is applied at, if any."
+    },
+    {
+      "feature": "scene",
+      "name": "scene.save",
+      "params": [
+        {
+          "max_bytes": 64,
+          "name": "name",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Saves how the group sounds now as a scene: each output's settings, the volume, the group's equaliser, compressor and loudness. A time it had is kept."
+    },
+    {
+      "feature": "scene",
+      "name": "scene.schedule",
+      "params": [
+        {
+          "max_bytes": 64,
+          "name": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "HH:MM, or empty",
+          "max_bytes": 5,
+          "name": "at",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Applies a scene every day at a local time (HH:MM), with a 3 s crossfade. An empty time clears it."
+    },
+    {
       "feature": "source",
       "name": "source.list",
       "params": [],
@@ -980,6 +1137,32 @@
         }
       ],
       "summary": "Replaces what the group plays."
+    },
+    {
+      "feature": "source",
+      "name": "source.set_loudness",
+      "params": [
+        {
+          "name": "enabled",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "doc": "absent: unchanged",
+          "max": -5.0,
+          "min": -40.0,
+          "name": "target_lufs",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "summary": "Source loudness normalisation: tracks of different loudness end at the same level."
+    },
+    {
+      "feature": "source",
+      "name": "source.stop",
+      "params": [],
+      "summary": "Stops what the group plays (it fades out)."
     },
     {
       "feature": "state",

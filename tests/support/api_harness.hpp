@@ -86,6 +86,8 @@ class ApiHarness {
     if (!s.sources) s.sources = &sources_;
     if (!s.profiles) s.profiles = &profiles_;
     if (!s.members) s.members = &members_;
+    if (!s.scenes) s.scenes = &scenes_;
+    if (!s.wall) s.wall = &wall_;
     s.on_shutdown = [this] { shutdown_requested = true; };
     if (configure) configure(*this, s);
     api::ApiServerConfig cfg;
@@ -152,6 +154,8 @@ class ApiHarness {
   backends::fake::FakeBluetooth& bluetooth() { return bluetooth_; }
   MemoryProfiles& profiles() { return profiles_; }
   MemoryMembers& members() { return members_; }
+  MemoryProfiles& scenes() { return scenes_; }
+  util::FakeWallClock& wall() { return wall_; }
   api::ApiServer& server() { return *server_; }
   api::InProcessTransport& transport() { return transport_; }
   bool shutdown_requested = false;
@@ -163,6 +167,8 @@ class ApiHarness {
   TestSources sources_;
   MemoryProfiles profiles_;
   MemoryMembers members_;
+  MemoryProfiles scenes_;
+  util::FakeWallClock wall_{1'790'000'000};
   api::InProcessTransport transport_;
   std::unique_ptr<api::ApiServer> server_;
   std::shared_ptr<api::InProcessTransport::Client> client_;

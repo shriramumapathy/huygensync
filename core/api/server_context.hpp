@@ -21,6 +21,33 @@
 
 namespace huysync::api::detail {
 
+// The sleep timer: the volume fades over `fade` before `at`, then the source stops.
+struct SleepTimer {
+  TimePoint at{};
+  Duration fade{};
+  double minutes = 0.0;
+  bool fading = false;
+  float volume = 1.0F;  // the group's volume when the fade began; put back at the end
+};
+
+// A scene being crossfaded to: gains, matrices and the volume move from where they were to the scene's
+// over `length`; the rest is set at the start (equalisers and crossovers crossfade by themselves) and
+// everything is set exactly at the end.
+struct SceneTransition {
+  struct Output {
+    DeviceId id;
+    dsp::ChainParams from;
+    dsp::ChainParams to;
+    Duration trim{0};
+  };
+  std::string name;
+  TimePoint start{};
+  Duration length{0};
+  float volume_from = 1.0F;
+  float volume_to = 1.0F;
+  std::vector<Output> outputs;
+};
+
 struct ServerContext {
   ServerContext(engine::Engine& e, util::Clock& c, Services s, Duration unknown)
       : engine(e), clock(c), services(std::move(s)), default_latency(unknown) {}
@@ -44,9 +71,14 @@ struct ServerContext {
   bool remembered_dirty = false;  // differs from what the member store holds
   TimePoint remembered_saved{};   // when it was last written; writes are at most one a second
   HealthTracker health;
-  std::string source_kind;                // what source.select last chose; empty until then
-  Json published_state = Json::object();  // what clients were last told (state.get, "state" events)
-  std::uint64_t revision = 0;             // goes up with every "state" event
+  std::optional<SleepTimer> sleep;
+  std::optional<SceneTransition> transition;
+  std::string scene;                       // the scene applied last; empty when none
+  std::map<std::string, int> scene_times;  // scene name -> minute of the day it is applied at
+  int last_minute = -1;                    // local minute of the day at the last tick; -1 before the first
+  std::string source_kind;                 // what source.select last chose; empty until then
+  Json published_state = Json::object();   // what clients were last told (state.get, "state" events)
+  std::uint64_t revision = 0;              // goes up with every "state" event
 
   // Pushes latency + trim for one output into the engine (the single place this sum is formed).
   Status apply_latency(const DeviceId& id);
@@ -122,6 +154,20 @@ Json member_to_json(const ServerContext& ctx, const engine::OutputStatus& o);
 dsp::MixSettings mix_from(const Args& a);
 Result<MemberSettings> member_from_json(const Json& member);
 
+// Dynamics (handlers_dynamics.cpp).
+Json compressor_to_json(const dsp::CompressorSettings& c);
+// `j` holds any of the compressor's members; the others are taken from `base`.
+Result<dsp::CompressorSettings> compressor_from_json(const Json& j, dsp::CompressorSettings base);
+Json loudness_to_json(const dsp::LoudnessSettings& l);
+Result<dsp::LoudnessSettings> loudness_from_json(const Json& j, dsp::LoudnessSettings base);
+// A gain `t` (0..1) of the way from `from` to `to`: even steps in decibels, linear near silence.
+float blend_gain(float from, float to, double t);
+void stop_source(ServerContext& ctx);
+void tick_sleep(ServerContext& ctx, TimePoint now);
+// Scenes (scenes.cpp): crossfades in progress and the schedule, once per API tick.
+void tick_scenes(ServerContext& ctx, TimePoint now);
+void load_scene_times(ServerContext& ctx);
+
 // Hot-plug (hotplug.cpp). A provider reported a device: announces it, reopens it if it is a member that
 // was lost, and lets it join if the group had it before.
 void on_device_change(ServerContext& ctx, device::DeviceChange change, const device::DeviceInfo& info);
@@ -148,6 +194,8 @@ void register_output_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_frequency_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx);
+void register_dynamics_commands(CommandExecutor& ex, ServerContext& ctx);
+void register_scene_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx);
 // api.schema and state.get; registered last, so the schema lists every method.
 void register_api_commands(CommandExecutor& ex, ServerContext& ctx);

@@ -35,6 +35,7 @@ TEST_CASE("OutputChain render performs no allocation", "[dsp]") {
     p.gain = 0.5F;
     p.crossover = CrossoverSettings{80.0F, 8000.0F, 48};
     p.group_eq.bands[3] = EqBand{true, BandType::kPeaking, 1000.0F, 2.0F, -3.0F};
+    p.compressor = night_mode();  // P5: the compressor in the chain allocates nothing either
     ChainParams bypassed = p;
     bypassed.eq_bypass = true;
     bypassed.group_eq_bypass = true;

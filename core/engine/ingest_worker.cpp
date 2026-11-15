@@ -140,6 +140,7 @@ std::size_t IngestWorker::pump(std::size_t max_frames, Duration timeout) noexcep
   while (!in.empty()) {
     const auto res = current_.resampler->process(in, out_);
     const std::size_t keep = apply_fades(res.produced);
+    normalizer_.process(std::span<float>(out_.data(), keep * 2));
     if (keep > 0) ring_.write(std::span<const float>(out_.data(), keep * 2));
     in = in.subspan(res.consumed * 2);
     if (res.consumed == 0 && res.produced == 0) break;
@@ -149,6 +150,7 @@ std::size_t IngestWorker::pump(std::size_t max_frames, Duration timeout) noexcep
 
 void IngestWorker::tick(Duration read_timeout) {
   adopt();
+  if (const auto l = loudness_.load(); !(l == normalizer_.settings())) normalizer_.set(l);
   const ScheduleState sched = schedule_.load();
   const TimePoint now = clock_.now();
   const Duration dt = last_tick_ == TimePoint{} ? Duration{0} : now - last_tick_;
@@ -198,6 +200,8 @@ void IngestWorker::tick(Duration read_timeout) {
   st.end_of_stream = eos_;
   st.fill_ms = (static_cast<double>(ring_.write_position().value()) - ingest_pos) / 48.0;
   st.trim = controller_.trim();
+  st.loudness_lufs = normalizer_.estimate_lufs();
+  st.loudness_gain_db = normalizer_.settings().enabled ? normalizer_.gain_db() : 0.0;
   status_.store(st);
 }
 

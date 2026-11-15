@@ -140,6 +140,8 @@ const std::string& UiModel::message() const {
       return eq_.message();
     case UiScreen::kDevices:
       return devices_.message();
+    case UiScreen::kDashboard:
+      return sound_.message();
     default:
       return message_;
   }
@@ -149,6 +151,7 @@ UiOutput* UiModel::current() { return selected_ < outputs_.size() ? &outputs_[se
 
 void UiModel::update(const Json& t, std::int64_t now_ms) {
   tune_.update(t, now_ms);
+  sound_.update(t);
   eq_.update(t, now_ms);
   if (t.contains("engine") && t["engine"].is_object()) engine_ = t["engine"];
   if (t.contains("group") && t["group"].is_object()) {
@@ -216,6 +219,10 @@ void UiModel::on_token(std::string_view token) {
   }
   if (screen_ == UiScreen::kDevices) {
     devices_.on_key(token);
+    return;
+  }
+  if (screen_ == UiScreen::kDashboard && sound_.on_key(token)) {
+    message_.clear();  // what the key did is the sound model's message now
     return;
   }
   on_mixer_key(token);
@@ -311,6 +318,7 @@ std::vector<TuneRequest> UiModel::take_requests(std::int64_t now_ms) {
   for (auto& r : tune_.take_requests(now_ms)) out.push_back(std::move(r));
   for (auto& r : eq_.take_requests(now_ms)) out.push_back(std::move(r));
   for (auto& r : devices_.take_requests(now_ms)) out.push_back(std::move(r));
+  for (auto& r : sound_.take_requests()) out.push_back(std::move(r));
   const bool due = now_ms - last_send_ms_ >= kSendEveryMs;
   for (auto& o : outputs_) {
     if (o.changed) o.hold_until_ms = now_ms + kHoldMs;
@@ -344,6 +352,7 @@ void UiModel::on_reply(const TuneRequest& request, const std::string& error, std
   tune_.on_reply(request, error, now_ms);
   eq_.on_reply(request, error, now_ms);
   devices_.on_reply(request, error);
+  sound_.on_reply(request, error);
   if (error.empty()) return;
   message_ = error;
   // Refused: show what the daemon really has again, from the next telemetry frame on.
@@ -356,6 +365,7 @@ void UiModel::on_reply(const TuneRequest& request, const std::string& error, std
 
 void UiModel::on_result(const TuneRequest& request, const Json& result) {
   if (request.method == "device.list") devices_.on_list(result);
+  sound_.on_result(request, result);
 }
 
 void UiModel::on_event(const Json& event) { devices_.on_event(event); }

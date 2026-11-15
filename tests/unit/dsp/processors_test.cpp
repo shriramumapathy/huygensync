@@ -201,3 +201,25 @@ TEST_CASE("without a fade time, fade_in changes nothing", "[dsp]") {
   }
   REQUIRE_FALSE(asked.fading());
 }
+
+TEST_CASE("nothing over full scale leaves the chain, even after resampling a limited signal", "[dsp]") {
+  for (const double device_rate : {48000.0, 44100.0, 96000.0}) {
+    ChainConfig cfg;
+    cfg.device_rate = device_rate;
+    cfg.quality = ResamplerQuality::kBest;
+    OutputChain chain(cfg);
+    ChainParams p;
+    p.gain = 8.0F;  // +18 dB on a -1 dBFS tone: the limiter works hard
+    chain.set_params(p);
+    test::SineFetcher src(997.0, 0.89F);
+    std::vector<float> out(2 * 480);
+    float peak = 0.0F;
+    for (int block = 0; block < 400; ++block) {
+      chain.render(out, src);
+      for (const float v : out) peak = std::max(peak, std::abs(v));
+    }
+    INFO("device rate " << device_rate << ": peak " << peak);
+    REQUIRE(peak > 0.89F);
+    REQUIRE(peak <= 1.0F);
+  }
+}

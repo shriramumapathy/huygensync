@@ -86,6 +86,8 @@ class Args {
   [[nodiscard]] std::optional<double> opt_num(std::string_view name) const;
   [[nodiscard]] std::optional<bool> opt_flag(std::string_view name) const;
   [[nodiscard]] std::optional<Json> opt_json(std::string_view name) const;
+  // The whole validated request, for handlers that read a group of optional members at once.
+  [[nodiscard]] const Json& raw() const noexcept { return params_; }
 
  private:
   Json params_ = Json::object();

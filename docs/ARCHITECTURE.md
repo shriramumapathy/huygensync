@@ -461,14 +461,19 @@ part 2 of the implementation plan and are not built yet.
    bass and the others the rest. (P3)
 3. **Equaliser.** Up to ten parametric bands as biquads, with presets. Coefficient changes are crossfaded. A
    second equaliser of the same kind is shared by the whole group. (group EQ: P3)
-4. **Dynamics.** Optional night-mode compressor. (P5)
+4. **Dynamics.** A compressor shared by the group: feed-forward, stereo-linked, soft knee, with attack,
+   release and makeup gain. Its static curve (output level against a steady input level) is exactly its
+   definition; attack and release only set how fast it gets there. Night mode is one setting of it
+   (threshold -30 dB, ratio 4, knee 10 dB, 9 dB makeup): quiet passages come up, loud ones go down.
 5. **Gain.** Ramped over 20 ms. A group master volume scales all outputs.
 6. **Level match and room correction.** The calibration recording also yields each speaker's loudness and
    frequency response at the microphone. The engine proposes gains and an equaliser curve from them; the
    user accepts or discards the proposal. Boosts are capped. (P6)
 7. **Limiter.** A soft limiter in place of v12's hard clip.
 8. **Resampler.** Drift and rate conversion, from §6.
-9. **Format.** Dither to the device's bit depth.
+9. **Format.** Dither to the device's bit depth, then a clamp to full scale: resampling a limited signal
+   can overshoot slightly between its samples (seen in the scene tests at 1.0000001), and nothing beyond
+   full scale is handed to a device.
 
 All parameters of the chain travel as one fixed-size value through a mailbox, so the output thread never
 waits. What is computed for display only (peak and RMS level, limiter gain reduction, a block of samples for
@@ -478,7 +483,23 @@ thread that is not real-time. (P2)
 **Roles and layouts.** A layout names what each speaker is (left, right, centre, subwoofer, full) and sets
 the matrix and crossover of each from that. (P3)
 
-**Scenes.** A scene is a named snapshot of everything above for every output, switched with a crossfade. (P5)
+**Source loudness.** Before the timeline, the ingest thread can even out the loudness of what plays
+(ITU-R BS.1770 K-weighting; the estimate follows the 3 s short-term loudness with a 3 s time constant; gain
+within -20..+15 dB towards a target, -18 LUFS by default). Silence and moments 20 LU under the short-term
+loudness do not move it. Two tracks 20 LU apart end within 0.1 LU of each other in the unit test.
+
+**Scenes.** A scene is a named snapshot of how the group sounds: each output's settings (gain, mute,
+matrix, balance, polarity, equaliser, crossover, trim), the group's volume, equaliser, compressor and
+loudness. Applying one crossfades: gains and the volume move in even decibel steps and matrices linearly
+over the crossfade (2 s by default), equalisers, crossovers and the dynamics are set at the start (they
+crossfade by themselves), a polarity flip happens at the end, and at the end everything is set exactly as
+stored. A scene does not change who is in the group (profiles do); outputs it does not know keep their
+settings, and members it has that are not in the group are reported as missing. A scene can be applied
+every day at a local time (`scene.schedule`, with a 3 s crossfade). Scenes are stored like profiles, in
+`scenes/` in the state directory.
+
+**Sleep timer.** After the chosen time the group's volume fades out over the last 30 s (even decibel steps
+down to -60 dB), the source stops, and the volume is put back for the next time.
 
 ### Quality settings
 
@@ -498,6 +519,8 @@ Settings live in three stores, and every value can also be changed at run time t
 | --- | --- | --- |
 | Config | TOML, versioned schema | Defaults: latency mode, resampler quality, API binding, sources, controller gains |
 | Profiles | TOML, one per group | A named group such as "Living room": member devices, routing, gain, EQ, trims |
+| Scenes | TOML, one per scene | How the group sounds: each output's settings, volume, group EQ, compressor, loudness, an optional time of day |
+| Known outputs | TOML, one file (`members.toml`) | Each output the group has had, with its settings, for hot-plug |
 | Device database | JSON | Per device, codec and rate: latency mean, variance, source, time measured, reconnect count |
 
 Paths follow each platform: `/etc/huysync` and the XDG state directory on Linux, `%ProgramData%` and `%AppData%` on Windows. Writes go to a temporary file and are renamed into place, so a crash cannot leave a half-written file.

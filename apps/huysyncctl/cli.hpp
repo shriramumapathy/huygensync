@@ -30,6 +30,8 @@ Result<Command> parse_command(std::span<const std::string_view> words);
 // The frequency commands (crossover, role, preset, eq-bypass, copy-eq, response, group eq, group layout,
 // presets); nullopt when the words are none of them. Used by parse_command.
 std::optional<Result<Command>> parse_frequency_command(std::span<const std::string_view> words);
+// Scenes, night mode, compressor, loudness, sleep timer, source stop; nullopt when none of them.
+std::optional<Result<Command>> parse_dynamics_command(std::span<const std::string_view> words);
 std::string usage();
 
 }  // namespace huysync::ctl

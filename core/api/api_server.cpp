@@ -38,10 +38,13 @@ class ApiServer::Impl {
     detail::register_calibration_commands(executor_, ctx_);
     detail::register_telemetry_commands(executor_, ctx_);
     detail::register_ownership_commands(executor_, ctx_);
+    detail::register_dynamics_commands(executor_, ctx_);
+    detail::register_scene_commands(executor_, ctx_);
     detail::register_api_commands(executor_, ctx_);
     executor_.set_entitlements(ctx_.services.entitlements);
     // Known outputs that are here already join before the first client sees the state.
     ctx_.load_remembered();
+    detail::load_scene_times(ctx_);
     join_all_known(ctx_);
     for (auto* p : ctx_.services.providers) {
       subscriptions_.push_back(p->on_change([this](device::DeviceChange c, const device::DeviceInfo& info) {
@@ -175,11 +178,17 @@ class ApiServer::Impl {
            {"devices", devices}};
     j["engine"]["volume"] = ctx_.engine.master_gain();
     j["group"]["eq"] = detail::group_eq_to_json(ctx_.engine.group_eq());
+    const auto compressor = ctx_.engine.compressor();
+    j["group"]["night"] = compressor == dsp::night_mode();
+    j["group"]["compressor"] = detail::compressor_to_json(compressor);
+    j["group"]["scene"] = Json{{"current", ctx_.scene}, {"crossfading", ctx_.transition.has_value()}};
     if (spectrum) j["spectrum_hz"] = spectrum_.centres();
     return j;
   }
 
   void tick(TimePoint now) {
+    detail::tick_scenes(ctx_, now);
+    detail::tick_sleep(ctx_, now);
     // Device state changes become events.
     for (const auto& o : ctx_.engine.outputs()) {
       auto& last = last_state_[o.id];

@@ -56,6 +56,7 @@ Json ServerContext::group_summary() const {
   return Json{{"kind", std::string(to_string(group_kind))},
               {"auto_calibrate", auto_calibrate},
               {"auto_join", auto_join},
+              {"sleep_remaining_s", sleep ? std::max(0.0, to_seconds(sleep->at - clock.now())) : 0.0},
               {"sync",
                {{"verdict", std::string(to_string(level.verdict))},
                 {"skew_ms", level.skew_ms},
@@ -126,7 +127,8 @@ Json to_json(const engine::OutputStatus& o) {
          {"meter",
           {{"peak_db", {dsp::to_dbfs(o.meter.peak[0]), dsp::to_dbfs(o.meter.peak[1])}},
            {"rms_db", {dsp::to_dbfs(o.meter.rms[0]), dsp::to_dbfs(o.meter.rms[1])}},
-           {"limiter_db", dsp::to_dbfs(o.meter.limiter_gain)}}}};
+           {"limiter_db", dsp::to_dbfs(o.meter.limiter_gain)},
+           {"compressor_db", dsp::to_dbfs(o.meter.compressor_gain)}}}};
   add_mix(j, o.params.mix);
   add_frequency(j, o.params);
   return j;
@@ -163,6 +165,9 @@ Json to_json(const engine::EngineStatus& s) {
               {"ingest_trim_ppm", s.ingest_trim_ppm},
               {"source", s.source_name},
               {"source_active", s.source_active},
+              {"loudness", loudness_to_json(s.loudness)},
+              {"loudness_lufs", s.loudness_lufs},
+              {"loudness_gain_db", s.loudness_gain_db},
               {"outputs", s.outputs}};
 }
 

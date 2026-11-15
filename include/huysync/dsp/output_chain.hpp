@@ -1,8 +1,9 @@
 // OutputChain: the fixed per-output processing order
-//   matrix -> crossover -> EQ -> group EQ -> gain -> fade -> limiter -> meter
+//   matrix -> crossover -> EQ -> group EQ -> compressor -> gain -> fade -> limiter -> meter
 //                                    (at the timeline rate, on frames as they are pulled)
 //   -> resampler                     (drift correction and rate conversion to the device)
 //   -> dither                        (to the device's bit depth)
+//   -> clamp to full scale           (resampling a limited signal can overshoot between its samples)
 // Contract: render() produces exactly the requested number of device frames, pulling as many timeline
 // frames from the InputFetcher as the resampler needs. Every timeline frame passes the pre-resampler
 // stages exactly once. position() maps the next device frame to a fractional input index.
@@ -17,6 +18,7 @@
 #include <vector>
 
 #include "huysync/dsp/biquad_eq.hpp"
+#include "huysync/dsp/compressor.hpp"
 #include "huysync/dsp/crossover.hpp"
 #include "huysync/dsp/meter.hpp"
 #include "huysync/dsp/mix_matrix.hpp"
@@ -52,9 +54,10 @@ struct ChainParams {
   bool solo_active = false;  // some output of the group is soloed; set by the engine
   CrossoverSettings crossover{};
   EqSettings eq{};
-  bool eq_bypass = false;        // the output's own equaliser is skipped (for comparing with and without)
-  EqSettings group_eq{};         // the whole group's equaliser; set by the engine
-  bool group_eq_bypass = false;  // set by the engine
+  bool eq_bypass = false;           // the output's own equaliser is skipped (for comparing with and without)
+  EqSettings group_eq{};            // the whole group's equaliser; set by the engine
+  bool group_eq_bypass = false;     // set by the engine
+  CompressorSettings compressor{};  // the group's dynamics (night mode); set by the engine
   // Muted, or left out because another output is soloed.
   [[nodiscard]] bool silent() const noexcept { return muted || (solo_active && !solo); }
   bool operator==(const ChainParams&) const noexcept = default;
@@ -93,6 +96,7 @@ class OutputChain {
   Crossover crossover_;
   BiquadEq eq_;
   BiquadEq group_eq_;
+  Compressor compressor_;
   GainRamp gain_;
   GainRamp fade_;  // 1 except during a fade-in, so it leaves the signal bit-exact
   SoftLimiter limiter_;

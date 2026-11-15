@@ -62,6 +62,9 @@ class Engine::Impl {
   Status set_master_gain(float gain);
   Status set_group_eq(const GroupEq& eq);
   [[nodiscard]] GroupEq group_eq() const;
+  Status set_compressor(const dsp::CompressorSettings& c);
+  [[nodiscard]] dsp::CompressorSettings compressor() const;
+  Status set_loudness(const dsp::LoudnessSettings& l);
   Status schedule_probe(const DeviceId& id, std::shared_ptr<const std::vector<float>> signal, double position,
                         float gain);
   [[nodiscard]] bool probe_finished(const DeviceId& id) const;
@@ -116,6 +119,8 @@ class Engine::Impl {
   TimePoint next_sync_{};
   float master_gain_ = 1.0F;
   GroupEq group_eq_{};
+  dsp::CompressorSettings compressor_{};
+  dsp::LoudnessSettings loudness_{};
   std::string source_name_;
   std::jthread ingest_thread_;
   std::jthread sync_thread_;

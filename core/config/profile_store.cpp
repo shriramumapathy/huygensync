@@ -99,7 +99,7 @@ Result<api::Json> profile_from_toml(std::string_view text) {
   return j;
 }
 
-std::string TomlProfileStore::file_key(std::string_view name) {
+std::string TomlProfileStore::file_key(std::string_view name, std::string_view dir) {
   std::string slug;
   for (const char c : name) {
     const bool ok =
@@ -112,7 +112,7 @@ std::string TomlProfileStore::file_key(std::string_view name) {
   char hex[9];
   for (int i = 0; i < 8; ++i) hex[i] = "0123456789abcdef"[(h >> (28 - 4 * i)) & 0xF];
   hex[8] = '\0';
-  return "profiles/" + slug.substr(0, 48) + "-" + hex + ".toml";
+  return std::string(dir) + "/" + slug.substr(0, 48) + "-" + hex + ".toml";
 }
 
 Status TomlProfileStore::save(const std::string& name, const api::Json& profile) {
@@ -122,13 +122,13 @@ Status TomlProfileStore::save(const std::string& name, const api::Json& profile)
   p["name"] = name;
   auto text = profile_to_toml(p);
   if (!text) return text.error();
-  return store_.write(file_key(name), *text);
+  return store_.write(file_key(name, dir_), *text);
 }
 
 Result<api::Json> TomlProfileStore::load(const std::string& name) {
   if (!valid_name(name))
     return Error{ErrorCode::kInvalidArgument, "profile name must be 1..64 printable characters"};
-  auto text = store_.read(file_key(name));
+  auto text = store_.read(file_key(name, dir_));
   if (!text) {
     if (text.error().code == ErrorCode::kNotFound) return Error{ErrorCode::kNotFound, "no such profile"};
     return text.error();
@@ -141,7 +141,7 @@ Result<api::Json> TomlProfileStore::load(const std::string& name) {
 
 std::vector<std::string> TomlProfileStore::list() {
   std::vector<std::string> names;
-  auto keys = store_.list("profiles");
+  auto keys = store_.list(dir_);
   if (!keys) return names;
   for (const auto& k : *keys) {
     auto text = store_.read(k);

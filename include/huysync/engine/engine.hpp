@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "huysync/device/output_device.hpp"
+#include "huysync/dsp/loudness.hpp"
 #include "huysync/dsp/output_chain.hpp"
 #include "huysync/source/audio_source.hpp"
 #include "huysync/sync/delay_locked_loop.hpp"
@@ -101,6 +102,9 @@ struct EngineStatus {
   sync::LatencyMode latency_mode = sync::LatencyMode::kBalanced;
   double ring_fill_ms = 0.0;  // timeline written ahead of the nominal ingest position
   double ingest_trim_ppm = 0.0;
+  dsp::LoudnessSettings loudness{};
+  double loudness_lufs = 0.0;     // the source as the normaliser hears it (meaningful while enabled)
+  double loudness_gain_db = 0.0;  // what the normaliser adds; 0 when it is off
   std::string source_name;
   bool source_active = false;
   std::size_t outputs = 0;
@@ -134,6 +138,11 @@ class Engine {
   // The equaliser every output of the group plays through, after its own.
   Status set_group_eq(const GroupEq& eq);
   [[nodiscard]] GroupEq group_eq() const;
+  // The dynamics every output of the group plays through (night mode), after the equalisers.
+  Status set_compressor(const dsp::CompressorSettings& c);
+  [[nodiscard]] dsp::CompressorSettings compressor() const;
+  // Source loudness normalisation, on everything the source plays.
+  Status set_loudness(const dsp::LoudnessSettings& l);
   // Applies to outputs added from now on.
   void set_resampler_quality(dsp::ResamplerQuality q);
 

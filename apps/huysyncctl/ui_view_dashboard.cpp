@@ -1,5 +1,6 @@
 // 'huysyncctl ui', Dashboard: what the group is doing.
 #include <algorithm>
+#include <cmath>
 
 #include "ui_view_parts.hpp"
 
@@ -37,8 +38,23 @@ Element group_panel(const UiModel& m, const Palette& p) {
   second.push_back(text(fixed(json_number(e, "ring_fill_ms"), 0) + " ms"));
   second.push_back(label("   source clock ", p));
   second.push_back(text(signed_fixed(json_number(e, "ingest_trim_ppm"), 1) + " ppm"));
+  const SoundModel& s = m.sound();
+  const auto on_off = [&](bool on) { return on ? text("on") | color(p.good) : label("off", p); };
+  Elements third{label(" sound   ", p),
+                 label("scene ", p),
+                 text(s.scene().empty() ? "-" : clip(clean(s.scene()), 16)) |
+                     color(s.crossfading() ? p.warn : Color(Color::Default)),
+                 label("   night ", p),
+                 on_off(s.night()),
+                 label("   loudness ", p),
+                 on_off(s.loudness())};
+  if (s.loudness()) third.push_back(label(" " + signed_fixed(s.loudness_gain_db(), 1) + " dB", p));
+  third.push_back(label("   sleep ", p));
+  third.push_back(s.sleep_remaining_s() > 0.0
+                      ? text(fixed(std::ceil(s.sleep_remaining_s() / 60.0), 0) + " min") | color(p.accent)
+                      : label("off", p));
   return panel("Group · " + clean(json_text(m.group(), "kind", "speakers")),
-               vbox({hbox(std::move(first)), hbox(std::move(second))}), p);
+               vbox({hbox(std::move(first)), hbox(std::move(second)), hbox(std::move(third))}), p);
 }
 
 Element header_row(const Palette& p) {

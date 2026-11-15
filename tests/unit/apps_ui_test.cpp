@@ -1067,3 +1067,73 @@ TEST_CASE("ui_devices_screen_draws_rows_battery_and_hostile_names", "[apps][ui][
   REQUIRE(ctl::on_mouse(m, d.hits, at(d.hits.devices[3], ftxui::Mouse::Left)));
   REQUIRE(m.devices().selected() == 3);
 }
+
+TEST_CASE("ui_sound_scene_keys_ask_for_the_list_then_apply_the_scene_by_number", "[apps][ui][sound]") {
+  UiModel m = two_outputs();
+  m.on_input("2");
+  auto reqs = m.take_requests(0);
+  REQUIRE(reqs.size() == 1);
+  REQUIRE(reqs[0].method == "scene.list");
+  m.on_reply(reqs[0], "", 0);
+  m.on_result(reqs[0], Json{{"scenes", Json::array({Json{{"name", "Day"}}, Json{{"name", "Movie"}}})}});
+  reqs = m.take_requests(10);
+  REQUIRE(reqs.size() == 1);
+  REQUIRE(reqs[0].method == "scene.apply");
+  REQUIRE(reqs[0].params["name"] == "Movie");
+  REQUIRE(m.message() == "crossfading to Movie…");
+  m.on_input("5");
+  reqs = m.take_requests(20);
+  m.on_result(reqs[0], Json{{"scenes", Json::array({Json{{"name", "Day"}}})}});
+  REQUIRE(m.take_requests(30).empty());
+  REQUIRE(m.message() == "only 1 scenes saved");
+  m.on_input("1");
+  reqs = m.take_requests(40);
+  m.on_reply(reqs[0], "scenes are not available", 40);
+  REQUIRE(m.take_requests(50).empty());
+  REQUIRE(m.message() == "scenes are not available");
+}
+
+TEST_CASE("ui_sound_night_loudness_and_sleep_toggle_and_show_on_the_dashboard", "[apps][ui][sound][view]") {
+  UiModel m;
+  Json f = frame(Json::array({device("bt:A", "Rockerz")}));
+  f["group"]["night"] = false;
+  f["group"]["scene"] = {{"current", "Movie"}, {"crossfading", true}};
+  f["group"]["sleep_remaining_s"] = 0.0;
+  f["engine"]["loudness"] = {{"enabled", true}, {"target_lufs", -18.0}};
+  f["engine"]["loudness_gain_db"] = 4.5;
+  m.update(f, 0);
+  REQUIRE(m.sound().loudness());
+  REQUIRE(m.sound().scene() == "Movie");
+  m.on_input("n");
+  auto reqs = m.take_requests(0);
+  REQUIRE(reqs[0].method == "group.night_mode");
+  REQUIRE(reqs[0].params["on"] == true);
+  m.on_reply(reqs[0], "refused", 0);
+  REQUIRE_FALSE(m.sound().night());  // put back
+  m.on_input("u");
+  reqs = m.take_requests(10);
+  REQUIRE(reqs[0].method == "source.set_loudness");
+  REQUIRE(reqs[0].params["enabled"] == false);
+  // The sleep timer goes off -> 15 -> 30 -> 60 -> 90 -> off, from what is left.
+  m.on_input("z");
+  REQUIRE(m.take_requests(20)[0].params["minutes"] == 15);
+  f["group"]["sleep_remaining_s"] = 14.0 * 60.0;
+  m.update(f, 30);
+  m.on_input("z");
+  REQUIRE(m.take_requests(40)[0].params["minutes"] == 30);
+  f["group"]["sleep_remaining_s"] = 89.0 * 60.0;
+  m.update(f, 50);
+  m.on_input("z");
+  REQUIRE(m.take_requests(60)[0].params["minutes"] == 0);
+  REQUIRE(m.message() == "sleep timer off");
+
+  f["group"]["sleep_remaining_s"] = 25.0 * 60.0 + 10.0;
+  m.update(f, 70);
+  Drawn d;
+  draw(m, 100, 30, d);
+  REQUIRE(d.has("scene Movie"));
+  REQUIRE(d.has("loudness on +4.5 dB"));
+  REQUIRE(d.has("sleep 26 min"));
+  REQUIRE(d.has("night"));
+  REQUIRE(d.has("1-9"));
+}

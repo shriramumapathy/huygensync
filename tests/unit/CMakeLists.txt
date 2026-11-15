@@ -8,7 +8,7 @@ huysync_test(unit_sync LABEL unit
   SOURCES sync/dll_test.cpp sync/schedule_test.cpp sync/controller_test.cpp sync/offset_store_test.cpp sync/latency_estimator_test.cpp
   LINKS huysync_sync)
 huysync_test(unit_dsp LABEL unit
-  SOURCES dsp/resampler_test.cpp dsp/processors_test.cpp dsp/mix_matrix_test.cpp dsp/meter_test.cpp
+  SOURCES dsp/resampler_test.cpp dsp/processors_test.cpp dsp/compressor_test.cpp dsp/loudness_test.cpp dsp/mix_matrix_test.cpp dsp/meter_test.cpp
           dsp/crossover_test.cpp dsp/response_test.cpp
   LINKS huysync_dsp)
 huysync_test(unit_dsp_alloc LABEL unit

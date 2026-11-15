@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product), P4 done (tested against fakes), P5 next. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product), P5 done (tested against fakes), P6 next. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-15 (P4), debug asan tsan release clang, PASS 340/340 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-15 (P5), debug asan tsan release clang, PASS 358/358 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,7 +21,7 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
@@ -29,7 +29,8 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4.
       (`feat/p3-frequency`); tested against fakes
 - [x] P4 Hot-plug: auto-join, rejoin, fade-in, health, battery, Devices screen (`feat/p4-hotplug`);
       tested against fakes
-- [ ] P5 Scenes and dynamics
+- [x] P5 Scenes and dynamics: scenes with crossfade and schedule, sleep timer, night-mode compressor,
+      loudness normalisation (`feat/p5-scenes-dynamics`); tested against fakes
 - [ ] P6 Room correction
 - [ ] P7 Web UI
 - [ ] P8 Windows shell, packaging, doctor
@@ -380,7 +381,54 @@ For the owner to try, with a group of two or three speakers playing:
 4. `huysyncctl group remove ID`, switch that speaker off and on: it does not come back.
 5. `huysyncctl group auto-join off`: a known speaker that reconnects is only listed as "known".
 
+### Part 2, P5: Scenes and dynamics
+Built: `dsp::Compressor` (feed-forward, stereo-linked, soft knee, peak detector, attack/release on the
+gain in dB, makeup; `night_mode()` preset) in every output's chain after the group EQ, shared by the group
+(`Engine::set_compressor`), its reduction in the meter (`compressor_db`). `dsp::LoudnessNormalizer` and
+`integrated_loudness` (ITU-R BS.1770 K-weighting and gating) on the ingest thread, before the timeline
+(`Engine::set_loudness`; estimate and gain in `engine.status` and telemetry). Scenes (`core/api/scenes.cpp`):
+`scene.save|apply|list|schedule`, crossfade in even dB steps (matrix linear, polarity at the end, the rest at
+the start), the stored state set exactly at the end, outputs not in the group reported as missing; daily
+schedule from a local time (`WallClock::local_offset_seconds`, `std::chrono::current_zone`); scenes stored
+like profiles in `scenes/` (`TomlProfileStore` takes a directory). `group.sleep` (fade over the last 30 s in
+dB steps to -60 dB, then `source.stop`, volume put back), `group.night_mode`, `group.set_compressor`,
+`source.set_loudness`, `source.stop`; new events `scene`, `sleep`; `state.get` has `group.compressor`,
+`group.night`, `group.scene`, `group.sleep_minutes`, `source.loudness`. CLI: `scene ...`, `night`,
+`compressor`, `loudness`, `sleep`, `source stop`. `huysyncctl ui` Dashboard: a "sound" line (scene, night,
+loudness with its gain, sleep left) and keys 1-9, n, u, z.
+Found and fixed by the exit-criterion test: a sample of 1.0000001 left an output (resampling a limited
+signal overshoots between samples); the chain now clamps to full scale after dither.
+Tests (fakes only): unit `compressor_test` (static curve within 0.5 dB of its definition from -60 to -1 dB
+for two settings, knee shape, night mode, attack and release, validation), `loudness_test` (BS.1770
+reference sine levels within 0.1 LU; two tracks 20 LU apart end within 1 LU of each other and of the target,
+measured 0.06 LU apart; silence holds; a track 15 LU quieter is followed; gain limits),
+`processors_test` (nothing over full scale at 44.1, 48 and 96 kHz), `alloc_test` (compressor, no
+allocation), `database_test` (scenes directory), CLI and UI tests (`ui_sound_*`); sim `sim_scenes` (a scene
+switch with +12 dB gains, a matrix, an EQ band, a crossover, the compressor and loudness reaches the stored
+state exactly and never passes full scale while the limiter works; missing members; sleep timer fade, stop,
+cancel; a scheduled scene at a local time with a time-zone offset; night mode and compressor reach every
+output including a later joiner).
+Not seen by a person: nothing of P5 has played on a speaker.
+For the owner to try, with music playing on the group:
+1. `huysyncctl night on` and turn the volume down: speech in a film stays understandable; `night off`.
+2. `huysyncctl loudness on`, then play a quiet recording followed by a loud one: within a few seconds both
+   sound about as loud.
+3. Set the group up one way, `huysyncctl scene save Day`; change volumes and EQ, `scene save Evening`;
+   `scene apply Day 3000`: a smooth three-second change, no jump or click.
+4. `huysyncctl ui`, Dashboard: 1 and 2 switch those scenes; n, u and z show on the "sound" line.
+5. `huysyncctl sleep 1`: after 30 s the volume starts to fall, after a minute the music stops; `huysyncctl
+   status` shows the volume back where it was.
+
 ## Decisions
+- P5: the compressor is one setting for the whole group (each output runs its own detector on what it
+  plays); per-output compressors were not asked for and would make night mode harder to switch.
+- P5: loudness normalisation runs once, on the source, before the timeline: every output gets the same
+  gain, and it costs one K-weighting filter instead of one per output.
+- P5: scenes do not change membership and profiles do not hold dynamics: a scene is "how it sounds", a
+  profile "who plays". Dynamics and loudness are not in the config file either; a restart starts with
+  them off. Kept in scenes instead.
+- P5: the sleep timer stops the source rather than muting, and puts the volume back, so the next play is
+  not silent.
 - P4: an output that joins by itself is not measured with the microphone: it had its latency before, and
   a sweep would interrupt the music.
 - P4: the list of known outputs is replaced by a loaded profile's members, and `group.remove` forgets one:
@@ -640,6 +688,10 @@ For the owner to try, with a group of two or three speakers playing:
 - P4: the ALSA provider does not report changes: a USB sound card plugged in shows up in the next
   `device.list` but is not announced and a known one does not join by itself until the daemon restarts.
   Needs udev or ALSA control-device monitoring in the backend.
+- P5: the compressor computes a logarithm and a power per sample; fine for a handful of outputs, worth a
+  table or a block-rate gain if many outputs or a small board are the target.
+- P5: the scenes screen of the plan's TUI is the Dashboard's 1-9 keys and its "sound" line; a screen for
+  editing scenes is left to the web UI (P7).
 - P4: codec and bitrate per speaker (plan idea 8) are not shown: BlueALSA exposes them, the provider does
   not read them yet.
 - P3: `Engine::set_group_eq` has no unit test of its own; it is covered through the API tests.

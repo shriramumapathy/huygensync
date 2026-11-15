@@ -54,6 +54,7 @@ Status Engine::Impl::add_output(std::unique_ptr<device::OutputDevice> dev, const
   out->settings.params.master_gain = master_gain_;
   out->settings.params.group_eq = group_eq_.eq;
   out->settings.params.group_eq_bypass = group_eq_.bypass;
+  out->settings.params.compressor = compressor_;
   out->channel = std::make_shared<OutputChannel>(id, dev->info().name, settings.downstream_latency,
                                                  out->settings.params);
   out->device = std::move(dev);
@@ -112,6 +113,7 @@ Status Engine::Impl::set_params(const DeviceId& id, const dsp::ChainParams& para
   it->second->settings.params.master_gain = master_gain_;
   it->second->settings.params.group_eq = group_eq_.eq;
   it->second->settings.params.group_eq_bypass = group_eq_.bypass;
+  it->second->settings.params.compressor = compressor_;
   it->second->settings.params.solo_active = any_solo_locked();
   it->second->channel->params.publish(it->second->settings.params);
   refresh_solo_locked();
@@ -144,6 +146,30 @@ Status Engine::Impl::set_group_eq(const GroupEq& eq) {
 GroupEq Engine::Impl::group_eq() const {
   const std::lock_guard lock(mutex_);
   return group_eq_;
+}
+
+Status Engine::Impl::set_compressor(const dsp::CompressorSettings& c) {
+  if (auto v = dsp::validate(c); !v) return v;
+  const std::lock_guard lock(mutex_);
+  compressor_ = c;
+  for (auto& [id, out] : outputs_) {
+    out->settings.params.compressor = c;
+    out->channel->params.publish(out->settings.params);
+  }
+  return ok_status();
+}
+
+Status Engine::Impl::set_loudness(const dsp::LoudnessSettings& l) {
+  if (auto v = dsp::validate(l); !v) return v;
+  const std::lock_guard lock(mutex_);
+  loudness_ = l;
+  ingest_.set_loudness(l);
+  return ok_status();
+}
+
+dsp::CompressorSettings Engine::Impl::compressor() const {
+  const std::lock_guard lock(mutex_);
+  return compressor_;
 }
 
 Status Engine::Impl::schedule_probe(const DeviceId& id, std::shared_ptr<const std::vector<float>> signal,
@@ -218,6 +244,9 @@ EngineStatus Engine::Impl::status() const {
   const auto ing = ingest_.status();
   s.ring_fill_ms = ing.fill_ms;
   s.ingest_trim_ppm = ing.trim * 1e6;
+  s.loudness = loudness_;
+  s.loudness_lufs = ing.loudness_lufs;
+  s.loudness_gain_db = ing.loudness_gain_db;
   s.source_active = ing.active;
   s.source_name = source_name_;
   s.outputs = outputs_.size();

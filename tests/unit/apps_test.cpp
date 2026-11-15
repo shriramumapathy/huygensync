@@ -63,6 +63,36 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"group", "auto-join", "off"})->params["auto_join"] == false);
   REQUIRE(cmd({"group", "auto-join", "on"})->method == "group.configure");
   REQUIRE_FALSE(cmd({"group", "auto-join"}).ok());
+  // Scenes and dynamics (P5).
+  REQUIRE(cmd({"scene", "list"})->method == "scene.list");
+  REQUIRE(cmd({"scene", "save", "Movie"})->params["name"] == "Movie");
+  const auto apply = cmd({"scene", "apply", "Movie", "500"});
+  REQUIRE(apply->method == "scene.apply");
+  REQUIRE(apply->params["crossfade_ms"] == 500.0);
+  REQUIRE(cmd({"scene", "schedule", "Movie", "20:30"})->params["at"] == "20:30");
+  REQUIRE(cmd({"scene", "schedule", "Movie", "off"})->params["at"] == "");
+  REQUIRE_FALSE(cmd({"scene", "apply"}).ok());
+  REQUIRE(cmd({"night", "on"})->params["on"] == true);
+  REQUIRE_FALSE(cmd({"night", "maybe"}).ok());
+  const auto comp = cmd({"compressor", "threshold=-20", "ratio=3"});
+  REQUIRE(comp->method == "group.set_compressor");
+  REQUIRE(comp->params["threshold_db"] == -20.0);
+  REQUIRE(comp->params["ratio"] == 3.0);
+  REQUIRE(cmd({"compressor", "off"})->params["enabled"] == false);
+  REQUIRE_FALSE(cmd({"compressor", "loud=1"}).ok());
+  REQUIRE(cmd({"loudness", "on", "-16"})->params["target_lufs"] == -16.0);
+  REQUIRE(cmd({"loudness", "off"})->params["enabled"] == false);
+  REQUIRE(cmd({"sleep", "30"})->params["minutes"] == 30.0);
+  REQUIRE(cmd({"sleep", "off"})->params["minutes"] == 0);
+  REQUIRE_FALSE(cmd({"sleep", "soon"}).ok());
+  REQUIRE(cmd({"source", "stop"})->method == "source.stop");
+  const auto scenes =
+      ctl::render("scene.list", api::Json{{"scenes", {api::Json{{"name", "Night"}, {"at", "22:00"}}}},
+                                          {"current", "Night"},
+                                          {"crossfading", true}});
+  REQUIRE(scenes.find("22:00") != std::string::npos);
+  REQUIRE(scenes.find("current: Night (crossfading)") != std::string::npos);
+  REQUIRE(ctl::render("group.sleep", api::Json{{"minutes", 0}}) == "sleep timer off");
   auto sel = cmd({"source", "select", "tone", "frequency=440", "amplitude=0.1"});
   REQUIRE(sel->params["params"]["frequency"] == 440.0);
   auto mute = cmd({"output", "mute", "x", "on"});

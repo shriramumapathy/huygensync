@@ -14,6 +14,7 @@ OutputChain::OutputChain(const ChainConfig& config)
       crossover_(config.timeline_rate),
       eq_(config.timeline_rate),
       group_eq_(config.timeline_rate),
+      compressor_(config.timeline_rate),
       gain_(config.timeline_rate),
       fade_(config.timeline_rate, std::max(config.fade_in_ms, 1.0)),
       meter_(config.timeline_rate),
@@ -29,6 +30,7 @@ void OutputChain::set_params(const ChainParams& p) noexcept {
   crossover_.set(p.crossover);
   eq_.set(p.eq_bypass ? EqSettings{} : p.eq);
   group_eq_.set(p.group_eq_bypass ? EqSettings{} : p.group_eq);
+  compressor_.set(p.compressor);
   gain_.set_target(p.silent() ? 0.0F : p.gain * p.master_gain);
 }
 
@@ -59,9 +61,11 @@ void OutputChain::render(std::span<float> out, InputFetcher& in) noexcept {
       crossover_.process(block);
       eq_.process(block);
       group_eq_.process(block);
+      const float reduction = compressor_.process(block);
       gain_.process(block);
       fade_.process(block);
-      meter_.process(block, limiter_.process(block));
+      const float limited = limiter_.process(block);
+      meter_.process(block, limited, reduction);
     }
     const auto r = resampler_->process(block, out.subspan(done * 2));
     done += r.produced;
@@ -69,6 +73,9 @@ void OutputChain::render(std::span<float> out, InputFetcher& in) noexcept {
   }
   if (done < total) std::fill(out.begin() + static_cast<std::ptrdiff_t>(done * 2), out.end(), 0.0F);
   dither_.process(out);
+  // Nothing beyond full scale reaches a device: a float device would pass it on, an integer one wrap or
+  // clip in a way of its own.
+  for (float& v : out) v = std::clamp(v, -1.0F, 1.0F);
 }
 
 }  // namespace huysync::dsp

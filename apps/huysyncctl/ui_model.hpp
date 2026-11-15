@@ -18,6 +18,7 @@
 #include "tune.hpp"
 #include "ui_devices_model.hpp"
 #include "ui_eq_model.hpp"
+#include "ui_sound_model.hpp"
 
 namespace huysync::ctl {
 
@@ -120,6 +121,7 @@ class UiModel {
   [[nodiscard]] const TuneModel& tune() const { return tune_; }
   [[nodiscard]] const EqModel& eq() const { return eq_; }
   [[nodiscard]] const DevicesModel& devices() const { return devices_; }
+  [[nodiscard]] const SoundModel& sound() const { return sound_; }
   void select_device(std::size_t row) { devices_.select(row); }
 
   // A linear gain as decibels, never below kSilentDb.
@@ -158,6 +160,7 @@ class UiModel {
   TuneModel tune_;
   EqModel eq_;
   DevicesModel devices_;
+  SoundModel sound_;
 };
 
 }  // namespace huysync::ctl

@@ -50,7 +50,12 @@ std::string usage() {
          "        layout stereo|party|pair|stereo_sub|pair_sub [HZ] [--sub ID]\n"
          "  presets                         the named equaliser curves\n"
          "  profile save NAME | load NAME | list\n"
-         "  source list | select KIND [key=value ...]\n"
+         "  source list | select KIND [key=value ...] | stop\n"
+         "  scene list | save NAME | apply NAME [CROSSFADE_MS] | schedule NAME HH:MM|off\n"
+         "  night on|off                    night mode: quiet parts up, loud parts down\n"
+         "  compressor on|off | threshold=DB ratio=R knee=DB attack=MS release=MS makeup=DB\n"
+         "  loudness on [TARGET_LUFS] | off  even out the loudness of what plays\n"
+         "  sleep MINUTES | off             fade out and stop after this long\n"
          "  output gain ID G | mute ID on|off | solo ID on|off | route ID stereo|left|right|mono\n"
          "         matrix ID LL LR RL RR | balance ID -1..1 | polarity ID normal|inverted\n"
          "         trim ID MS | latency ID MS | eq ID JSON | preset ID NAME | eq-bypass ID on|off\n"
@@ -105,6 +110,7 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     return c;
   }
   if (auto frequency = parse_frequency_command(w)) return *frequency;
+  if (auto dynamics = parse_dynamics_command(w)) return *dynamics;
   const auto cmd = w[0];
   const auto args = w.subspan(1);
   auto need = [&](std::size_t n) -> Status {

@@ -14,9 +14,10 @@
 namespace huysync::dsp {
 
 struct MeterReading {
-  std::array<float, 2> peak{};  // linear, left and right
-  std::array<float, 2> rms{};   // linear
-  float limiter_gain = 1.0F;    // linear, 0..1
+  std::array<float, 2> peak{};   // linear, left and right
+  std::array<float, 2> rms{};    // linear
+  float limiter_gain = 1.0F;     // linear, 0..1
+  float compressor_gain = 1.0F;  // linear, 0..1: the compressor's reduction (makeup not counted)
 };
 
 inline constexpr std::size_t kScopeFrames = 2048;
@@ -30,8 +31,9 @@ struct ScopeBlock {
 class Meter {
  public:
   explicit Meter(double rate = 48000.0) noexcept;
-  // `limiter_gain`: the smallest gain the limiter applied inside this block. HUYSYNC_RT
-  void process(std::span<const float> stereo, float limiter_gain) noexcept;
+  // `limiter_gain`: the smallest gain the limiter applied inside this block; `compressor_gain` the
+  // compressor's (already smoothed by its release, so it is shown as it is). HUYSYNC_RT
+  void process(std::span<const float> stereo, float limiter_gain, float compressor_gain = 1.0F) noexcept;
   [[nodiscard]] const MeterReading& reading() const noexcept { return reading_; }
   void scope(ScopeBlock& out) const noexcept;  // HUYSYNC_RT
 

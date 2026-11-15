@@ -53,6 +53,13 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   matrix and crossover for you. `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
   `huysyncctl group eq|layout`, `huysyncctl presets`, and an EQ screen (F4) in `huysyncctl ui` with the
   curve drawn. Tested against simulated outputs only.
+- Scenes and dynamics: `scene save|apply|list|schedule` (a scene is how the group sounds: each output's
+  settings, the volume, the group's equaliser, compressor and loudness; applied with a crossfade, reaching
+  the stored state exactly; optionally every day at a local time). A compressor shared by the group with
+  a night-mode setting (`night on|off`, `compressor ...`), source loudness normalisation after BS.1770
+  (`loudness on [TARGET] | off`), a sleep timer (`sleep MINUTES | off`) and `source stop`. The Dashboard
+  of `huysyncctl ui` shows them and switches them (1-9 scenes, n, u, z). Nothing over full scale leaves
+  an output any more (a clamp after the resampler). Tested against simulated outputs only.
 - Hot-plug: an output the group had before joins again by itself when its device appears, with the
   settings it had (kept in `members.toml` in the state directory); one that drops out is reopened as soon
   as its device is reported back; unknown devices are announced as `device_changed` events. Outputs fade

@@ -131,6 +131,21 @@ TEST_CASE("profiles round-trip through TOML files", "[config]") {
   REQUIRE(*store.read(key) == text.substr(0, text.size() / 3));
 }
 
+TEST_CASE("scenes live in their own directory of the same store", "[config]") {
+  test::TempDir dir;
+  auto fs = make_std_filesystem();
+  FileStore store(*fs, dir.path());
+  TomlProfileStore profiles(store);
+  TomlProfileStore scenes(store, "scenes");
+  const api::Json s{{"members", api::Json::array()}, {"volume", 0.5}, {"at", "22:30"}};
+  REQUIRE(scenes.save("Night", s).ok());
+  REQUIRE(scenes.list() == std::vector<std::string>{"Night"});
+  REQUIRE(profiles.list().empty());
+  REQUIRE((*scenes.load("Night"))["at"] == "22:30");
+  REQUIRE(TomlProfileStore::file_key("Night", "scenes").starts_with("scenes/Night-"));
+  REQUIRE(store.read(TomlProfileStore::file_key("Night", "scenes")).ok());
+}
+
 TEST_CASE("the outputs the group has had round-trip through members.toml", "[config]") {
   test::TempDir dir;
   auto fs = make_std_filesystem();

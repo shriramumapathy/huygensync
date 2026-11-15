@@ -34,6 +34,21 @@ The mixer. The matrix says how much of the source's left and right an output pla
 Balance turns one side down. Polarity flips the sign, for a speaker wired or placed out of phase. While any
 output is soloed only the soloed ones play; solo is not saved.
 .TP
+.BI "scene list, scene save " name ", scene apply " name " [" crossfade_ms "], scene schedule " "name HH:MM" |off
+A scene is how the group sounds: each output's settings, the volume, the group's equaliser, compressor and
+loudness. Applying one crossfades to it (2 s unless given) and does not change who is in the group.
+A scheduled scene is applied every day at that local time.
+.TP
+.B night on|off, compressor on|off, compressor \fIkey=value\fR ...
+Night mode brings quiet passages up and loud ones down. The compressor's keys are threshold (dB), ratio,
+knee (dB), attack (ms), release (ms) and makeup (dB).
+.TP
+.BI "loudness on [" target_lufs "] | off"
+Evens out the loudness of what plays, towards the target (default -18 LUFS).
+.TP
+.BI "sleep " minutes " | off, source stop"
+After that many minutes the volume fades out over 30 s, the source stops, and the volume is put back.
+.TP
 .BI "latency\-mode low|balanced|safe|custom " [ms]
 .TP
 .BI "calibrate [" id ...] " [\-\-wait]" ", verify " id
@@ -65,7 +80,9 @@ Live dashboard.
 The full-screen interface: Dashboard (the group, each output's sync error, levels, spectrum), Mixer (volume,
 balance, matrix, polarity, mute and solo of each output, with meters), Tune (as \fBtune\fR below), EQ and
 Devices (outputs and Bluetooth devices: a adds the selected output to the group, r removes it, s scans,
-p c d t f pair, connect, disconnect, trust or forget, A switches auto-join).
+p c d t f pair, connect, disconnect, trust or forget, A switches auto-join). On the Dashboard, 1 to 9 apply
+the saved scenes in name order, n switches night mode, u loudness normalisation, and z steps the sleep
+timer through 15, 30, 60 and 90 minutes and off.
 Tab or F1 to F5 change the screen, up and down select an output, left and right change the focused value
 (Shift, or H and L, five steps), v b x choose volume, balance or a matrix cell, m mutes, s solos, i flips
 the polarity, r goes through the routes, 0 resets the focused value, [ and ] change the group's volume, q

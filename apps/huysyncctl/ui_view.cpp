@@ -154,6 +154,10 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"m", "mute"},
                  {"s", "solo"},
                  {"[ ]", "volume"},
+                 {"1-9", "scene"},
+                 {"n", "night"},
+                 {"u", "loudness"},
+                 {"z", "sleep"},
                  {"Tab F1-F5", "screen"},
                  {"q", "quit"}},
                 p);

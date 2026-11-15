@@ -195,6 +195,14 @@ Replaces the group with a saved profile.
 | --- | --- | --- | --- | --- |
 | `name` | string | yes | at most 64 bytes |  |
 
+### `group.night_mode`
+
+Night mode: quiet passages come up and loud ones go down, for listening at a low volume.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `on` | boolean | yes |  |  |
+
 ### `group.remove`
 
 Takes an output out of the group.
@@ -210,6 +218,20 @@ Saves the group as it is now under a name.
 | Parameter | Type | Required | Allowed | Notes |
 | --- | --- | --- | --- | --- |
 | `name` | string | yes | at most 64 bytes |  |
+
+### `group.set_compressor`
+
+The group's compressor, on every output after the equalisers. Absent members are unchanged.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `enabled` | boolean | no |  |  |
+| `threshold_db` | number | no | -60 to 0 |  |
+| `ratio` | number | no | 1 to 20 |  |
+| `knee_db` | number | no | 0 to 24 |  |
+| `attack_ms` | number | no | 0.1 to 200 |  |
+| `release_ms` | number | no | 5 to 3000 |  |
+| `makeup_db` | number | no | 0 to 24 | absent: unchanged |
 
 ### `group.set_eq`
 
@@ -242,6 +264,15 @@ The volume of the whole group, as a linear gain.
 | Parameter | Type | Required | Allowed | Notes |
 | --- | --- | --- | --- | --- |
 | `gain` | number | yes | 0 to 4 |  |
+
+### `group.sleep`
+
+Sleep timer: after this many minutes the volume fades out and the source stops. 0 cancels.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `minutes` | number | yes | 0 to 720 |  |
+| `fade_s` | number | no | 0 to 300 | absent: 30, or the whole time if shorter |
 
 ### `job.cancel`
 
@@ -432,6 +463,38 @@ Takes the outputs from the desktop. Returns a job.
 
 No parameters.
 
+### `scene.apply`
+
+Crossfades to a saved scene. Outputs of the scene that are not in the group are listed as missing; outputs of the group that are not in the scene keep their settings.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | at most 64 bytes |  |
+| `crossfade_ms` | number | no | 0 to 30000 | absent: 2000 |
+
+### `scene.list`
+
+The saved scenes, with the time of day each is applied at, if any.
+
+No parameters.
+
+### `scene.save`
+
+Saves how the group sounds now as a scene: each output's settings, the volume, the group's equaliser, compressor and loudness. A time it had is kept.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | at most 64 bytes |  |
+
+### `scene.schedule`
+
+Applies a scene every day at a local time (HH:MM), with a 3 s crossfade. An empty time clears it.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | at most 64 bytes |  |
+| `at` | string | yes | at most 5 bytes | HH:MM, or empty |
+
 ### `source.list`
 
 The kinds of source that can be selected, and the current one.
@@ -446,6 +509,21 @@ Replaces what the group plays.
 | --- | --- | --- | --- | --- |
 | `kind` | string | yes | at most 32 bytes | one of the kinds source.list returns |
 | `params` | object | no |  | depends on the kind; checked by the source |
+
+### `source.set_loudness`
+
+Source loudness normalisation: tracks of different loudness end at the same level.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `enabled` | boolean | no |  |  |
+| `target_lufs` | number | no | -40 to -5 | absent: unchanged |
+
+### `source.stop`
+
+Stops what the group plays (it fades out).
+
+No parameters.
 
 ### `state.get`
 
@@ -482,3 +560,5 @@ Sent to every client as `event` notifications; `type` says which.
 | `job` | A job was queued, made progress, or ended; its result is in the last one. |
 | `calibration_applied` | The results of a calibration were taken over as the outputs' delays. |
 | `ownership_changed` | The outputs were taken from the desktop or given back. |
+| `scene` | A scene began to crossfade ({name, crossfade_ms}) or reached its stored state ({name, done}). |
+| `sleep` | The sleep timer ran out: the volume faded and the source stopped ({ended: true}). |

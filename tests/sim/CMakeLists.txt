@@ -16,3 +16,6 @@ huysync_test(sim_state LABEL sim
 huysync_test(sim_hotplug LABEL sim TIMEOUT 600
   SOURCES hotplug_sim_test.cpp
   LINKS huysync_api huysync_ownership huysync_backend_fake)
+huysync_test(sim_scenes LABEL sim TIMEOUT 600
+  SOURCES scenes_sim_test.cpp
+  LINKS huysync_api huysync_backend_fake)

@@ -22,6 +22,9 @@ const std::vector<EventSpec>& event_catalogue() {
       {"job", "A job was queued, made progress, or ended; its result is in the last one."},
       {"calibration_applied", "The results of a calibration were taken over as the outputs' delays."},
       {"ownership_changed", "The outputs were taken from the desktop or given back."},
+      {"scene",
+       "A scene began to crossfade ({name, crossfade_ms}) or reached its stored state ({name, done})."},
+      {"sleep", "The sleep timer ran out: the volume faded and the source stopped ({ended: true})."},
   };
   return events;
 }
@@ -66,12 +69,20 @@ Json ServerContext::build_state() const {
                {{"kind", std::string(to_string(group_kind))},
                 {"auto_calibrate", auto_calibrate},
                 {"auto_join", auto_join},
+                {"compressor", compressor_to_json(engine.compressor())},
+                {"night", engine.compressor() == dsp::night_mode()},
+                {"scene", {{"current", scene}, {"crossfading", transition.has_value()}}},
+                {"sleep_minutes", sleep ? sleep->minutes : 0.0},
                 {"eq", group_eq_to_json(engine.group_eq())},
                 {"layout", layout_name(all)},
                 {"members", std::move(members)},
                 {"waiting", std::move(waiting)}}},
               {"outputs", std::move(outputs)},
-              {"source", {{"kind", source_kind}, {"name", st.source_name}, {"active", st.source_active}}},
+              {"source",
+               {{"kind", source_kind},
+                {"name", st.source_name},
+                {"active", st.source_active},
+                {"loudness", loudness_to_json(st.loudness)}}},
               {"ownership", ownership_json(*this)}};
 }
 

@@ -14,15 +14,18 @@ inline constexpr int kProfileSchema = 1;
 
 class TomlProfileStore final : public api::ProfileStore {
  public:
-  explicit TomlProfileStore(Store& store) : store_(store) {}
+  // `dir`: where in the store the files go; scenes use another directory than profiles.
+  explicit TomlProfileStore(Store& store, std::string dir = "profiles")
+      : store_(store), dir_(std::move(dir)) {}
   Status save(const std::string& name, const api::Json& profile) override;
   Result<api::Json> load(const std::string& name) override;
   std::vector<std::string> list() override;
 
-  static std::string file_key(std::string_view name);
+  static std::string file_key(std::string_view name, std::string_view dir = "profiles");
 
  private:
   Store& store_;
+  std::string dir_;
 };
 
 // TomlMemberStore: the outputs the group has had, with their settings, in one file "members.toml" in a

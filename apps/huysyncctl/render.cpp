@@ -179,6 +179,20 @@ std::string render(const std::string& method, const Json& r) {
     return o.str();
   }
   if (method == "group.configure") return sync_line(r);
+  if (method == "scene.list") {
+    o << pad("SCENE", 24) << "AT\n";
+    for (const auto& s : r.value("scenes", Json::array())) {
+      o << pad(str(s, "name"), 24) << (s.contains("at") ? str(s, "at") : "") << "\n";
+    }
+    if (const std::string cur = r.value("current", std::string()); !cur.empty())
+      o << "\ncurrent: " << cur << (r.value("crossfading", false) ? " (crossfading)" : "") << "\n";
+    return o.str();
+  }
+  if (method == "group.sleep") {
+    const double m = r.value("minutes", 0.0);
+    if (m <= 0.0) return "sleep timer off";
+    return "the volume fades out and the source stops in " + num(r, "minutes", 0) + " minutes";
+  }
   if (method == "calibration.report" && r.contains("devices")) {
     o << (r.value("ok", false) ? "calibration succeeded" : "calibration failed") << " (" << str(r, "kind")
       << ")\n";

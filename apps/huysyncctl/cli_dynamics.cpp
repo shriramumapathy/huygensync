@@ -1,0 +1,117 @@
+// The commands for scenes, night mode, the compressor, loudness normalisation and the sleep timer.
+#include <charconv>
+
+#include "cli.hpp"
+
+namespace huysync::ctl {
+namespace {
+
+using api::Json;
+using Words = std::span<const std::string_view>;
+
+constexpr const char* kSceneUsage =
+    "scene list | save NAME | apply NAME [CROSSFADE_MS] | schedule NAME HH:MM|off";
+constexpr const char* kCompressorUsage =
+    "compressor on|off | compressor threshold=DB ratio=R knee=DB attack=MS release=MS makeup=DB";
+
+Error usage_error(const std::string& m) { return Error{ErrorCode::kInvalidArgument, m}; }
+
+std::optional<double> number(std::string_view s) {
+  double v = 0.0;
+  const auto [p, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+  if (ec != std::errc{} || p != s.data() + s.size()) return std::nullopt;
+  return v;
+}
+
+Result<Command> scene(Command c, Words a) {
+  if (a.size() == 1 && a[0] == "list") return c.method = "scene.list", c;
+  if (a.size() == 2 && a[0] == "save") {
+    c.method = "scene.save";
+    c.params["name"] = std::string(a[1]);
+    return c;
+  }
+  if ((a.size() == 2 || a.size() == 3) && a[0] == "apply") {
+    c.method = "scene.apply";
+    c.params["name"] = std::string(a[1]);
+    if (a.size() == 3) {
+      const auto ms = number(a[2]);
+      if (!ms) return usage_error(kSceneUsage);
+      c.params["crossfade_ms"] = *ms;
+    }
+    return c;
+  }
+  if (a.size() == 3 && a[0] == "schedule") {
+    c.method = "scene.schedule";
+    c.params["name"] = std::string(a[1]);
+    c.params["at"] = a[2] == "off" ? std::string() : std::string(a[2]);
+    return c;
+  }
+  return usage_error(kSceneUsage);
+}
+
+Result<Command> compressor(Command c, Words a) {
+  c.method = "group.set_compressor";
+  if (a.size() == 1 && (a[0] == "on" || a[0] == "off")) {
+    c.params["enabled"] = a[0] == "on";
+    return c;
+  }
+  if (a.empty()) return usage_error(kCompressorUsage);
+  const std::pair<std::string_view, const char*> keys[] = {
+      {"threshold", "threshold_db"}, {"ratio", "ratio"},        {"knee", "knee_db"},
+      {"attack", "attack_ms"},       {"release", "release_ms"}, {"makeup", "makeup_db"}};
+  for (const auto w : a) {
+    const auto eq = w.find('=');
+    if (eq == std::string_view::npos) return usage_error(kCompressorUsage);
+    const auto v = number(w.substr(eq + 1));
+    const char* key = nullptr;
+    for (const auto& [name, param] : keys) {
+      if (w.substr(0, eq) == name) key = param;
+    }
+    if (!key || !v) return usage_error(kCompressorUsage);
+    c.params[key] = *v;
+  }
+  return c;
+}
+
+}  // namespace
+
+std::optional<Result<Command>> parse_dynamics_command(Words w) {
+  if (w.empty()) return std::nullopt;
+  Command c;
+  const auto cmd = w[0];
+  const Words a = w.subspan(1);
+  if (cmd == "scene") return scene(c, a);
+  if (cmd == "compressor") return compressor(c, a);
+  if (cmd == "night") {
+    if (a.size() != 1 || (a[0] != "on" && a[0] != "off")) return usage_error("night on|off");
+    c.method = "group.night_mode";
+    c.params["on"] = a[0] == "on";
+    return c;
+  }
+  if (cmd == "loudness") {
+    c.method = "source.set_loudness";
+    if (a.size() == 1 && a[0] == "off") return c.params["enabled"] = false, c;
+    if ((a.size() == 1 || a.size() == 2) && a[0] == "on") {
+      c.params["enabled"] = true;
+      if (a.size() == 2) {
+        const auto t = number(a[1]);
+        if (!t) return usage_error("loudness on [TARGET_LUFS] | off");
+        c.params["target_lufs"] = *t;
+      }
+      return c;
+    }
+    return usage_error("loudness on [TARGET_LUFS] | off");
+  }
+  if (cmd == "sleep") {
+    c.method = "group.sleep";
+    if (a.size() == 1 && a[0] == "off") return c.params["minutes"] = 0, c;
+    const auto m = a.size() == 1 ? number(a[0]) : std::nullopt;
+    if (!m) return usage_error("sleep MINUTES | off");
+    c.params["minutes"] = *m;
+    return c;
+  }
+  if (cmd == "source" && a.size() == 1 && a[0] == "stop") return c.method = "source.stop", c;
+  return std::nullopt;
+}
+
+}  // namespace huysync::ctl

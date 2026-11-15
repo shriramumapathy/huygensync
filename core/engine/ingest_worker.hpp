@@ -16,6 +16,7 @@
 #include <stop_token>
 #include <vector>
 
+#include "huysync/dsp/loudness.hpp"
 #include "huysync/dsp/resampler.hpp"
 #include "huysync/source/audio_source.hpp"
 #include "huysync/sync/ingest_rate_controller.hpp"
@@ -38,6 +39,8 @@ struct IngestStatus {
   bool end_of_stream = false;
   double fill_ms = 0.0;
   double trim = 0.0;
+  double loudness_lufs = 0.0;  // the source's loudness as the normaliser estimates it
+  double loudness_gain_db = 0.0;
 };
 
 class IngestWorker {
@@ -55,6 +58,8 @@ class IngestWorker {
   void run(const std::stop_token& stop, Duration period);
   void wake() noexcept;
   [[nodiscard]] IngestStatus status() const noexcept { return status_.load(); }
+  // Control side; taken over by the ingest thread on its next tick.
+  void set_loudness(const dsp::LoudnessSettings& s) noexcept { loudness_.store(s); }
 
  private:
   void adopt() noexcept;
@@ -91,6 +96,8 @@ class IngestWorker {
   std::vector<float> stereo_;   // timeline-rate input to the resampler
   std::vector<float> out_;      // resampled frames for the ring
   util::SeqLock<IngestStatus> status_;
+  util::SeqLock<dsp::LoudnessSettings> loudness_;
+  dsp::LoudnessNormalizer normalizer_;  // on everything written to the ring, after the fades
 };
 
 }  // namespace huysync::engine::detail

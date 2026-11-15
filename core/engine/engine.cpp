@@ -250,6 +250,9 @@ bool Engine::probe_finished(const DeviceId& id) const { return impl_->probe_fini
 float Engine::master_gain() const { return impl_->master_gain(); }
 Status Engine::set_group_eq(const GroupEq& eq) { return impl_->set_group_eq(eq); }
 GroupEq Engine::group_eq() const { return impl_->group_eq(); }
+Status Engine::set_compressor(const dsp::CompressorSettings& c) { return impl_->set_compressor(c); }
+dsp::CompressorSettings Engine::compressor() const { return impl_->compressor(); }
+Status Engine::set_loudness(const dsp::LoudnessSettings& l) { return impl_->set_loudness(l); }
 std::optional<dsp::ScopeBlock> Engine::scope(const DeviceId& id) const { return impl_->scope(id); }
 EngineStatus Engine::status() const { return impl_->status(); }
 std::vector<OutputStatus> Engine::outputs() const { return impl_->outputs(); }

@@ -45,6 +45,9 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
   each speaker adds on its own. Results are cached per device.
 - **Several sources.** System audio, files, a pipe, a network sender or a capture device.
 - **Per-speaker control.** Volume, left/right/mono routing, equaliser and delay trim.
+- **Scenes and dynamics.** Save how the group sounds as a scene ("Movie", "Party", "Night") and switch
+  with a crossfade, by hand or at a time of day. Night mode keeps quiet passages audible at a low volume,
+  loudness normalisation evens out tracks of different loudness, and a sleep timer fades out and stops.
 - **Hot-plug.** A speaker the group had before joins again by itself when it appears, with its settings,
   fading in; one that drops out leaves the others undisturbed and is reopened as soon as it is back. Each
   output shows a health rating and, for Bluetooth speakers that report it, its battery.
@@ -133,6 +136,9 @@ huysyncctl source select file path=/music/song.mp3 loop=true   # or: pipe ..., n
 huysyncctl calibrate --wait                # measure again by hand with the laptop microphone
 huysyncctl ui                              # full-screen: dashboard, mixer (volume, balance, matrix, solo), tune, EQ, devices
 huysyncctl group auto-join off             # outputs that appear are only announced (default: known ones rejoin)
+huysyncctl scene save Movie                # how the group sounds now; later: scene apply Movie [CROSSFADE_MS]
+huysyncctl scene schedule Night 22:30      # apply a scene every day at that local time
+huysyncctl night on                        # night mode; loudness on [-18] evens out tracks; sleep 30
 huysyncctl group layout stereo_sub --sub <device-id>   # one output plays the bass, the others the rest
 huysyncctl tune                            # set each output's lag by ear (arrow keys); for earphones
 huysyncctl top                             # live view, with the group's sync level (target: under 10 ms)

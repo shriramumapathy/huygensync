@@ -16,6 +16,7 @@
 #include "huysync/device/device_ownership.hpp"
 #include "huysync/device/output_device.hpp"
 #include "huysync/source/audio_source.hpp"
+#include "huysync/util/wall_clock.hpp"
 
 namespace huysync::api {
 
@@ -94,6 +95,9 @@ struct Services {
   device::DeviceOwnership* ownership = nullptr;  // absent: outputs are not taken from the desktop
   SourceFactory* sources = nullptr;
   ProfileStore* profiles = nullptr;
+  ProfileStore* scenes = nullptr;  // scenes: the same documents as profiles, plus dynamics and a time
+  // Local time of day, for scenes applied at a time. Absent: scenes cannot be scheduled.
+  const util::WallClock* wall = nullptr;
   MemberStore* members = nullptr;  // absent: known outputs are remembered until the daemon stops
   LatencyDatabase* latencies = nullptr;
   CalibrationService* calibration = nullptr;
