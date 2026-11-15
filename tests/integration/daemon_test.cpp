@@ -379,6 +379,15 @@ TEST_CASE("ui_19_keys_typed_into_a_terminal_change_the_daemon_and_quitting_puts_
   ui.type("\x1b[13~");  // F3: Tune
   ui.type("\x1b[C");    // the lag of the selected output one step (25 ms) up
   REQUIRE(ui.reaches("fake-1", "\"latency_ms\":145.0"));
+  ui.type("\x1bOS");  // F4: EQ
+  ui.type("a");       // a band at 1 kHz
+  ui.type("\x1b[A");  // half a decibel up, twice
+  ui.type("\x1b[A");
+  REQUIRE(ui.reaches("fake-1", "\"gain_db\":1.0"));
+  ui.type("h");  // the high-pass comes in
+  REQUIRE(ui.reaches("fake-1", "\"high_pass_hz\":20.0"));
+  ui.type(" ");  // compare without the equaliser
+  REQUIRE(ui.reaches("fake-1", "\"eq_bypass\":true"));
   ui.type("]");
   ui.type("q");
   REQUIRE(ui.finish() == 0);
@@ -386,6 +395,8 @@ TEST_CASE("ui_19_keys_typed_into_a_terminal_change_the_daemon_and_quitting_puts_
   // The solo was an aid of the screen and ended with it; the settings stay.
   const std::string after = output_state(d, "fake-1");
   REQUIRE(after.find("\"solo\":false") != std::string::npos);
+  REQUIRE(after.find("\"eq_bypass\":false") != std::string::npos);  // so did the comparison
+  REQUIRE(after.find("\"gain_db\":1.0") != std::string::npos);
   REQUIRE(after.find("\"muted\":true") != std::string::npos);
   REQUIRE(after.find("\"inverted\":true") != std::string::npos);
   REQUIRE(d.ctl({"--json", "state"}).out.find("\"volume\":1.12201") != std::string::npos);  // +1 dB

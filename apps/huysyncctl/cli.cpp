@@ -46,11 +46,17 @@ std::string usage() {
          "  devices                         outputs and Bluetooth devices\n"
          "  group list | add ID [LATENCY_MS] [--no-calibrate] | remove ID | volume GAIN\n"
          "        kind speakers|earphones | auto-calibrate on|off\n"
+         "        eq JSON | eq preset NAME | eq bypass on|off\n"
+         "        layout stereo|party|pair|stereo_sub|pair_sub [HZ] [--sub ID]\n"
+         "  presets                         the named equaliser curves\n"
          "  profile save NAME | load NAME | list\n"
          "  source list | select KIND [key=value ...]\n"
          "  output gain ID G | mute ID on|off | solo ID on|off | route ID stereo|left|right|mono\n"
          "         matrix ID LL LR RL RR | balance ID -1..1 | polarity ID normal|inverted\n"
-         "         trim ID MS | latency ID MS | eq ID JSON\n"
+         "         trim ID MS | latency ID MS | eq ID JSON | preset ID NAME | eq-bypass ID on|off\n"
+         "         copy-eq FROM TO | response ID [POINTS]\n"
+         "         crossover ID [hp=HZ] [lp=HZ] [slope=24|48] | crossover ID off\n"
+         "         role ID full|left|right|centre|sub [HZ] [--with-sub]\n"
          "  latency-mode low|balanced|safe | custom MS\n"
          "  quality fast|balanced|best\n"
          "  calibrate [ID ...] [--wait] | verify ID [--wait] | report | job ID | cancel JOB\n"
@@ -98,6 +104,7 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     c.kind = Command::Kind::kHelp;
     return c;
   }
+  if (auto frequency = parse_frequency_command(w)) return *frequency;
   const auto cmd = w[0];
   const auto args = w.subspan(1);
   auto need = [&](std::size_t n) -> Status {

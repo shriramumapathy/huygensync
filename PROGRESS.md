@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product), P2 done (tested against fakes), P3 next. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product), P3 done (tested against fakes), P4 next. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign (the fourteen phases were built on claude-opus-5-5)
-**Last gate:** 2026-11-15 (P2), debug asan tsan release clang, PASS 292/292 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-15 (P3), debug asan tsan release clang, PASS 316/316 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,11 +21,12 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
-- [ ] P3 Frequency
+- [x] P3 Frequency: crossover, group EQ, presets, A/B, copy, roles and layouts, EQ screen
+      (`feat/p3-frequency`); tested against fakes
 - [ ] P4 Hot-plug
 - [ ] P5 Scenes and dynamics
 - [ ] P6 Room correction
@@ -311,7 +312,46 @@ speakers side by side should thin the bass; `x` then right arrow feeds the other
 spectrum should move with the music; `q` and check the terminal is normal). Then
 `huysyncctl output matrix ID 0.5 0.5 0.5 0.5` (mono) and `huysyncctl output route ID stereo`.
 
+### Part 2, P3: Frequency
+Built: `dsp::BiquadCascade` (the filtering shared by the equalisers and the crossover, double precision,
+crossfaded changes), `dsp::Crossover` (Linkwitz-Riley high-pass and low-pass per output, 24 or 48 dB per
+octave), a second equaliser per chain for the group, bypass for each, `dsp::chain_response_db` (the curve
+of a chain from its parameters), nine equaliser presets, speaker roles (full, left, right, centre, sub) and
+layouts (stereo, party, pair, stereo_sub, pair_sub) that set the matrix and crossover of each output. Chain
+order now `matrix -> crossover -> EQ -> group EQ -> gain -> limiter -> meter -> resampler -> dither`.
+API: `output.set_crossover`, `set_role`, `set_eq_preset`, `bypass_eq`, `copy_eq`, `response`,
+`group.set_eq`, `group.set_layout`, `eq.presets`; all of it in `state.get`, telemetry and profiles (old
+profiles load). CLI: `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
+`group eq|layout`, `presets`. `huysyncctl ui` has a fourth screen, EQ (F4): the drawn response of the
+selected output, its bands, crossover, role, presets, A/B and copy/paste, for the output or the group.
+Tests (fakes only): unit `crossover_test` (low-pass plus high-pass sum flat within 0.1 dB; slopes),
+`response_test` (the computed curve equals the measured response of the chain within 0.5 dB at 31 points;
+the layout table), `alloc_test` extended (no allocation with crossover and group EQ), `api/frequency_test`
+(ranges, layouts, a sub 76.4 dB down at 900 Hz, presets, bypass, copy, late joiner, profiles), CLI parsing
+and tables, `apps_ui_test` `ui_21`..`ui_27` (EQ model and screen); integration `ui_19` now also adds a
+band, a high-pass and a bypass through the pseudo-terminal and checks the bypass ends with the screen.
+Not seen by a person: nothing of P3 has played on a speaker, and the EQ screen has only been drawn into
+test screens and a pseudo-terminal.
+For the owner to try, with a group playing:
+`huysyncctl ui`, F4. `p` steps through the presets (listen: bass_boost, vocal); space switches the
+equaliser off and on to compare; `a` adds a band, up/down its gain, `,` `.` its frequency; `g` switches to
+the group's equaliser (every speaker changes); `h` raises a high-pass (bass disappears from that speaker),
+`H` takes it back. With three outputs: `huysyncctl group layout stereo_sub --sub ID` and check that the
+sub plays only bass and the other two none of it; `huysyncctl group layout stereo` puts it back.
+
 ## Decisions
+- P3: filters run in double precision (a 20 Hz biquad at 48 kHz is too noisy in float).
+- P3: the crossover is Linkwitz-Riley of order 4 or 8 only (24 or 48 dB/octave): those are the ones whose
+  low and high parts sum flat.
+- P3: roles and layouts are not stored. A role is the name of a matrix-and-crossover combination and is
+  recognised from the parameters, like routes in P2; anything else reads `custom`.
+- P3: equaliser bypass is for comparing: it is not saved in profiles, and a bypass set in `ui` ends when
+  the interface closes.
+- P3: `group.set_layout` with a sub and no `sub` given takes the last output of the group.
+- P3: the EQ screen computes the curve itself from the same `dsp` functions the daemon uses, so it follows
+  a held key without a round trip; `output.response` gives other clients the same numbers.
+- P3: on the EQ screen the arrows belong to the bands (left/right choose, up/down gain) and `j`/`k` choose
+  the output.
 - P2: FTXUI v6.1.9 (MIT) for `huysyncctl ui`, fetched, static, in `huysyncctl` only, install rules off;
   `HUYSYNC_TUI=OFF` or a failed fetch leaves `ui` saying it is not in this build. `tune` keeps its own
   renderer and stays as a command.
@@ -542,6 +582,10 @@ spectrum should move with the music; `q` and check the terminal is normal). Then
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
+- P3: the compressor of the planned chain order is P5's; the chain has no slot for it yet.
+- P3: `core/engine/engine.cpp` (about 565 lines) and `apps/huysyncctl/ui_eq_model.cpp` (about 410) are over
+  the size guide; the engine is split in P4, where hot-plug reworks it.
+- P3: `Engine::set_group_eq` has no unit test of its own; it is covered through the API tests.
 - earphones' own microphones (the owner's "additional functions because those things have mikes"): not
   built. On Bluetooth a headset microphone needs HFP/SCO, which replaces A2DP on that device while it is
   open, so music and microphone cannot run together on one pair. Needs the owner to say which functions

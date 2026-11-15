@@ -2,7 +2,7 @@
 // Contract: a settings change is crossfaded over 20 ms between the old and new filter chains, so a change
 // never clicks. Disabled bands cost nothing.
 // Thread-safety: not thread-safe; owned by one output thread. Real-time safe (coefficients are computed
-// in place, without allocation).
+// in place, without allocation). The filtering itself is BiquadCascade.
 #pragma once
 
 #include <array>
@@ -11,6 +11,7 @@
 #include <span>
 #include <string_view>
 
+#include "huysync/dsp/biquad_cascade.hpp"
 #include "huysync/util/result.hpp"
 
 namespace huysync::dsp {
@@ -41,28 +42,18 @@ Status validate(const EqSettings& s);
 
 class BiquadEq {
  public:
-  explicit BiquadEq(double rate = 48000.0, double crossfade_ms = 20.0) noexcept;
-  void set(const EqSettings& s) noexcept;          // HUYSYNC_RT
-  void process(std::span<float> stereo) noexcept;  // HUYSYNC_RT
-  [[nodiscard]] bool active() const noexcept;
+  using Coeffs = BiquadCoeffs;
 
-  struct Coeffs {
-    float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
-  };
+  explicit BiquadEq(double rate = 48000.0, double crossfade_ms = 20.0) noexcept;
+  void set(const EqSettings& s) noexcept;                                       // HUYSYNC_RT
+  void process(std::span<float> stereo) noexcept { cascade_.process(stereo); }  // HUYSYNC_RT
+  [[nodiscard]] bool active() const noexcept { return cascade_.active(); }
+
   static Coeffs design(const EqBand& b, double rate) noexcept;
 
  private:
-  struct Chain {
-    std::array<Coeffs, kMaxEqBands> c{};
-    std::array<std::array<float, 4>, kMaxEqBands> z{};  // DF2T state: z1/z2 per channel
-    std::uint32_t enabled_mask = 0;
-    void run(float& l, float& r) noexcept;
-  };
   double rate_;
-  std::uint32_t fade_len_;
-  std::uint32_t fade_pos_ = 0;
-  std::array<Chain, 2> chains_{};
-  int active_ = 0;
+  BiquadCascade cascade_;
   EqSettings settings_{};
 };
 

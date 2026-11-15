@@ -11,7 +11,9 @@ OutputChain::OutputChain(const ChainConfig& config)
           config.quality, 2, nominal_ratio_,
           static_cast<std::size_t>(static_cast<double>(config.max_block_frames) * kMaxRatio) + 64)),
       mix_(config.timeline_rate),
+      crossover_(config.timeline_rate),
       eq_(config.timeline_rate),
+      group_eq_(config.timeline_rate),
       gain_(config.timeline_rate),
       meter_(config.timeline_rate),
       dither_(config.device_bits, config.dither_seed),
@@ -23,7 +25,9 @@ OutputChain::OutputChain(const ChainConfig& config)
 void OutputChain::set_params(const ChainParams& p) noexcept {
   params_ = p;
   mix_.set(p.mix);
-  eq_.set(p.eq);
+  crossover_.set(p.crossover);
+  eq_.set(p.eq_bypass ? EqSettings{} : p.eq);
+  group_eq_.set(p.group_eq_bypass ? EqSettings{} : p.group_eq);
   gain_.set_target(p.silent() ? 0.0F : p.gain * p.master_gain);
 }
 
@@ -45,7 +49,9 @@ void OutputChain::render(std::span<float> out, InputFetcher& in) noexcept {
       in.fetch(block);
       fetched_ += static_cast<std::int64_t>(need);
       mix_.process(block);
+      crossover_.process(block);
       eq_.process(block);
+      group_eq_.process(block);
       gain_.process(block);
       meter_.process(block, limiter_.process(block));
     }

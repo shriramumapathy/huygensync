@@ -1,5 +1,6 @@
 // OutputChain: the fixed per-output processing order
-//   matrix -> EQ -> gain -> limiter -> meter   (at the timeline rate, on frames as they are pulled)
+//   matrix -> crossover -> EQ -> group EQ -> gain -> limiter -> meter
+//                                    (at the timeline rate, on frames as they are pulled)
 //   -> resampler                     (drift correction and rate conversion to the device)
 //   -> dither                        (to the device's bit depth)
 // Contract: render() produces exactly the requested number of device frames, pulling as many timeline
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "huysync/dsp/biquad_eq.hpp"
+#include "huysync/dsp/crossover.hpp"
 #include "huysync/dsp/meter.hpp"
 #include "huysync/dsp/mix_matrix.hpp"
 #include "huysync/dsp/processors.hpp"
@@ -47,7 +49,11 @@ struct ChainParams {
   bool muted = false;
   bool solo = false;
   bool solo_active = false;  // some output of the group is soloed; set by the engine
+  CrossoverSettings crossover{};
   EqSettings eq{};
+  bool eq_bypass = false;        // the output's own equaliser is skipped (for comparing with and without)
+  EqSettings group_eq{};         // the whole group's equaliser; set by the engine
+  bool group_eq_bypass = false;  // set by the engine
   // Muted, or left out because another output is soloed.
   [[nodiscard]] bool silent() const noexcept { return muted || (solo_active && !solo); }
   bool operator==(const ChainParams&) const noexcept = default;
@@ -79,7 +85,9 @@ class OutputChain {
   double nominal_ratio_;
   std::unique_ptr<Resampler> resampler_;
   MixMatrix mix_;
+  Crossover crossover_;
   BiquadEq eq_;
+  BiquadEq group_eq_;
   GainRamp gain_;
   SoftLimiter limiter_;
   Meter meter_;

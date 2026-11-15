@@ -42,8 +42,6 @@ std::vector<double> numbers(const Json& j, const char* key, std::size_t limit) {
   return out;
 }
 
-double round_to(double v, double unit) { return std::round(v / unit) * unit; }
-
 // One key: an escape sequence up to its final byte, or a single byte.
 std::string_view next_token(std::string_view bytes, std::size_t& i) {
   const std::size_t start = i;
@@ -112,6 +110,8 @@ std::string_view to_string(UiScreen screen) {
       return "Mixer";
     case UiScreen::kTune:
       return "Tune";
+    case UiScreen::kEq:
+      return "EQ";
   }
   return "";
 }
@@ -122,19 +122,21 @@ double UiModel::gain_to_db(double gain) {
 }
 
 double UiModel::step_gain(double gain, int steps) {
-  const double db = round_to(gain_to_db(gain), 0.1) + kVolumeStepDb * steps;
+  const double db = std::round(gain_to_db(gain) * 10.0) / 10.0 + kVolumeStepDb * steps;
   if (db <= kSilentDb) return 0.0;
   return std::min(kMaxGain, std::pow(10.0, db / 20.0));
 }
 
 const std::string& UiModel::message() const {
-  return message_.empty() && screen_ == UiScreen::kTune ? tune_.message() : message_;
+  if (!message_.empty()) return message_;
+  return screen_ == UiScreen::kTune ? tune_.message() : screen_ == UiScreen::kEq ? eq_.message() : message_;
 }
 
 UiOutput* UiModel::current() { return selected_ < outputs_.size() ? &outputs_[selected_] : nullptr; }
 
 void UiModel::update(const Json& t, std::int64_t now_ms) {
   tune_.update(t, now_ms);
+  eq_.update(t, now_ms);
   if (t.contains("engine") && t["engine"].is_object()) engine_ = t["engine"];
   if (t.contains("group") && t["group"].is_object()) group_ = t["group"];
   if (t.contains("spectrum_hz")) spectrum_hz_ = numbers(t, "spectrum_hz", 64);
@@ -192,7 +194,23 @@ void UiModel::on_token(std::string_view token) {
     sync_selection();
     return;
   }
+  if (screen_ == UiScreen::kEq) {
+    on_eq_key(token);
+    return;
+  }
   on_mixer_key(token);
+}
+
+// The arrows belong to the bands here; the output is chosen with j and k.
+void UiModel::on_eq_key(std::string_view t) {
+  message_.clear();
+  if (t == "k") {
+    if (selected_ > 0) select(selected_ - 1);
+  } else if (t == "j") {
+    select(selected_ + 1);
+  } else {
+    eq_.on_key(t, selected_);
+  }
 }
 
 bool UiModel::on_global(std::string_view t) {
@@ -210,6 +228,8 @@ bool UiModel::on_global(std::string_view t) {
     show(UiScreen::kMixer);
   } else if (t == "\x1bOR" || t == "\x1b[13~") {
     show(UiScreen::kTune);
+  } else if (t == "\x1bOS" || t == "\x1b[14~") {
+    show(UiScreen::kEq);
   } else if (t == "[") {
     adjust_master(-1);
   } else if (t == "]") {
@@ -222,44 +242,6 @@ bool UiModel::on_global(std::string_view t) {
     return false;
   }
   return true;
-}
-
-void UiModel::on_mixer_key(std::string_view t) {
-  const bool shift = t.size() > 3 && t.find(";2") != std::string_view::npos;
-  const char last = t.empty() ? '\0' : t.back();
-  const bool arrow = t.size() >= 3 && t.front() == '\x1b';
-  if (arrow ? last == 'A' : t == "k") {
-    if (selected_ > 0) select(selected_ - 1);
-  } else if (arrow ? last == 'B' : t == "j") {
-    select(selected_ + 1);
-  } else if (arrow ? last == 'C' : (t == "l" || t == "+" || t == "=")) {
-    adjust(shift ? kFast : 1);
-  } else if (arrow ? last == 'D' : (t == "h" || t == "-")) {
-    adjust(shift ? -kFast : -1);
-  } else if (t == "L") {
-    adjust(kFast);
-  } else if (t == "H" || t == "_") {
-    adjust(-kFast);
-  } else if (t == "v") {
-    focus(MixControl::kVolume);
-  } else if (t == "b") {
-    focus(MixControl::kBalance);
-  } else if (t == "x") {
-    // Repeated: through the four cells of the matrix.
-    const int c = static_cast<int>(control_);
-    const int first = static_cast<int>(MixControl::kLL);
-    focus(static_cast<MixControl>(c < first || c == static_cast<int>(MixControl::kRR) ? first : c + 1));
-  } else if (t == "m") {
-    toggle_mute();
-  } else if (t == "s") {
-    toggle_solo();
-  } else if (t == "i") {
-    toggle_polarity();
-  } else if (t == "r") {
-    if (auto* o = current()) cycle_route(*o);
-  } else if (t == "0") {
-    if (auto* o = current()) reset_control(*o);
-  }
 }
 
 void UiModel::show(UiScreen screen) {
@@ -276,8 +258,10 @@ void UiModel::select(std::size_t output) {
 
 void UiModel::focus(MixControl control) {
   control_ = control;
-  if (screen_ != UiScreen::kTune) screen_ = UiScreen::kMixer;
+  if (screen_ == UiScreen::kDashboard) screen_ = UiScreen::kMixer;
 }
+
+void UiModel::select_band(std::size_t band) { eq_.select_band(band, selected_); }
 
 void UiModel::adjust(int steps) {
   if (steps == 0) return;
@@ -285,6 +269,8 @@ void UiModel::adjust(int steps) {
     for (int i = 0; i < std::abs(steps); ++i) tune_.on_key(steps > 0 ? Key::kMore : Key::kLess);
   } else if (screen_ == UiScreen::kDashboard) {
     adjust_master(steps);
+  } else if (screen_ == UiScreen::kEq) {
+    eq_.adjust_gain(steps, selected_);
   } else if (auto* o = current()) {
     adjust_control(*o, steps);
   }
@@ -296,84 +282,11 @@ void UiModel::adjust_master(int steps) {
   master_changed_ = true;
 }
 
-void UiModel::adjust_control(UiOutput& o, int steps) {
-  message_.clear();
-  if (control_ == MixControl::kVolume) {
-    o.gain = step_gain(o.gain, steps);
-    o.unsent |= kVolumeBit;
-  } else if (control_ == MixControl::kBalance) {
-    o.balance = std::clamp(round_to(o.balance + kMixStep * steps, kMixStep), -1.0, 1.0);
-    o.unsent |= kBalanceBit;
-  } else {
-    auto& cell = o.matrix[static_cast<std::size_t>(control_) - static_cast<std::size_t>(MixControl::kLL)];
-    cell = std::clamp(round_to(cell + kMixStep * steps, kMixStep), -1.0, 1.0);
-    o.route = "custom";  // the daemon names it again in its next report
-    o.unsent |= kMatrixBit;
-  }
-  o.changed = true;
-}
-
-void UiModel::reset_control(UiOutput& o) {
-  if (control_ == MixControl::kVolume) {
-    o.gain = 1.0;
-    o.unsent |= kVolumeBit;
-  } else if (control_ == MixControl::kBalance) {
-    o.balance = 0.0;
-    o.unsent |= kBalanceBit;
-  } else {
-    const bool straight = control_ == MixControl::kLL || control_ == MixControl::kRR;
-    o.matrix[static_cast<std::size_t>(control_) - static_cast<std::size_t>(MixControl::kLL)] =
-        straight ? 1.0 : 0.0;
-    o.unsent |= kMatrixBit;
-  }
-  o.changed = true;
-}
-
-void UiModel::send_now(UiOutput& o, const char* method, const char* key, const Json& value) {
-  immediate_.push_back({method, Json{{"id", o.id}, {key, value}}});
-  o.changed = true;
-}
-
-void UiModel::toggle_mute() {
-  auto* o = current();
-  if (o == nullptr) return;
-  o->muted = !o->muted;
-  send_now(*o, "output.mute", "muted", o->muted);
-}
-
-void UiModel::toggle_solo() {
-  auto* o = current();
-  if (o == nullptr) return;
-  o->solo = !o->solo;
-  o->soloed_here = o->solo;
-  send_now(*o, "output.solo", "solo", o->solo);
-}
-
-void UiModel::toggle_polarity() {
-  auto* o = current();
-  if (o == nullptr) return;
-  o->inverted = !o->inverted;
-  send_now(*o, "output.set_polarity", "inverted", o->inverted);
-}
-
-void UiModel::cycle_route(UiOutput& o) {
-  static constexpr std::array<const char*, 4> kOrder{"stereo", "mono", "left", "right"};
-  std::size_t next = 0;
-  for (std::size_t i = 0; i < kOrder.size(); ++i) {
-    if (o.route == kOrder[i]) next = (i + 1) % kOrder.size();
-  }
-  o.route = kOrder[next];
-  static constexpr std::array<std::array<double, 4>, 4> kCells{
-      {{1.0, 0.0, 0.0, 1.0}, {0.5, 0.5, 0.5, 0.5}, {1.0, 0.0, 1.0, 0.0}, {0.0, 1.0, 0.0, 1.0}}};
-  o.matrix = kCells[next];
-  o.unsent &= ~kMatrixBit;  // a preset replaces a matrix that was still waiting to be sent
-  send_now(o, "output.set_route", "route", o.route);
-}
-
 std::vector<TuneRequest> UiModel::take_requests(std::int64_t now_ms) {
   std::vector<TuneRequest> out = std::move(immediate_);
   immediate_.clear();
   for (auto& r : tune_.take_requests(now_ms)) out.push_back(std::move(r));
+  for (auto& r : eq_.take_requests(now_ms)) out.push_back(std::move(r));
   const bool due = now_ms - last_send_ms_ >= kSendEveryMs;
   for (auto& o : outputs_) {
     if (o.changed) o.hold_until_ms = now_ms + kHoldMs;
@@ -405,6 +318,7 @@ std::vector<TuneRequest> UiModel::take_requests(std::int64_t now_ms) {
 
 void UiModel::on_reply(const TuneRequest& request, const std::string& error, std::int64_t now_ms) {
   tune_.on_reply(request, error, now_ms);
+  eq_.on_reply(request, error, now_ms);
   if (error.empty()) return;
   message_ = error;
   // Refused: show what the daemon really has again, from the next telemetry frame on.
@@ -420,6 +334,7 @@ std::vector<TuneRequest> UiModel::closing_requests() const {
   for (const auto& o : outputs_) {
     if (o.solo && o.soloed_here) out.push_back({"output.solo", Json{{"id", o.id}, {"solo", false}}});
   }
+  for (auto& r : eq_.closing_requests()) out.push_back(std::move(r));
   return out;
 }
 

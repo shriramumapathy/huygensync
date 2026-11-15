@@ -1,6 +1,7 @@
 // huysyncctl argument handling: turns a command line into one API request. Pure, so it is unit-tested.
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -26,6 +27,9 @@ struct Command {
 // Splits global options (--socket, --json, --timeout) from the command words.
 Result<GlobalOptions> parse_globals(std::span<const std::string_view> args, std::size_t& first_command);
 Result<Command> parse_command(std::span<const std::string_view> words);
+// The frequency commands (crossover, role, preset, eq-bypass, copy-eq, response, group eq, group layout,
+// presets); nullopt when the words are none of them. Used by parse_command.
+std::optional<Result<Command>> parse_frequency_command(std::span<const std::string_view> words);
 std::string usage();
 
 }  // namespace huysync::ctl

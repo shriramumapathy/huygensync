@@ -1,21 +1,11 @@
 // Command groups: output (gain, mute, solo, matrix, balance, polarity, EQ, trim, latency) and profiles.
+// Crossover, roles and presets are in handlers_frequency.cpp.
 #include "huysync/api/params.hpp"
 
 #include "server_context.hpp"
 
 namespace huysync::api::detail {
 namespace {
-
-// Read-modify-write of one output's parameters on the control thread.
-Result<Json> update_params(ServerContext& ctx, const DeviceId& id,
-                           const std::function<void(dsp::ChainParams&)>& f) {
-  const auto o = ctx.engine.output(id);
-  if (!o) return Error{ErrorCode::kNotFound, "no such output in the group"};
-  dsp::ChainParams p = o->params;
-  f(p);
-  if (auto s = ctx.engine.set_params(id, p); !s) return s.error();
-  return ctx.describe(*ctx.engine.output(id));
-}
 
 dsp::MixSettings mix_from(const Args& a) {
   dsp::MixSettings m;
@@ -35,13 +25,15 @@ Json profile_from_engine(ServerContext& ctx, const std::string& name) {
            {"gain", o.params.gain},
            {"muted", o.params.muted},
            {"trim_ms", to_ms(ctx.offsets.trim(o.id))},
-           {"eq", eq_to_json(o.params.eq)}};
-    add_mix(m, o.params.mix);  // solo is for the moment and is not saved
+           {"eq", eq_to_json(o.params.eq)},
+           {"crossover", crossover_to_json(o.params.crossover)}};
+    add_mix(m, o.params.mix);  // solo and the equaliser bypass are for the moment and are not saved
     members.push_back(std::move(m));
   }
   return Json{{"name", name},
               {"members", members},
               {"volume", volume},
+              {"group_eq", eq_to_json(ctx.engine.group_eq().eq)},
               {"latency_mode", std::string(sync::to_string(ctx.engine.status().latency_mode))}};
 }
 
@@ -51,8 +43,13 @@ Result<Json> apply_profile(ServerContext& ctx, const Json& prof) {
   const auto members = r.array("members", 32);
   const auto volume = r.number("volume", 0.0, Gain::kMaxLinear);
   const auto mode = r.choice("latency_mode", {"low", "balanced", "safe", "custom"});
+  // Profiles saved before the group had an equaliser have none.
+  const auto group_bands = r.array("group_eq", dsp::kMaxEqBands, false);
   if (auto s = r.finish(); !s) return Error{ErrorCode::kCorrupt, "profile is invalid: " + s.error().message};
-  // Validate every member before changing anything.
+  // Validate everything before changing anything.
+  auto group_eq = eq_from_json(group_bands.value_or(Json::array()));
+  if (!group_eq)
+    return Error{ErrorCode::kCorrupt, "profile group EQ is invalid: " + group_eq.error().message};
   struct Member {
     DeviceId id;
     dsp::ChainParams params;
@@ -71,6 +68,7 @@ Result<Json> apply_profile(ServerContext& ctx, const Json& prof) {
     const auto inverted = mr.boolean("inverted", false);
     const auto trim = mr.number("trim_ms", -to_ms(sync::kMaxTrim), to_ms(sync::kMaxTrim));
     const auto eq = mr.array("eq", dsp::kMaxEqBands);
+    const auto crossover = mr.object("crossover", false);
     if (auto s = mr.finish(); !s)
       return Error{ErrorCode::kCorrupt, "profile member is invalid: " + s.error().message};
     auto eqs = eq_from_json(*eq);
@@ -90,12 +88,21 @@ Result<Json> apply_profile(ServerContext& ctx, const Json& prof) {
     p.mix.balance = static_cast<float>(balance.value_or(0.0));
     p.mix.inverted = inverted.value_or(false);
     p.eq = *eqs;
+    if (crossover) {
+      const auto fields = check(crossover_fields(), *crossover);
+      if (!fields)
+        return Error{ErrorCode::kCorrupt, "profile crossover is invalid: " + fields.error().message};
+      p.crossover = crossover_from(*fields, {});
+      if (auto s = dsp::validate(p.crossover); !s)
+        return Error{ErrorCode::kCorrupt, "profile crossover is invalid: " + s.error().message};
+    }
     list.push_back(Member{*id, p, from_ms(*trim)});
   }
   // Replace the group.
   for (const auto& o : ctx.engine.outputs()) (void)ctx.engine.remove_output(o.id);
   if (*mode != "custom") (void)ctx.engine.set_latency_mode(*sync::latency_mode_from_string(*mode));
   (void)ctx.engine.set_master_gain(static_cast<float>(*volume));
+  (void)ctx.engine.set_group_eq({*group_eq, false});
   Json missing = Json::array();
   for (const auto& m : list) {
     (void)ctx.offsets.set_trim(m.id, m.trim);

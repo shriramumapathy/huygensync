@@ -20,6 +20,7 @@ struct UiHits {
   std::array<ftxui::Box, kUiScreens> tabs;
   std::vector<ftxui::Box> outputs;  // one per output, on the screen that is shown
   std::array<ftxui::Box, kMixControls> controls;
+  std::vector<ftxui::Box> bands;  // the rows of the equaliser on the EQ screen
   ftxui::Box master;
 };
 

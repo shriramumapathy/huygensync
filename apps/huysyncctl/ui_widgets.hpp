@@ -49,5 +49,12 @@ ftxui::Element centre_slider(double value, int width, ftxui::Color fill, const P
 // with a frequency scale under it when `hz` has the bands' centres.
 ftxui::Element spectrum(const std::vector<double>& db, const std::vector<double>& hz, int height, int bar,
                         const Palette& p);
+// A frequency response as a line: `db` has two values per cell of width, lowest frequency first, drawn
+// between `top_db` and `bottom_db` with the 0 dB line under it. `mark` is the index into `db` of a
+// frequency to point at, or -1.
+ftxui::Element response_curve(const std::vector<double>& db, double top_db, double bottom_db, int height,
+                              int mark, const Palette& p);
+// "250 Hz", "1.25 kHz".
+std::string hz_text(double hz);
 
 }  // namespace huysync::ctl

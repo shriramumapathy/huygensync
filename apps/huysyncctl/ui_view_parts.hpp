@@ -26,5 +26,6 @@ std::string volume_text(double gain);
 ftxui::Element dashboard_screen(const UiModel& m, const Palette& p, UiHits& hits);
 ftxui::Element mixer_screen(const UiModel& m, const Palette& p, UiHits& hits);
 ftxui::Element tune_screen(const UiModel& m, const Palette& p, UiHits& hits);
+ftxui::Element eq_screen(const UiModel& m, const Palette& p, UiHits& hits);
 
 }  // namespace huysync::ctl::view

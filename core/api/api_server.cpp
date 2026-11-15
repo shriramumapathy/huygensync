@@ -32,6 +32,7 @@ class ApiServer::Impl {
     detail::register_device_commands(executor_, ctx_);
     detail::register_group_commands(executor_, ctx_);
     detail::register_output_commands(executor_, ctx_);
+    detail::register_frequency_commands(executor_, ctx_);
     detail::register_calibration_commands(executor_, ctx_);
     detail::register_telemetry_commands(executor_, ctx_);
     detail::register_ownership_commands(executor_, ctx_);
@@ -157,6 +158,7 @@ class ApiServer::Impl {
            {"group", ctx_.group_summary()},
            {"devices", devices}};
     j["engine"]["volume"] = ctx_.engine.master_gain();
+    j["group"]["eq"] = detail::group_eq_to_json(ctx_.engine.group_eq());
     if (spectrum) j["spectrum_hz"] = spectrum_.centres();
     return j;
   }

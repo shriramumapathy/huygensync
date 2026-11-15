@@ -88,6 +88,16 @@ Json ServerContext::calibrate_after_add(const DeviceId& added, bool explicit_lat
   return Json{{"job", *auto_job}};
 }
 
+Result<Json> update_params(ServerContext& ctx, const DeviceId& id,
+                           const std::function<void(dsp::ChainParams&)>& f) {
+  const auto o = ctx.engine.output(id);
+  if (!o) return Error{ErrorCode::kNotFound, "no such output in the group"};
+  dsp::ChainParams p = o->params;
+  f(p);
+  if (auto s = ctx.engine.set_params(id, p); !s) return s.error();
+  return ctx.describe(*ctx.engine.output(id));
+}
+
 Json to_json(const engine::OutputStatus& o) {
   Json j{{"id", o.id.str()},
          {"name", o.name},
@@ -110,6 +120,7 @@ Json to_json(const engine::OutputStatus& o) {
            {"rms_db", {dsp::to_dbfs(o.meter.rms[0]), dsp::to_dbfs(o.meter.rms[1])}},
            {"limiter_db", dsp::to_dbfs(o.meter.limiter_gain)}}}};
   add_mix(j, o.params.mix);
+  add_frequency(j, o.params);
   return j;
 }
 

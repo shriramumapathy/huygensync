@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdio>
 
+#include <ftxui/dom/canvas.hpp>
+
 namespace huysync::ctl {
 namespace {
 
@@ -172,6 +174,37 @@ Element spectrum(const std::vector<double>& db, const std::vector<double>& hz, i
     rows.push_back(text(scale) | ftxui::color(p.dim));
   }
   return ftxui::vbox(std::move(rows));
+}
+
+Element response_curve(const std::vector<double>& db, double top_db, double bottom_db, int height, int mark,
+                       const Palette& p) {
+  height = std::max(height, 2);
+  const int w = static_cast<int>(db.size());
+  const int h = height * 4;  // a braille cell is two dots wide and four high
+  const auto y_of = [&](double level) {
+    const double at = (top_db - std::clamp(level, bottom_db, top_db)) / (top_db - bottom_db);
+    return std::clamp(static_cast<int>(std::lround(at * (h - 1))), 0, h - 1);
+  };
+  ftxui::Canvas c(w, h);
+  const int zero = y_of(0.0);
+  for (int x = 0; x < w; x += 2) c.DrawPoint(x, zero, true, p.faint);
+  if (mark >= 0 && mark < w) {
+    c.DrawPointLine(mark, zero, mark, y_of(db[static_cast<std::size_t>(mark)]), p.lag);
+  }
+  for (int x = 0; x < w; ++x) {
+    const int y = y_of(db[static_cast<std::size_t>(x)]);
+    if (x == 0) {
+      c.DrawPoint(x, y, true, p.accent);
+    } else {
+      c.DrawPointLine(x - 1, y_of(db[static_cast<std::size_t>(x - 1)]), x, y, p.accent);
+    }
+  }
+  return ftxui::canvas(std::move(c));
+}
+
+std::string hz_text(double hz) {
+  if (hz < 1000.0) return fixed(hz, 0) + " Hz";
+  return fixed(hz / 1000.0, hz < 10000.0 ? 2 : 1) + " kHz";
 }
 
 }  // namespace huysync::ctl

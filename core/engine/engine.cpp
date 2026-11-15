@@ -147,6 +147,7 @@ class Engine::Impl {
       return Error{ErrorCode::kOutOfRange, "downstream latency must be within 0..2000 ms"};
     }
     if (auto v = dsp::validate(settings.params.mix); !v) return v;
+    if (auto v = dsp::validate(settings.params.crossover); !v) return v;
     const DeviceId id = dev->info().id;
     {
       const std::lock_guard lock(mutex_);
@@ -156,6 +157,8 @@ class Engine::Impl {
     auto out = std::make_unique<Output>();
     out->settings = settings;
     out->settings.params.master_gain = master_gain_;
+    out->settings.params.group_eq = group_eq_.eq;
+    out->settings.params.group_eq_bypass = group_eq_.bypass;
     out->channel = std::make_shared<OutputChannel>(id, dev->info().name, settings.downstream_latency,
                                                    out->settings.params);
     out->device = std::move(dev);
@@ -193,11 +196,14 @@ class Engine::Impl {
     if (!Gain::is_valid_linear(params.gain)) return Error{ErrorCode::kOutOfRange, "gain must be 0..4"};
     if (auto v = dsp::validate(params.eq); !v) return v;
     if (auto v = dsp::validate(params.mix); !v) return v;
+    if (auto v = dsp::validate(params.crossover); !v) return v;
     const std::lock_guard lock(mutex_);
     const auto it = outputs_.find(id);
     if (it == outputs_.end()) return Error{ErrorCode::kNotFound, "no such output"};
     it->second->settings.params = params;
     it->second->settings.params.master_gain = master_gain_;
+    it->second->settings.params.group_eq = group_eq_.eq;
+    it->second->settings.params.group_eq_bypass = group_eq_.bypass;
     it->second->settings.params.solo_active = any_solo_locked();
     it->second->channel->params.publish(it->second->settings.params);
     refresh_solo_locked();
@@ -213,6 +219,23 @@ class Engine::Impl {
       out->channel->params.publish(out->settings.params);
     }
     return ok_status();
+  }
+
+  Status set_group_eq(const GroupEq& eq) {
+    if (auto v = dsp::validate(eq.eq); !v) return v;
+    const std::lock_guard lock(mutex_);
+    group_eq_ = eq;
+    for (auto& [id, out] : outputs_) {
+      out->settings.params.group_eq = eq.eq;
+      out->settings.params.group_eq_bypass = eq.bypass;
+      out->channel->params.publish(out->settings.params);
+    }
+    return ok_status();
+  }
+
+  GroupEq group_eq() const {
+    const std::lock_guard lock(mutex_);
+    return group_eq_;
   }
 
   Status schedule_probe(const DeviceId& id, std::shared_ptr<const std::vector<float>> signal, double position,
@@ -494,6 +517,7 @@ class Engine::Impl {
   TimePoint origin_{};
   TimePoint next_sync_{};
   float master_gain_ = 1.0F;
+  GroupEq group_eq_{};
   std::string source_name_;
   std::jthread ingest_thread_;
   std::jthread sync_thread_;
@@ -527,6 +551,8 @@ Status Engine::schedule_probe(const DeviceId& id, std::shared_ptr<const std::vec
 }
 bool Engine::probe_finished(const DeviceId& id) const { return impl_->probe_finished(id); }
 float Engine::master_gain() const { return impl_->master_gain(); }
+Status Engine::set_group_eq(const GroupEq& eq) { return impl_->set_group_eq(eq); }
+GroupEq Engine::group_eq() const { return impl_->group_eq(); }
 std::optional<dsp::ScopeBlock> Engine::scope(const DeviceId& id) const { return impl_->scope(id); }
 EngineStatus Engine::status() const { return impl_->status(); }
 std::vector<OutputStatus> Engine::outputs() const { return impl_->outputs(); }

@@ -33,9 +33,15 @@ TEST_CASE("OutputChain render performs no allocation", "[dsp]") {
     p.eq.bands[0] = EqBand{true, BandType::kLowShelf, 100.0F, 0.7F, 6.0F};
     p.mix = mix_preset(RouteMode::kMono);
     p.gain = 0.5F;
+    p.crossover = CrossoverSettings{80.0F, 8000.0F, 48};
+    p.group_eq.bands[3] = EqBand{true, BandType::kPeaking, 1000.0F, 2.0F, -3.0F};
+    ChainParams bypassed = p;
+    bypassed.eq_bypass = true;
+    bypassed.group_eq_bypass = true;
     test::arm_alloc_counter();
     for (int i = 0; i < 100; ++i) {
       if (i == 50) chain.set_params(p);
+      if (i == 70) chain.set_params(bypassed);
       chain.set_ratio(chain.nominal_ratio() * (i % 2 == 0 ? 1.001 : 0.999));
       chain.render(out, src);
     }

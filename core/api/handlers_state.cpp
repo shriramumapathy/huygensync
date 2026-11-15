@@ -27,7 +27,8 @@ Json ServerContext::build_state() const {
   const auto st = engine.status();
   Json members = Json::array();
   Json outputs = Json::object();
-  for (const auto& o : engine.outputs()) {
+  const auto all = engine.outputs();
+  for (const auto& o : all) {
     members.push_back(o.id.str());
     const auto e = estimator.estimate(o.id);
     Json out{{"name", o.name},
@@ -40,6 +41,7 @@ Json ServerContext::build_state() const {
              {"latency_ms", to_ms(o.downstream_latency)},
              {"latency_source", e ? std::string(sync::to_string(e->source)) : "default"}};
     add_mix(out, o.params.mix);
+    add_frequency(out, o.params);
     outputs[o.id.str()] = std::move(out);
   }
   return Json{{"engine",
@@ -50,6 +52,8 @@ Json ServerContext::build_state() const {
               {"group",
                {{"kind", std::string(to_string(group_kind))},
                 {"auto_calibrate", auto_calibrate},
+                {"eq", group_eq_to_json(engine.group_eq())},
+                {"layout", layout_name(all)},
                 {"members", std::move(members)}}},
               {"outputs", std::move(outputs)},
               {"source", {{"kind", source_kind}, {"name", st.source_name}, {"active", st.source_active}}},

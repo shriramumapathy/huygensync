@@ -156,3 +156,76 @@ TEST_CASE("log lines are structured and escaped", "[apps]") {
   REQUIRE(line == "time=100 level=warn msg=\"device lost\" name=\"Evil \\\"x\\\"\\x0a\"\n");
   REQUIRE(daemon::Logger::format(1, daemon::Level::kError, "x", {}, true).starts_with("<3>"));
 }
+
+TEST_CASE("CLI frequency commands map to API requests", "[apps][frequency]") {
+  using api::Json;
+  auto cmd = [](std::vector<std::string_view> v) {
+    return ctl::parse_command(std::span<const std::string_view>(v));
+  };
+  const auto x = cmd({"output", "crossover", "spk", "hp=80", "slope=48"});
+  REQUIRE(x->method == "output.set_crossover");
+  REQUIRE(x->params == Json{{"id", "spk"}, {"high_pass_hz", 80.0}, {"slope_db", 48}});
+  REQUIRE(cmd({"output", "crossover", "spk", "lp=120.5"})->params["low_pass_hz"] == 120.5);
+  REQUIRE(cmd({"output", "crossover", "spk", "off"})->params ==
+          Json{{"id", "spk"}, {"high_pass_hz", 0.0}, {"low_pass_hz", 0.0}});
+  for (const auto& bad : {"hp", "hp=low", "mid=500", "slope=24.5", "80"}) {
+    REQUIRE_FALSE(cmd({"output", "crossover", "spk", bad}).ok());
+  }
+  REQUIRE_FALSE(cmd({"output", "crossover", "spk"}).ok());
+
+  const auto role = cmd({"output", "role", "spk", "sub", "90"});
+  REQUIRE(role->method == "output.set_role");
+  REQUIRE(role->params == Json{{"id", "spk"}, {"role", "sub"}, {"crossover_hz", 90.0}});
+  REQUIRE(cmd({"output", "role", "spk", "left", "--with-sub"})->params ==
+          Json{{"id", "spk"}, {"role", "left"}, {"with_sub", true}});
+  REQUIRE_FALSE(cmd({"output", "role", "spk"}).ok());
+  REQUIRE_FALSE(cmd({"output", "role", "spk", "left", "80", "90"}).ok());
+
+  const auto preset = cmd({"output", "preset", "spk", "warm"});
+  REQUIRE(preset->method == "output.set_eq_preset");
+  REQUIRE(preset->params == Json{{"id", "spk"}, {"preset", "warm"}});
+  const auto bypass = cmd({"output", "eq-bypass", "spk", "on"});
+  REQUIRE(bypass->method == "output.bypass_eq");
+  REQUIRE(bypass->params["bypass"] == true);
+  REQUIRE_FALSE(cmd({"output", "eq-bypass", "spk", "maybe"}).ok());
+  const auto copy = cmd({"output", "copy-eq", "a", "b"});
+  REQUIRE(copy->method == "output.copy_eq");
+  REQUIRE(copy->params == Json{{"from", "a"}, {"to", "b"}});
+  REQUIRE_FALSE(cmd({"output", "copy-eq", "a"}).ok());
+  REQUIRE(cmd({"output", "response", "spk"})->params == Json{{"id", "spk"}});
+  REQUIRE(cmd({"output", "response", "spk", "31"})->params["points"] == 31);
+  REQUIRE_FALSE(cmd({"output", "response", "spk", "many"}).ok());
+
+  const auto bands = cmd({"group", "eq", R"([{"type":"peaking","frequency_hz":1000,"q":1,"gain_db":-3}])"});
+  REQUIRE(bands->method == "group.set_eq");
+  REQUIRE(bands->params["bands"][0]["gain_db"] == -3);
+  REQUIRE(cmd({"group", "eq", "preset", "loudness"})->params == Json{{"preset", "loudness"}});
+  REQUIRE(cmd({"group", "eq", "bypass", "off"})->params == Json{{"bypass", false}});
+  REQUIRE_FALSE(cmd({"group", "eq"}).ok());
+  REQUIRE_FALSE(cmd({"group", "eq", "{not json"}).ok());
+  REQUIRE_FALSE(cmd({"group", "eq", "bypass", "2"}).ok());
+
+  const auto layout = cmd({"group", "layout", "pair_sub", "110", "--sub", "spk2"});
+  REQUIRE(layout->method == "group.set_layout");
+  REQUIRE(layout->params == Json{{"layout", "pair_sub"}, {"crossover_hz", 110.0}, {"sub", "spk2"}});
+  REQUIRE(cmd({"group", "layout", "party"})->params == Json{{"layout", "party"}});
+  REQUIRE_FALSE(cmd({"group", "layout"}).ok());
+  REQUIRE_FALSE(cmd({"group", "layout", "pair_sub", "--sub"}).ok());
+  REQUIRE(cmd({"presets"})->method == "eq.presets");
+  REQUIRE_FALSE(cmd({"presets", "all"}).ok());
+  // The older commands are still themselves.
+  REQUIRE(cmd({"output", "eq", "spk", "[]"})->method == "output.set_eq");
+  REQUIRE(cmd({"group", "list"})->method == "group.list");
+}
+
+TEST_CASE("presets and a response curve are printed as tables", "[apps][frequency]") {
+  using api::Json;
+  const auto presets = ctl::render(
+      "eq.presets",
+      Json{{"presets", {{{"name", "warm"}, {"about", "more bass, less treble"}, {"bands", Json::array()}}}}});
+  REQUIRE(presets == "warm            more bass, less treble\n");
+  const auto curve = ctl::render("output.response", Json{{"hz", {20.0, 1000.0}}, {"db", {-24.04, 3.0}}});
+  REQUIRE(curve == "HZ        DB\n20        -24.0\n1000      +3.0\n");
+  REQUIRE(ctl::render("output.response", Json{{"hz", {20.0, "x"}}, {"db", {1.0}}}) ==
+          "HZ        DB\n20        +1.0\n");
+}

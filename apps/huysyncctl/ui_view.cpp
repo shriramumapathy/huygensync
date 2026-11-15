@@ -101,6 +101,24 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"Tab", "screen"},
                  {"q", "quit"}},
                 p);
+  } else if (m.screen() == UiScreen::kEq) {
+    help = keys({{"←→", "band"},
+                 {"↑↓", "gain"},
+                 {", .", "frequency"},
+                 {"w n", "width"},
+                 {"t", "type"},
+                 {"a", "add"},
+                 {"d", "delete"},
+                 {"p", "preset"},
+                 {"space", "A/B"},
+                 {"c v", "copy paste"},
+                 {"g", "group"},
+                 {"h l", "crossover"},
+                 {"x", "slope"},
+                 {"r", "role"},
+                 {"j k", "output"},
+                 {"q", "quit"}},
+                p);
   } else if (m.screen() == UiScreen::kMixer) {
     help = keys({{"←→", "adjust"},
                  {"⇧←→", "×5"},
@@ -121,7 +139,7 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"m", "mute"},
                  {"s", "solo"},
                  {"[ ]", "volume"},
-                 {"Tab F1-F3", "screen"},
+                 {"Tab F1-F4", "screen"},
                  {"q", "quit"}},
                 p);
   }
@@ -144,8 +162,11 @@ bool on_wheel(UiModel& m, const UiHits& h, const Mouse& mouse, int steps) {
   } else if (const int control = index_under(h.controls, mouse); control >= 0) {
     m.focus(static_cast<MixControl>(control));
     m.adjust(steps);
+  } else if (const int band = index_under(h.bands, mouse); band >= 0) {
+    m.select_band(static_cast<std::size_t>(band));
+    m.adjust(steps);
   } else if (const int output = index_under(h.outputs, mouse);
-             output >= 0 && m.screen() != UiScreen::kDashboard) {
+             output >= 0 && (m.screen() == UiScreen::kMixer || m.screen() == UiScreen::kTune)) {
     m.select(static_cast<std::size_t>(output));
     m.adjust(steps);
   } else {
@@ -164,8 +185,10 @@ ftxui::Element render_ui(const UiModel& m, const Palette& p, UiHits& hits) {
   hits.controls.fill(empty);
   hits.master = empty;
   hits.outputs.assign(m.outputs().size(), empty);
+  hits.bands.clear();
   Element body = m.screen() == UiScreen::kMixer  ? view::mixer_screen(m, p, hits)
                  : m.screen() == UiScreen::kTune ? view::tune_screen(m, p, hits)
+                 : m.screen() == UiScreen::kEq   ? view::eq_screen(m, p, hits)
                                                  : view::dashboard_screen(m, p, hits);
   if (m.outputs().empty()) {
     body = vbox({text(""),
@@ -185,6 +208,8 @@ bool on_mouse(UiModel& m, const UiHits& h, const ftxui::Mouse& mouse) {
     m.show(static_cast<UiScreen>(tab));
   } else if (const int control = view::index_under(h.controls, mouse); control >= 0) {
     m.focus(static_cast<MixControl>(control));
+  } else if (const int band = view::index_under(h.bands, mouse); band >= 0) {
+    m.select_band(static_cast<std::size_t>(band));
   } else if (const int output = view::index_under(h.outputs, mouse); output >= 0) {
     m.select(static_cast<std::size_t>(output));
   } else {

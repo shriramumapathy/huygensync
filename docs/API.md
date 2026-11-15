@@ -149,6 +149,12 @@ What the engine is doing now, and the group's sync level.
 
 No parameters.
 
+### `eq.presets`
+
+The named equaliser curves, with their bands.
+
+No parameters.
+
 ### `group.add`
 
 Adds an output to the group. A speakers group then measures itself unless told not to.
@@ -204,6 +210,30 @@ Saves the group as it is now under a name.
 | --- | --- | --- | --- | --- |
 | `name` | string | yes | at most 64 bytes |  |
 
+### `group.set_eq`
+
+The equaliser every output plays through, after its own: bands or a named curve, and whether it is skipped. A member that is left out keeps its value.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `bands` | array | no | at most 10 items |  |
+| `bands[].type` | choice | yes | `peaking`, `low_shelf`, `high_shelf`, `low_pass`, `high_pass` |  |
+| `bands[].frequency_hz` | number | yes | 20 to 20000 |  |
+| `bands[].q` | number | yes | 0.1 to 20 |  |
+| `bands[].gain_db` | number | no | -24 to 12 | absent: 0; ignored by the pass filters |
+| `preset` | choice | no | `flat`, `bass_boost`, `bass_cut`, `treble_boost`, `warm`, `bright`, `vocal`, `loudness`, `small_speaker` |  |
+| `bypass` | boolean | no |  |  |
+
+### `group.set_layout`
+
+Gives every output a role: stereo (all full), party (all centre), pair (left, right, ...), stereo_sub and pair_sub (one output is the sub, the others are high-passed).
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `layout` | choice | yes | `stereo`, `party`, `pair`, `stereo_sub`, `pair_sub` |  |
+| `crossover_hz` | number | no | 20 to 20000 | where the sub takes over; absent: 100 |
+| `sub` | device_id | no | 1 to 128 printable characters | the output that is the sub; absent: the last one |
+
 ### `group.set_volume`
 
 The volume of the whole group, as a linear gain.
@@ -228,6 +258,24 @@ The last reported state of a job.
 | --- | --- | --- | --- | --- |
 | `job` | integer | yes | 1 to 9223372036854775807 |  |
 
+### `output.bypass_eq`
+
+Skips one output's equaliser without losing it, to compare with and without.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `bypass` | boolean | yes |  |  |
+
+### `output.copy_eq`
+
+Gives one output the equaliser of another.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `from` | device_id | yes | 1 to 128 printable characters |  |
+| `to` | device_id | yes | 1 to 128 printable characters |  |
+
 ### `output.mute`
 
 Silences one output, or lets it play again.
@@ -237,6 +285,15 @@ Silences one output, or lets it play again.
 | `id` | device_id | yes | 1 to 128 printable characters |  |
 | `muted` | boolean | yes |  |  |
 
+### `output.response`
+
+The gain over frequency of one output's crossover and equalisers (its own and the group's), as they are now: the curve to draw.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `points` | integer | no | 2 to 512 | absent: 64 |
+
 ### `output.set_balance`
 
 Turns one side of an output down: -1 left only, 0 centre, 1 right only.
@@ -245,6 +302,17 @@ Turns one side of an output down: -1 left only, 0 centre, 1 right only.
 | --- | --- | --- | --- | --- |
 | `id` | device_id | yes | 1 to 128 printable characters |  |
 | `balance` | number | yes | -1 to 1 |  |
+
+### `output.set_crossover`
+
+The band one output plays: a high-pass, a low-pass, or both, Linkwitz-Riley. A member that is left out keeps its value.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `high_pass_hz` | number | no | 0 to 20000 | 0: off; otherwise 20..20000 |
+| `low_pass_hz` | number | no | 0 to 20000 | 0: off; otherwise 20..20000 |
+| `slope_db` | integer | no | 24 to 48 | per octave: 24 or 48 |
 
 ### `output.set_eq`
 
@@ -258,6 +326,15 @@ Replaces one output's equaliser. An empty list switches it off.
 | `bands[].frequency_hz` | number | yes | 20 to 20000 |  |
 | `bands[].q` | number | yes | 0.1 to 20 |  |
 | `bands[].gain_db` | number | no | -24 to 12 | absent: 0; ignored by the pass filters |
+
+### `output.set_eq_preset`
+
+Replaces one output's equaliser with a named curve (see eq.presets).
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `preset` | choice | yes | `flat`, `bass_boost`, `bass_cut`, `treble_boost`, `warm`, `bright`, `vocal`, `loudness`, `small_speaker` |  |
 
 ### `output.set_gain`
 
@@ -297,6 +374,17 @@ Flips the sign of what one output plays, for a speaker wired or placed out of ph
 | --- | --- | --- | --- | --- |
 | `id` | device_id | yes | 1 to 128 printable characters |  |
 | `inverted` | boolean | yes |  |  |
+
+### `output.set_role`
+
+Makes one output the full, left, right, centre or sub speaker: sets its matrix and crossover. Balance and polarity stay.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `role` | choice | yes | `full`, `left`, `right`, `centre`, `sub` |  |
+| `crossover_hz` | number | no | 20 to 20000 | where the sub takes over; absent: 100 |
+| `with_sub` | boolean | no |  | a sub plays below crossover_hz, so this output is high-passed there; absent: false |
 
 ### `output.set_route`
 

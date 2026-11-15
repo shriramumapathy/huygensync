@@ -9,6 +9,7 @@ huysync_test(unit_sync LABEL unit
   LINKS huysync_sync)
 huysync_test(unit_dsp LABEL unit
   SOURCES dsp/resampler_test.cpp dsp/processors_test.cpp dsp/mix_matrix_test.cpp dsp/meter_test.cpp
+          dsp/crossover_test.cpp dsp/response_test.cpp
   LINKS huysync_dsp)
 huysync_test(unit_dsp_alloc LABEL unit
   SOURCES dsp/alloc_test.cpp ${PROJECT_SOURCE_DIR}/tests/support/alloc_counter.cpp
@@ -33,7 +34,7 @@ if(CMAKE_CXX_FLAGS MATCHES "sanitize")
 endif()
 endif()
 huysync_test(unit_api LABEL unit
-  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp api/group_sync_test.cpp api/schema_test.cpp api/mixer_test.cpp api/spectrum_test.cpp
+  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp api/group_sync_test.cpp api/schema_test.cpp api/mixer_test.cpp api/spectrum_test.cpp api/frequency_test.cpp
   LINKS huysync_api huysync_config huysync_backend_fake)
 target_compile_definitions(unit_api PRIVATE HUYSYNC_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 huysync_test(unit_config LABEL unit

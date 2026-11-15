@@ -70,6 +70,11 @@ struct OutputSettings {
   dsp::ChainParams params{};
 };
 
+struct GroupEq {
+  dsp::EqSettings eq{};
+  bool bypass = false;  // skipped, for comparing with and without
+};
+
 struct OutputStatus {
   DeviceId id;
   std::string name;
@@ -120,6 +125,9 @@ class Engine {
   Status set_downstream_latency(const DeviceId& id, Duration latency);
   Status set_latency_mode(sync::LatencyMode mode, std::optional<Duration> custom = std::nullopt);
   Status set_master_gain(float gain);
+  // The equaliser every output of the group plays through, after its own.
+  Status set_group_eq(const GroupEq& eq);
+  [[nodiscard]] GroupEq group_eq() const;
   // Applies to outputs added from now on.
   void set_resampler_quality(dsp::ResamplerQuality q);
 

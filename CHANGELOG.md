@@ -46,6 +46,13 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   `huysyncctl output matrix|balance|polarity|solo`. Tested against simulated outputs only.
 - `huysyncctl ui`: a full-screen interface with Dashboard, Mixer and Tune screens, keyboard and mouse.
   Tested in a pseudo-terminal against the simulated daemon only.
+- Frequency: a crossover per output (Linkwitz-Riley high-pass and low-pass, 24 or 48 dB per octave), an
+  equaliser for the whole group on top of each output's own, nine presets, bypass for comparing, copying
+  an equaliser between outputs, and the response curve of an output (`output.response`). Speaker roles
+  (full, left, right, centre, sub) and group layouts (stereo, party, pair, stereo_sub, pair_sub) set the
+  matrix and crossover for you. `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
+  `huysyncctl group eq|layout`, `huysyncctl presets`, and an EQ screen (F4) in `huysyncctl ui` with the
+  curve drawn. Tested against simulated outputs only.
 - API: `state.get` returns everything that can be set, with a revision; every change, whoever made it, is
   announced as a `state` event carrying a JSON merge patch. `api.schema` returns every method's parameters
   and limits and every event type; requests are checked against those declarations before a handler runs.

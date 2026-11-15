@@ -114,6 +114,24 @@ std::string render(const std::string& method, const Json& r) {
     return r.dump(2);
   }
   if (method == "state.get") return r.dump(2);
+  if (method == "eq.presets") {
+    for (const auto& p : r.value("presets", Json::array())) {
+      o << pad(str(p, "name"), 16) << str(p, "about") << "\n";
+    }
+    return o.str();
+  }
+  if (method == "output.response") {
+    const auto hz = r.value("hz", Json::array());
+    const auto db = r.value("db", Json::array());
+    o << pad("HZ", 10) << "DB\n";
+    for (std::size_t i = 0; i < hz.size() && i < db.size(); ++i) {
+      if (!hz[i].is_number() || !db[i].is_number()) continue;
+      char line[48];
+      std::snprintf(line, sizeof(line), "%-10.0f%+.1f\n", hz[i].get<double>(), db[i].get<double>());
+      o << line;
+    }
+    return o.str();
+  }
   if (method == "ownership.get") {
     if (!r.value("available", false)) return "this daemon does not take outputs from the desktop";
     o << "outputs:  " << (str(r, "state") == "owned" ? "held by HuygenSync" : "with the desktop") << "\n";

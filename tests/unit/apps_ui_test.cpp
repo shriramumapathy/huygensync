@@ -141,9 +141,18 @@ TEST_CASE("ui_02_keys_switch_screens_and_quit_and_junk_is_dropped", "[apps][ui]"
   m.on_input("\t");
   REQUIRE(m.screen() == UiScreen::kTune);
   m.on_input("\t");
+  REQUIRE(m.screen() == UiScreen::kEq);
+  m.on_input("\t");
   REQUIRE(m.screen() == UiScreen::kDashboard);
   m.on_input("\x1b[Z");  // Shift-Tab
+  REQUIRE(m.screen() == UiScreen::kEq);
+  m.on_input("\x1b[Z");
   REQUIRE(m.screen() == UiScreen::kTune);
+  m.on_input("\x1bOS");  // F4
+  REQUIRE(m.screen() == UiScreen::kEq);
+  m.on_input("\x1b[13~");
+  m.on_input("\x1b[14~");  // F4 as other terminals send it
+  REQUIRE(m.screen() == UiScreen::kEq);
   m.on_input("\x1bOQ");  // F2
   REQUIRE(m.screen() == UiScreen::kMixer);
   m.on_input("\x1b[11~");  // F1 as other terminals send it
@@ -520,7 +529,7 @@ TEST_CASE("ui_17_any_terminal_size_and_any_device_name_can_be_drawn", "[apps][ui
   Json odd = device("bt:\x1b[31mX", "Evil\x1b[2J\tname that goes on and on and on and on and on and on");
   m.update(frame(Json::array({odd, device("bt:B", "Büds ♪")})), 0);
   Drawn d;
-  for (const auto screen : {"\x1bOP", "\x1bOQ", "\x1b[13~"}) {
+  for (const auto screen : {"\x1bOP", "\x1bOQ", "\x1b[13~", "\x1bOS"}) {
     m.on_input(screen);
     for (const auto& [cols, rows] :
          {std::pair{1, 1}, std::pair{20, 5}, std::pair{80, 24}, std::pair{200, 60}}) {
@@ -528,8 +537,8 @@ TEST_CASE("ui_17_any_terminal_size_and_any_device_name_can_be_drawn", "[apps][ui
       for (const auto& row : d.rows) REQUIRE(row.find('\x1b') == std::string::npos);
     }
     draw(m, 80, 24, d);
-    REQUIRE(d.has("quit"));                      // the keys stay on the screen when the rest does not fit
-    REQUIRE(d.has(" Dashboard  Mixer  Tune "));  // 80 columns are enough for whole words
+    REQUIRE(d.has("quit"));                          // the keys stay on the screen when the rest does not fit
+    REQUIRE(d.has(" Dashboard  Mixer  Tune  EQ "));  // 80 columns are enough for whole words
     REQUIRE(d.has("Büds ♪"));
     REQUIRE(d.has("Evil?[2J?name"));
   }
@@ -568,4 +577,316 @@ TEST_CASE("ui_18_the_drawn_pieces_show_their_numbers", "[apps][ui][view]") {
   REQUIRE(row(ctl::centre_slider(0.0, 7, p.accent, p), 7) == "───●───");
   REQUIRE(row(ctl::centre_slider(1.0, 7, p.accent, p), 7) == "───┼━━●");
   REQUIRE(row(ctl::centre_slider(-1.0, 7, p.accent, p), 7) == "●━━┼───");
+}
+
+namespace {
+
+Json band(const char* type, double hz, double gain_db, double q = 1.0) {
+  return Json{{"type", type}, {"frequency_hz", hz}, {"q", q}, {"gain_db", gain_db}};
+}
+// Two outputs as the daemon reports their frequency settings; the first has one band.
+Json eq_frame(Json first_bands = Json::array({band("peaking", 1000.0, 3.0)}), bool bypass = false,
+              Json group_bands = Json::array()) {
+  Json a = device("bt:A", "Rockerz");
+  a["eq"] = std::move(first_bands);
+  a["eq_bypass"] = bypass;
+  a["eq_preset"] = "custom";
+  a["role"] = "full";
+  a["crossover"] = {{"high_pass_hz", 0.0}, {"low_pass_hz", 0.0}, {"slope_db", 24}};
+  Json b = device("bt:B", "Buds");
+  b["eq"] = Json::array();
+  b["eq_bypass"] = false;
+  b["eq_preset"] = "flat";
+  b["role"] = "full";
+  b["crossover"] = {{"high_pass_hz", 0.0}, {"low_pass_hz", 0.0}, {"slope_db", 24}};
+  Json f = frame(Json::array({a, b}));
+  f["group"]["eq"] = {{"bands", std::move(group_bands)}, {"bypass", false}, {"preset", "flat"}};
+  return f;
+}
+UiModel on_eq_screen() {
+  UiModel m;
+  m.update(eq_frame(), 0);
+  m.on_input("\x1bOS");
+  return m;
+}
+constexpr const char* kUp = "\x1b[A";
+constexpr const char* kDown = "\x1b[B";
+constexpr const char* kRight = "\x1b[C";
+constexpr const char* kLeft = "\x1b[D";
+
+}  // namespace
+
+TEST_CASE("ui_21_the_eq_screen_reads_bands_crossover_and_role_and_survives_junk", "[apps][ui][eq]") {
+  UiModel m = on_eq_screen();
+  const auto& eq = m.eq();
+  REQUIRE(eq.outputs().size() == 2);
+  REQUIRE(eq.outputs()[0].eq.bands.size() == 1);
+  REQUIRE(eq.outputs()[0].eq.bands[0].gain_db == Approx(3.0));
+  REQUIRE(eq.outputs()[1].eq.preset == "flat");
+  REQUIRE(eq.group().bands.empty());
+
+  // Wrong types, values out of range and more bands than exist: nothing of it is trusted.
+  Json bands = Json::array({band("peaking", 1e9, 99.0, -5.0), band("nonsense", 100.0, 0.0), 7, "x"});
+  for (int i = 0; i < 30; ++i) bands.push_back(band("low_shelf", 100.0, 1.0));
+  Json f = eq_frame(bands);
+  f["devices"][0]["crossover"] = {{"high_pass_hz", "loud"}, {"low_pass_hz", 5.0}, {"slope_db", 7}};
+  f["devices"][1]["crossover"] = 3;
+  f["group"]["eq"] = "none";
+  m.update(f, 1000);
+  const auto& o = m.eq().outputs()[0];
+  REQUIRE(o.eq.bands.size() == huysync::dsp::kMaxEqBands);
+  REQUIRE(o.eq.bands[0].frequency_hz == Approx(20000.0));
+  REQUIRE(o.eq.bands[0].gain_db == Approx(12.0));
+  REQUIRE(o.eq.bands[0].q == Approx(0.1));
+  REQUIRE(o.crossover.high_pass_hz == 0.0F);
+  REQUIRE(o.crossover.low_pass_hz == Approx(20.0));
+  REQUIRE(o.crossover.slope_db == 24);
+  Drawn d;
+  draw(m, 110, 34, d);
+  REQUIRE(d.has("low_shelf"));
+}
+
+TEST_CASE("ui_22_band_keys_change_the_equaliser_and_a_held_key_is_throttled", "[apps][ui][eq]") {
+  UiModel m = on_eq_screen();
+  m.on_input(kUp);
+  m.on_input(kUp);
+  auto rs = m.take_requests(1000);
+  const auto* r = find(rs, "output.set_eq");
+  REQUIRE(r != nullptr);
+  REQUIRE(r->params["id"] == "bt:A");
+  REQUIRE(r->params["bands"].size() == 1);
+  REQUIRE(r->params["bands"][0]["gain_db"].get<double>() == Approx(4.0));
+  REQUIRE(r->params["bands"][0]["type"] == "peaking");
+
+  m.on_input(kDown);
+  REQUIRE(m.take_requests(1030).empty());  // 30 ms after the last one: not yet
+  m.on_input("\x1b[1;2B");                 // Shift: five steps
+  rs = m.take_requests(1060);
+  REQUIRE(rs.size() == 1);
+  REQUIRE(rs[0].params["bands"][0]["gain_db"].get<double>() == Approx(1.0));
+  REQUIRE(m.take_requests(2000).empty());  // sent once
+
+  // The limits of the API are the limits of the keys.
+  for (int i = 0; i < 100; ++i) m.on_input(kUp);
+  REQUIRE(m.eq().outputs()[0].eq.bands[0].gain_db == Approx(12.0));
+  for (int i = 0; i < 200; ++i) m.on_input(kDown);
+  REQUIRE(m.eq().outputs()[0].eq.bands[0].gain_db == Approx(-24.0));
+  for (int i = 0; i < 100; ++i) m.on_input("<");
+  REQUIRE(m.eq().outputs()[0].eq.bands[0].frequency_hz == Approx(20.0));
+  for (int i = 0; i < 100; ++i) m.on_input(">");
+  REQUIRE(m.eq().outputs()[0].eq.bands[0].frequency_hz == Approx(20000.0));
+  for (int i = 0; i < 100; ++i) m.on_input("n");
+  REQUIRE(m.eq().outputs()[0].eq.bands[0].q == Approx(20.0));
+  for (int i = 0; i < 100; ++i) m.on_input("w");
+  REQUIRE(m.eq().outputs()[0].eq.bands[0].q == Approx(0.1));
+
+  m.on_input("0");
+  m.on_input("t");
+  REQUIRE(m.eq().outputs()[0].eq.bands[0].gain_db == 0.0F);
+  REQUIRE(m.eq().outputs()[0].eq.bands[0].type == huysync::dsp::BandType::kLowShelf);
+  (void)m.take_requests(3000);
+
+  // Add up to ten, move between them, delete.
+  for (int i = 0; i < 12; ++i) m.on_input("a");
+  REQUIRE(m.eq().outputs()[0].eq.bands.size() == huysync::dsp::kMaxEqBands);
+  REQUIRE(m.message().find("ten bands") != std::string::npos);
+  REQUIRE(m.eq().band() == 9);
+  m.on_input(kRight);
+  REQUIRE(m.eq().band() == 9);
+  for (int i = 0; i < 20; ++i) m.on_input(kLeft);
+  REQUIRE(m.eq().band() == 0);
+  for (int i = 0; i < 20; ++i) m.on_input("d");
+  REQUIRE(m.eq().outputs()[0].eq.bands.empty());
+  REQUIRE(m.eq().outputs()[0].eq.preset == "flat");
+  rs = m.take_requests(4000);
+  REQUIRE(find(rs, "output.set_eq")->params["bands"].empty());
+  m.on_input(kUp);  // nothing to adjust: nothing sent
+  REQUIRE(m.take_requests(5000).empty());
+}
+
+TEST_CASE("ui_23_an_eq_changed_here_is_not_overwritten_by_older_telemetry_and_a_refusal_puts_it_back",
+          "[apps][ui][eq]") {
+  UiModel m = on_eq_screen();
+  m.on_input(kUp);
+  auto rs = m.take_requests(1000);
+  m.update(eq_frame(), 1100);  // the daemon's report from before the change
+  REQUIRE(m.eq().outputs()[0].eq.bands[0].gain_db == Approx(3.5));
+  m.update(eq_frame(Json::array({band("peaking", 1000.0, 3.5)})), 1500);
+  REQUIRE(m.eq().outputs()[0].eq.bands[0].gain_db == Approx(3.5));
+
+  m.on_input(kUp);
+  rs = m.take_requests(2000);
+  m.on_reply(rs[0], "out of range", 2010);
+  REQUIRE(m.message() == "out of range");
+  m.update(eq_frame(Json::array({band("peaking", 1000.0, 3.5)})), 2020);
+  REQUIRE(m.eq().outputs()[0].eq.bands[0].gain_db == Approx(3.5));
+}
+
+TEST_CASE("ui_24_presets_bypass_copy_and_the_groups_equaliser", "[apps][ui][eq]") {
+  UiModel m = on_eq_screen();
+  m.on_input("j");  // the second output, flat
+  REQUIRE(m.selected() == 1);
+  m.on_input("p");
+  auto rs = m.take_requests(1000);
+  const auto* r = find(rs, "output.set_eq_preset");
+  REQUIRE(r != nullptr);
+  REQUIRE(r->params["id"] == "bt:B");
+  REQUIRE(r->params["preset"] == "bass_boost");
+  REQUIRE_FALSE(m.eq().outputs()[1].eq.bands.empty());  // drawn before the daemon reports it
+  m.on_input("P");
+  rs = m.take_requests(1100);
+  REQUIRE(find(rs, "output.set_eq_preset")->params["preset"] == "flat");
+  m.on_input("P");  // back from the first: the last
+  rs = m.take_requests(1200);
+  REQUIRE(find(rs, "output.set_eq_preset")->params["preset"] == "small_speaker");
+
+  m.on_input(" ");
+  rs = m.take_requests(1300);
+  REQUIRE(find(rs, "output.bypass_eq")->params == Json{{"id", "bt:B"}, {"bypass", true}});
+  // A comparison started here ends with the screen.
+  const auto closing = m.closing_requests();
+  REQUIRE(find(closing, "output.bypass_eq")->params == Json{{"id", "bt:B"}, {"bypass", false}});
+  m.on_input(" ");
+  (void)m.take_requests(1400);
+  REQUIRE(find(m.closing_requests(), "output.bypass_eq") == nullptr);
+
+  // Copy the first output's band to the second, then to the group.
+  m.on_input("v");
+  REQUIRE(m.message().find("nothing copied") != std::string::npos);
+  m.on_input("k");
+  m.on_input("c");
+  m.on_input("j");
+  m.on_input("v");
+  rs = m.take_requests(1500);
+  r = find(rs, "output.set_eq");
+  REQUIRE(r != nullptr);
+  REQUIRE(r->params["id"] == "bt:B");
+  REQUIRE(r->params["bands"][0]["gain_db"].get<double>() == Approx(3.0));
+
+  m.on_input("g");
+  REQUIRE(m.eq().target() == ctl::EqTarget::kGroup);
+  m.on_input("v");
+  rs = m.take_requests(1600);
+  REQUIRE(find(rs, "group.set_eq")->params["bands"].size() == 1);
+  m.on_input(kUp);
+  rs = m.take_requests(1700);
+  REQUIRE(find(rs, "group.set_eq")->params["bands"][0]["gain_db"].get<double>() == Approx(3.5));
+  REQUIRE(find(rs, "output.set_eq") == nullptr);
+  m.on_input("p");  // from a curve of one's own: the first preset
+  rs = m.take_requests(1800);
+  REQUIRE(find(rs, "group.set_eq")->params == Json{{"preset", "flat"}});
+  m.on_input("p");
+  rs = m.take_requests(1850);
+  REQUIRE(find(rs, "group.set_eq")->params == Json{{"preset", "bass_boost"}});
+  m.on_input(" ");
+  rs = m.take_requests(1900);
+  REQUIRE(find(rs, "group.set_eq")->params == Json{{"bypass", true}});
+  REQUIRE(find(m.closing_requests(), "group.set_eq")->params == Json{{"bypass", false}});
+}
+
+TEST_CASE("ui_25_crossover_and_role_keys", "[apps][ui][eq]") {
+  UiModel m = on_eq_screen();
+  m.on_input("h");  // the high-pass comes in at its lowest corner
+  m.on_input("h");
+  auto rs = m.take_requests(1000);
+  const auto* r = find(rs, "output.set_crossover");
+  REQUIRE(r != nullptr);
+  REQUIRE(r->params["id"] == "bt:A");
+  REQUIRE(r->params["high_pass_hz"].get<double>() == Approx(22.0));
+  REQUIRE(r->params["low_pass_hz"].get<double>() == 0.0);
+  REQUIRE(r->params["slope_db"] == 24);
+  m.on_input("H");
+  m.on_input("H");
+  rs = m.take_requests(1100);
+  REQUIRE(find(rs, "output.set_crossover")->params["high_pass_hz"].get<double>() == 0.0);  // off again
+
+  m.on_input("l");
+  m.on_input("x");
+  rs = m.take_requests(1200);
+  r = find(rs, "output.set_crossover");
+  REQUIRE(r->params["low_pass_hz"].get<double>() == Approx(20000.0));
+  REQUIRE(r->params["slope_db"] == 48);
+  for (int i = 0; i < 200; ++i) m.on_input("l");
+  REQUIRE(m.eq().outputs()[0].crossover.low_pass_hz == Approx(20.0));
+  // The two corners never cross.
+  m.on_input("h");
+  REQUIRE(m.eq().outputs()[0].crossover.high_pass_hz == 0.0F);
+  REQUIRE(m.message().find("stays below") != std::string::npos);
+  (void)m.take_requests(1300);
+
+  m.on_input("r");  // from a crossover of one's own: the first role
+  rs = m.take_requests(1400);
+  REQUIRE(find(rs, "output.set_role")->params == Json{{"id", "bt:A"}, {"role", "full"}});
+  REQUIRE(m.eq().outputs()[0].crossover.low_pass_hz == 0.0F);
+  for (int i = 0; i < 4; ++i) m.on_input("r");
+  rs = m.take_requests(1500);
+  REQUIRE(rs.back().params["role"] == "sub");
+  REQUIRE(m.eq().outputs()[0].crossover.low_pass_hz == Approx(100.0));  // drawn before the daemon reports it
+  REQUIRE(m.eq().outputs()[0].crossover.slope_db == 48);                // the slope is kept
+}
+
+TEST_CASE("ui_26_the_drawn_curve_is_the_response_of_what_is_on_the_screen", "[apps][ui][eq][view]") {
+  UiModel m = on_eq_screen();
+  const std::vector<double> hz{100.0, 1000.0, 10000.0};
+  auto db = m.eq().response_db(0, hz);
+  REQUIRE(db[1] == Approx(3.0).margin(0.01));  // the peak of the band
+  REQUIRE(std::abs(db[0]) < 0.2);
+  REQUIRE(m.eq().response_db(1, hz)[1] == Approx(0.0).margin(1e-9));
+  m.on_input(" ");  // bypassed: flat
+  REQUIRE(m.eq().response_db(0, hz)[1] == Approx(0.0).margin(1e-9));
+  m.on_input(" ");
+  m.update(eq_frame(Json::array({band("peaking", 1000.0, 3.0)}), false,
+                    Json::array({band("peaking", 1000.0, -3.0)})),
+           5000);
+  REQUIRE(m.eq().response_db(0, hz)[1] == Approx(0.0).margin(0.01));  // the group's band takes it back
+
+  // A flat curve is one row of dots at 0 dB, the fourth of nine rows.
+  const ctl::Palette p(false);
+  const std::vector<double> flat(40, 0.0);
+  auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(20), ftxui::Dimension::Fixed(9));
+  ftxui::Render(screen, ctl::response_curve(flat, 12.0, -24.0, 9, -1, p));
+  for (int y = 0; y < 9; ++y) {
+    for (int x = 0; x < 20; ++x) {
+      const std::string c = shown(screen.PixelAt(x, y));
+      REQUIRE((c != " " && c != "\u2800") == (y == 3));
+    }
+  }
+  REQUIRE(ctl::hz_text(250.0) == "250 Hz");
+  REQUIRE(ctl::hz_text(1250.0) == "1.25 kHz");
+  REQUIRE(ctl::hz_text(12500.0) == "12.5 kHz");
+}
+
+TEST_CASE("ui_27_the_eq_screen_shows_the_bands_and_the_pointer_selects_and_adjusts_them",
+          "[apps][ui][eq][view]") {
+  UiModel m = on_eq_screen();
+  m.on_input("a");
+  Drawn d;
+  draw(m, 110, 34, d);
+  REQUIRE(d.has("this output"));
+  REQUIRE(d.has("the group"));
+  REQUIRE(d.has("peaking"));
+  REQUIRE(d.has("1.00 kHz"));
+  REQUIRE(d.has("+3.0 dB"));
+  REQUIRE(d.has("preset custom  A/B playing"));
+  REQUIRE(d.has("high-pass off"));
+  REQUIRE(d.has("slope 24 dB/oct"));
+  REQUIRE(d.has("role full"));
+  REQUIRE(d.has("10k Hz"));
+  REQUIRE(d.has("+12"));
+  REQUIRE(d.hits.bands.size() == 2);
+  REQUIRE(m.eq().band() == 1);
+
+  REQUIRE(ctl::on_mouse(m, d.hits, at(d.hits.bands[0], ftxui::Mouse::Left)));
+  REQUIRE(m.eq().band() == 0);
+  REQUIRE(ctl::on_mouse(m, d.hits, at(d.hits.bands[1], ftxui::Mouse::WheelUp)));
+  REQUIRE(m.eq().band() == 1);
+  REQUIRE(m.eq().outputs()[0].eq.bands[1].gain_db == Approx(0.5));
+  REQUIRE(ctl::on_mouse(m, d.hits, at(d.hits.outputs[1], ftxui::Mouse::Left)));
+  REQUIRE(m.selected() == 1);
+  draw(m, 110, 34, d);
+  REQUIRE(d.has("no bands"));
+  m.on_input(" ");
+  draw(m, 110, 34, d);
+  REQUIRE(d.has("BYPASSED"));
+  REQUIRE(d.has("bypassed"));
 }

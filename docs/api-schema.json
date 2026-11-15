@@ -281,6 +281,12 @@
       "summary": "What the engine is doing now, and the group's sync level."
     },
     {
+      "feature": "eq",
+      "name": "eq.presets",
+      "params": [],
+      "summary": "The named equaliser curves, with their bands."
+    },
+    {
       "feature": "group",
       "name": "group.add",
       "params": [
@@ -379,6 +385,109 @@
     },
     {
       "feature": "group",
+      "name": "group.set_eq",
+      "params": [
+        {
+          "fields": [
+            {
+              "choices": [
+                "peaking",
+                "low_shelf",
+                "high_shelf",
+                "low_pass",
+                "high_pass"
+              ],
+              "name": "type",
+              "required": true,
+              "type": "choice"
+            },
+            {
+              "max": 20000.0,
+              "min": 20.0,
+              "name": "frequency_hz",
+              "required": true,
+              "type": "number"
+            },
+            {
+              "max": 20.0,
+              "min": 0.1,
+              "name": "q",
+              "required": true,
+              "type": "number"
+            },
+            {
+              "doc": "absent: 0; ignored by the pass filters",
+              "max": 12.0,
+              "min": -24.0,
+              "name": "gain_db",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "max_items": 10,
+          "name": "bands",
+          "required": false,
+          "type": "array"
+        },
+        {
+          "choices": [
+            "flat",
+            "bass_boost",
+            "bass_cut",
+            "treble_boost",
+            "warm",
+            "bright",
+            "vocal",
+            "loudness",
+            "small_speaker"
+          ],
+          "name": "preset",
+          "required": false,
+          "type": "choice"
+        },
+        {
+          "name": "bypass",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "summary": "The equaliser every output plays through, after its own: bands or a named curve, and whether it is skipped. A member that is left out keeps its value."
+    },
+    {
+      "feature": "group",
+      "name": "group.set_layout",
+      "params": [
+        {
+          "choices": [
+            "stereo",
+            "party",
+            "pair",
+            "stereo_sub",
+            "pair_sub"
+          ],
+          "name": "layout",
+          "required": true,
+          "type": "choice"
+        },
+        {
+          "doc": "where the sub takes over; absent: 100",
+          "max": 20000.0,
+          "min": 20.0,
+          "name": "crossover_hz",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "the output that is the sub; absent: the last one",
+          "name": "sub",
+          "required": false,
+          "type": "device_id"
+        }
+      ],
+      "summary": "Gives every output a role: stereo (all full), party (all centre), pair (left, right, ...), stereo_sub and pair_sub (one output is the sub, the others are high-passed)."
+    },
+    {
+      "feature": "group",
       "name": "group.set_volume",
       "params": [
         {
@@ -421,6 +530,40 @@
     },
     {
       "feature": "output",
+      "name": "output.bypass_eq",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "name": "bypass",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "summary": "Skips one output's equaliser without losing it, to compare with and without."
+    },
+    {
+      "feature": "output",
+      "name": "output.copy_eq",
+      "params": [
+        {
+          "name": "from",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "name": "to",
+          "required": true,
+          "type": "device_id"
+        }
+      ],
+      "summary": "Gives one output the equaliser of another."
+    },
+    {
+      "feature": "output",
       "name": "output.mute",
       "params": [
         {
@@ -435,6 +578,26 @@
         }
       ],
       "summary": "Silences one output, or lets it play again."
+    },
+    {
+      "feature": "output",
+      "name": "output.response",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "doc": "absent: 64",
+          "max": 512,
+          "min": 2,
+          "name": "points",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "summary": "The gain over frequency of one output's crossover and equalisers (its own and the group's), as they are now: the curve to draw."
     },
     {
       "feature": "output",
@@ -454,6 +617,42 @@
         }
       ],
       "summary": "Turns one side of an output down: -1 left only, 0 centre, 1 right only."
+    },
+    {
+      "feature": "output",
+      "name": "output.set_crossover",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "doc": "0: off; otherwise 20..20000",
+          "max": 20000.0,
+          "min": 0.0,
+          "name": "high_pass_hz",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "0: off; otherwise 20..20000",
+          "max": 20000.0,
+          "min": 0.0,
+          "name": "low_pass_hz",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "per octave: 24 or 48",
+          "max": 48,
+          "min": 24,
+          "name": "slope_db",
+          "required": false,
+          "type": "integer"
+        }
+      ],
+      "summary": "The band one output plays: a high-pass, a low-pass, or both, Linkwitz-Riley. A member that is left out keeps its value."
     },
     {
       "feature": "output",
@@ -508,6 +707,34 @@
         }
       ],
       "summary": "Replaces one output's equaliser. An empty list switches it off."
+    },
+    {
+      "feature": "output",
+      "name": "output.set_eq_preset",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "choices": [
+            "flat",
+            "bass_boost",
+            "bass_cut",
+            "treble_boost",
+            "warm",
+            "bright",
+            "vocal",
+            "loudness",
+            "small_speaker"
+          ],
+          "name": "preset",
+          "required": true,
+          "type": "choice"
+        }
+      ],
+      "summary": "Replaces one output's equaliser with a named curve (see eq.presets)."
     },
     {
       "feature": "output",
@@ -603,6 +830,44 @@
         }
       ],
       "summary": "Flips the sign of what one output plays, for a speaker wired or placed out of phase."
+    },
+    {
+      "feature": "output",
+      "name": "output.set_role",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "choices": [
+            "full",
+            "left",
+            "right",
+            "centre",
+            "sub"
+          ],
+          "name": "role",
+          "required": true,
+          "type": "choice"
+        },
+        {
+          "doc": "where the sub takes over; absent: 100",
+          "max": 20000.0,
+          "min": 20.0,
+          "name": "crossover_hz",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "a sub plays below crossover_hz, so this output is high-passed there; absent: false",
+          "name": "with_sub",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "summary": "Makes one output the full, left, right, centre or sub speaker: sets its matrix and crossover. Balance and polarity stay."
     },
     {
       "feature": "output",

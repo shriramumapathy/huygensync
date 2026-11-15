@@ -63,6 +63,9 @@ struct ServerContext {
 };
 
 Json ownership_json(const ServerContext& ctx);
+// Read-modify-write of one output's parameters on the control thread; the reply describes the output.
+Result<Json> update_params(ServerContext& ctx, const DeviceId& id,
+                           const std::function<void(dsp::ChainParams&)>& f);
 // The members of one equaliser band, for output.set_eq and for stored profiles.
 std::vector<ParamSpec> eq_band_fields();
 
@@ -77,6 +80,19 @@ std::vector<ParamSpec> matrix_fields();
 // Adds what the mixer sets (route, matrix, balance, inverted) to an output's JSON.
 void add_mix(Json& j, const dsp::MixSettings& mix);
 Result<dsp::EqSettings> eq_from_json(const Json& bands);
+// {"high_pass_hz", "low_pass_hz", "slope_db"}, for output.set_crossover and for stored profiles.
+std::vector<ParamSpec> crossover_fields();
+Json crossover_to_json(const dsp::CrossoverSettings& c);
+// `base` with the members that `a` has replaced. Not yet range-checked beyond the schema.
+dsp::CrossoverSettings crossover_from(const Args& a, dsp::CrossoverSettings base);
+// The name of the shipped preset these bands are, otherwise "custom".
+std::string eq_preset_name(const dsp::EqSettings& eq);
+// {"bands", "bypass", "preset"}
+Json group_eq_to_json(const engine::GroupEq& eq);
+// Adds what shapes the frequencies (crossover, role, eq_bypass, eq_preset) to an output's JSON.
+void add_frequency(Json& j, const dsp::ChainParams& p);
+// The layout the outputs' roles amount to, otherwise "custom".
+std::string layout_name(const std::vector<engine::OutputStatus>& outputs);
 
 // Creates the device from whichever provider has it and adds it to the engine with latency + trim.
 Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency);
@@ -91,6 +107,7 @@ void register_config_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_device_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_group_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_output_commands(CommandExecutor& ex, ServerContext& ctx);
+void register_frequency_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx);
