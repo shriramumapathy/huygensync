@@ -135,14 +135,28 @@ void OutputWorker::mix_probe(std::span<float> block, double p0, double ratio) no
   if (probe_.seq == 0 || probe_.seq == probe_done_ || probe_.samples == nullptr) return;
   const std::size_t frames = block.size() / 2;
   const auto len = static_cast<double>(probe_.length);
+  const auto at = [&](std::int64_t i) {
+    return i < 0 || i >= static_cast<std::int64_t>(probe_.length) ? 0.0
+                                                                  : static_cast<double>(probe_.samples[i]);
+  };
   for (std::size_t j = 0; j < frames; ++j) {
     const double k = p0 + static_cast<double>(j) * ratio - probe_.start_position;
     if (k < 0.0 || k >= len - 1.0) continue;
-    const auto i = static_cast<std::size_t>(k);
-    const auto f = static_cast<float>(k - static_cast<double>(i));
-    const float v = probe_.gain * (probe_.samples[i] + f * (probe_.samples[i + 1] - probe_.samples[i]));
-    block[2 * j] += v;
-    block[2 * j + 1] += v;
+    // Six-point Lagrange between the probe's samples: a straight line would dull its top octave (2 dB at
+    // 10 kHz half-way between samples), and room correction would then boost what is not missing.
+    const auto i = static_cast<std::int64_t>(k);
+    const double f = k - static_cast<double>(i);
+    double v = 0.0;
+    for (int a = -2; a <= 3; ++a) {
+      double w = 1.0;
+      for (int b = -2; b <= 3; ++b) {
+        if (b != a) w *= (f - b) / static_cast<double>(a - b);
+      }
+      v += w * at(i + a);
+    }
+    const auto out = static_cast<float>(probe_.gain * v);
+    block[2 * j] += out;
+    block[2 * j + 1] += out;
   }
   if (p0 + static_cast<double>(frames) * ratio - probe_.start_position >= len) probe_done_ = probe_.seq;
 }

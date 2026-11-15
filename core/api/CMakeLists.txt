@@ -1,4 +1,4 @@
 huysync_module(huysync_api CORE
   SOURCES protocol.cpp params.cpp command_executor.cpp job_manager.cpp telemetry_hub.cpp in_process_transport.cpp
-          api_server.cpp server_context.cpp group_sync.cpp handlers_group.cpp acoustic_calibrator.cpp handlers_engine.cpp handlers_device.cpp handlers_output.cpp handlers_frequency.cpp handlers_ownership.cpp handlers_state.cpp hotplug.cpp member_settings.cpp health.cpp handlers_dynamics.cpp scenes.cpp schema.cpp state.cpp spectrum.cpp
+          api_server.cpp server_context.cpp group_sync.cpp handlers_group.cpp acoustic_calibrator.cpp handlers_engine.cpp handlers_device.cpp handlers_output.cpp handlers_frequency.cpp handlers_ownership.cpp handlers_state.cpp hotplug.cpp member_settings.cpp health.cpp handlers_dynamics.cpp scenes.cpp room.cpp schema.cpp state.cpp spectrum.cpp
   PUBLIC_LINKS huysync_engine nlohmann_json::nlohmann_json)

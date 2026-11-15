@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product), P5 done (tested against fakes), P6 next. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product), P6 done (tested against fakes), P7 next. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-15 (P5), debug asan tsan release clang, PASS 358/358 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-16 (P6), debug asan tsan release clang, PASS 363/363 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,7 +21,7 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
@@ -31,7 +31,8 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5.
       tested against fakes
 - [x] P5 Scenes and dynamics: scenes with crossfade and schedule, sleep timer, night-mode compressor,
       loudness normalisation (`feat/p5-scenes-dynamics`); tested against fakes
-- [ ] P6 Room correction
+- [x] P6 Room correction: response and level from a wide sweep, proposed EQ and gains, apply and undo
+      (`feat/p6-room-correction`); tested against a simulated room
 - [ ] P7 Web UI
 - [ ] P8 Windows shell, packaging, doctor
 - [ ] P9 Source mixer, lip-sync
@@ -419,7 +420,42 @@ For the owner to try, with music playing on the group:
 5. `huysyncctl sleep 1`: after 30 s the volume starts to fall, after a minute the music stops; `huysyncctl
    status` shows the volume back where it was.
 
+### Part 2, P6: Room correction
+Built: `calibration::measure_response` / `average` / `level_db` (deconvolution of the recorded sweep, 1/6
+octave on a fixed grid, 50 Hz to 16 kHz), `dsp::fit_correction` (greedy peaking bands where the response
+is furthest from its average, widths from the deviation, gains refined together, boost and cut limits
+enforced on the whole curve), `corrected_db`, `deviation_db`, `level_match`. `engine::room_plan()` (1 s
+sweep 50 Hz to 16 kHz, two repeats, `measure_response`) and the response and level per device in the
+calibration report. `CalibrationService::measure_room` (AcousticCalibrator). API `room.measure` (a job),
+`room.proposal`, `room.apply`, `room.undo`, event `room`, `group.room` in `state.get`. CLI `room [--wait]
+| show | apply | undo`. Fake microphone: a colour (frequency response) per speaker and an optional
+band-limited reading of each fake output (`FakeOutput::heard`, windowed sinc).
+Found and fixed: the calibration probe was mixed in with linear interpolation between samples, which lost
+up to 2 dB at 10 kHz depending on timing (on real speakers too); it is six-point Lagrange now. The latency
+calibration tests are unchanged and pass.
+Tests (fakes only): unit `response_test` (a filtered sweep is measured within 0.08 dB of the filter),
+`room_correction_test` (three rooms corrected to within 0.4 dB of flat; a 20 dB dip gets at most the
+6 dB boost, or 3 dB when asked; level matching); sim `sim_room` (three coloured speakers at different
+levels in a simulated room, through the API: measurement within 0.24 dB of the true response, the true
+response through the proposal within 0.4 dB of flat from 100 Hz to 10 kHz (target 2 dB), levels at the
+microphone within 0.01 dB (target 1 dB), boosts at most 6 dB, apply sets exactly the proposal, undo puts
+back what was there); CLI parsing and table.
+Not seen by a person: no real microphone has measured a real room; how the laptop's own microphone
+colours the result is unknown (it is the same for every speaker, so levels are unaffected, but the
+equaliser would also correct the microphone).
+For the owner to try, with the speakers where they normally stand and the laptop at the listening place:
+1. `huysyncctl room --wait`: sweeps play on each speaker in turn; the table shows how far each is from
+   flat now and after.
+2. `huysyncctl room apply`, play music; `huysyncctl output eq-bypass ID on` and `off` to compare one
+   speaker with and without; `huysyncctl room undo` if it sounds worse.
+
 ## Decisions
+- P6: room correction replaces each output's own equaliser rather than adding to it: the measurement is
+  of the bare speaker (the probe bypasses the chain), so the proposal is the whole correction. The user's
+  own changes go in the group equaliser, which stays.
+- P6: levels are matched by turning louder speakers down, never up: no speaker is pushed into its limiter.
+- P6: the room view in `huysyncctl ui` is not built; `huysyncctl room show` prints the figures and the web
+  UI (P7) draws the before and after curves.
 - P5: the compressor is one setting for the whole group (each output runs its own detector on what it
   plays); per-output compressors were not asked for and would make night mode harder to switch.
 - P5: loudness normalisation runs once, on the source, before the timeline: every output gets the same
@@ -688,6 +724,9 @@ For the owner to try, with music playing on the group:
 - P4: the ALSA provider does not report changes: a USB sound card plugged in shows up in the next
   `device.list` but is not announced and a known one does not join by itself until the daemon restarts.
   Needs udev or ALSA control-device monitoring in the backend.
+- P6: the laptop microphone's own response is not corrected for (no calibration file support).
+- P6: the correction is fitted at one listening position; averaging several positions (moving the
+  laptop between measurements) is not built.
 - P5: the compressor computes a logarithm and a power per sample; fine for a handful of outputs, worth a
   table or a block-rate gain if many outputs or a small board are the target.
 - P5: the scenes screen of the plan's TUI is the Dashboard's 1-9 keys and its "sound" line; a screen for

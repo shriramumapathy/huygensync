@@ -1,9 +1,22 @@
 #include "fake/fake_mic.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace huysync::backends::fake {
+namespace {
+
+// A filter whose coefficient crossfade is over before the first sample is recorded.
+dsp::BiquadEq settled(double rate, const dsp::EqSettings& eq) {
+  dsp::BiquadEq f(rate);
+  f.set(eq);
+  std::vector<float> settle(2 * 4096, 0.0F);
+  f.process(settle);
+  return f;
+}
+
+}  // namespace
 
 FakeMic::FakeMic(FakeMicConfig config, util::Clock& clock)
     : config_(std::move(config)),
@@ -16,10 +29,14 @@ FakeMic::FakeMic(FakeMicConfig config, util::Clock& clock)
     dsp::EqSettings eq;
     eq.bands[0] =
         dsp::EqBand{true, dsp::BandType::kLowPass, static_cast<float>(config_.lowpass_hz), 0.707F, 0.0F};
-    lowpass_.set(eq);
-    std::vector<float> settle(2 * 2048, 0.0F);
-    lowpass_.process(settle);  // let the coefficient crossfade finish before recording
+    lowpass_ = settled(config_.rate, eq);
   }
+  for (const auto& s : config_.sources) colours_.push_back(settled(config_.rate, s.colour));
+}
+
+void FakeMic::add_source(RoomSource s) {
+  colours_.push_back(settled(config_.rate, s.colour));
+  config_.sources.push_back(std::move(s));
 }
 
 Result<device::StreamFormat> FakeMic::open(const device::StreamRequest&) {
@@ -51,12 +68,18 @@ Result<device::CaptureChunk> FakeMic::read(std::span<float> out, Duration) {
     const TimePoint t =
         start_ + from_seconds(static_cast<double>(produced_ + static_cast<std::int64_t>(i)) / config_.rate);
     double acc = 0.0;
-    for (const auto& src : config_.sources) {
+    for (std::size_t k = 0; k < config_.sources.size(); ++k) {
+      const auto& src = config_.sources[k];
       const Duration base = propagation(src.distance_m);
+      double heard = 0.0;
       for (const auto& p : src.paths) {
-        if (const auto s = src.output->sounding(t - base - p.delay))
-          acc += p.gain * 0.5 * ((*s)[0] + (*s)[1]);
+        const TimePoint at = t - base - p.delay;
+        if (const auto s = config_.band_limited ? src.output->heard(at) : src.output->sounding(at))
+          heard += p.gain * 0.5 * ((*s)[0] + (*s)[1]);
       }
+      std::array<float, 2> one{static_cast<float>(heard), static_cast<float>(heard)};
+      colours_[k].process(one);
+      acc += one[0];
     }
     if (config_.noise_rms > 0) acc += noise_(rng_);
     stereo[0] = stereo[1] = static_cast<float>(acc * config_.input_gain);

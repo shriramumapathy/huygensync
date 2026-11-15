@@ -86,6 +86,25 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"sleep", "off"})->params["minutes"] == 0);
   REQUIRE_FALSE(cmd({"sleep", "soon"}).ok());
   REQUIRE(cmd({"source", "stop"})->method == "source.stop");
+  REQUIRE(cmd({"room"})->method == "room.measure");
+  REQUIRE(cmd({"room", "--wait"})->wait_for_job);
+  REQUIRE(cmd({"room", "apply"})->method == "room.apply");
+  REQUIRE(cmd({"room", "undo"})->method == "room.undo");
+  REQUIRE(cmd({"room", "show"})->method == "room.proposal");
+  REQUIRE_FALSE(cmd({"room", "now"}).ok());
+  const auto room =
+      ctl::render("room.proposal",
+                  api::Json{{"devices",
+                             {api::Json{{"id", "spk0"},
+                                        {"ok", true},
+                                        {"deviation_before_db", 7.3},
+                                        {"deviation_after_db", 0.4},
+                                        {"gain_db", -3.5},
+                                        {"eq", api::Json::array({api::Json::object(), api::Json::object()})}},
+                              api::Json{{"id", "spk1"}, {"ok", false}, {"reason", "no sweep heard"}}}}});
+  REQUIRE(room.find("±7.3 dB") != std::string::npos);
+  REQUIRE(room.find("±0.4 dB") != std::string::npos);
+  REQUIRE(room.find("not measured: no sweep heard") != std::string::npos);
   const auto scenes =
       ctl::render("scene.list", api::Json{{"scenes", {api::Json{{"name", "Night"}, {"at", "22:00"}}}},
                                           {"current", "Night"},

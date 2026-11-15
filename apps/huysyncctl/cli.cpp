@@ -56,6 +56,7 @@ std::string usage() {
          "  compressor on|off | threshold=DB ratio=R knee=DB attack=MS release=MS makeup=DB\n"
          "  loudness on [TARGET_LUFS] | off  even out the loudness of what plays\n"
          "  sleep MINUTES | off             fade out and stop after this long\n"
+         "  room [--wait] | show | apply | undo   measure the room; flatten each speaker, even out levels\n"
          "  output gain ID G | mute ID on|off | solo ID on|off | route ID stereo|left|right|mono\n"
          "         matrix ID LL LR RL RR | balance ID -1..1 | polarity ID normal|inverted\n"
          "         trim ID MS | latency ID MS | eq ID JSON | preset ID NAME | eq-bypass ID on|off\n"

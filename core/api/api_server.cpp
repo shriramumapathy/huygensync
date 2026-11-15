@@ -40,6 +40,7 @@ class ApiServer::Impl {
     detail::register_ownership_commands(executor_, ctx_);
     detail::register_dynamics_commands(executor_, ctx_);
     detail::register_scene_commands(executor_, ctx_);
+    detail::register_room_commands(executor_, ctx_);
     detail::register_api_commands(executor_, ctx_);
     executor_.set_entitlements(ctx_.services.entitlements);
     // Known outputs that are here already join before the first client sees the state.

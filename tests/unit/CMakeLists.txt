@@ -8,9 +8,9 @@ huysync_test(unit_sync LABEL unit
   SOURCES sync/dll_test.cpp sync/schedule_test.cpp sync/controller_test.cpp sync/offset_store_test.cpp sync/latency_estimator_test.cpp
   LINKS huysync_sync)
 huysync_test(unit_dsp LABEL unit
-  SOURCES dsp/resampler_test.cpp dsp/processors_test.cpp dsp/compressor_test.cpp dsp/loudness_test.cpp dsp/mix_matrix_test.cpp dsp/meter_test.cpp
+  SOURCES dsp/resampler_test.cpp dsp/processors_test.cpp dsp/compressor_test.cpp dsp/loudness_test.cpp dsp/room_correction_test.cpp dsp/mix_matrix_test.cpp dsp/meter_test.cpp
           dsp/crossover_test.cpp dsp/response_test.cpp
-  LINKS huysync_dsp)
+  LINKS huysync_dsp huysync_calibration)
 huysync_test(unit_dsp_alloc LABEL unit
   SOURCES dsp/alloc_test.cpp ${PROJECT_SOURCE_DIR}/tests/support/alloc_counter.cpp
   LINKS huysync_dsp)
@@ -44,8 +44,8 @@ huysync_test(unit_ownership LABEL unit
   SOURCES ownership/coordinator_test.cpp
   LINKS huysync_ownership huysync_backend_fake)
 huysync_test(unit_calibration LABEL unit
-  SOURCES calibration/analyzer_test.cpp
-  LINKS huysync_calibration)
+  SOURCES calibration/analyzer_test.cpp calibration/response_test.cpp
+  LINKS huysync_calibration huysync_dsp)
 huysync_test(unit_sources LABEL unit
   SOURCES sources/wav_test.cpp sources/loop_source_test.cpp sources/click_source_test.cpp sources/network_protocol_test.cpp
   LINKS huysync_sources)

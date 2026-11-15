@@ -466,9 +466,17 @@ part 2 of the implementation plan and are not built yet.
    definition; attack and release only set how fast it gets there. Night mode is one setting of it
    (threshold -30 dB, ratio 4, knee 10 dB, 9 dB makeup): quiet passages come up, loud ones go down.
 5. **Gain.** Ramped over 20 ms. A group master volume scales all outputs.
-6. **Level match and room correction.** The calibration recording also yields each speaker's loudness and
-   frequency response at the microphone. The engine proposes gains and an equaliser curve from them; the
-   user accepts or discards the proposal. Boosts are capped. (P6)
+6. **Level match and room correction.** A room measurement (`room.measure`) plays a one-second sweep from
+   50 Hz to 16 kHz on each speaker, twice, and divides what the microphone heard by the sweep (1/6-octave
+   smoothing): each speaker's frequency response and level at the listening position. Because the sweep
+   is mixed in after the chain, this is the speaker and the room alone. The proposal (`room.proposal`)
+   holds, per speaker, an equaliser of up to eight peaking bands that flattens 100 Hz to 10 kHz (boosts
+   capped at +6 dB, cuts at -15 dB, deviations under 0.75 dB left alone) and a gain that brings it down to
+   the quietest speaker, with the response before and as it would be after. `room.apply` puts the
+   equalisers in place of the outputs' own and sets the gains; `room.undo` puts back what was there. In
+   the simulated room the corrected responses end within 0.4 dB of flat and the levels within 0.01 dB.
+   The probe is interpolated with six-point Lagrange when it is mixed in: a straight line between samples
+   lost up to 2 dB at 10 kHz, which a correction would then have boosted.
 7. **Limiter.** A soft limiter in place of v12's hard clip.
 8. **Resampler.** Drift and rate conversion, from §6.
 9. **Format.** Dither to the device's bit depth, then a clamp to full scale: resampling a limited signal

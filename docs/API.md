@@ -463,6 +463,32 @@ Takes the outputs from the desktop. Returns a job.
 
 No parameters.
 
+### `room.apply`
+
+Applies the proposal: each measured output gets the proposed equaliser (in place of its own) and gain. room.undo puts back what they had.
+
+No parameters.
+
+### `room.measure`
+
+Measures each output's frequency response and level at the microphone with a wide sweep, and proposes an equaliser and gains (room.proposal). Changes nothing. Returns a job.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `devices` | array | no | at most 32 items | device ids; absent: the whole group |
+
+### `room.proposal`
+
+The last room measurement's proposal: per output the equaliser, the gain, and the response before and as it would be after.
+
+No parameters.
+
+### `room.undo`
+
+Puts back the equalisers and gains the outputs had before room.apply.
+
+No parameters.
+
 ### `scene.apply`
 
 Crossfades to a saved scene. Outputs of the scene that are not in the group are listed as missing; outputs of the group that are not in the scene keep their settings.
@@ -561,4 +587,5 @@ Sent to every client as `event` notifications; `type` says which.
 | `calibration_applied` | The results of a calibration were taken over as the outputs' delays. |
 | `ownership_changed` | The outputs were taken from the desktop or given back. |
 | `scene` | A scene began to crossfade ({name, crossfade_ms}) or reached its stored state ({name, done}). |
+| `room` | A room measurement finished ({measured}), or its proposal was applied ({applied: [ids]}) or undone ({undone: [ids]}). |
 | `sleep` | The sleep timer ran out: the volume faded and the source stopped ({ended: true}). |

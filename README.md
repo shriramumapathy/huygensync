@@ -48,6 +48,8 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
 - **Scenes and dynamics.** Save how the group sounds as a scene ("Movie", "Party", "Night") and switch
   with a crossfade, by hand or at a time of day. Night mode keeps quiet passages audible at a low volume,
   loudness normalisation evens out tracks of different loudness, and a sleep timer fades out and stops.
+- **Room correction.** One command measures every speaker at the listening position and proposes an
+  equaliser that flattens it and gains that make them equally loud; apply it, compare, undo it.
 - **Hot-plug.** A speaker the group had before joins again by itself when it appears, with its settings,
   fading in; one that drops out leaves the others undisturbed and is reopened as soon as it is back. Each
   output shows a health rating and, for Bluetooth speakers that report it, its battery.
@@ -139,6 +141,7 @@ huysyncctl group auto-join off             # outputs that appear are only announ
 huysyncctl scene save Movie                # how the group sounds now; later: scene apply Movie [CROSSFADE_MS]
 huysyncctl scene schedule Night 22:30      # apply a scene every day at that local time
 huysyncctl night on                        # night mode; loudness on [-18] evens out tracks; sleep 30
+huysyncctl room --wait                     # measure the room (microphone); then: room apply | room undo
 huysyncctl group layout stereo_sub --sub <device-id>   # one output plays the bass, the others the rest
 huysyncctl tune                            # set each output's lag by ear (arrow keys); for earphones
 huysyncctl top                             # live view, with the group's sync level (target: under 10 ms)

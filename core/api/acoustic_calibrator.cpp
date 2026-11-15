@@ -23,6 +23,10 @@ Json AcousticCalibrator::to_json(const engine::CalibrationReport& r, std::string
            {"valid_repeats", d.valid_repeats},
            {"reason", d.reason}};
     if (d.ok) j["measured_ms"] = to_ms(d.measured);
+    if (d.response.ok) {
+      j["response"] = Json{{"hz", d.response.hz}, {"db", d.response.db}};
+      j["level_db"] = d.level_db;
+    }
     devices.push_back(std::move(j));
   }
   return Json{{"kind", std::string(kind)},
@@ -96,6 +100,10 @@ Result<Json> AcousticCalibrator::verify(JobContext& job, const DeviceId& device)
   engine::CalibrationPlan p = plan_;
   p.repeats = 1;  // one sweep: a quick check after a reconnect
   return run(job, {device}, p, "verify");
+}
+
+Result<Json> AcousticCalibrator::measure_room(JobContext& job, const std::vector<DeviceId>& devices) {
+  return run(job, devices, engine::room_plan(plan_), "room");
 }
 
 Result<Json> AcousticCalibrator::last_report() const {

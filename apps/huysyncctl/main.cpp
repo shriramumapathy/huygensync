@@ -115,6 +115,11 @@ int wait_for_job(Session& s, const Json& start, const ctl::GlobalOptions& g) {
                   << "\n";
         return 0;
       }
+      if (kind == "room") {
+        const Json proposal = p["result"].value("proposal", Json::object());
+        std::cout << (g.json ? api::dump(p["result"]) : ctl::render("room.proposal", proposal)) << "\n";
+        return 0;
+      }
       const char* shape = kind == "takeover" || kind == "release" ? "ownership.get" : "calibration.report";
       std::cout << (g.json ? api::dump(p["result"]) : ctl::render(shape, p["result"])) << "\n";
       return 0;

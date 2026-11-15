@@ -25,6 +25,8 @@ struct RoomSource {
   const FakeOutput* output = nullptr;
   double distance_m = 2.0;          // 2.9 ms per metre
   std::vector<RoomPath> paths{{}};  // the direct path first; add reflections after it
+  // The speaker's and the room's frequency response, as filters (a bass hump, a dull top); none: flat.
+  dsp::EqSettings colour{};
 };
 
 struct FakeMicConfig {
@@ -33,6 +35,9 @@ struct FakeMicConfig {
   float input_gain = 1.0F;
   double noise_rms = 1e-4;
   double lowpass_hz = 0.0;  // 0: none
+  // Hear the outputs band-limited (FakeOutput::heard): needed to measure a frequency response, ten times
+  // slower; latency tests only need arrival times and leave it off.
+  bool band_limited = false;
   std::uint32_t seed = 11;
   std::vector<RoomSource> sources;
 };
@@ -44,7 +49,7 @@ class FakeMic final : public device::CaptureDevice {
   Result<device::StreamFormat> open(const device::StreamRequest& request) override;
   Result<device::CaptureChunk> read(std::span<float> out, Duration timeout) override;
   void close() override;
-  void add_source(RoomSource s) { config_.sources.push_back(std::move(s)); }
+  void add_source(RoomSource s);
   [[nodiscard]] static Duration propagation(double metres) { return from_seconds(metres / 343.0); }
 
  private:
@@ -56,6 +61,7 @@ class FakeMic final : public device::CaptureDevice {
   std::mt19937 rng_;
   std::normal_distribution<double> noise_;
   dsp::BiquadEq lowpass_;
+  std::vector<dsp::BiquadEq> colours_;  // one per source
 };
 
 }  // namespace huysync::backends::fake

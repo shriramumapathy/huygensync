@@ -37,6 +37,10 @@
       "type": "scene"
     },
     {
+      "summary": "A room measurement finished ({measured}), or its proposal was applied ({applied: [ids]}) or undone ({undone: [ids]}).",
+      "type": "room"
+    },
+    {
       "summary": "The sleep timer ran out: the volume faded and the source stopped ({ended: true}).",
       "type": "sleep"
     }
@@ -1051,6 +1055,38 @@
       "name": "ownership.takeover",
       "params": [],
       "summary": "Takes the outputs from the desktop. Returns a job."
+    },
+    {
+      "feature": "room",
+      "name": "room.apply",
+      "params": [],
+      "summary": "Applies the proposal: each measured output gets the proposed equaliser (in place of its own) and gain. room.undo puts back what they had."
+    },
+    {
+      "feature": "room",
+      "name": "room.measure",
+      "params": [
+        {
+          "doc": "device ids; absent: the whole group",
+          "max_items": 32,
+          "name": "devices",
+          "required": false,
+          "type": "array"
+        }
+      ],
+      "summary": "Measures each output's frequency response and level at the microphone with a wide sweep, and proposes an equaliser and gains (room.proposal). Changes nothing. Returns a job."
+    },
+    {
+      "feature": "room",
+      "name": "room.proposal",
+      "params": [],
+      "summary": "The last room measurement's proposal: per output the equaliser, the gain, and the response before and as it would be after."
+    },
+    {
+      "feature": "room",
+      "name": "room.undo",
+      "params": [],
+      "summary": "Puts back the equalisers and gains the outputs had before room.apply."
     },
     {
       "feature": "scene",

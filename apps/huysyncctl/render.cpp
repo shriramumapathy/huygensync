@@ -188,6 +188,21 @@ std::string render(const std::string& method, const Json& r) {
       o << "\ncurrent: " << cur << (r.value("crossfading", false) ? " (crossfading)" : "") << "\n";
     return o.str();
   }
+  if (method == "room.proposal") {
+    o << pad("ID", 22) << pad("FLATNESS NOW", 14) << pad("AFTER", 9) << pad("GAIN dB", 9) << "BANDS\n";
+    for (const auto& d : r.value("devices", Json::array())) {
+      if (!d.value("ok", false)) {
+        o << pad(str(d, "id"), 22) << "not measured: " << str(d, "reason") << "\n";
+        continue;
+      }
+      o << pad(str(d, "id"), 22) << pad("±" + num(d, "deviation_before_db") + " dB", 14)
+        << pad("±" + num(d, "deviation_after_db") + " dB", 9) << pad(num(d, "gain_db"), 9)
+        << d.value("eq", Json::array()).size() << "\n";
+    }
+    o << "\n'huysyncctl room apply' sets these equalisers (in place of each output's own) and gains; "
+         "'room undo' puts back what was there.";
+    return o.str();
+  }
   if (method == "group.sleep") {
     const double m = r.value("minutes", 0.0);
     if (m <= 0.0) return "sleep timer off";

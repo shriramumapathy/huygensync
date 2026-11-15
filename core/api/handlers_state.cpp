@@ -24,6 +24,9 @@ const std::vector<EventSpec>& event_catalogue() {
       {"ownership_changed", "The outputs were taken from the desktop or given back."},
       {"scene",
        "A scene began to crossfade ({name, crossfade_ms}) or reached its stored state ({name, done})."},
+      {"room",
+       "A room measurement finished ({measured}), or its proposal was applied ({applied: [ids]}) or undone "
+       "({undone: [ids]})."},
       {"sleep", "The sleep timer ran out: the volume faded and the source stopped ({ended: true})."},
   };
   return events;
@@ -73,6 +76,7 @@ Json ServerContext::build_state() const {
                 {"night", engine.compressor() == dsp::night_mode()},
                 {"scene", {{"current", scene}, {"crossfading", transition.has_value()}}},
                 {"sleep_minutes", sleep ? sleep->minutes : 0.0},
+                {"room", {{"measured", room_proposal.has_value()}, {"applied", !room_undo.empty()}}},
                 {"eq", group_eq_to_json(engine.group_eq())},
                 {"layout", layout_name(all)},
                 {"members", std::move(members)},

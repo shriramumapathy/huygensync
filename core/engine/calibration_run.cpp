@@ -5,6 +5,15 @@
 
 namespace huysync::engine {
 
+CalibrationPlan room_plan(CalibrationPlan base) {
+  base.sweep.f_start = 50.0;
+  base.sweep.f_end = 16000.0;
+  base.sweep.sweep = std::chrono::milliseconds(1000);
+  base.repeats = 2;
+  base.measure_response = true;
+  return base;
+}
+
 CalibrationRun::CalibrationRun(Engine& engine, device::CaptureDevice& mic, util::Clock& clock,
                                std::vector<DeviceId> devices, CalibrationPlan plan)
     : engine_(engine), mic_(mic), clock_(clock), ids_(std::move(devices)), plan_(plan) {}
@@ -141,12 +150,18 @@ CalibrationReport CalibrationRun::finish() {
       continue;
     }
     std::vector<calibration::Detection> reps;
+    std::vector<calibration::Response> responses;
     double ptf = 0.0;
     for (const auto& s : slots_) {
       if (s.device != i) continue;
       const double ws = to_seconds(s.expected - plan_.search_window - recording_start_);
       auto det = calibration::detect(recording_, mic_rate_, ws, 2.0 * to_seconds(plan_.search_window),
                                      reference_, plan_.analyzer);
+      if (det.ok && plan_.measure_response) {
+        responses.push_back(calibration::measure_response(recording_, mic_rate_, det.arrival_s, reference_,
+                                                          plan_.sweep.f_start, plan_.sweep.f_end,
+                                                          plan_.tail));
+      }
       if (det.ok) {
         // Convert to the error against the schedule.
         det.arrival_s = to_seconds(recording_start_ - s.expected) + det.arrival_s;
@@ -156,6 +171,10 @@ CalibrationReport CalibrationRun::finish() {
     }
     const auto c = calibration::combine(reps, plan_.max_spread_ms * 1e-3, plan_.repeats);
     d.valid_repeats = c.valid;
+    if (plan_.measure_response) {
+      d.response = calibration::average(responses);
+      if (d.response.ok) d.level_db = calibration::level_db(d.response);
+    }
     d.peak_to_floor_db = ptf;
     d.spread_ms = c.spread_s * 1e3;
     if (!failure_.empty()) {

@@ -76,6 +76,13 @@ class CalibrationService {
   virtual Result<Json> calibrate(JobContext& job, const std::vector<DeviceId>& devices) = 0;
   virtual Result<Json> verify(JobContext& job, const DeviceId& device) = 0;
   [[nodiscard]] virtual Result<Json> last_report() const = 0;
+  // Measures each device's frequency response and level at the microphone, with a wide sweep (room
+  // correction). The report's devices carry "response": {"hz": [...], "db": [...]} and "level_db".
+  virtual Result<Json> measure_room(JobContext& job, const std::vector<DeviceId>& devices) {
+    (void)job;
+    (void)devices;
+    return Error{ErrorCode::kUnsupported, "this calibration service cannot measure the room"};
+  }
 };
 
 // Persistent daemon settings (config.get / config.set). Values use the config file's sections:

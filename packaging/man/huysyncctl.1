@@ -46,6 +46,11 @@ knee (dB), attack (ms), release (ms) and makeup (dB).
 .BI "loudness on [" target_lufs "] | off"
 Evens out the loudness of what plays, towards the target (default -18 LUFS).
 .TP
+.B room [\-\-wait], room show, room apply, room undo
+Measures each speaker's frequency response and level at the microphone with a wide sweep and proposes an
+equaliser that flattens it (boosts at most 6 dB) and gains that make the speakers equally loud. \fBapply\fR
+sets them in place of each output's own equaliser and gain; \fBundo\fR puts back what was there.
+.TP
 .BI "sleep " minutes " | off, source stop"
 After that many minutes the volume fades out over 30 s, the source stops, and the volume is put back.
 .TP

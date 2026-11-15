@@ -53,6 +53,11 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   matrix and crossover for you. `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
   `huysyncctl group eq|layout`, `huysyncctl presets`, and an EQ screen (F4) in `huysyncctl ui` with the
   curve drawn. Tested against simulated outputs only.
+- Room correction: `room [--wait] | show | apply | undo` (`room.measure`, `room.proposal`, `room.apply`,
+  `room.undo`): a wide sweep measures each speaker's response and level at the microphone; the proposal
+  flattens 100 Hz to 10 kHz with boosts capped at +6 dB and evens out the levels by turning the louder
+  speakers down. The calibration probe is now interpolated with six-point Lagrange (it lost up to 2 dB at
+  10 kHz). Tested against a simulated room only; never with a real microphone.
 - Scenes and dynamics: `scene save|apply|list|schedule` (a scene is how the group sounds: each output's
   settings, the volume, the group's equaliser, compressor and loudness; applied with a crossfade, reaching
   the stored state exactly; optionally every day at a local time). A compressor shared by the group with

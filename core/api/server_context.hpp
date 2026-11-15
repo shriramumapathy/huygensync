@@ -14,6 +14,7 @@
 #include "huysync/api/params.hpp"
 #include "huysync/api/services.hpp"
 #include "huysync/api/telemetry_hub.hpp"
+#include "huysync/dsp/room_correction.hpp"
 #include "huysync/engine/engine.hpp"
 #include "huysync/sync/latency_estimator.hpp"
 #include "huysync/sync/offset_store.hpp"
@@ -76,9 +77,12 @@ struct ServerContext {
   std::string scene;                       // the scene applied last; empty when none
   std::map<std::string, int> scene_times;  // scene name -> minute of the day it is applied at
   int last_minute = -1;                    // local minute of the day at the last tick; -1 before the first
-  std::string source_kind;                 // what source.select last chose; empty until then
-  Json published_state = Json::object();   // what clients were last told (state.get, "state" events)
-  std::uint64_t revision = 0;              // goes up with every "state" event
+  std::optional<Json> room_proposal;       // the last room measurement's proposal (room.cpp)
+  // What room.apply replaced, by output: its equaliser and gain. Empty when nothing is applied.
+  std::map<std::string, std::pair<dsp::EqSettings, float>> room_undo;
+  std::string source_kind;                // what source.select last chose; empty until then
+  Json published_state = Json::object();  // what clients were last told (state.get, "state" events)
+  std::uint64_t revision = 0;             // goes up with every "state" event
 
   // Pushes latency + trim for one output into the engine (the single place this sum is formed).
   Status apply_latency(const DeviceId& id);
@@ -154,6 +158,9 @@ Json member_to_json(const ServerContext& ctx, const engine::OutputStatus& o);
 dsp::MixSettings mix_from(const Args& a);
 Result<MemberSettings> member_from_json(const Json& member);
 
+// Room correction (room.cpp): a proposal from a room measurement report.
+Json room_proposal_from(const Json& report, const dsp::CorrectionConfig& config);
+
 // Dynamics (handlers_dynamics.cpp).
 Json compressor_to_json(const dsp::CompressorSettings& c);
 // `j` holds any of the compressor's members; the others are taken from `base`.
@@ -196,6 +203,7 @@ void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_dynamics_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_scene_commands(CommandExecutor& ex, ServerContext& ctx);
+void register_room_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx);
 // api.schema and state.get; registered last, so the schema lists every method.
 void register_api_commands(CommandExecutor& ex, ServerContext& ctx);

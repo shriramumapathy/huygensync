@@ -1,4 +1,5 @@
-// The commands for scenes, night mode, the compressor, loudness normalisation and the sleep timer.
+// The commands for scenes, night mode, the compressor, loudness normalisation, the sleep timer and room
+// correction.
 #include <charconv>
 
 #include "cli.hpp"
@@ -111,6 +112,17 @@ std::optional<Result<Command>> parse_dynamics_command(Words w) {
     return c;
   }
   if (cmd == "source" && a.size() == 1 && a[0] == "stop") return c.method = "source.stop", c;
+  if (cmd == "room") {
+    if (a.empty() || (a.size() == 1 && a[0] == "--wait")) {
+      c.method = "room.measure";
+      c.wait_for_job = !a.empty();
+      return c;
+    }
+    if (a.size() == 1 && a[0] == "show") return c.method = "room.proposal", c;
+    if (a.size() == 1 && a[0] == "apply") return c.method = "room.apply", c;
+    if (a.size() == 1 && a[0] == "undo") return c.method = "room.undo", c;
+    return usage_error("room [--wait] | show | apply | undo");
+  }
   return std::nullopt;
 }
 

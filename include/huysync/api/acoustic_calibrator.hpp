@@ -29,6 +29,7 @@ class AcousticCalibrator final : public CalibrationService {
 
   Result<Json> calibrate(JobContext& job, const std::vector<DeviceId>& devices) override;
   Result<Json> verify(JobContext& job, const DeviceId& device) override;
+  Result<Json> measure_room(JobContext& job, const std::vector<DeviceId>& devices) override;
   [[nodiscard]] Result<Json> last_report() const override;
 
   static Json to_json(const engine::CalibrationReport& r, std::string_view kind);

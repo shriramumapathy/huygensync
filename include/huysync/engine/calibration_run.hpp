@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "huysync/calibration/analyzer.hpp"
+#include "huysync/calibration/response.hpp"
 #include "huysync/calibration/sweep.hpp"
 #include "huysync/device/capture_device.hpp"
 #include "huysync/engine/engine.hpp"
@@ -36,7 +37,13 @@ struct CalibrationPlan {
   double max_spread_ms = 2.0;
   float probe_gain = 1.0F;
   float duck = 0.15F;  // programme gain during the run
+  // Also measure each speaker's frequency response and level (room correction). Needs a sweep that
+  // covers the band to correct; see room_plan().
+  bool measure_response = false;
 };
+
+// The plan for room correction: a one-second sweep from 50 Hz to 16 kHz, measured twice.
+CalibrationPlan room_plan(CalibrationPlan base = {});
 
 struct DeviceCalibration {
   DeviceId id;
@@ -48,6 +55,8 @@ struct DeviceCalibration {
   double peak_to_floor_db = 0.0;
   int valid_repeats = 0;
   std::string reason;
+  calibration::Response response;  // when the plan asked for it and the sweep was found
+  double level_db = 0.0;           // calibration::level_db(response)
 };
 
 struct CalibrationReport {

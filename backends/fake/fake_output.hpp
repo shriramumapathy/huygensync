@@ -92,6 +92,10 @@ class FakeOutput final : public device::OutputDevice {
   [[nodiscard]] double true_rate() const noexcept { return rate_; }
   // Stereo sample that is sounding at true time `t`, or nullopt if the device was silent then.
   [[nodiscard]] std::optional<std::array<float, 2>> sounding(TimePoint t) const;
+  // The same, as a microphone hears it: the band-limited signal between the samples (windowed sinc), not a
+  // straight line between them, which would dull the top octave. sounding() stays linear because the skew
+  // tests decode positions from a ramp, which a sinc would ring on.
+  [[nodiscard]] std::optional<std::array<float, 2>> heard(TimePoint t) const;
   // Raw played samples (left channel) starting at true time `from`, one per device frame; for analysis.
   [[nodiscard]] std::vector<float> played_since(TimePoint from, std::size_t max_frames) const;
 

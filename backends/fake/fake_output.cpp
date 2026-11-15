@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <limits>
+#include <numbers>
 
 namespace huysync::backends::fake {
 
@@ -243,6 +245,46 @@ std::optional<std::array<float, 2>> FakeOutput::sounding(TimePoint t) const {
     const auto s1 = static_cast<std::size_t>((i0 + 1) & (kHistory - 1));
     return std::array<float, 2>{history_[2 * s0] + frac * (history_[2 * s1] - history_[2 * s0]),
                                 history_[2 * s0 + 1] + frac * (history_[2 * s1 + 1] - history_[2 * s0 + 1])};
+  }
+  return std::nullopt;
+}
+
+std::optional<std::array<float, 2>> FakeOutput::heard(TimePoint t) const {
+  constexpr std::int64_t kTaps = 24;  // each side
+  std::unique_lock<std::mutex> lock(log_mutex_, std::defer_lock);
+  if (config_.shared_log) lock.lock();
+  const double tc = to_seconds(t) - to_seconds(config_.downstream_latency) - to_seconds(config_.graph_delay);
+  for (auto it = segments_.rbegin(); it != segments_.rend(); ++it) {
+    if (tc < it->start_s) continue;
+    const double f = static_cast<double>(it->first_frame) + (tc - it->start_s) * rate_;
+    const std::int64_t end = std::min(it->end_frame, lifetime_consumed_);
+    const auto i0 = static_cast<std::int64_t>(std::floor(f));
+    if (i0 + kTaps >= end) return std::nullopt;
+    if (lifetime_consumed_ - (i0 - kTaps) >= kHistory - 1) return std::nullopt;
+    const double frac = f - static_cast<double>(i0);
+    // sin(pi x) for x = k - frac is -(-1)^k sin(pi frac); the window's cosines advance by a fixed angle
+    // per tap, so they are rotated rather than recomputed: four trigonometric calls per sample, not 150.
+    const double pi = std::numbers::pi;
+    const double sin_frac = std::sin(pi * frac);
+    const double step = pi / static_cast<double>(kTaps);
+    const double x0 = static_cast<double>(-kTaps + 1) - frac;
+    std::complex<double> w1 = std::polar(1.0, step * x0);
+    std::complex<double> w2 = std::polar(1.0, 2.0 * step * x0);
+    const std::complex<double> r1 = std::polar(1.0, step);
+    const std::complex<double> r2 = std::polar(1.0, 2.0 * step);
+    std::array<double, 2> acc{};
+    for (std::int64_t k = -kTaps + 1; k <= kTaps; ++k, w1 *= r1, w2 *= r2) {
+      const std::int64_t i = i0 + k;
+      if (i < it->first_frame) continue;  // before this segment: silence
+      const double x = static_cast<double>(k) - frac;
+      const double sign = (k & 1) == 0 ? -1.0 : 1.0;
+      const double sinc = std::abs(x) < 1e-12 ? 1.0 : sign * sin_frac / (pi * x);
+      const double w = 0.42 + 0.5 * w1.real() + 0.08 * w2.real();
+      const auto s = static_cast<std::size_t>(i & (kHistory - 1));
+      acc[0] += sinc * w * history_[2 * s];
+      acc[1] += sinc * w * history_[2 * s + 1];
+    }
+    return std::array<float, 2>{static_cast<float>(acc[0]), static_cast<float>(acc[1])};
   }
   return std::nullopt;
 }
