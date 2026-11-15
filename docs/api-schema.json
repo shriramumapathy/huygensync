@@ -5,7 +5,7 @@
       "type": "state"
     },
     {
-      "summary": "An output was added or removed, the group was configured, or a profile was loaded.",
+      "summary": "An output was added (auto: true when a known output joined by itself) or removed, the group was configured, or a profile was loaded.",
       "type": "group_changed"
     },
     {
@@ -15,6 +15,10 @@
     {
       "summary": "One output changed state (starting, locked, degraded, ...).",
       "type": "device_state"
+    },
+    {
+      "summary": "A device appeared, went away or changed: {change, id, name, kind, known, in_group}. Known devices were in the group before and join again by themselves; unknown ones are only announced.",
+      "type": "device_changed"
     },
     {
       "summary": "A job was queued, made progress, or ended; its result is in the last one.",
@@ -329,9 +333,14 @@
           "name": "auto_calibrate",
           "required": false,
           "type": "boolean"
+        },
+        {
+          "name": "auto_join",
+          "required": false,
+          "type": "boolean"
         }
       ],
-      "summary": "What the group is made of, and whether joining it starts a measurement."
+      "summary": "What the group is made of, whether joining it starts a measurement, and whether outputs it had before join again by themselves."
     },
     {
       "feature": "group",

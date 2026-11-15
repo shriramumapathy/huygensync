@@ -22,14 +22,16 @@ DbusDict recorded() {
                                               {"RSSI", std::int64_t{-52}},
                                               {"UUIDs", DbusArray{"0000110B-0000-1000-8000-00805F9B34FB",
                                                                   "0000110e-0000-1000-8000-00805f9b34fb"}}}},
-               {"org.bluez.MediaControl1", DbusDict{}}};
+               {"org.bluez.MediaControl1", DbusDict{}},
+               {"org.bluez.Battery1", DbusDict{{"Percentage", std::uint64_t{80}}}}};
   objects["/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01/fd3"] = DbusDict{
       {"org.bluez.MediaTransport1", DbusDict{{"Device", ObjectPath{"/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01"}},
                                              {"Delay", std::uint64_t{1520}},
                                              {"State", "active"}}}};
   objects["/org/bluez/hci0/dev_AA_BB_CC_DD_EE_02"] = DbusDict{
       {"org.bluez.Device1",
-       DbusDict{{"Address", "AA:BB:CC:DD:EE:02"}, {"Name", "Speaker \"two\"\n"}, {"Paired", false}}}};
+       DbusDict{{"Address", "AA:BB:CC:DD:EE:02"}, {"Name", "Speaker \"two\"\n"}, {"Paired", false}}},
+      {"org.bluez.Battery1", DbusDict{{"Percentage", std::uint64_t{250}}}}};  // out of range: ignored
   // Hostile or malformed entries are skipped, not trusted.
   objects["/org/bluez/hci0/dev_bad"] =
       DbusDict{{"org.bluez.Device1", DbusDict{{"Address", "AA:BB; rm -rf /"}}}};
@@ -63,7 +65,10 @@ TEST_CASE("BlueZ managed objects become devices with delay reports", "[backends]
   REQUIRE(one.rssi == -52);
   REQUIRE(one.delay_report == 152ms);  // 1520 tenths of a millisecond
   REQUIRE(one.audio_sink);             // advertises A2DP sink
-  REQUIRE_FALSE(devs[1].audio_sink);   // no UUIDs: a keyboard or a mouse is never an output
+  REQUIRE(one.battery == 80);
+  REQUIRE_FALSE(devs[1].battery.has_value());
+  REQUIRE_FALSE(devs[2].battery.has_value());
+  REQUIRE_FALSE(devs[1].audio_sink);  // no UUIDs: a keyboard or a mouse is never an output
   REQUIRE_FALSE(is_audio_sink_uuid("00001124-0000-1000-8000-00805f9b34fb"));  // HID
   REQUIRE(devs[1].name == "Speaker \"two\"\n");  // kept verbatim; the JSON layer escapes it
   REQUIRE_FALSE(devs[1].delay_report.has_value());

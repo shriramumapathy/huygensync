@@ -17,6 +17,12 @@ using namespace huysync::dsp;
 namespace {
 std::vector<float> dc(std::size_t frames, float v) { return std::vector<float>(frames * 2, v); }
 
+double max_abs(const std::vector<float>& s) {
+  double worst = 0.0;
+  for (float v : s) worst = std::max(worst, static_cast<double>(std::abs(v)));
+  return worst;
+}
+
 double max_step(const std::vector<float>& s) {
   double worst = 0.0;
   for (std::size_t i = 2; i < s.size(); i += 2) {
@@ -138,4 +144,60 @@ TEST_CASE("finding_16_offset_change_does_not_click", "[dsp][regression]") {
   // ... with no click.
   const double slope = 2.0 * std::numbers::pi * 1000.0 / 48000.0 * 0.5 * 1.005;
   REQUIRE(max_step(all) < slope * 1.01);
+}
+
+TEST_CASE("a gain jump takes effect at once and ends any ramp", "[dsp]") {
+  GainRamp g;
+  g.set_target(0.25F);
+  REQUIRE(g.ramping());
+  g.jump(0.0F);
+  REQUIRE_FALSE(g.ramping());
+  REQUIRE(g.current() == 0.0F);
+  auto s = dc(8, 0.5F);
+  g.process(s);
+  for (float v : s) REQUIRE(v == 0.0F);
+  g.jump(NAN);  // not a gain: ignored
+  REQUIRE(g.current() == 0.0F);
+}
+
+TEST_CASE("a chain fades in from silence over the configured time, then is transparent", "[dsp]") {
+  ChainConfig cfg;
+  cfg.fade_in_ms = 300.0;
+  OutputChain chain(cfg);
+  test::SineFetcher src(1000.0, 0.5F);
+  std::vector<float> out(2 * 480);
+  for (int b = 0; b < 20; ++b) chain.render(out, src);  // settled, no fade asked for yet
+  REQUIRE_FALSE(chain.fading());
+  REQUIRE(max_abs(out) > 0.49);
+
+  chain.fade_in();
+  REQUIRE(chain.fading());
+  std::vector<double> peaks;  // one per 10 ms block
+  for (int b = 0; b < 40; ++b) {
+    chain.render(out, src);
+    // The second half of the block: the first frames after fade_in() are still the resampler's history.
+    peaks.push_back(max_abs(std::vector<float>(out.begin() + 480, out.end())));
+  }
+  REQUIRE(peaks[0] < 0.03);                                               // starts from silence
+  for (std::size_t i = 1; i < 30; ++i) REQUIRE(peaks[i] > peaks[i - 1]);  // rises all the way
+  REQUIRE(peaks[14] > 0.2);
+  REQUIRE(peaks[14] < 0.3);   // half way after 150 ms: linear
+  REQUIRE(peaks[31] > 0.49);  // full level once 300 ms have passed
+  REQUIRE_FALSE(chain.fading());
+}
+
+TEST_CASE("without a fade time, fade_in changes nothing", "[dsp]") {
+  OutputChain plain{ChainConfig{}};
+  OutputChain asked{ChainConfig{}};
+  test::SineFetcher a(1000.0, 0.5F);
+  test::SineFetcher b(1000.0, 0.5F);
+  std::vector<float> x(2 * 480);
+  std::vector<float> y(2 * 480);
+  for (int i = 0; i < 10; ++i) {
+    if (i == 3) asked.fade_in();
+    plain.render(x, a);
+    asked.render(y, b);
+    REQUIRE(x == y);
+  }
+  REQUIRE_FALSE(asked.fading());
 }

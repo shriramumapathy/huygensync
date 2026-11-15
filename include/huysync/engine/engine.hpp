@@ -55,6 +55,9 @@ struct EngineConfig {
   Duration lost_timeout = std::chrono::milliseconds(500);  // no progress for this long: Lost
   Duration ingest_lead = std::chrono::milliseconds(60);
   Duration crossfade = std::chrono::milliseconds(5);  // hard-resync crossfade
+  // An output that starts to play (it joined, or came back after a drop-out) rises to its level over this
+  // long. 0: at once, after the 20 ms un-mute ramp. The daemon sets it; tests that decode amplitudes do not.
+  Duration fade_in{0};
   Duration reconnect_backoff_min = std::chrono::milliseconds(100);
   Duration reconnect_backoff_max = std::chrono::seconds(2);
   sync::ControllerConfig controller{};
@@ -120,6 +123,9 @@ class Engine {
   void set_source(std::unique_ptr<source::AudioSource> src);
   Status add_output(std::unique_ptr<device::OutputDevice> device, const OutputSettings& settings);
   Status remove_output(const DeviceId& id);
+  // A lost output is reopened now instead of when its backoff runs out: the provider has just reported
+  // the device back. Nothing happens to an output that is playing.
+  Status retry_output(const DeviceId& id);
 
   Status set_params(const DeviceId& id, const dsp::ChainParams& params);
   Status set_downstream_latency(const DeviceId& id, Duration latency);

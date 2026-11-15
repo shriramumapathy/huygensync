@@ -1,4 +1,6 @@
 // Command groups: api (the schema) and state (the whole controllable state and its change events).
+#include <algorithm>
+
 #include "huysync/api/state.hpp"
 
 #include "server_context.hpp"
@@ -9,9 +11,14 @@ const std::vector<EventSpec>& event_catalogue() {
   static const std::vector<EventSpec> events{
       {"state",
        "The controllable state changed: {revision, patch}, a merge patch on what state.get returns."},
-      {"group_changed", "An output was added or removed, the group was configured, or a profile was loaded."},
+      {"group_changed",
+       "An output was added (auto: true when a known output joined by itself) or removed, the group was "
+       "configured, or a profile was loaded."},
       {"source_changed", "Another source was selected."},
       {"device_state", "One output changed state (starting, locked, degraded, ...)."},
+      {"device_changed",
+       "A device appeared, went away or changed: {change, id, name, kind, known, in_group}. Known devices "
+       "were in the group before and join again by themselves; unknown ones are only announced."},
       {"job", "A job was queued, made progress, or ended; its result is in the last one."},
       {"calibration_applied", "The results of a calibration were taken over as the outputs' delays."},
       {"ownership_changed", "The outputs were taken from the desktop or given back."},
@@ -44,6 +51,12 @@ Json ServerContext::build_state() const {
     add_frequency(out, o.params);
     outputs[o.id.str()] = std::move(out);
   }
+  // Outputs the group had that are not here now: they join by themselves when they appear.
+  Json waiting = Json::array();
+  for (const auto& [id, m] : remembered) {
+    if (std::none_of(all.begin(), all.end(), [&](const auto& o) { return o.id.str() == id; }))
+      waiting.push_back(id);
+  }
   return Json{{"engine",
                {{"latency_mode", std::string(sync::to_string(st.latency_mode))},
                 {"group_latency_ms", to_ms(st.group_latency)},
@@ -52,9 +65,11 @@ Json ServerContext::build_state() const {
               {"group",
                {{"kind", std::string(to_string(group_kind))},
                 {"auto_calibrate", auto_calibrate},
+                {"auto_join", auto_join},
                 {"eq", group_eq_to_json(engine.group_eq())},
                 {"layout", layout_name(all)},
-                {"members", std::move(members)}}},
+                {"members", std::move(members)},
+                {"waiting", std::move(waiting)}}},
               {"outputs", std::move(outputs)},
               {"source", {{"kind", source_kind}, {"name", st.source_name}, {"active", st.source_active}}},
               {"ownership", ownership_json(*this)}};

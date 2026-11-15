@@ -248,6 +248,8 @@ The sync thread computes, per device, the error between predicted and scheduled 
 
 An offset change from the user or from calibration changes the target, and the same controller slews to it. There is no delay line.
 
+A change of `G` itself is different: an output with a longer latency joins, or the slowest one leaves, and every output is off by the same step at once. Left to the controllers, one output just over the resync threshold jumps while another just under it slews for seconds, and the group falls apart. So the sync thread makes every output jump by its error, and addresses the jump to one timeline position, the one ingest is writing at that moment, which no output has rendered yet. Each output makes the jump inside the block that reaches that position. Outputs that jump at the same timeline position are heard to jump together whatever their latencies; outputs that jumped at the same moment would be heard as far apart as their latencies differ (40 ms in the hot-plug simulation before this was done).
+
 ### The source side
 
 A live source with its own clock (network sender, capture device, loopback) passes through one adaptive resampler at ingest. Its ratio is driven by the filtered fill level of the ingest buffer. This is the single place where source-clock mismatch is absorbed, so it never reaches the outputs. File sources are pulled at the master rate and need no resampler.
@@ -276,7 +278,7 @@ A group has a **kind**, stored in the configuration (`[group] kind`):
 
 - `speakers` (default): the outputs are heard in a room. When an output without a measured latency joins a
   group of two or more, the daemon starts one acoustic calibration of the whole group by itself
-  (`[group] auto_calibrate`, on by default). Requests that arrive before that run starts share it. No run is
+  (`[group] auto_calibrate`, on by default). An output that joins by itself (hot-plug, below) is not measured. Requests that arrive before that run starts share it. No run is
   started when a latency was given by hand, when the output already has a measured latency, or when the
   caller says not to.
 - `earphones`: the outputs sit in or on the ears, where a room microphone cannot hear them. The daemon never
@@ -373,6 +375,18 @@ class BluetoothManager {          // scan, pair, trust, connect, codec
 
 Discovered, Paired, Connecting, Opening, Priming, Locked, Degraded, Lost. A write error or a `wait_writable` timeout moves a device to Lost. Lost devices reconnect with backoff and rejoin through Priming, where they are muted until within 40 ms of schedule. Every transition is an event on the API.
 
+### Hot-plug
+
+Providers report devices that appear, go away or change. The API answers on its control thread:
+
+- A member of the group that was lost and is reported back is reopened at once, not when its backoff runs out.
+- An output the group had before (it is **known**) joins by itself with the settings it had: gain, mute, matrix, balance, polarity, equaliser, crossover, trim. The daemon keeps that list in `members.toml` in its state directory, written at most once a second and when it stops. Taking an output out with `group.remove` forgets it; loading a profile makes the profile's members the known ones, so a member missing at that moment joins when it appears. `[group] auto_join` (on by default) switches this off; then devices are only announced. No acoustic measurement is started by an automatic join: the output had its latency before, and a sweep would interrupt the music.
+- Anything else is only announced, as a `device_changed` event with `known` and `in_group`.
+- An output that starts to play, after joining or after a drop-out, fades in over 300 ms (the daemon's setting; `EngineConfig::fade_in`).
+- Each output carries a **health** rating, `good`, `fair` or `poor`, from what went wrong in the last minute (underruns, resyncs, reconnects, and whether it is away now), and the battery level of a Bluetooth speaker that reports one (BlueZ `Battery1`).
+
+The ALSA provider does not report changes (a USB sound card plugged in is seen by the next `device.list`, not announced); the BlueALSA provider does.
+
 ### Linux backends
 
 | Backend | For | Notes |
@@ -418,7 +432,7 @@ Not yet measured, to be settled in M0: whether restarting WirePlumber is the onl
 
 ### Radio capacity
 
-Five speakers on one adapter is a measured result, not a guaranteed limit. The device manager supports several adapters and assigns speakers across them. A bitrate governor lowers codec quality as the number of streams per adapter grows, and reports why.
+Five speakers on one adapter is a measured result, not a guaranteed limit. Not built yet: a warning before adding a speaker that will not fit. The device manager supports several adapters and assigns speakers across them. A bitrate governor lowers codec quality as the number of streams per adapter grows, and reports why.
 
 ## 9. Audio sources
 

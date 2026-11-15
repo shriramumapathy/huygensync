@@ -45,6 +45,9 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
   each speaker adds on its own. Results are cached per device.
 - **Several sources.** System audio, files, a pipe, a network sender or a capture device.
 - **Per-speaker control.** Volume, left/right/mono routing, equaliser and delay trim.
+- **Hot-plug.** A speaker the group had before joins again by itself when it appears, with its settings,
+  fading in; one that drops out leaves the others undisturbed and is reopened as soon as it is back. Each
+  output shows a health rating and, for Bluetooth speakers that report it, its battery.
 - **Owns its outputs while it runs.** No sound server sits between HuygenSync and the speakers. Other
   programs keep playing by sending their sound to the "HuygenSync" sink. When the daemon stops, however it
   stops, the desktop gets its outputs back with no manual step.
@@ -128,7 +131,8 @@ huysyncctl group add <device-id>           # choose the outputs (repeat); a spea
 huysyncctl source select loopback          # system audio: play into the "HuygenSync" output
 huysyncctl source select file path=/music/song.mp3 loop=true   # or: pipe ..., network token=..., tone
 huysyncctl calibrate --wait                # measure again by hand with the laptop microphone
-huysyncctl ui                              # full-screen: dashboard, mixer (volume, balance, matrix, solo), tune, EQ
+huysyncctl ui                              # full-screen: dashboard, mixer (volume, balance, matrix, solo), tune, EQ, devices
+huysyncctl group auto-join off             # outputs that appear are only announced (default: known ones rejoin)
 huysyncctl group layout stereo_sub --sub <device-id>   # one output plays the bass, the others the rest
 huysyncctl tune                            # set each output's lag by ear (arrow keys); for earphones
 huysyncctl top                             # live view, with the group's sync level (target: under 10 ms)

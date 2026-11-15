@@ -9,6 +9,7 @@
 
 #include "huysync/api/command_executor.hpp"
 #include "huysync/api/group_sync.hpp"
+#include "huysync/api/health.hpp"
 #include "huysync/api/job_manager.hpp"
 #include "huysync/api/params.hpp"
 #include "huysync/api/services.hpp"
@@ -35,8 +36,14 @@ struct ServerContext {
   TelemetryHub* telemetry = nullptr;
   std::function<void(const Json&)> broadcast;
   GroupKind group_kind = GroupKind::kSpeakers;
-  bool auto_calibrate = true;             // measure the group when an unmeasured output joins it
-  std::optional<JobId> auto_job;          // the last calibration started that way
+  bool auto_calibrate = true;     // measure the group when an unmeasured output joins it
+  std::optional<JobId> auto_job;  // the last calibration started that way
+  bool auto_join = true;          // an output the group had before joins again when it appears
+  // The outputs the group has had, by id, as profile members: what auto-join joins them with.
+  std::map<std::string, Json> remembered;
+  bool remembered_dirty = false;  // differs from what the member store holds
+  TimePoint remembered_saved{};   // when it was last written; writes are at most one a second
+  HealthTracker health;
   std::string source_kind;                // what source.select last chose; empty until then
   Json published_state = Json::object();  // what clients were last told (state.get, "state" events)
   std::uint64_t revision = 0;             // goes up with every "state" event
@@ -55,6 +62,10 @@ struct ServerContext {
   // Starts a calibration of the whole group after `added` joined it, when that is wanted and possible.
   // Returns what was done, for the reply: {"job": N} or {"skipped": "<why>"}.
   Json calibrate_after_add(const DeviceId& added, bool explicit_latency);
+  // Takes over what the member store holds. Called once, before the first client.
+  void load_remembered();
+  // Brings `remembered` up to date with the group's members and saves it when it changed (hotplug.cpp).
+  void remember_members(bool flush = false);
   // Everything a frontend can change or needs to draw its controls, without the fast-moving numbers
   // (those are telemetry). No member is ever null, so a merge patch can describe any change.
   [[nodiscard]] Json build_state() const;
@@ -94,8 +105,35 @@ void add_frequency(Json& j, const dsp::ChainParams& p);
 // The layout the outputs' roles amount to, otherwise "custom".
 std::string layout_name(const std::vector<engine::OutputStatus>& outputs);
 
-// Creates the device from whichever provider has it and adds it to the engine with latency + trim.
-Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency);
+// Creates the device from whichever provider has it and adds it to the engine with latency + trim, and
+// with `params` when it has settings to start with.
+Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency,
+                    const dsp::ChainParams* params = nullptr);
+
+// One member of the group as profiles and the member store keep it.
+struct MemberSettings {
+  DeviceId id;
+  std::string name;
+  dsp::ChainParams params;
+  Duration trim{0};
+};
+Json member_to_json(const ServerContext& ctx, const engine::OutputStatus& o);
+// The four matrix cells of `matrix_fields()`.
+dsp::MixSettings mix_from(const Args& a);
+Result<MemberSettings> member_from_json(const Json& member);
+
+// Hot-plug (hotplug.cpp). A provider reported a device: announces it, reopens it if it is a member that
+// was lost, and lets it join if the group had it before.
+void on_device_change(ServerContext& ctx, device::DeviceChange change, const device::DeviceInfo& info);
+// Adds `id` with its remembered settings if the group had it before, automatic joining is on and it is
+// not a member. Returns whether it joined.
+bool join_known(ServerContext& ctx, const DeviceId& id);
+// Lets every known output that is present join: at start, and when automatic joining is switched on.
+void join_all_known(ServerContext& ctx);
+// The group no longer wants `id` back by itself.
+void forget_member(ServerContext& ctx, const DeviceId& id);
+// The id of a Bluetooth output is its address, alone or after a backend's prefix; nullopt for others.
+[[nodiscard]] std::optional<int> battery_of(const ServerContext& ctx, const DeviceId& id);
 
 void apply_calibration(ServerContext& ctx, const Json& report);
 // Queues a calibration of `ids` (empty: the whole group); its result is applied on the control thread.

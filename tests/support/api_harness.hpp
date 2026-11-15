@@ -55,6 +55,19 @@ class MemoryProfiles final : public api::ProfileStore {
   std::map<std::string, api::Json> profiles;
 };
 
+// The member store, in memory; `saves` counts the writes.
+class MemoryMembers final : public api::MemberStore {
+ public:
+  Result<api::Json> load() override { return stored; }
+  Status save(const api::Json& members) override {
+    stored = members;
+    ++saves;
+    return ok_status();
+  }
+  api::Json stored = api::Json::array();
+  int saves = 0;
+};
+
 class ApiHarness {
  public:
   using Configure = std::function<void(ApiHarness&, api::Services&)>;
@@ -72,6 +85,7 @@ class ApiHarness {
     if (!s.bluetooth) s.bluetooth = &bluetooth_;
     if (!s.sources) s.sources = &sources_;
     if (!s.profiles) s.profiles = &profiles_;
+    if (!s.members) s.members = &members_;
     s.on_shutdown = [this] { shutdown_requested = true; };
     if (configure) configure(*this, s);
     api::ApiServerConfig cfg;
@@ -137,6 +151,7 @@ class ApiHarness {
   backends::fake::FakeProvider& provider() { return provider_; }
   backends::fake::FakeBluetooth& bluetooth() { return bluetooth_; }
   MemoryProfiles& profiles() { return profiles_; }
+  MemoryMembers& members() { return members_; }
   api::ApiServer& server() { return *server_; }
   api::InProcessTransport& transport() { return transport_; }
   bool shutdown_requested = false;
@@ -147,6 +162,7 @@ class ApiHarness {
   backends::fake::FakeBluetooth bluetooth_;
   TestSources sources_;
   MemoryProfiles profiles_;
+  MemoryMembers members_;
   api::InProcessTransport transport_;
   std::unique_ptr<api::ApiServer> server_;
   std::shared_ptr<api::InProcessTransport::Client> client_;

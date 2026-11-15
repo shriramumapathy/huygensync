@@ -1,5 +1,5 @@
 // OutputChain: the fixed per-output processing order
-//   matrix -> crossover -> EQ -> group EQ -> gain -> limiter -> meter
+//   matrix -> crossover -> EQ -> group EQ -> gain -> fade -> limiter -> meter
 //                                    (at the timeline rate, on frames as they are pulled)
 //   -> resampler                     (drift correction and rate conversion to the device)
 //   -> dither                        (to the device's bit depth)
@@ -39,6 +39,7 @@ struct ChainConfig {
   std::size_t max_block_frames = 2048;  // largest device block render() is asked for at once
   int device_bits = 0;                  // 0: float device, no dither
   std::uint32_t dither_seed = 0x1234567U;
+  double fade_in_ms = 0.0;  // how long fade_in() takes to reach full level; 0: fade_in() does nothing
 };
 
 // Everything the control side can change while playing. Fixed size: it travels through a Mailbox.
@@ -70,6 +71,10 @@ class OutputChain {
   // Restart the resampler so the next device frame is interpolated at input index `initial_position`
   // (input index 0 is the next frame the fetcher will deliver). HUYSYNC_RT
   void reset(double initial_position) noexcept;
+  // Starts from silence and rises to the set level over fade_in_ms: an output that joins, or comes
+  // back, does not burst in. HUYSYNC_RT
+  void fade_in() noexcept;
+  [[nodiscard]] bool fading() const noexcept { return fade_.ramping(); }
   // HUYSYNC_RT
   void render(std::span<float> out, InputFetcher& in) noexcept;
 
@@ -89,6 +94,7 @@ class OutputChain {
   BiquadEq eq_;
   BiquadEq group_eq_;
   GainRamp gain_;
+  GainRamp fade_;  // 1 except during a fade-in, so it leaves the signal bit-exact
   SoftLimiter limiter_;
   Meter meter_;
   Dither dither_;

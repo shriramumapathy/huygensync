@@ -112,6 +112,8 @@ std::string_view to_string(UiScreen screen) {
       return "Tune";
     case UiScreen::kEq:
       return "EQ";
+    case UiScreen::kDevices:
+      return "Devices";
   }
   return "";
 }
@@ -128,8 +130,19 @@ double UiModel::step_gain(double gain, int steps) {
 }
 
 const std::string& UiModel::message() const {
+  // The Devices screen keeps its own: it hears the outcome of its requests, refusals included.
+  if (screen_ == UiScreen::kDevices && !devices_.message().empty()) return devices_.message();
   if (!message_.empty()) return message_;
-  return screen_ == UiScreen::kTune ? tune_.message() : screen_ == UiScreen::kEq ? eq_.message() : message_;
+  switch (screen_) {
+    case UiScreen::kTune:
+      return tune_.message();
+    case UiScreen::kEq:
+      return eq_.message();
+    case UiScreen::kDevices:
+      return devices_.message();
+    default:
+      return message_;
+  }
 }
 
 UiOutput* UiModel::current() { return selected_ < outputs_.size() ? &outputs_[selected_] : nullptr; }
@@ -138,7 +151,10 @@ void UiModel::update(const Json& t, std::int64_t now_ms) {
   tune_.update(t, now_ms);
   eq_.update(t, now_ms);
   if (t.contains("engine") && t["engine"].is_object()) engine_ = t["engine"];
-  if (t.contains("group") && t["group"].is_object()) group_ = t["group"];
+  if (t.contains("group") && t["group"].is_object()) {
+    group_ = t["group"];
+    devices_.on_group(group_);
+  }
   if (t.contains("spectrum_hz")) spectrum_hz_ = numbers(t, "spectrum_hz", 64);
   if (!master_unsent_ && !master_changed_ && now_ms >= master_hold_until_ms_)
     master_ = number(engine_, "volume", master_);
@@ -198,6 +214,10 @@ void UiModel::on_token(std::string_view token) {
     on_eq_key(token);
     return;
   }
+  if (screen_ == UiScreen::kDevices) {
+    devices_.on_key(token);
+    return;
+  }
   on_mixer_key(token);
 }
 
@@ -230,6 +250,8 @@ bool UiModel::on_global(std::string_view t) {
     show(UiScreen::kTune);
   } else if (t == "\x1bOS" || t == "\x1b[14~") {
     show(UiScreen::kEq);
+  } else if (t == "\x1b[15~") {
+    show(UiScreen::kDevices);
   } else if (t == "[") {
     adjust_master(-1);
   } else if (t == "]") {
@@ -248,6 +270,7 @@ void UiModel::show(UiScreen screen) {
   if (screen == screen_) return;
   screen_ = screen;
   message_.clear();
+  devices_.set_visible(screen == UiScreen::kDevices);
 }
 
 void UiModel::select(std::size_t output) {
@@ -287,6 +310,7 @@ std::vector<TuneRequest> UiModel::take_requests(std::int64_t now_ms) {
   immediate_.clear();
   for (auto& r : tune_.take_requests(now_ms)) out.push_back(std::move(r));
   for (auto& r : eq_.take_requests(now_ms)) out.push_back(std::move(r));
+  for (auto& r : devices_.take_requests(now_ms)) out.push_back(std::move(r));
   const bool due = now_ms - last_send_ms_ >= kSendEveryMs;
   for (auto& o : outputs_) {
     if (o.changed) o.hold_until_ms = now_ms + kHoldMs;
@@ -319,6 +343,7 @@ std::vector<TuneRequest> UiModel::take_requests(std::int64_t now_ms) {
 void UiModel::on_reply(const TuneRequest& request, const std::string& error, std::int64_t now_ms) {
   tune_.on_reply(request, error, now_ms);
   eq_.on_reply(request, error, now_ms);
+  devices_.on_reply(request, error);
   if (error.empty()) return;
   message_ = error;
   // Refused: show what the daemon really has again, from the next telemetry frame on.
@@ -328,6 +353,12 @@ void UiModel::on_reply(const TuneRequest& request, const std::string& error, std
     if (o.id == id) o.hold_until_ms = now_ms;
   }
 }
+
+void UiModel::on_result(const TuneRequest& request, const Json& result) {
+  if (request.method == "device.list") devices_.on_list(result);
+}
+
+void UiModel::on_event(const Json& event) { devices_.on_event(event); }
 
 std::vector<TuneRequest> UiModel::closing_requests() const {
   std::vector<TuneRequest> out = tune_.closing_requests();

@@ -28,6 +28,7 @@ struct WorkerConfig {
   Duration buffer_target{};
   Duration lost_timeout{};
   Duration crossfade{};
+  Duration fade_in{};  // an output that starts to play rises to its level over this long; 0: at once
   dsp::ResamplerQuality quality = dsp::ResamplerQuality::kBalanced;
   sync::DllConfig dll{};
   Frames ring_capacity{};

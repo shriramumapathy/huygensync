@@ -60,6 +60,9 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(kind->params["kind"] == "earphones");
   REQUIRE(cmd({"group", "auto-calibrate", "off"})->params["auto_calibrate"] == false);
   REQUIRE_FALSE(cmd({"group", "auto-calibrate", "maybe"}).ok());
+  REQUIRE(cmd({"group", "auto-join", "off"})->params["auto_join"] == false);
+  REQUIRE(cmd({"group", "auto-join", "on"})->method == "group.configure");
+  REQUIRE_FALSE(cmd({"group", "auto-join"}).ok());
   auto sel = cmd({"source", "select", "tone", "frequency=440", "amplitude=0.1"});
   REQUIRE(sel->params["params"]["frequency"] == 440.0);
   auto mute = cmd({"output", "mute", "x", "on"});
@@ -111,6 +114,36 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   const auto frame = ctl::render_dashboard(api::Json{{"engine", api::Json::object()}, {"group", group}});
   REQUIRE(frame.find("12.50 ms apart, OUT OF SYNC (target 10 ms; 2 of 2 playing)") != std::string::npos);
   REQUIRE(frame.find("assumed for at least one output") != std::string::npos);
+  REQUIRE(frame.find("auto-join") == std::string::npos);  // an older daemon says nothing about it
+  const auto joined =
+      ctl::render("group.configure",
+                  api::Json{{"kind", "speakers"}, {"auto_join", false}, {"sync", {{"verdict", "idle"}}}});
+  REQUIRE(joined.find("off: outputs that appear are only announced") != std::string::npos);
+  const auto devices = ctl::render("device.list", api::Json{{"outputs",
+                                                             {api::Json{{"id", "bluealsa:AA:BB:CC:DD:EE:07"},
+                                                                        {"kind", "bluetooth"},
+                                                                        {"backend", "bluealsa"},
+                                                                        {"name", "Patio"},
+                                                                        {"in_group", false},
+                                                                        {"known", true},
+                                                                        {"battery", 35}}}},
+                                                            {"bluetooth",
+                                                             {api::Json{{"address", "AA:BB:CC:DD:EE:08"},
+                                                                        {"name", "Mouse"},
+                                                                        {"paired", true},
+                                                                        {"connected", true},
+                                                                        {"rssi", -61},
+                                                                        {"audio_sink", false}}}}});
+  REQUIRE(devices.find("known    35%") != std::string::npos);
+  REQUIRE(devices.find("-61 dBm") != std::string::npos);
+  REQUIRE(devices.find("(not a speaker)") != std::string::npos);
+  const auto listed = ctl::render("group.list", api::Json{{"members",
+                                                           {api::Json{{"id", "spk0"},
+                                                                      {"state", "lost"},
+                                                                      {"xruns", 2},
+                                                                      {"battery", 12},
+                                                                      {"health", {{"rating", "poor"}}}}}}});
+  REQUIRE(listed.find("poor  12%") != std::string::npos);
   const auto added = ctl::render(
       "group.add", api::Json{{"id", "spk0"}, {"state", "priming"}, {"calibration", {{"job", 3}}}});
   REQUIRE(added.find("calibration: started as job 3") != std::string::npos);

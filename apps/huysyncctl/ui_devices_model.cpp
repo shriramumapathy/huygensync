@@ -1,0 +1,172 @@
+#include "ui_devices_model.hpp"
+
+#include "ui_model.hpp"
+
+namespace huysync::ctl {
+namespace {
+
+using api::Json;
+
+bool flag(const Json& j, const char* key, bool fallback = false) {
+  return j.contains(key) && j[key].is_boolean() ? j[key].get<bool>() : fallback;
+}
+std::optional<int> whole(const Json& j, const char* key, int lo, int hi) {
+  if (!j.contains(key) || !j[key].is_number()) return std::nullopt;
+  const double v = j[key].get<double>();
+  if (v < lo || v > hi) return std::nullopt;  // the daemon validates it; this is a display, not a trust
+  return static_cast<int>(v);
+}
+
+}  // namespace
+
+void DevicesModel::set_visible(bool visible) {
+  if (visible && !visible_) stale_ = true;
+  visible_ = visible;
+}
+
+void DevicesModel::on_list(const Json& result) {
+  if (!result.is_object()) return;
+  const std::string keep = selected_ < rows_.size() ? rows_[selected_].id : std::string();
+  std::vector<DeviceRow> next;
+  for (const auto& d : result.value("outputs", Json::array())) {
+    if (!d.is_object()) continue;
+    DeviceRow r;
+    r.id = json_text(d, "id");
+    if (r.id.empty()) continue;
+    r.name = json_text(d, "name");
+    r.type = json_text(d, "kind");
+    r.in_group = flag(d, "in_group");
+    r.known = flag(d, "known");
+    r.battery = whole(d, "battery", 0, 100);
+    next.push_back(std::move(r));
+  }
+  for (const auto& d : result.value("bluetooth", Json::array())) {
+    if (!d.is_object()) continue;
+    DeviceRow r;
+    r.kind = DeviceRow::Kind::kBluetooth;
+    r.id = json_text(d, "address");
+    if (r.id.empty()) continue;
+    r.name = json_text(d, "name");
+    r.paired = flag(d, "paired");
+    r.trusted = flag(d, "trusted");
+    r.connected = flag(d, "connected");
+    r.audio_sink = flag(d, "audio_sink", true);
+    r.battery = whole(d, "battery", 0, 100);
+    r.rssi = whole(d, "rssi", -127, 20);
+    next.push_back(std::move(r));
+  }
+  rows_ = std::move(next);
+  loaded_ = true;
+  selected_ = 0;
+  for (std::size_t i = 0; i < rows_.size(); ++i) {
+    if (rows_[i].id == keep) selected_ = i;
+  }
+}
+
+void DevicesModel::on_event(const Json& event) {
+  const std::string type = json_text(event, "type");
+  if (type == "device_changed" || type == "group_changed") {
+    stale_ = true;
+    if (type == "device_changed" && json_text(event, "change") == "added") {
+      const std::string name = json_text(event, "name", json_text(event, "id"));
+      message_ = event.value("in_group", false) ? name + " joined the group"
+                 : event.value("known", false)  ? name + " is back"
+                                                : name + " appeared: press a to add it";
+    }
+  } else if (type == "job" && event.contains("address")) {
+    // Bluetooth jobs: pair, connect, ... and the scan.
+    const std::string state = json_text(event, "state");
+    if (state == "done" || state == "failed") {
+      stale_ = true;
+      std::string what = json_text(event, "op") + " " + json_text(event, "address") + ": " + state;
+      if (const std::string why = json_text(event, "message"); !why.empty()) what += " (" + why + ")";
+      message_ = what;
+    }
+  }
+}
+
+void DevicesModel::on_group(const Json& group) { auto_join_ = flag(group, "auto_join", auto_join_); }
+
+void DevicesModel::select(std::size_t row) {
+  if (row < rows_.size()) selected_ = row;
+}
+
+void DevicesModel::on_key(std::string_view t) {
+  if (t == "k" || t == "\x1b[A" || t == "\x1bOA") {
+    if (selected_ > 0) --selected_;
+  } else if (t == "j" || t == "\x1b[B" || t == "\x1bOB") {
+    select(selected_ + 1);
+  } else if (t == "s") {
+    scanning_ = !scanning_;
+    immediate_.push_back({"device.scan", Json{{"on", scanning_}}});
+    message_ = scanning_ ? "looking for Bluetooth devices…" : "stopped looking";
+  } else if (t == "A") {
+    auto_join_ = !auto_join_;
+    immediate_.push_back({"group.configure", Json{{"auto_join", auto_join_}}});
+  } else if (t == "g") {
+    stale_ = true;
+  } else if (t == "a" || t == "\r" || t == "r" || t == "x" || t == "p" || t == "c" || t == "d" || t == "t" ||
+             t == "f") {
+    act(t);
+  }
+}
+
+void DevicesModel::bluetooth(const DeviceRow& r, const char* op) {
+  immediate_.push_back({std::string("device.") + op, Json{{"address", r.id}}});
+  message_ = std::string(op) + " " + r.id + "…";
+}
+
+void DevicesModel::act(std::string_view a) {
+  if (selected_ >= rows_.size()) return;
+  const DeviceRow& r = rows_[selected_];
+  if (r.kind == DeviceRow::Kind::kOutput) {
+    if ((a == "a" || a == "\r") && !r.in_group) {
+      immediate_.push_back({"group.add", Json{{"id", r.id}}});
+    } else if ((a == "r" || a == "x" || a == "\r") && r.in_group) {
+      immediate_.push_back({"group.remove", Json{{"id", r.id}}});
+    }
+    return;
+  }
+  if (a == "p" || (a == "\r" && !r.paired)) {
+    bluetooth(r, "pair");
+  } else if (a == "c" || (a == "\r" && !r.connected)) {
+    bluetooth(r, "connect");
+  } else if (a == "d" || (a == "\r" && r.connected)) {
+    bluetooth(r, "disconnect");
+  } else if (a == "t") {
+    bluetooth(r, "trust");
+  } else if (a == "f") {
+    bluetooth(r, "forget");
+  }
+}
+
+std::vector<TuneRequest> DevicesModel::take_requests(std::int64_t now_ms) {
+  std::vector<TuneRequest> out = std::move(immediate_);
+  immediate_.clear();
+  if (visible_ && (stale_ || now_ms - last_list_ms_ >= kRefreshMs)) {
+    out.push_back({"device.list", Json::object()});
+    stale_ = false;
+    last_list_ms_ = now_ms;
+  }
+  return out;
+}
+
+void DevicesModel::on_reply(const TuneRequest& request, const std::string& error) {
+  const bool ours = request.method.starts_with("device.") || request.method == "group.add" ||
+                    request.method == "group.remove" ||
+                    (request.method == "group.configure" && request.params.contains("auto_join"));
+  if (!ours) return;
+  if (!error.empty()) {
+    message_ = error;
+    if (request.method == "device.scan") scanning_ = false;
+    if (request.method == "group.configure") auto_join_ = !auto_join_;  // put back what the daemon has
+    return;
+  }
+  if (request.method != "device.list") stale_ = true;
+  if (request.method == "group.configure") {
+    message_ = auto_join_ ? "auto-join on: outputs the group had join again when they appear"
+                          : "auto-join off: outputs that appear are only announced";
+  }
+}
+
+}  // namespace huysync::ctl

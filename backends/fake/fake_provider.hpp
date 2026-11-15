@@ -48,6 +48,7 @@ class FakeBluetooth final : public device::BluetoothManager {
 
   // Test controls.
   void add_nearby(device::BluetoothDevice d);  // becomes visible once a scan runs
+  void add_known(device::BluetoothDevice d);  // already paired, or seen before; replaces one with its address
   void fail_next(device::BluetoothOp op, std::string message);
   std::size_t run_pending();  // completes queued jobs; returns how many ran
   // Complete every request as it is made (the simulated daemon, where nobody calls run_pending()).

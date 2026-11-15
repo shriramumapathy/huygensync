@@ -23,14 +23,28 @@ std::string pad(std::string s, std::size_t w) {
   return s + std::string(w - s.size(), ' ');
 }
 
+// "good", "fair 1 dropout", "poor, away" ...; and the battery when the output reports one.
+std::string health(const Json& m) {
+  const Json h = m.value("health", Json::object());
+  std::string s = str(h, "rating");
+  if (const auto b = m.find("battery"); b != m.end() && b->is_number()) s += "  " + b->dump() + "%";
+  return s;
+}
+
+std::string battery(const Json& d) {
+  const auto b = d.find("battery");
+  return b != d.end() && b->is_number() ? b->dump() + "%" : "";
+}
+
 std::string member_table(const Json& members) {
   std::ostringstream o;
   o << pad("ID", 22) << pad("STATE", 10) << pad("ERROR ms", 10) << pad("TRIM ppm", 10) << pad("QUEUED ms", 11)
-    << pad("LATENCY ms", 12) << pad("SOURCE", 14) << "XRUNS\n";
+    << pad("LATENCY ms", 12) << pad("SOURCE", 14) << pad("XRUNS", 7) << "HEALTH\n";
   for (const auto& m : members) {
     o << pad(str(m, "id"), 22) << pad(str(m, "state"), 10) << pad(num(m, "sync_error_ms", 2), 10)
       << pad(num(m, "trim_ppm", 0), 10) << pad(num(m, "queued_ms"), 11) << pad(num(m, "latency_ms"), 12)
-      << pad(str(m, "latency_source"), 14) << (m.contains("xruns") ? m["xruns"].dump() : "-") << "\n";
+      << pad(str(m, "latency_source"), 14) << pad(m.contains("xruns") ? m["xruns"].dump() : "-", 7)
+      << health(m) << "\n";
   }
   return o.str();
 }
@@ -63,6 +77,11 @@ std::string sync_line(const Json& group) {
   if (str(group, "kind") == "speakers")
     o << (group.value("auto_calibrate", false) ? ", measured automatically when an output joins"
                                                : ", automatic measurement off");
+  if (group.contains("auto_join")) {
+    o << "\nauto-join:      "
+      << (group.value("auto_join", false) ? "on: outputs the group had join again when they appear"
+                                          : "off: outputs that appear are only announced");
+  }
   return o.str();
 }
 
@@ -93,17 +112,27 @@ std::string render(const std::string& method, const Json& r) {
     return o.str();
   }
   if (method == "device.list") {
-    o << pad("OUTPUT", 34) << pad("KIND", 11) << pad("BACKEND", 10) << "IN GROUP\n";
+    o << pad("OUTPUT", 34) << pad("KIND", 11) << pad("BACKEND", 10) << pad("GROUP", 9) << pad("BATTERY", 9)
+      << "NAME\n";
     for (const auto& d : r.value("outputs", Json::array())) {
-      o << pad(str(d, "id"), 34) << pad(str(d, "kind"), 11) << pad(str(d, "backend"), 10)
-        << (d.value("in_group", false) ? "yes" : "") << "   " << str(d, "name") << "\n";
+      // "known": the group had it before, and it joins by itself unless automatic joining is off.
+      const std::string group = d.value("in_group", false) ? "member"
+                                : d.value("known", false)  ? "known"
+                                                           : "";
+      o << pad(str(d, "id"), 34) << pad(str(d, "kind"), 11) << pad(str(d, "backend"), 10) << pad(group, 9)
+        << pad(battery(d), 9) << str(d, "name") << "\n";
     }
     const auto bt = r.value("bluetooth", Json::array());
     if (!bt.empty()) {
-      o << "\n" << pad("BLUETOOTH", 19) << pad("PAIRED", 8) << pad("CONNECTED", 11) << "NAME\n";
+      o << "\n"
+        << pad("BLUETOOTH", 19) << pad("PAIRED", 8) << pad("CONNECTED", 11) << pad("BATTERY", 9)
+        << pad("SIGNAL", 9) << "NAME\n";
       for (const auto& d : bt) {
+        const auto rssi = d.find("rssi");
         o << pad(str(d, "address"), 19) << pad(d.value("paired", false) ? "yes" : "no", 8)
-          << pad(d.value("connected", false) ? "yes" : "no", 11) << str(d, "name") << "\n";
+          << pad(d.value("connected", false) ? "yes" : "no", 11) << pad(battery(d), 9)
+          << pad(rssi != d.end() && rssi->is_number() ? rssi->dump() + " dBm" : "", 9) << str(d, "name")
+          << (d.value("audio_sink", true) ? "" : "  (not a speaker)") << "\n";
       }
     }
     return o.str();

@@ -24,7 +24,9 @@ std::optional<RouteMode> route_mode_from_string(std::string_view s) noexcept;
 class GainRamp {
  public:
   explicit GainRamp(double rate = 48000.0, double ramp_ms = 20.0, float initial = 1.0F) noexcept;
-  void set_target(float gain) noexcept;            // HUYSYNC_RT
+  void set_target(float gain) noexcept;  // HUYSYNC_RT
+  // Sets the gain at once, with no ramp: the start of a fade, while the signal is silent anyway.
+  void jump(float gain) noexcept;                  // HUYSYNC_RT
   void process(std::span<float> stereo) noexcept;  // HUYSYNC_RT
   [[nodiscard]] float current() const noexcept { return current_; }
   [[nodiscard]] float target() const noexcept { return target_; }

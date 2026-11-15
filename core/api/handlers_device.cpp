@@ -33,7 +33,8 @@ Json bt_event(const device::BluetoothEvent& e) {
 
 }  // namespace
 
-Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency) {
+Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency,
+                    const dsp::ChainParams* params) {
   std::unique_ptr<device::OutputDevice> dev;
   for (auto* p : ctx.services.providers) {
     for (const auto& info : p->enumerate()) {
@@ -69,6 +70,7 @@ Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Durati
     if (auto s = ctx.offsets.set_latency(id, e->value); !s) return s;
   }
   engine::OutputSettings settings;
+  if (params) settings.params = *params;
   const Duration base = ctx.offsets.latency(id).value_or(ctx.default_latency);
   settings.downstream_latency =
       std::clamp(base + ctx.offsets.trim(id), Duration{0}, sync::kMaxDownstreamLatency);
@@ -91,7 +93,9 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
                    {"kind", std::string(device::to_string(d.kind))},
                    {"backend", std::string(prov->name())},
                    {"rates", rates},
-                   {"in_group", in_group.contains(d.id)}};
+                   {"in_group", in_group.contains(d.id)},
+                   {"known", ctx.remembered.contains(d.id.str())}};
+            if (const auto b = battery_of(ctx, d.id)) j["battery"] = *b;
             if (d.reported_latency) j["reported_latency_ms"] = to_ms(*d.reported_latency);
             out.push_back(std::move(j));
           }
@@ -99,11 +103,10 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
         Json bt = Json::array();
         if (ctx.services.bluetooth) {
           for (const auto& d : ctx.services.bluetooth->devices()) {
-            Json j{{"address", d.address.str()},
-                   {"name", d.name},
-                   {"paired", d.paired},
-                   {"trusted", d.trusted},
-                   {"connected", d.connected}};
+            Json j{{"address", d.address.str()}, {"name", d.name},           {"paired", d.paired},
+                   {"trusted", d.trusted},       {"connected", d.connected}, {"audio_sink", d.audio_sink}};
+            if (d.rssi) j["rssi"] = *d.rssi;
+            if (d.battery) j["battery"] = *d.battery;
             if (d.delay_report) j["delay_report_ms"] = to_ms(*d.delay_report);
             bt.push_back(std::move(j));
           }

@@ -25,6 +25,21 @@ class TomlProfileStore final : public api::ProfileStore {
   Store& store_;
 };
 
+// TomlMemberStore: the outputs the group has had, with their settings, in one file "members.toml" in a
+// Store. A corrupt file is moved aside (Store::quarantine) and the group starts with no history.
+inline constexpr int kMembersSchema = 1;
+
+class TomlMemberStore final : public api::MemberStore {
+ public:
+  static constexpr const char* kKey = "members.toml";
+  explicit TomlMemberStore(Store& store) : store_(store) {}
+  Result<api::Json> load() override;
+  Status save(const api::Json& members) override;
+
+ private:
+  Store& store_;
+};
+
 // Conversion used by the store; exposed for tests.
 Result<std::string> profile_to_toml(const api::Json& profile);
 Result<api::Json> profile_from_toml(std::string_view text);

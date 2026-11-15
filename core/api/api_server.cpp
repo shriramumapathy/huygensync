@@ -10,6 +10,8 @@
 
 namespace huysync::api {
 
+using detail::join_all_known;
+
 class ApiServer::Impl {
  public:
   Impl(engine::Engine& engine, util::Clock& clock, Services services, ApiServerConfig config)
@@ -38,9 +40,21 @@ class ApiServer::Impl {
     detail::register_ownership_commands(executor_, ctx_);
     detail::register_api_commands(executor_, ctx_);
     executor_.set_entitlements(ctx_.services.entitlements);
+    // Known outputs that are here already join before the first client sees the state.
+    ctx_.load_remembered();
+    join_all_known(ctx_);
+    for (auto* p : ctx_.services.providers) {
+      subscriptions_.push_back(p->on_change([this](device::DeviceChange c, const device::DeviceInfo& info) {
+        // Providers call from their own threads: the work is done on the executor's.
+        executor_.post([this, c, info] { detail::on_device_change(ctx_, c, info); });
+      }));
+    }
     // What exists before the first client connects is the starting point, not a change.
     ctx_.published_state = ctx_.build_state();
-    executor_.set_after_work([this] { ctx_.publish_state(); });
+    executor_.set_after_work([this] {
+      ctx_.remember_members();
+      ctx_.publish_state();
+    });
     executor_.set_tick(config.tick, [this](TimePoint now) { tick(now); });
   }
 
@@ -82,8 +96,10 @@ class ApiServer::Impl {
     if (stopped_) return;
     stopped_ = true;
     for (auto& a : adapters_) a->transport().stop();
+    subscriptions_.clear();
     jobs_.stop();
     executor_.stop();
+    ctx_.remember_members(true);
   }
 
   std::size_t run_pending() {
@@ -172,6 +188,7 @@ class ApiServer::Impl {
         broadcast(make_event("device_state",
                              Json{{"id", o.id.str()}, {"state", std::string(engine::to_string(o.state))}}));
       }
+      ctx_.health.update(o.id, now, o.xruns, o.resyncs, o.reconnects, o.state == engine::OutputState::kLost);
     }
     telemetry_.tick(now, [this](ClientId c, const Json& j) { send(c, dump(j)); });
   }
@@ -186,6 +203,7 @@ class ApiServer::Impl {
   mutable std::mutex mutex_;
   std::map<ClientId, Adapter*> clients_;
   std::map<DeviceId, engine::OutputState> last_state_;
+  std::vector<device::Subscription> subscriptions_;
   bool stopped_ = true;
 };
 

@@ -154,3 +154,38 @@ std::vector<std::string> TomlProfileStore::list() {
 }
 
 }  // namespace huysync::config
+
+namespace huysync::config {
+
+Status TomlMemberStore::save(const api::Json& members) {
+  if (!members.is_array()) return Error{ErrorCode::kInvalidArgument, "members must be an array"};
+  auto t = to_table(api::Json{{"members", members}});
+  if (!t) return t.error();
+  t->insert_or_assign("schema", kMembersSchema);
+  std::ostringstream out;
+  out << *t << "\n";
+  return store_.write(kKey, out.str());
+}
+
+Result<api::Json> TomlMemberStore::load() {
+  auto text = store_.read(kKey);
+  if (!text) {
+    if (text.error().code == ErrorCode::kNotFound) return api::Json::array();
+    return text.error();
+  }
+  toml::parse_result parsed = toml::parse(*text);
+  const auto corrupt = [this](const char* why) -> Result<api::Json> {
+    (void)store_.quarantine(kKey);
+    return Error{ErrorCode::kCorrupt, why};
+  };
+  if (!parsed) return corrupt("members.toml is not valid TOML");
+  api::Json j = from_node(parsed.table());
+  if (!j.contains("schema") || !j["schema"].is_number_integer()) return corrupt("members.toml has no schema");
+  if (j["schema"].get<int64_t>() != kMembersSchema)
+    return Error{ErrorCode::kUnsupported, "members.toml is newer than this build"};
+  if (!j.contains("members")) return api::Json::array();
+  if (!j["members"].is_array()) return corrupt("members.toml holds no list of members");
+  return j["members"];
+}
+
+}  // namespace huysync::config

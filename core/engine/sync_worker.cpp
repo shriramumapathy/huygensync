@@ -28,6 +28,13 @@ void SyncWorker::tick() {
   last_ = now;
   const ScheduleState sched = schedule_.load();
   if (!sched.started) return;
+  // The group latency moved (an output with a longer delay joined, or the slowest one left): every
+  // output is off by the same step. Left to the controllers, one just past the resync threshold jumps
+  // while one just short of it slews for seconds, and the group falls apart; so they all jump at once.
+  if (group_latency_ns_ >= 0 && sched.group_latency_ns != group_latency_ns_) {
+    for (auto& t : tracked_) t.step_pending = true;
+  }
+  group_latency_ns_ = sched.group_latency_ns;
   for (auto& t : tracked_) process(t, now, dt, sched);
 }
 
@@ -42,6 +49,7 @@ void SyncWorker::process(Tracked& t, TimePoint now, Duration dt, const ScheduleS
     t.command.trim = 0.0;
     t.last_xruns = timing.valid ? timing.xruns : 0;
     t.underrun_pending = false;
+    t.step_pending = false;  // it starts from the schedule when it opens
     status.resyncs = t.resyncs;
     ch.sync_status.store(status);
     return;
@@ -57,7 +65,15 @@ void SyncWorker::process(Tracked& t, TimePoint now, Duration dt, const ScheduleS
 
   if (!awaiting_seek) {
     std::optional<double> seek;
-    if (timing.locked) {
+    double seek_at = -1.0;
+    if (t.step_pending && mag > config_.catchup_threshold) {
+      t.controller.reset();
+      t.command.trim = 0.0;
+      seek = sync::frames_for_error(err);
+      // Where ingest is now: no output has written that far (each is behind it by the group latency
+      // less its own), so every output can still make the jump exactly there.
+      seek_at = to_schedule(sched).ingest_position(now);
+    } else if (timing.locked) {
       const auto d = t.controller.update(err, dt, t.underrun_pending);
       t.command.trim = d.trim;
       seek = d.seek_frames;
@@ -68,10 +84,12 @@ void SyncWorker::process(Tracked& t, TimePoint now, Duration dt, const ScheduleS
     }
     if (seek) {
       t.command.seek_frames = *seek;
+      t.command.seek_at = seek_at;
       ++t.command.seek_seq;
       ++t.resyncs;
     }
     t.underrun_pending = false;
+    t.step_pending = false;
   }
   ch.command.publish(t.command);
 
@@ -84,7 +102,7 @@ void SyncWorker::process(Tracked& t, TimePoint now, Duration dt, const ScheduleS
     if (!awaiting_seek && mag < kUnmuteWithin && now - t.priming_since >= kPrimingSettle) {
       ch.transition(OutputState::kPriming, OutputState::kLocked);
     }
-  } else if (state == OutputState::kLocked && mag > kDegradedAbove) {
+  } else if (state == OutputState::kLocked && mag > kDegradedAbove && !awaiting_seek) {
     ch.transition(OutputState::kLocked, OutputState::kDegraded);
   } else if (state == OutputState::kDegraded && mag < kRecoveredBelow) {
     ch.transition(OutputState::kDegraded, OutputState::kLocked);

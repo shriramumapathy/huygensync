@@ -67,7 +67,9 @@ bool send_due(UiLink& link, UiModel& model, std::int64_t now_ms, bool& sent) {
   for (const auto& req : model.take_requests(now_ms)) {
     auto r = link.call(req.method, req.params);
     if (!r) return false;
-    model.on_reply(req, refusal(*r), now_ms);
+    const std::string why = refusal(*r);
+    model.on_reply(req, why, now_ms);
+    if (why.empty() && r->contains("result")) model.on_result(req, (*r)["result"]);
     sent = true;
   }
   return true;
@@ -99,6 +101,9 @@ std::string interact(UiLink& link, const util::Clock& clock, UiModel& model) {
     if (!n && n.error().code != ErrorCode::kTimeout) return n.error().describe();
     if (n && json_text(*n, "method") == "telemetry" && n->contains("params")) {
       model.update((*n)["params"], now_ms());
+      changed = true;
+    } else if (n && json_text(*n, "method") == "event" && n->contains("params")) {
+      model.on_event((*n)["params"]);
       changed = true;
     }
     if (changed) screen.PostEvent(ftxui::Event::Custom);  // draw again

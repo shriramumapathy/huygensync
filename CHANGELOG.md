@@ -53,6 +53,15 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   matrix and crossover for you. `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
   `huysyncctl group eq|layout`, `huysyncctl presets`, and an EQ screen (F4) in `huysyncctl ui` with the
   curve drawn. Tested against simulated outputs only.
+- Hot-plug: an output the group had before joins again by itself when its device appears, with the
+  settings it had (kept in `members.toml` in the state directory); one that drops out is reopened as soon
+  as its device is reported back; unknown devices are announced as `device_changed` events. Outputs fade
+  in over 300 ms when they start to play. When a slower output joins and the group latency grows, every
+  output jumps at the same timeline position, so the group stays together. `[group] auto_join`,
+  `huysyncctl group auto-join on|off`. Health per output (good, fair, poor from the last minute) and the
+  battery of Bluetooth speakers that report it, in `group list`, `devices`, telemetry and a Devices screen
+  (F5) of `huysyncctl ui` with scan, pair, connect, disconnect, trust, forget, add and remove. Tested
+  against simulated devices only.
 - API: `state.get` returns everything that can be set, with a revision; every change, whoever made it, is
   announced as a `state` event carrying a JSON merge patch. `api.schema` returns every method's parameters
   and limits and every event type; requests are checked against those declarations before a handler runs.

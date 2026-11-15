@@ -31,6 +31,9 @@ struct SyncCommand {
   double trim = 0.0;
   double seek_frames = 0.0;
   std::uint64_t seek_seq = 0;  // a seek is applied once, when this exceeds the output's ack
+  // The timeline position at which to make the jump; negative: at once. Outputs that jump at the same
+  // position are heard to jump together, whatever their latencies; jumping at the same moment is not.
+  double seek_at = -1.0;
 };
 
 // Control -> output: a calibration probe to mix in after the DSP chain, addressed by timeline position so

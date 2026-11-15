@@ -15,6 +15,7 @@ OutputChain::OutputChain(const ChainConfig& config)
       eq_(config.timeline_rate),
       group_eq_(config.timeline_rate),
       gain_(config.timeline_rate),
+      fade_(config.timeline_rate, std::max(config.fade_in_ms, 1.0)),
       meter_(config.timeline_rate),
       dither_(config.device_bits, config.dither_seed),
       scratch_(resampler_->max_input_block() * 2) {
@@ -29,6 +30,12 @@ void OutputChain::set_params(const ChainParams& p) noexcept {
   eq_.set(p.eq_bypass ? EqSettings{} : p.eq);
   group_eq_.set(p.group_eq_bypass ? EqSettings{} : p.group_eq);
   gain_.set_target(p.silent() ? 0.0F : p.gain * p.master_gain);
+}
+
+void OutputChain::fade_in() noexcept {
+  if (config_.fade_in_ms <= 0.0) return;
+  fade_.jump(0.0F);
+  fade_.set_target(1.0F);
 }
 
 void OutputChain::set_ratio(double ratio) noexcept { resampler_->set_ratio(ratio); }
@@ -53,6 +60,7 @@ void OutputChain::render(std::span<float> out, InputFetcher& in) noexcept {
       eq_.process(block);
       group_eq_.process(block);
       gain_.process(block);
+      fade_.process(block);
       meter_.process(block, limiter_.process(block));
     }
     const auto r = resampler_->process(block, out.subspan(done * 2));

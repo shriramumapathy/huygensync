@@ -10,9 +10,16 @@ huysyncctl \- control the HuygenSync daemon
 Engine status.
 .TP
 .B devices
-Outputs and Bluetooth devices.
+Outputs and Bluetooth devices: which outputs are in the group or known (the group had them before and they
+join again by themselves), battery levels and Bluetooth signal.
 .TP
 .BI "group add " id " [" latency_ms "]" ", group remove " id ", group list, group volume " gain
+\fBgroup list\fR shows each member's health (good, fair or poor, from the last minute) and battery.
+\fBgroup remove\fR also forgets the output: it no longer joins by itself.
+.TP
+.B group auto\-join on|off
+On (the default), an output the group had before joins again with its settings when its device appears.
+Off, devices that appear are only announced.
 .TP
 .BI "profile save " name ", profile load " name ", profile list"
 .TP
@@ -56,8 +63,10 @@ Live dashboard.
 .TP
 .B ui
 The full-screen interface: Dashboard (the group, each output's sync error, levels, spectrum), Mixer (volume,
-balance, matrix, polarity, mute and solo of each output, with meters) and Tune (as \fBtune\fR below).
-Tab or F1 to F3 change the screen, up and down select an output, left and right change the focused value
+balance, matrix, polarity, mute and solo of each output, with meters), Tune (as \fBtune\fR below), EQ and
+Devices (outputs and Bluetooth devices: a adds the selected output to the group, r removes it, s scans,
+p c d t f pair, connect, disconnect, trust or forget, A switches auto-join).
+Tab or F1 to F5 change the screen, up and down select an output, left and right change the focused value
 (Shift, or H and L, five steps), v b x choose volume, balance or a matrix cell, m mutes, s solos, i flips
 the polarity, r goes through the routes, 0 resets the focused value, [ and ] change the group's volume, q
 leaves. The mouse works too: click a tab, an output or a control, turn the wheel over it. Solos set here end

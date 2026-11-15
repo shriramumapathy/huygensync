@@ -7,28 +7,12 @@
 namespace huysync::api::detail {
 namespace {
 
-dsp::MixSettings mix_from(const Args& a) {
-  dsp::MixSettings m;
-  m.ll = static_cast<float>(a.num("ll"));
-  m.lr = static_cast<float>(a.num("lr"));
-  m.rl = static_cast<float>(a.num("rl"));
-  m.rr = static_cast<float>(a.num("rr"));
-  return m;
-}
-
 Json profile_from_engine(ServerContext& ctx, const std::string& name) {
   Json members = Json::array();
   float volume = 1.0F;
   for (const auto& o : ctx.engine.outputs()) {
     volume = o.params.master_gain;
-    Json m{{"id", o.id.str()},
-           {"gain", o.params.gain},
-           {"muted", o.params.muted},
-           {"trim_ms", to_ms(ctx.offsets.trim(o.id))},
-           {"eq", eq_to_json(o.params.eq)},
-           {"crossover", crossover_to_json(o.params.crossover)}};
-    add_mix(m, o.params.mix);  // solo and the equaliser bypass are for the moment and are not saved
-    members.push_back(std::move(m));
+    members.push_back(member_to_json(ctx, o));
   }
   return Json{{"name", name},
               {"members", members},
@@ -50,68 +34,27 @@ Result<Json> apply_profile(ServerContext& ctx, const Json& prof) {
   auto group_eq = eq_from_json(group_bands.value_or(Json::array()));
   if (!group_eq)
     return Error{ErrorCode::kCorrupt, "profile group EQ is invalid: " + group_eq.error().message};
-  struct Member {
-    DeviceId id;
-    dsp::ChainParams params;
-    Duration trim;
-  };
-  std::vector<Member> list;
+  std::vector<MemberSettings> list;
   for (const auto& m : *members) {
-    ParamReader mr(m);
-    const auto id = mr.device_id();
-    const auto gain = mr.number("gain", 0.0, Gain::kMaxLinear);
-    const auto muted = mr.boolean("muted");
-    // Profiles saved before the matrix existed have only the route.
-    const auto route = mr.choice("route", {"stereo", "left", "right", "mono", "custom"});
-    const auto matrix = mr.object("matrix", false);
-    const auto balance = mr.number("balance", -1.0, 1.0, false);
-    const auto inverted = mr.boolean("inverted", false);
-    const auto trim = mr.number("trim_ms", -to_ms(sync::kMaxTrim), to_ms(sync::kMaxTrim));
-    const auto eq = mr.array("eq", dsp::kMaxEqBands);
-    const auto crossover = mr.object("crossover", false);
-    if (auto s = mr.finish(); !s)
-      return Error{ErrorCode::kCorrupt, "profile member is invalid: " + s.error().message};
-    auto eqs = eq_from_json(*eq);
-    if (!eqs) return Error{ErrorCode::kCorrupt, "profile EQ is invalid: " + eqs.error().message};
-    dsp::ChainParams p;
-    p.gain = static_cast<float>(*gain);
-    p.muted = *muted;
-    if (matrix) {
-      const auto coeffs = check(matrix_fields(), *matrix);
-      if (!coeffs) return Error{ErrorCode::kCorrupt, "profile matrix is invalid: " + coeffs.error().message};
-      p.mix = mix_from(*coeffs);
-    } else if (const auto preset = dsp::route_mode_from_string(*route)) {
-      p.mix = dsp::mix_preset(*preset);
-    } else {
-      return Error{ErrorCode::kCorrupt, "profile member has a custom route and no matrix"};
-    }
-    p.mix.balance = static_cast<float>(balance.value_or(0.0));
-    p.mix.inverted = inverted.value_or(false);
-    p.eq = *eqs;
-    if (crossover) {
-      const auto fields = check(crossover_fields(), *crossover);
-      if (!fields)
-        return Error{ErrorCode::kCorrupt, "profile crossover is invalid: " + fields.error().message};
-      p.crossover = crossover_from(*fields, {});
-      if (auto s = dsp::validate(p.crossover); !s)
-        return Error{ErrorCode::kCorrupt, "profile crossover is invalid: " + s.error().message};
-    }
-    list.push_back(Member{*id, p, from_ms(*trim)});
+    auto parsed = member_from_json(m);
+    if (!parsed) return Error{ErrorCode::kCorrupt, "profile " + parsed.error().message};
+    list.push_back(std::move(*parsed));
   }
   // Replace the group.
   for (const auto& o : ctx.engine.outputs()) (void)ctx.engine.remove_output(o.id);
   if (*mode != "custom") (void)ctx.engine.set_latency_mode(*sync::latency_mode_from_string(*mode));
   (void)ctx.engine.set_master_gain(static_cast<float>(*volume));
   (void)ctx.engine.set_group_eq({*group_eq, false});
+  // The profile says who belongs to the group: a member that is not here now joins when it appears.
+  ctx.remembered.clear();
   Json missing = Json::array();
-  for (const auto& m : list) {
+  for (std::size_t i = 0; i < list.size(); ++i) {
+    const auto& m = list[i];
+    ctx.remembered[m.id.str()] = (*members)[i];
     (void)ctx.offsets.set_trim(m.id, m.trim);
-    if (auto s = add_to_group(ctx, m.id, std::nullopt); !s) {
-      missing.push_back(m.id.str());
-      continue;
-    }
-    (void)ctx.engine.set_params(m.id, m.params);
+    if (auto s = add_to_group(ctx, m.id, std::nullopt, &m.params); !s) missing.push_back(m.id.str());
   }
+  ctx.remembered_dirty = true;
   return Json{{"loaded", *name}, {"missing", missing}};
 }
 

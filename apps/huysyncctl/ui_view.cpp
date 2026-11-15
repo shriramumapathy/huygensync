@@ -65,7 +65,7 @@ Element sync_summary(const UiModel& m, const Palette& p) {
   const std::string verdict = json_text(sync, "verdict", "idle");
   if (verdict == "idle") return hbox({text("● ") | color(p.dim), label("idle", p)});
   const Color c = verdict == "in_sync" ? p.good : verdict == "acceptable" ? p.warn : p.bad;
-  return hbox({text("● ") | color(c), text(fixed(json_number(sync, "skew_ms"), 2) + " ms apart")});
+  return hbox({text("● ") | color(c), text(fixed(json_number(sync, "skew_ms"), 2) + " ms")});
 }
 
 Element top_bar(const UiModel& m, const Palette& p, UiHits& hits) {
@@ -79,9 +79,10 @@ Element top_bar(const UiModel& m, const Palette& p, UiHits& hits) {
   }
   row.push_back(filler());
   row.push_back(sync_summary(m, p));
-  row.push_back(label("  vol ", p));
-  row.push_back(slider(volume_fraction(m.master_gain()), 10, p.accent, p) | reflect(hits.master));
-  row.push_back(right(volume_text(m.master_gain()), 10));
+  // Five tabs, the sync figure and the volume fit 80 columns.
+  row.push_back(label(" vol ", p));
+  row.push_back(slider(volume_fraction(m.master_gain()), 8, p.accent, p) | reflect(hits.master));
+  row.push_back(right(volume_text(m.master_gain()), 8));
   row.push_back(text(" "));
   return hbox(std::move(row));
 }
@@ -119,6 +120,20 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"j k", "output"},
                  {"q", "quit"}},
                 p);
+  } else if (m.screen() == UiScreen::kDevices) {
+    help = keys({{"↑↓", "device"},
+                 {"a", "add"},
+                 {"r", "remove"},
+                 {"s", "scan"},
+                 {"p", "pair"},
+                 {"c", "connect"},
+                 {"d", "disconnect"},
+                 {"t", "trust"},
+                 {"f", "forget"},
+                 {"A", "auto-join"},
+                 {"g", "refresh"},
+                 {"q", "quit"}},
+                p);
   } else if (m.screen() == UiScreen::kMixer) {
     help = keys({{"←→", "adjust"},
                  {"⇧←→", "×5"},
@@ -139,7 +154,7 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"m", "mute"},
                  {"s", "solo"},
                  {"[ ]", "volume"},
-                 {"Tab F1-F4", "screen"},
+                 {"Tab F1-F5", "screen"},
                  {"q", "quit"}},
                 p);
   }
@@ -186,13 +201,15 @@ ftxui::Element render_ui(const UiModel& m, const Palette& p, UiHits& hits) {
   hits.master = empty;
   hits.outputs.assign(m.outputs().size(), empty);
   hits.bands.clear();
-  Element body = m.screen() == UiScreen::kMixer  ? view::mixer_screen(m, p, hits)
-                 : m.screen() == UiScreen::kTune ? view::tune_screen(m, p, hits)
-                 : m.screen() == UiScreen::kEq   ? view::eq_screen(m, p, hits)
-                                                 : view::dashboard_screen(m, p, hits);
-  if (m.outputs().empty()) {
-    body = vbox({text(""),
-                 text("  no outputs in the group: add some with 'huysyncctl group add ID'") | color(p.warn)});
+  hits.devices.clear();
+  Element body = m.screen() == UiScreen::kMixer     ? view::mixer_screen(m, p, hits)
+                 : m.screen() == UiScreen::kTune    ? view::tune_screen(m, p, hits)
+                 : m.screen() == UiScreen::kEq      ? view::eq_screen(m, p, hits)
+                 : m.screen() == UiScreen::kDevices ? view::devices_screen(m, p, hits)
+                                                    : view::dashboard_screen(m, p, hits);
+  if (m.outputs().empty() && m.screen() != UiScreen::kDevices) {
+    body = vbox(
+        {text(""), text("  no outputs in the group: add some on the Devices screen (F5)") | color(p.warn)});
   }
   return vbox(
       {view::top_bar(m, p, hits), separator() | color(p.faint), std::move(body) | flex, view::footer(m, p)});
@@ -212,6 +229,8 @@ bool on_mouse(UiModel& m, const UiHits& h, const ftxui::Mouse& mouse) {
     m.select_band(static_cast<std::size_t>(band));
   } else if (const int output = view::index_under(h.outputs, mouse); output >= 0) {
     m.select(static_cast<std::size_t>(output));
+  } else if (const int row = view::index_under(h.devices, mouse); row >= 0) {
+    m.select_device(static_cast<std::size_t>(row));
   } else {
     return false;
   }

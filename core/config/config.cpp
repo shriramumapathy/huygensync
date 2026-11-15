@@ -141,13 +141,16 @@ Result<Config> parse_config(std::string_view text) {
       c.controller_ki = ki->value_or(c.controller_ki);
     }
     if (const auto* g = root.get_as<toml::table>("group")) {
-      if (auto s = only_keys(*g, {"kind", "auto_calibrate"}, "[group]"); !s) return s.error();
+      if (auto s = only_keys(*g, {"kind", "auto_calibrate", "auto_join"}, "[group]"); !s) return s.error();
       auto kind = get<std::string>(*g, "kind", "[group]");
       if (!kind) return kind.error();
       c.group_kind = kind->value_or(c.group_kind);
       auto ac = get<bool>(*g, "auto_calibrate", "[group]");
       if (!ac) return ac.error();
       c.auto_calibrate = ac->value_or(c.auto_calibrate);
+      auto aj = get<bool>(*g, "auto_join", "[group]");
+      if (!aj) return aj.error();
+      c.auto_join = aj->value_or(c.auto_join);
     }
   } else {
     return Error{ErrorCode::kUnsupported, "config schema " + std::to_string(v) + " is newer than this build"};
@@ -166,7 +169,9 @@ std::string serialize_config(const Config& c) {
                                        {"http", c.http_enabled},
                                        {"http_port", static_cast<int64_t>(c.http_port)}}},
                    {"controller", toml::table{{"kp", c.controller_kp}, {"ki", c.controller_ki}}},
-                   {"group", toml::table{{"kind", c.group_kind}, {"auto_calibrate", c.auto_calibrate}}}};
+                   {"group", toml::table{{"kind", c.group_kind},
+                                         {"auto_calibrate", c.auto_calibrate},
+                                         {"auto_join", c.auto_join}}}};
   std::ostringstream out;
   out << "# HuygenSync configuration\n" << root << "\n";
   return out.str();

@@ -105,6 +105,16 @@ void FakeBluetooth::add_nearby(device::BluetoothDevice d) {
   nearby_.push_back(std::move(d));
 }
 
+void FakeBluetooth::add_known(device::BluetoothDevice d) {
+  std::vector<std::function<void()>> cbs;
+  {
+    const std::lock_guard lock(mutex_);
+    known_[d.address] = std::move(d);
+    for (const auto& [k, cb] : callbacks_) cbs.push_back(cb);
+  }
+  for (const auto& cb : cbs) cb();
+}
+
 void FakeBluetooth::fail_next(device::BluetoothOp op, std::string message) {
   const std::lock_guard lock(mutex_);
   failures_[op] = std::move(message);

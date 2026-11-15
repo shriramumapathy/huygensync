@@ -21,6 +21,7 @@ TEST_CASE("config round-trips through TOML", "[config]") {
   c.controller_kp = 0.8;
   c.group_kind = "earphones";
   c.auto_calibrate = false;
+  c.auto_join = false;
   const auto text = serialize_config(c);
   const auto back = parse_config(text);
   REQUIRE(back.ok());
@@ -58,6 +59,12 @@ TEST_CASE("corrupt, truncated and invalid configs are rejected with a clear erro
   REQUIRE(old.ok());
   REQUIRE(old->group_kind == "speakers");
   REQUIRE(old->auto_calibrate);
+  REQUIRE(old->auto_join);
+  // ... and so does one written before auto_join existed.
+  const auto p3 = parse_config("schema = 2\n[group]\nkind = \"earphones\"\nauto_calibrate = false\n");
+  REQUIRE(p3.ok());
+  REQUIRE(p3->auto_join);
+  REQUIRE(parse_config("schema = 2\n[group]\nauto_join = 1\n").error().code == ErrorCode::kCorrupt);
 }
 
 TEST_CASE("config service never overwrites a corrupt file and saves atomically", "[config]") {

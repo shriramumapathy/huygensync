@@ -41,6 +41,8 @@ void register_group_commands(CommandExecutor& ex, ServerContext& ctx) {
                      [&ctx](const Args& a, const CallContext&) -> Result<Json> {
                        const DeviceId id = a.id();
                        if (auto s = ctx.engine.remove_output(id); !s) return s.error();
+                       // Taken out on purpose: it does not come back by itself.
+                       forget_member(ctx, id);
                        ctx.broadcast(make_event("group_changed", Json{{"removed", id.str()}}));
                        return Json{{"removed", id.str()}};
                      });
@@ -48,19 +50,23 @@ void register_group_commands(CommandExecutor& ex, ServerContext& ctx) {
   // What the group is made of, and whether joining it starts a measurement. Saved when there is a config
   // service; otherwise it lasts until the daemon stops.
   ex.register_method({"group.configure",
-                      "What the group is made of, and whether joining it starts a measurement.",
+                      "What the group is made of, whether joining it starts a measurement, and whether "
+                      "outputs it had before join again by themselves.",
                       {param::choice("kind", {"speakers", "earphones"}).optional(),
-                       param::boolean("auto_calibrate").optional()}},
+                       param::boolean("auto_calibrate").optional(), param::boolean("auto_join").optional()}},
                      [&ctx](const Args& a, const CallContext&) -> Result<Json> {
                        Json group = Json::object();
                        if (const auto kind = a.opt_str("kind")) group["kind"] = *kind;
                        if (const auto calibrate = a.opt_flag("auto_calibrate"))
                          group["auto_calibrate"] = *calibrate;
+                       if (const auto join = a.opt_flag("auto_join")) group["auto_join"] = *join;
                        if (ctx.services.config && !group.empty()) {
                          auto saved = ctx.services.config->set(Json{{"group", group}});
                          if (!saved) return saved.error();
                        }
+                       const bool was_joining = ctx.auto_join;
                        ctx.adopt_group_config(group);
+                       if (ctx.auto_join && !was_joining) join_all_known(ctx);
                        if (!group.empty())
                          ctx.broadcast(make_event("group_changed", Json{{"configured", group}}));
                        return ctx.group_summary();

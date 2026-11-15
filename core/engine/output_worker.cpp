@@ -36,6 +36,7 @@ Status OutputWorker::open() {
     cc.device_rate = format_.rate.as_double();
     cc.quality = config_.quality;
     cc.device_bits = timeline::bit_depth(format_.sample);
+    cc.fade_in_ms = to_ms(config_.fade_in);
     cc.max_block_frames = static_cast<std::size_t>(std::max<std::int64_t>(format_.buffer_size.count(), 1));
     chain_ = std::make_unique<dsp::OutputChain>(cc);
     out_.assign(cc.max_block_frames * 2, 0.0F);
@@ -196,24 +197,40 @@ bool OutputWorker::step(Duration wait_timeout) {
     dsp::ChainParams p = channel_->params.current();
     p.muted = p.muted || !playing;
     chain_->set_params(p);
+    if (playing && !playing_) chain_->fade_in();  // joined, or back after a drop-out
     playing_ = playing;
   }
   channel_->command.fetch();
   const SyncCommand& cmd = channel_->command.current();
-  if (cmd.seek_seq > seek_ack_) {
-    apply_seek(cmd.seek_frames);
-    seek_ack_ = cmd.seek_seq;
-  }
   const double ratio = dll_->seconds_per_frame() * kInternalRate.as_double() * (1.0 + cmd.trim);
+  const std::int64_t want = frames_wanted(snap);
+  // A seek addressed to a position is made inside the block that reaches it, after `split` frames.
+  std::int64_t split = -1;
+  if (cmd.seek_seq > seek_ack_) {
+    const double p = next_timeline_position();
+    if (cmd.seek_at < 0.0 || p >= cmd.seek_at) {
+      apply_seek(cmd.seek_frames);
+      seek_ack_ = cmd.seek_seq;
+    } else if (want > 0 && p + static_cast<double>(want) * ratio > cmd.seek_at) {
+      split = std::clamp<std::int64_t>(static_cast<std::int64_t>((cmd.seek_at - p) / ratio), 0, want);
+    }
+  }
   chain_->set_ratio(ratio);
   if (channel_->probe.fetch()) probe_ = channel_->probe.current();
 
-  const std::int64_t want = frames_wanted(snap);
   std::int64_t accepted = 0;
   if (want > 0) {
     std::span<float> block{out_.data(), static_cast<std::size_t>(want) * 2};
     const double p0 = next_timeline_position();
-    chain_->render(block, fetcher_);
+    if (split >= 0) {
+      const auto at = static_cast<std::size_t>(split) * 2;
+      chain_->render(block.first(at), fetcher_);
+      apply_seek(cmd.seek_frames);
+      seek_ack_ = cmd.seek_seq;
+      chain_->render(block.subspan(at), fetcher_);
+    } else {
+      chain_->render(block, fetcher_);
+    }
     channel_->meter.store(chain_->meter().reading());
     chain_->meter().scope(scope_);
     channel_->scope.store(scope_);

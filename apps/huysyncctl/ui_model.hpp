@@ -3,7 +3,8 @@
 // and ui_app.hpp connects the two to a terminal and the daemon.
 // Screens: Dashboard (what the group is doing), Mixer (volume, balance, matrix, polarity, mute, solo, with
 // meters and a spectrum), Tune (the lag of each output, by ear: the model of 'huysyncctl tune'), EQ (the
-// equaliser and crossover of each output and the group's equaliser: ui_eq_model.hpp).
+// equaliser and crossover of each output and the group's equaliser: ui_eq_model.hpp), Devices (outputs and
+// Bluetooth devices: add, remove, scan, pair, connect; ui_devices_model.hpp).
 // Thread-safety: none; one thread. Not real-time safe.
 #pragma once
 
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "tune.hpp"
+#include "ui_devices_model.hpp"
 #include "ui_eq_model.hpp"
 
 namespace huysync::ctl {
@@ -24,8 +26,8 @@ double json_number(const api::Json& j, const char* key, double fallback = 0.0);
 std::string json_text(const api::Json& j, const char* key, std::string fallback = {});
 api::Json json_object(const api::Json& j, const char* key);
 
-enum class UiScreen { kDashboard, kMixer, kTune, kEq };
-inline constexpr std::size_t kUiScreens = 4;
+enum class UiScreen { kDashboard, kMixer, kTune, kEq, kDevices };
+inline constexpr std::size_t kUiScreens = 5;
 std::string_view to_string(UiScreen screen);
 
 // What the left and right keys change on the Mixer screen.
@@ -98,6 +100,10 @@ class UiModel {
   std::vector<TuneRequest> take_requests(std::int64_t now_ms);
   // The daemon's answer to a request from take_requests: `error` is empty when it was accepted.
   void on_reply(const TuneRequest& request, const std::string& error, std::int64_t now_ms);
+  // The result of an accepted request, for the screens that read one (Devices reads device.list).
+  void on_result(const TuneRequest& request, const api::Json& result);
+  // The params of an 'event' notification from the daemon.
+  void on_event(const api::Json& event);
   // What puts back the aids of this interface when it closes: solos set here, and what Tune put in place.
   [[nodiscard]] std::vector<TuneRequest> closing_requests() const;
 
@@ -113,6 +119,8 @@ class UiModel {
   [[nodiscard]] const std::vector<double>& spectrum_hz() const { return spectrum_hz_; }
   [[nodiscard]] const TuneModel& tune() const { return tune_; }
   [[nodiscard]] const EqModel& eq() const { return eq_; }
+  [[nodiscard]] const DevicesModel& devices() const { return devices_; }
+  void select_device(std::size_t row) { devices_.select(row); }
 
   // A linear gain as decibels, never below kSilentDb.
   static double gain_to_db(double gain);
@@ -149,6 +157,7 @@ class UiModel {
   std::vector<double> spectrum_hz_;
   TuneModel tune_;
   EqModel eq_;
+  DevicesModel devices_;
 };
 
 }  // namespace huysync::ctl

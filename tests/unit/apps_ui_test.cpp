@@ -143,8 +143,12 @@ TEST_CASE("ui_02_keys_switch_screens_and_quit_and_junk_is_dropped", "[apps][ui]"
   m.on_input("\t");
   REQUIRE(m.screen() == UiScreen::kEq);
   m.on_input("\t");
+  REQUIRE(m.screen() == UiScreen::kDevices);
+  m.on_input("\t");
   REQUIRE(m.screen() == UiScreen::kDashboard);
   m.on_input("\x1b[Z");  // Shift-Tab
+  REQUIRE(m.screen() == UiScreen::kDevices);
+  m.on_input("\x1b[Z");
   REQUIRE(m.screen() == UiScreen::kEq);
   m.on_input("\x1b[Z");
   REQUIRE(m.screen() == UiScreen::kTune);
@@ -153,6 +157,8 @@ TEST_CASE("ui_02_keys_switch_screens_and_quit_and_junk_is_dropped", "[apps][ui]"
   m.on_input("\x1b[13~");
   m.on_input("\x1b[14~");  // F4 as other terminals send it
   REQUIRE(m.screen() == UiScreen::kEq);
+  m.on_input("\x1b[15~");  // F5
+  REQUIRE(m.screen() == UiScreen::kDevices);
   m.on_input("\x1bOQ");  // F2
   REQUIRE(m.screen() == UiScreen::kMixer);
   m.on_input("\x1b[11~");  // F1 as other terminals send it
@@ -537,8 +543,8 @@ TEST_CASE("ui_17_any_terminal_size_and_any_device_name_can_be_drawn", "[apps][ui
       for (const auto& row : d.rows) REQUIRE(row.find('\x1b') == std::string::npos);
     }
     draw(m, 80, 24, d);
-    REQUIRE(d.has("quit"));                          // the keys stay on the screen when the rest does not fit
-    REQUIRE(d.has(" Dashboard  Mixer  Tune  EQ "));  // 80 columns are enough for whole words
+    REQUIRE(d.has("quit"));  // the keys stay on the screen when the rest does not fit
+    REQUIRE(d.has(" Dashboard  Mixer  Tune  EQ  Devices "));  // 80 columns are enough for whole words
     REQUIRE(d.has("Büds ♪"));
     REQUIRE(d.has("Evil?[2J?name"));
   }
@@ -889,4 +895,175 @@ TEST_CASE("ui_27_the_eq_screen_shows_the_bands_and_the_pointer_selects_and_adjus
   draw(m, 110, 34, d);
   REQUIRE(d.has("BYPASSED"));
   REQUIRE(d.has("bypassed"));
+}
+
+namespace {
+
+Json device_list() {
+  return Json{{"outputs", Json::array({Json{{"id", "bluealsa:AA:BB:CC:DD:EE:01"},
+                                            {"name", "Kitchen"},
+                                            {"kind", "bluetooth"},
+                                            {"in_group", true},
+                                            {"known", true},
+                                            {"battery", 80}},
+                                       Json{{"id", "alsa:hw:0,3"},
+                                            {"name", "HDMI \x1b[2J"},
+                                            {"kind", "hdmi"},
+                                            {"in_group", false},
+                                            {"known", false}}})},
+              {"bluetooth", Json::array({Json{{"address", "AA:BB:CC:DD:EE:01"},
+                                              {"name", "Kitchen"},
+                                              {"paired", true},
+                                              {"trusted", true},
+                                              {"connected", true},
+                                              {"audio_sink", true},
+                                              {"battery", 12},
+                                              {"rssi", -55}},
+                                         Json{{"address", "AA:BB:CC:DD:EE:09"},
+                                              {"name", "New speaker"},
+                                              {"paired", false},
+                                              {"connected", false},
+                                              {"battery", 400}}})}};  // out of range: not shown
+}
+
+// Runs the requests the model has due and answers device.list with `list`.
+std::vector<ctl::TuneRequest> serve(UiModel& m, std::int64_t now_ms, const Json& list) {
+  auto reqs = m.take_requests(now_ms);
+  for (const auto& r : reqs) {
+    m.on_reply(r, "", now_ms);
+    if (r.method == "device.list") m.on_result(r, list);
+  }
+  return reqs;
+}
+
+bool asks(const std::vector<ctl::TuneRequest>& reqs, const std::string& method) {
+  return std::any_of(reqs.begin(), reqs.end(), [&](const auto& r) { return r.method == method; });
+}
+
+}  // namespace
+
+TEST_CASE("ui_devices_the_list_is_asked_for_when_the_screen_opens_and_when_devices_change",
+          "[apps][ui][devices]") {
+  UiModel m = two_outputs();
+  REQUIRE_FALSE(asks(serve(m, 0, device_list()), "device.list"));  // not while another screen is shown
+  m.on_input("\x1b[15~");
+  REQUIRE(asks(serve(m, 10, device_list()), "device.list"));
+  REQUIRE(m.devices().rows().size() == 4);
+  REQUIRE_FALSE(asks(serve(m, 500, device_list()), "device.list"));
+  REQUIRE(asks(serve(m, 10 + ctl::DevicesModel::kRefreshMs, device_list()), "device.list"));
+  m.on_event(Json{{"type", "device_changed"},
+                  {"change", "added"},
+                  {"id", "alsa:hw:1,0"},
+                  {"name", "USB DAC"},
+                  {"known", false},
+                  {"in_group", false}});
+  REQUIRE(m.message() == "USB DAC appeared: press a to add it");
+  REQUIRE(asks(serve(m, 3100, device_list()), "device.list"));
+  m.on_event(Json{{"type", "job"},
+                  {"op", "pair"},
+                  {"address", "AA:BB:CC:DD:EE:09"},
+                  {"state", "failed"},
+                  {"message", "no answer"}});
+  REQUIRE(m.message() == "pair AA:BB:CC:DD:EE:09: failed (no answer)");
+  REQUIRE(asks(serve(m, 3200, device_list()), "device.list"));
+}
+
+TEST_CASE("ui_devices_keys_add_remove_and_drive_bluetooth", "[apps][ui][devices]") {
+  UiModel m = two_outputs();
+  m.on_input("\x1b[15~");
+  serve(m, 0, device_list());
+  const auto& rows = m.devices().rows();
+  REQUIRE(rows[0].kind == ctl::DeviceRow::Kind::kOutput);
+  REQUIRE(rows[2].kind == ctl::DeviceRow::Kind::kBluetooth);
+  REQUIRE(rows[2].battery == 12);
+  REQUIRE(rows[2].rssi == -55);
+  REQUIRE_FALSE(rows[3].battery.has_value());
+
+  // Row 0 is in the group: a removes nothing, r removes it.
+  m.on_input("a");
+  REQUIRE(m.take_requests(100).empty());
+  m.on_input("r");
+  auto reqs = m.take_requests(200);
+  REQUIRE(reqs.size() == 1);
+  REQUIRE(reqs[0].method == "group.remove");
+  REQUIRE(reqs[0].params["id"] == "bluealsa:AA:BB:CC:DD:EE:01");
+  // Row 1 is not: Enter adds it.
+  m.on_input("j");
+  m.on_input("\r");
+  reqs = m.take_requests(300);
+  REQUIRE(reqs[0].method == "group.add");
+  REQUIRE(reqs[0].params["id"] == "alsa:hw:0,3");
+  // Bluetooth rows: Enter does the next sensible thing; letters do what they say.
+  m.on_input("jj");
+  REQUIRE(m.devices().selected() == 3);
+  m.on_input("\r");
+  reqs = m.take_requests(400);
+  REQUIRE(reqs[0].method == "device.pair");
+  REQUIRE(reqs[0].params["address"] == "AA:BB:CC:DD:EE:09");
+  m.on_input("k");
+  m.on_input("\r");
+  REQUIRE(m.take_requests(500)[0].method == "device.disconnect");  // connected already
+  for (const auto& [key, method] : {std::pair{"c", "device.connect"}, std::pair{"t", "device.trust"},
+                                    std::pair{"f", "device.forget"}, std::pair{"d", "device.disconnect"}}) {
+    m.on_input(key);
+    REQUIRE(m.take_requests(600)[0].method == method);
+  }
+  m.on_input("j");
+  m.on_input("j");  // past the end: stays on the last row
+  REQUIRE(m.devices().selected() == 3);
+  m.on_input("\x1b[A");
+  REQUIRE(m.devices().selected() == 2);
+}
+
+TEST_CASE("ui_devices_scan_and_auto_join_toggle_and_put_back_a_refusal", "[apps][ui][devices]") {
+  UiModel m = two_outputs();
+  m.on_input("\x1b[15~");
+  serve(m, 0, device_list());
+  m.on_input("s");
+  auto reqs = m.take_requests(100);
+  REQUIRE(reqs[0].method == "device.scan");
+  REQUIRE(reqs[0].params["on"] == true);
+  REQUIRE(m.devices().scanning());
+  m.on_reply(reqs[0], "Bluetooth is not available", 100);
+  REQUIRE_FALSE(m.devices().scanning());
+  REQUIRE(m.message() == "Bluetooth is not available");
+  REQUIRE(m.devices().auto_join());
+  m.on_input("A");
+  reqs = m.take_requests(200);
+  REQUIRE(reqs[0].method == "group.configure");
+  REQUIRE(reqs[0].params["auto_join"] == false);
+  m.on_reply(reqs[0], "", 200);
+  REQUIRE_FALSE(m.devices().auto_join());
+  REQUIRE(m.message().starts_with("auto-join off"));
+  // Telemetry has the last word.
+  Json f = frame(Json::array({device("bt:A", "Rockerz")}));
+  f["group"]["auto_join"] = true;
+  m.update(f, 300);
+  REQUIRE(m.devices().auto_join());
+}
+
+TEST_CASE("ui_devices_screen_draws_rows_battery_and_hostile_names", "[apps][ui][view][devices]") {
+  UiModel m = two_outputs();
+  m.on_input("\x1b[15~");
+  Drawn d;
+  draw(m, 120, 30, d);
+  REQUIRE(d.has("asking the daemon"));
+  serve(m, 0, device_list());
+  for (const auto& [cols, rows] : {std::pair{1, 1}, std::pair{40, 10}, std::pair{200, 60}}) {
+    draw(m, cols, rows, d);
+    for (const auto& row : d.rows) REQUIRE(row.find('\x1b') == std::string::npos);
+  }
+  draw(m, 140, 30, d);
+  REQUIRE(d.has("Kitchen"));
+  REQUIRE(d.has("in group"));
+  REQUIRE(d.has("▮ 80%"));
+  REQUIRE(d.has("▮ 12%"));
+  REQUIRE(d.has("-55 dBm"));
+  REQUIRE(d.has("HDMI ?[2J"));
+  REQUIRE(d.has("auto-join on"));
+  REQUIRE(d.has("scan"));
+  REQUIRE(d.hits.devices.size() == 4);
+  // A click on a row selects it.
+  REQUIRE(ctl::on_mouse(m, d.hits, at(d.hits.devices[3], ftxui::Mouse::Left)));
+  REQUIRE(m.devices().selected() == 3);
 }

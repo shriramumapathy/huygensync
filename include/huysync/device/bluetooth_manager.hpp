@@ -28,6 +28,7 @@ struct BluetoothDevice {
   // Plays audio (advertises the A2DP sink service). Keyboards, mice and phones are not outputs and are
   // never reconnected by a takeover.
   bool audio_sink = true;
+  std::optional<std::uint8_t> battery = std::nullopt;  // percent, from BlueZ Battery1, when it reports one
 };
 
 enum class BluetoothOp : std::uint8_t {

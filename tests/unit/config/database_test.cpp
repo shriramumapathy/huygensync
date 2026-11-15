@@ -130,3 +130,39 @@ TEST_CASE("profiles round-trip through TOML files", "[config]") {
   REQUIRE(profiles.load("Living room").error().code == ErrorCode::kCorrupt);
   REQUIRE(*store.read(key) == text.substr(0, text.size() / 3));
 }
+
+TEST_CASE("the outputs the group has had round-trip through members.toml", "[config]") {
+  test::TempDir dir;
+  auto fs = make_std_filesystem();
+  FileStore store(*fs, dir.path());
+  TomlMemberStore members(store);
+  REQUIRE(members.load()->empty());  // nothing saved yet: no history, no error
+  const api::Json list =
+      api::Json::array({api::Json{{"id", "bluealsa:AA:BB:CC:DD:EE:01"},
+                                  {"name", "Kitchen"},
+                                  {"gain", 0.5},
+                                  {"muted", false},
+                                  {"route", "custom"},
+                                  {"matrix", {{"ll", 1.0}, {"lr", 0.5}, {"rl", 0.0}, {"rr", 1.0}}},
+                                  {"trim_ms", 3.5},
+                                  {"eq", api::Json::array()}},
+                        api::Json{{"id", "spk1"},
+                                  {"gain", 1.0},
+                                  {"muted", true},
+                                  {"route", "mono"},
+                                  {"trim_ms", 0.0},
+                                  {"eq", api::Json::array()}}});
+  REQUIRE(members.save(list).ok());
+  const auto back = members.load();
+  REQUIRE(back.ok());
+  REQUIRE(*back == list);
+  REQUIRE(members.save(api::Json::array()).ok());
+  REQUIRE(members.load()->empty());
+  REQUIRE(members.save(api::Json::object()).error().code == ErrorCode::kInvalidArgument);
+  // A damaged file is moved aside, so the next save starts clean and the evidence is kept.
+  REQUIRE(store.write(TomlMemberStore::kKey, "schema = 1\nmembers = [ { id = ").ok());
+  REQUIRE(members.load().error().code == ErrorCode::kCorrupt);
+  REQUIRE(store.read(TomlMemberStore::kKey).error().code == ErrorCode::kNotFound);
+  REQUIRE(store.read(std::string(TomlMemberStore::kKey) + ".corrupt").ok());
+  REQUIRE(members.load()->empty());
+}

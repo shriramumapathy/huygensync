@@ -43,6 +43,16 @@ class ProfileStore {
   virtual std::vector<std::string> list() = 0;
 };
 
+// The outputs the group has had, each with the settings it had: what an output that appears again joins
+// with. One JSON array of profile members ({"id", "name", "gain", "muted", "trim_ms", "eq", ...}).
+class MemberStore {
+ public:
+  virtual ~MemberStore() = default;
+  // An empty array when nothing was saved yet.
+  virtual Result<Json> load() = 0;
+  virtual Status save(const Json& members) = 0;
+};
+
 // Absolute downstream latencies per device, persisted across runs (the device database).
 struct StoredLatency {
   Duration value{0};
@@ -69,7 +79,7 @@ class CalibrationService {
 
 // Persistent daemon settings (config.get / config.set). Values use the config file's sections:
 //   {"engine":{"latency_mode":"balanced","resampler_quality":"balanced"},"api":{...},"controller":{...},
-//    "group":{"kind":"speakers","auto_calibrate":true}}
+//    "group":{"kind":"speakers","auto_calibrate":true,"auto_join":true}}
 class ConfigService {
  public:
   virtual ~ConfigService() = default;
@@ -84,6 +94,7 @@ struct Services {
   device::DeviceOwnership* ownership = nullptr;  // absent: outputs are not taken from the desktop
   SourceFactory* sources = nullptr;
   ProfileStore* profiles = nullptr;
+  MemberStore* members = nullptr;  // absent: known outputs are remembered until the daemon stops
   LatencyDatabase* latencies = nullptr;
   CalibrationService* calibration = nullptr;
   ConfigService* config = nullptr;

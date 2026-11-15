@@ -77,6 +77,14 @@ std::vector<device::BluetoothDevice> parse_devices(const DbusDict& objects) {
       std::int64_t v = 0;
       if (r->second.integer(v) && v >= -127 && v <= 20) dev.rssi = static_cast<std::int16_t>(v);
     }
+    // Speakers that report their charge do it on the same object (org.bluez.Battery1, 0..100).
+    if (const auto b = d->find("org.bluez.Battery1"); b != d->end() && b->second.dict()) {
+      const auto& bp = *b->second.dict();
+      std::int64_t v = 0;
+      if (const auto pc = bp.find("Percentage");
+          pc != bp.end() && pc->second.integer(v) && v >= 0 && v <= 100)
+        dev.battery = static_cast<std::uint8_t>(v);
+    }
     by_path[path] = std::move(dev);
   }
   // Delay reports live on MediaTransport1 objects whose Device property points at the device.

@@ -167,12 +167,13 @@ Adds an output to the group. A speakers group then measures itself unless told n
 
 ### `group.configure`
 
-What the group is made of, and whether joining it starts a measurement.
+What the group is made of, whether joining it starts a measurement, and whether outputs it had before join again by themselves.
 
 | Parameter | Type | Required | Allowed | Notes |
 | --- | --- | --- | --- | --- |
 | `kind` | choice | no | `speakers`, `earphones` |  |
 | `auto_calibrate` | boolean | no |  |  |
+| `auto_join` | boolean | no |  |  |
 
 ### `group.list`
 
@@ -474,9 +475,10 @@ Sent to every client as `event` notifications; `type` says which.
 | Type | Meaning |
 | --- | --- |
 | `state` | The controllable state changed: {revision, patch}, a merge patch on what state.get returns. |
-| `group_changed` | An output was added or removed, the group was configured, or a profile was loaded. |
+| `group_changed` | An output was added (auto: true when a known output joined by itself) or removed, the group was configured, or a profile was loaded. |
 | `source_changed` | Another source was selected. |
 | `device_state` | One output changed state (starting, locked, degraded, ...). |
+| `device_changed` | A device appeared, went away or changed: {change, id, name, kind, known, in_group}. Known devices were in the group before and join again by themselves; unknown ones are only announced. |
 | `job` | A job was queued, made progress, or ended; its result is in the last one. |
 | `calibration_applied` | The results of a calibration were taken over as the outputs' delays. |
 | `ownership_changed` | The outputs were taken from the desktop or given back. |

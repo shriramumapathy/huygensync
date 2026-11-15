@@ -38,6 +38,14 @@ void GainRamp::set_target(float gain) noexcept {
   step_ = (target_ - current_) / static_cast<float>(ramp_len_);
 }
 
+void GainRamp::jump(float gain) noexcept {
+  if (!std::isfinite(gain)) return;
+  current_ = gain;
+  target_ = gain;
+  step_ = 0.0F;
+  remaining_ = 0;
+}
+
 void GainRamp::process(std::span<float> stereo) noexcept {
   const std::size_t frames = stereo.size() / 2;
   std::size_t i = 0;

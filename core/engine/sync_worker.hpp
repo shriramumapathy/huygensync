@@ -43,6 +43,7 @@ class SyncWorker {
     std::uint64_t resyncs = 0;
     bool priming_seen = false;
     TimePoint priming_since{};
+    bool step_pending = false;  // the group latency moved; this output has not followed yet
   };
   void process(Tracked& t, TimePoint now, Duration dt, const ScheduleState& sched);
 
@@ -53,6 +54,7 @@ class SyncWorker {
   util::SpscQueue<std::shared_ptr<OutputChannel>> incoming_{256};
   std::vector<Tracked> tracked_;
   TimePoint last_{};
+  std::int64_t group_latency_ns_ = -1;  // as last seen; -1 before the schedule started
 };
 
 }  // namespace huysync::engine::detail

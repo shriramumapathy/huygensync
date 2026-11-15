@@ -66,6 +66,10 @@ TEST_CASE("finding_11_audio_threads_take_no_locks", "[engine][regression]") {
   for (int i = 0; i < 2000; ++i) {
     clock.advance(1ms);
     if (i == 1000) channel->command.publish(SyncCommand{-0.0005, -960.0, 2});
+    // A jump addressed to a position a little ahead: made inside a later block, split where it is due.
+    if (i == 1500) {
+      channel->command.publish(SyncCommand{0.0, 480.0, 3, channel->timing.load().next_position + 700.0});
+    }
     test::arm_alloc_counter();
     test::arm_lock_counter();
     ingest.tick(Duration{0});
@@ -80,5 +84,5 @@ TEST_CASE("finding_11_audio_threads_take_no_locks", "[engine][regression]") {
   } else {
     WARN("lock counting skipped under sanitizers");
   }
-  REQUIRE(channel->timing.load().seek_ack == 2);
+  REQUIRE(channel->timing.load().seek_ack == 3);
 }

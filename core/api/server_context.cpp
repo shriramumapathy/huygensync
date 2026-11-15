@@ -33,6 +33,12 @@ Json ServerContext::describe(const engine::OutputStatus& o) const {
     j["latency_confidence"] = 0.0;
   }
   j["trim_ms"] = to_ms(offsets.trim(o.id));
+  const HealthWindow w = health.window(o.id);
+  j["health"] = Json{{"rating", std::string(to_string(rate_health(w)))},
+                     {"xruns", w.xruns},
+                     {"resyncs", w.resyncs},
+                     {"reconnects", w.reconnects}};
+  if (const auto b = battery_of(*this, o.id)) j["battery"] = *b;
   return j;
 }
 
@@ -49,6 +55,7 @@ Json ServerContext::group_summary() const {
   const SyncLevel level = sync_level(members);
   return Json{{"kind", std::string(to_string(group_kind))},
               {"auto_calibrate", auto_calibrate},
+              {"auto_join", auto_join},
               {"sync",
                {{"verdict", std::string(to_string(level.verdict))},
                 {"skew_ms", level.skew_ms},
@@ -66,6 +73,7 @@ void ServerContext::adopt_group_config(const Json& group) {
   if (const auto a = group.find("auto_calibrate"); a != group.end() && a->is_boolean()) {
     auto_calibrate = a->get<bool>();
   }
+  if (const auto j = group.find("auto_join"); j != group.end() && j->is_boolean()) auto_join = j->get<bool>();
 }
 
 Json ServerContext::calibrate_after_add(const DeviceId& added, bool explicit_latency) {

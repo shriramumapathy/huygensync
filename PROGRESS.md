@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product), P3 done (tested against fakes), P4 next. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product), P4 done (tested against fakes), P5 next. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
-**Model:** claude-fable-5-2 for the redesign (the fourteen phases were built on claude-opus-5-5)
-**Last gate:** 2026-11-15 (P3), debug asan tsan release clang, PASS 316/316 (local only; hardware tests not in the gate)
+**Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
+**Last gate:** 2026-11-15 (P4), debug asan tsan release clang, PASS 340/340 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,13 +21,14 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2, P3.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
 - [x] P3 Frequency: crossover, group EQ, presets, A/B, copy, roles and layouts, EQ screen
       (`feat/p3-frequency`); tested against fakes
-- [ ] P4 Hot-plug
+- [x] P4 Hot-plug: auto-join, rejoin, fade-in, health, battery, Devices screen (`feat/p4-hotplug`);
+      tested against fakes
 - [ ] P5 Scenes and dynamics
 - [ ] P6 Room correction
 - [ ] P7 Web UI
@@ -339,7 +340,56 @@ the group's equaliser (every speaker changes); `h` raises a high-pass (bass disa
 `H` takes it back. With three outputs: `huysyncctl group layout stereo_sub --sub ID` and check that the
 sub plays only bass and the other two none of it; `huysyncctl group layout stereo` puts it back.
 
+### Part 2, P4: Hot-plug
+Built: the API subscribes to every provider's change notifications. A member that was lost and is reported
+back is reopened at once (`Engine::retry_output`). An output the group had before joins by itself with its
+settings (gain, mute, matrix, balance, polarity, EQ, crossover, trim), which the daemon keeps in
+`members.toml` (`config::TomlMemberStore`, written at most once a second and on stop); unknown devices are
+only announced. New `device_changed` event; `group_changed` carries `auto: true` for automatic joins.
+`[group] auto_join` (default on), `group.configure auto_join`, `huysyncctl group auto-join on|off`;
+`state.get` has `group.auto_join` and `group.waiting` (known outputs not here now). `group.remove` forgets
+an output; a loaded profile makes its members the known ones. Fade-in (`EngineConfig::fade_in`, 300 ms in
+the daemon) whenever an output starts to play. Health per output (`api::HealthTracker`, `rate_health`:
+good/fair/poor from underruns, resyncs, reconnects in the last minute and whether it is away) and battery
+(BlueZ `Battery1` `Percentage`) in telemetry, `group.list` and `device.list` (also `rssi`, `audio_sink`,
+`known`). `huysyncctl ui` has a fifth screen, Devices (F5): outputs and Bluetooth devices with add,
+remove, scan, pair, connect, disconnect, trust, forget and auto-join; the top bar was tightened to fit five
+tabs in 80 columns. `huysyncctl devices` and `group list` show battery, signal and health.
+Engine fix found by the exit-criterion test: when a slower output joined, the group latency grew by 40 ms
+and the existing outputs followed it one by one (one resynced, one slewed for seconds), 40 ms apart. Now
+the sync thread makes every output jump at once, and addresses the jump to one timeline position (where
+ingest is), which each output makes inside the block that reaches it (`SyncCommand::seek_at`): heard
+together whatever their latencies. The engine was split (`engine.cpp`, `engine_outputs.cpp`,
+`engine_impl.hpp`), and profile members are read and written by shared code (`member_settings.cpp`).
+Tests (fakes only): sim `sim_hotplug` (11 cases: fade-in on join and after a drop-out; `retry_output`;
+the group-latency step keeps two outputs within 2 ms; the P4 exit criteria through the API: a known
+speaker that appears plays 311 ms later (limit 3 s), the others stay within the 10 ms target and never
+underrun while it joins, drops out and rejoins; an unknown one is only announced; start-up join with saved
+settings; `group.remove` forgets; auto-join off and on; a profile's missing member joins when it appears);
+unit `health_test`, `health_api_test`, `processors_test` (gain jump, chain fade-in), `database_test`
+(members.toml round trip, quarantine of a damaged file), `config_test` (`auto_join`), `bluez_logic_test`
+(battery), `rt_test` (an addressed seek, no locks or allocation), `apps_test` (CLI and tables),
+`apps_ui_test` (Devices model and screen: refresh, keys, refusals, hostile names, mouse).
+Not seen by a person: nothing of P4 has run with real speakers coming and going.
+For the owner to try, with a group of two or three speakers playing:
+1. `huysyncctl ui`, F5: the outputs and Bluetooth devices, with battery where the speaker reports it.
+2. Switch one Bluetooth speaker off. The others keep playing; the speaker shows `lost` and health `poor`.
+   Switch it back on: it reconnects (BlueALSA) and plays again, fading in, within a few seconds.
+3. `huysyncctl shutdown`, start `huysyncd` again: the speakers that were in the group join by themselves
+   once they are connected, with the volume and EQ they had.
+4. `huysyncctl group remove ID`, switch that speaker off and on: it does not come back.
+5. `huysyncctl group auto-join off`: a known speaker that reconnects is only listed as "known".
+
 ## Decisions
+- P4: an output that joins by itself is not measured with the microphone: it had its latency before, and
+  a sweep would interrupt the music.
+- P4: the list of known outputs is replaced by a loaded profile's members, and `group.remove` forgets one:
+  what the user did last decides who comes back.
+- P4: health thresholds: poor when away, reconnected twice, or six underruns plus resyncs in a minute; fair
+  for anything less than that but more than nothing. Chosen, not measured; adjust after real use.
+- P4: a change of the group latency makes every output jump at a common timeline position instead of
+  leaving it to each controller (see the P4 entry above). The jump is audible as a short skip, once, when
+  a slower output joins or the slowest one leaves.
 - P3: filters run in double precision (a 20 Hz biquad at 48 kHz is too noisy in float).
 - P3: the crossover is Linkwitz-Riley of order 4 or 8 only (24 or 48 dB/octave): those are the ones whose
   low and high parts sum flat.
@@ -583,8 +633,15 @@ sub plays only bass and the other two none of it; `huysyncctl group layout stere
 
 ## Deferred
 - P3: the compressor of the planned chain order is P5's; the chain has no slot for it yet.
-- P3: `core/engine/engine.cpp` (about 565 lines) and `apps/huysyncctl/ui_eq_model.cpp` (about 410) are over
-  the size guide; the engine is split in P4, where hot-plug reworks it.
+- P3: `apps/huysyncctl/ui_eq_model.cpp` (about 410 lines) is over the size guide. (The engine was split
+  in P4.)
+- P4: radio-load warning before adding a speaker that will not fit: not built; needs measurements of how
+  many streams one adapter carries (milestone M0).
+- P4: the ALSA provider does not report changes: a USB sound card plugged in shows up in the next
+  `device.list` but is not announced and a known one does not join by itself until the daemon restarts.
+  Needs udev or ALSA control-device monitoring in the backend.
+- P4: codec and bitrate per speaker (plan idea 8) are not shown: BlueALSA exposes them, the provider does
+  not read them yet.
 - P3: `Engine::set_group_eq` has no unit test of its own; it is covered through the API tests.
 - earphones' own microphones (the owner's "additional functions because those things have mikes"): not
   built. On Bluetooth a headset microphone needs HFP/SCO, which replaces A2DP on that device while it is

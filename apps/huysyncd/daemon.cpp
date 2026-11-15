@@ -58,6 +58,7 @@ struct Daemon::Parts {
   std::unique_ptr<config::FileStore> state_store;
   std::unique_ptr<config::FileConfigService> config;
   std::unique_ptr<config::TomlProfileStore> profiles;
+  std::unique_ptr<config::TomlMemberStore> members;  // outlives the server, which saves into it on stop
   std::unique_ptr<config::DeviceDatabase> devices_db;
   std::unique_ptr<engine::Engine> engine;
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
@@ -162,6 +163,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   if (auto s = p.config->load(); !s)
     log.log(Level::kWarn, "config ignored, using defaults", {{"error", s.error().describe()}});
   p.profiles = std::make_unique<config::TomlProfileStore>(*p.state_store);
+  p.members = std::make_unique<config::TomlMemberStore>(*p.state_store);
   p.devices_db = std::make_unique<config::DeviceDatabase>(*p.state_store, p.wall);
   if (auto s = p.devices_db->load(); !s) {
     log.log(Level::kWarn, "device database is corrupt; moved aside and starting empty",
@@ -175,6 +177,8 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   ec.latency_mode = cfg.latency_mode;
   if (cfg.latency_ms) ec.custom_latency = from_ms(*cfg.latency_ms);
   ec.quality = cfg.resampler_quality;
+  ec.fade_in =
+      std::chrono::milliseconds(300);  // an output that joins or comes back does not start with a bang
   ec.controller.kp = cfg.controller_kp;
   ec.controller.ki = cfg.controller_ki;
   if (o.realtime) {
@@ -265,6 +269,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   services.ownership = p.ownership.coordinator.get();
   services.sources = p.sources.get();
   services.profiles = p.profiles.get();
+  services.members = p.members.get();
   services.latencies = p.devices_db.get();
   services.calibration = p.calibrator.get();
   services.config = p.config.get();
