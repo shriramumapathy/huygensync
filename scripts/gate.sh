@@ -28,4 +28,6 @@ fi
 if [[ " ${presets[*]} " == *" asan "* && " ${presets[*]} " == *" tsan "* ]]; then
   ./scripts/check_sanitizers.sh || failed+=(check_sanitizers)
 fi
+echo "=== check_webui.sh ==="
+./scripts/check_webui.sh || failed+=(check_webui)
 if [ ${#failed[@]} -eq 0 ]; then echo "GATE: PASS (${presets[*]})"; else echo "GATE: FAIL: ${failed[*]}"; exit 1; fi

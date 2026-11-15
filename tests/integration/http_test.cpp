@@ -146,7 +146,7 @@ TEST_CASE("web UI: static files, tokens, origins and telemetry", "[webui][integr
   const std::string token(64, 'f');
 
   // Static files: served, typed, and referencing only local assets.
-  for (const char* path : {"/", "/app.js", "/style.css"}) {
+  for (const char* path : {"/", "/app.js", "/style.css", "/favicon.svg"}) {
     const auto r = get(port, path);
     INFO(path);
     REQUIRE(status_of(r) == 200);
@@ -159,7 +159,16 @@ TEST_CASE("web UI: static files, tokens, origins and telemetry", "[webui][integr
     INFO(external);
     REQUIRE(index.find(external) == std::string::npos);
   }
-  REQUIRE(get(port, "/app.js").find("innerHTML") == std::string::npos);  // untrusted names never become HTML
+  // The page is the built bundle: one script, one stylesheet, nothing fetched from anywhere else. (That
+  // untrusted names never become HTML is checked on the web UI's own source: src/safety.test.ts. The
+  // bundle holds React, whose runtime names innerHTML itself.)
+  REQUIRE(index.find("src=\"./app.js\"") != std::string::npos);
+  REQUIRE(index.find("href=\"./style.css\"") != std::string::npos);
+  const auto script = get(port, "/app.js");
+  for (const char* fetch : {"fetch(\"http", "fetch('http", "new WebSocket(\"ws", "importScripts"}) {
+    INFO(fetch);
+    REQUIRE(script.find(fetch) == std::string::npos);
+  }
   REQUIRE(status_of(get(port, "/../../etc/passwd")) == 404);
   REQUIRE(status_of(get(port, "/secret.txt")) == 404);
 

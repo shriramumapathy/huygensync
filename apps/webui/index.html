@@ -1,68 +1,14 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HuygenSync</title>
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js"></script>
-</head>
-<body>
-  <header>
-    <h1>HuygenSync <small>an odd sympathy between speakers</small></h1>
-    <div id="status" class="status">connecting…</div>
-  </header>
-  <div id="ownership" class="banner" hidden>
-    <span id="ownership-state"></span>
-    <button id="takeover" title="Sound drops for about a second and Bluetooth speakers reconnect">Take over</button>
-    <button id="release" title="Empties the group and gives the outputs back to the desktop">Give back</button>
-    <ul id="ownership-problems"></ul>
-  </div>
-  <main>
-    <section id="group-section">
-      <h2>Group</h2>
-      <div id="members" class="cards"></div>
-      <canvas id="graph" width="900" height="200" aria-label="Sync error per speaker, last 30 seconds"></canvas>
-      <div class="row">
-        <label>Volume <input id="volume" type="range" min="0" max="2" step="0.01" value="1"></label>
-        <label>Latency mode
-          <select id="latency-mode"><option>low</option><option selected>balanced</option><option>safe</option><option>custom</option></select>
-        </label>
-        <input id="latency-ms" type="number" min="50" max="2500" step="10" placeholder="ms" hidden>
-        <label>Resampler <select id="quality"><option>fast</option><option selected>balanced</option><option>best</option></select></label>
-      </div>
-    </section>
-
-    <section>
-      <h2>Outputs</h2>
-      <table id="devices"><thead><tr><th>Name</th><th>Kind</th><th>Backend</th><th></th></tr></thead><tbody></tbody></table>
-      <h3>Bluetooth</h3>
-      <div class="row"><button id="scan">Scan</button></div>
-      <table id="bluetooth"><thead><tr><th>Address</th><th>Name</th><th>State</th><th></th></tr></thead><tbody></tbody></table>
-    </section>
-
-    <section>
-      <h2>Source</h2>
-      <div class="row">
-        <select id="source-kind"></select>
-        <input id="source-arg" type="text" placeholder="file path, frequency…">
-        <button id="source-select">Play</button>
-      </div>
-    </section>
-
-    <section>
-      <h2>Calibration</h2>
-      <p class="hint">Put the laptop where you listen. Each speaker plays a short sweep; the microphone measures when it arrives.</p>
-      <div class="row"><button id="calibrate">Calibrate</button><progress id="cal-progress" max="1" value="0" hidden></progress><span id="cal-state"></span></div>
-      <table id="cal-report"><thead><tr><th>Speaker</th><th>Result</th><th>Latency ms</th><th>Correction ms</th><th>Reason</th></tr></thead><tbody></tbody></table>
-    </section>
-
-    <section>
-      <h2>Profiles</h2>
-      <div class="row"><input id="profile-name" type="text" maxlength="64" placeholder="Living room"><button id="profile-save">Save</button></div>
-      <ul id="profiles"></ul>
-    </section>
-  </main>
-  <footer id="messages" aria-live="polite"></footer>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>HuygenSync</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./src/main.tsx"></script>
+  </body>
 </html>

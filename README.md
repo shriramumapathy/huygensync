@@ -27,7 +27,7 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
 | DSP chain (routing, EQ, gain ramp, limiter, resampler, dither) | Tested (signal-level unit tests) |
 | Acoustic calibration | Tested against a simulated room; never with a real microphone |
 | Daemon, `huysyncctl`, Unix socket API | Working with the simulated backend (integration-tested end to end) |
-| Web UI | Server tested; page renders in headless Firefox; live browser session not observed |
+| Web UI (React, Astryx) | Every tab worked in headless Chrome against the simulated daemon (`scripts/check_webui.sh`); not yet used by a person against real speakers |
 | Config, profiles, device database | Working (file tests incl. crash safety) |
 | Sources: WAV, tone, pipe/stdin, network (token), FFmpeg files | Working (tested over real pipes and loopback TCP) |
 | Taking the outputs from the desktop and giving them back | Logic tested against a simulated desktop, including a kill at every step; card reservation tested on a private D-Bus daemon; never run on a real desktop |
@@ -56,7 +56,9 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
 - **Owns its outputs while it runs.** No sound server sits between HuygenSync and the speakers. Other
   programs keep playing by sending their sound to the "HuygenSync" sink. When the daemon stops, however it
   stops, the desktop gets its outputs back with no manual step.
-- **Three ways to drive it.** A command-line tool, a web UI on the same machine, and a Windows desktop app.
+- **Three ways to drive it.** A command-line tool and full-screen terminal UI, a designed web UI on the same
+  machine (Overview, Mixer, Equalizer, Scenes & sound, Room, Devices, Tune, Settings, and a first-run
+  wizard), and a Windows desktop app.
 
 ## How it works, briefly
 

@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product), P6 done (tested against fakes), P7 next. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product), P7 done (tested against fakes in headless Chrome), P8 next. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-16 (P6), debug asan tsan release clang, PASS 363/363 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-16 (P7), debug asan tsan release clang + web UI check and headless browser run, PASS 363/363 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,7 +21,7 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
@@ -33,7 +33,8 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6.
       loudness normalisation (`feat/p5-scenes-dynamics`); tested against fakes
 - [x] P6 Room correction: response and level from a wide sweep, proposed EQ and gains, apply and undo
       (`feat/p6-room-correction`); tested against a simulated room
-- [ ] P7 Web UI
+- [x] P7 Web UI: React, TypeScript, Vite, Astryx; every area of the TUI plus a wizard (`feat/p7-web-ui`);
+      checked in headless Chrome against the simulated daemon
 - [ ] P8 Windows shell, packaging, doctor
 - [ ] P9 Source mixer, lip-sync
 - [ ] P10 Phone remote (blocked: needs the owner's approval to bind beyond localhost)
@@ -449,7 +450,42 @@ For the owner to try, with the speakers where they normally stand and the laptop
 2. `huysyncctl room apply`, play music; `huysyncctl output eq-bypass ID on` and `off` to compare one
    speaker with and without; `huysyncctl room undo` if it sounds worse.
 
+### Part 2, P7: Web UI
+Built: `apps/webui/` is a React 19 + TypeScript + Vite project on Astryx 0.7.16 (`@astryxdesign/core`,
+`theme-neutral`, MIT) in dark mode. Screens: Overview (sync hero, source picker, output cards with level
+meter, sync sparkline, health, battery, spectrum), Mixer, Equalizer (Canvas curve of the output's
+equaliser, crossover and the group's, as it will play; bands; presets; A/B; roles), Scenes & sound,
+Room (before/after curves, apply, undo), Devices (outputs, Bluetooth, auto-join), Tune, Settings
+(group, engine, profiles, ownership), first-run wizard. Client: `HuysyncClient` (JSON-RPC over one
+WebSocket, reconnects, token from the address), merge-patch state store, throttled live sliders,
+`src/api/methods.gen.ts` generated from `docs/api-schema.json`. The built bundle is in `dist/` (committed)
+and the daemon now serves it (`HUYSYNC_WEBUI_DIR` default, install rules, `favicon.svg` route). The
+hand-written page of phase 11 is removed (it is in git history). `scripts/check_webui.sh` runs in the gate:
+generated client current, `tsc`, ESLint, Vitest, build, and `e2e/run.mjs` (headless Chrome through
+puppeteer-core, which downloads nothing, against `huysyncd --backend fake`, every request outside
+127.0.0.1 refused). CI installs the packages with `npm ci --ignore-scripts`.
+Found and fixed by the browser run: the wizard disappeared after the first output was added; the
+connection state was a dot without words; Astryx inserted an inline `<style>` the page's security policy
+blocks (its popover rules now ship in `style.css`); the browser's favicon request was a 404.
+Tests: Vitest 15 (filters equal to the daemon's designs, merge patches and revisions, the client against
+a fake socket, axes, no `innerHTML` or `eval` in our source); browser run 11 checks (wizard, three outputs
+added, tone playing and the sync figure shown, a volume key reaching the daemon, the drawn curve equal to
+`output.response` within 3e-10 dB, a scene saved and applied, night mode, room tab, devices, tune,
+settings, no sideways scroll at 390 px, no console error, page error or outside request). The HTTP
+integration test now checks the bundle's references and that it fetches nothing elsewhere; its old check
+for the word innerHTML in `app.js` moved to `src/safety.test.ts` (React's runtime contains the word).
+Not seen by a person: the page has only been driven by the test and looked at in its screenshots.
+For the owner to try: start the daemon with `--http`, open the address it prints, and use each tab while
+music plays; tell me what looks wrong or feels slow.
+
 ## Decisions
+- P7: Astryx over Radix + Tailwind: MIT, works offline (pre-built CSS, no build plugin), React 19. It is a
+  beta (0.7.16); the version is pinned in the lockfile.
+- P7: the built bundle is committed so users and packagers need no Node; the gate rebuilds it, so a
+  commit made after a green gate carries a bundle that matches its sources.
+- P7: TypeScript is held at 6.0 because typescript-eslint does not support 7 yet.
+- P7: the daemon's content security policy stays strict (no 'unsafe-inline'); the one inline style
+  Astryx makes is moved into the stylesheet at build time instead.
 - P6: room correction replaces each output's own equaliser rather than adding to it: the measurement is
   of the bare speaker (the probe bypasses the chain), so the proposal is the whole correction. The user's
   own changes go in the group equaliser, which stays.
@@ -810,6 +846,12 @@ audio or Bluetooth):
   `assumed` there, not `measured`.
 
 ## Dependencies
+- P7 web UI (apps/webui, npm, lockfile committed, installed with --ignore-scripts): react and react-dom
+  19 (MIT), @astryxdesign/core and theme-neutral 0.7.16 (MIT), @stylexjs/stylex (MIT), lucide-react (ISC),
+  intl-messageformat (BSD-3-Clause); dev only: vite (MIT), @vitejs/plugin-react (MIT), typescript
+  (Apache-2.0), vitest (MIT), eslint and typescript-eslint (MIT), eslint-plugin-react-hooks (MIT), globals
+  (MIT), puppeteer-core (Apache-2.0, drives the installed Chrome, downloads nothing), @types/* (MIT).
+  All 251 packages in the lockfile carry permissive licences (checked by script on install).
 - FTXUI v6.1.9 (MIT), FetchContent, linked statically into huysyncctl only (`huysyncctl ui`).
 - Catch2 v3.7.1 (BSL-1.0), tests only, FetchContent.
 - nlohmann/json v3.11.3 (MIT), header-only, FetchContent (URL + SHA256), used by huysync_api.

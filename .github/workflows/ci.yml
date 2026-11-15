@@ -30,6 +30,12 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Check clang-format version
         run: clang-format --version | grep -q "version 21" || { clang-format --version; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the web UI's packages (no install scripts)
+        run: npm ci --ignore-scripts
+        working-directory: apps/webui
       - name: Gate
         run: ./scripts/gate.sh
 

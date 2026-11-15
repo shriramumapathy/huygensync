@@ -1,0 +1,104 @@
+// The group and the engine: kind, automatic measurement and joining, latency mode, quality, profiles,
+// and who holds the outputs.
+import { Badge } from '@astryxdesign/core/Badge';
+import { Button } from '@astryxdesign/core/Button';
+import { Card } from '@astryxdesign/core/Card';
+import { Heading } from '@astryxdesign/core/Heading';
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { Switch } from '@astryxdesign/core/Switch';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { useCallback, useEffect, useState } from 'react';
+
+import { useHuysync } from '../api/HuysyncContext';
+
+export function Settings() {
+  const { state, act, call } = useHuysync();
+  const [profiles, setProfiles] = useState<string[]>([]);
+  const [name, setName] = useState('');
+  const refresh = useCallback(async () => {
+    try {
+      setProfiles(((await call('group.list_profiles', {})) as { profiles: string[] }).profiles);
+    } catch {
+      setProfiles([]);
+    }
+  }, [call]);
+  useEffect(() => void refresh(), [refresh]);
+  if (!state) return null;
+  const own = state.ownership as { available?: boolean; state?: string; problems?: string[] };
+  return (
+    <div className="hs-grid">
+      <Card padding={5}>
+        <Heading level={3}>Group</Heading>
+        <div style={{ margin: '12px 0' }}>
+          <SegmentedControl label="Kind" value={state.group.kind} onChange={(v) => void act('group.configure', { kind: v as 'speakers' | 'earphones' })}>
+            <SegmentedControlItem value="speakers" label="Speakers" />
+            <SegmentedControlItem value="earphones" label="Earphones" />
+          </SegmentedControl>
+        </div>
+        <Switch label="Measure when an output joins" value={state.group.auto_calibrate} onChange={(v) => void act('group.configure', { auto_calibrate: v })} />
+        <Switch label="Known outputs rejoin by themselves" value={state.group.auto_join} onChange={(v) => void act('group.configure', { auto_join: v })} />
+        <div style={{ marginTop: 12 }}>
+          <Button label="Measure latencies now" variant="secondary" clickAction={async () => void (await act('calibration.start', {}, 'calibration started'))} />
+        </div>
+      </Card>
+      <Card padding={5}>
+        <Heading level={3}>Engine</Heading>
+        <div style={{ margin: '12px 0' }}>
+          <SegmentedControl label="Latency" value={state.engine.latency_mode} onChange={(v) => void act('engine.set_latency_mode', { mode: v as 'low' | 'balanced' | 'safe' })}>
+            <SegmentedControlItem value="low" label="Low" />
+            <SegmentedControlItem value="balanced" label="Balanced" />
+            <SegmentedControlItem value="safe" label="Safe" />
+          </SegmentedControl>
+        </div>
+        <SegmentedControl label="Resampler" value={state.engine.resampler_quality} onChange={(v) => void act('engine.set_resampler_quality', { quality: v as 'fast' | 'balanced' | 'best' })}>
+          <SegmentedControlItem value="fast" label="Fast" />
+          <SegmentedControlItem value="balanced" label="Balanced" />
+          <SegmentedControlItem value="best" label="Best" />
+        </SegmentedControl>
+        <Text color="secondary">{`group latency ${state.engine.group_latency_ms.toFixed(0)} ms`}</Text>
+      </Card>
+      <Card padding={5}>
+        <Heading level={3}>Profiles</Heading>
+        <Text color="secondary">A profile is who plays: the members and their settings.</Text>
+        <div className="hs-row" style={{ margin: '10px 0' }}>
+          {profiles.map((p) => (
+            <Button key={p} label={p} variant="secondary" size="sm" clickAction={async () => void (await act('group.load_profile', { name: p }, `loaded ${p}`))} />
+          ))}
+        </div>
+        <div className="hs-row" style={{ alignItems: 'flex-end' }}>
+          <TextInput label="Save the group as" value={name} onChange={setName} />
+          <Button
+            label="Save"
+            variant="primary"
+            isDisabled={!name.trim()}
+            clickAction={async () => {
+              await act('group.save_profile', { name: name.trim() }, 'profile saved');
+              setName('');
+              await refresh();
+            }}
+          />
+        </div>
+      </Card>
+      <Card padding={5}>
+        <Heading level={3}>Outputs</Heading>
+        {own.available === false ? (
+          <Text color="secondary">This daemon does not take outputs from the desktop.</Text>
+        ) : (
+          <>
+            <Badge variant={own.state === 'owned' ? 'success' : 'neutral'} label={own.state === 'owned' ? 'held by HuygenSync' : 'with the desktop'} />
+            {(own.problems ?? []).map((p) => (
+              <Text key={p} color="secondary">
+                {p}
+              </Text>
+            ))}
+            <div className="hs-row" style={{ marginTop: 10 }}>
+              <Button label="Take over" size="sm" variant="secondary" clickAction={async () => void (await act('ownership.takeover', {}))} />
+              <Button label="Give back" size="sm" variant="ghost" clickAction={async () => void (await act('ownership.release', {}))} />
+            </div>
+          </>
+        )}
+      </Card>
+    </div>
+  );
+}

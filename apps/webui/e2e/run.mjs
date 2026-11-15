@@ -1,0 +1,249 @@
+// The web UI in a real browser against a simulated daemon: starts huysyncd --backend fake in a temporary
+// directory, opens the page in the Chrome already on this machine (headless, through puppeteer-core, which
+// downloads nothing), and works every tab. Any console error, page error or blocked request fails it.
+// Only 127.0.0.1 is reachable from the page: the bundle must work with no network.
+//   node e2e/run.mjs [--daemon PATH] [--chrome PATH] [--shots DIR]
+import { spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import puppeteer from 'puppeteer-core';
+
+import { crossoverDb, eqDb } from '../src/dsp/eq.ts';
+
+const here = fileURLToPath(new URL('.', import.meta.url));
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(name);
+  return i > 0 ? process.argv[i + 1] : fallback;
+};
+const daemonPath = resolve(arg('--daemon', join(here, '../../../build/debug/apps/huysyncd/huysyncd')));
+const chromePath = arg('--chrome', '/usr/bin/google-chrome');
+const shots = arg('--shots', '');
+
+const tmp = mkdtempSync(join(tmpdir(), 'huysync-e2e-'));
+const failures = [];
+const check = (ok, what) => {
+  if (!ok) failures.push(what);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+};
+
+function startDaemon() {
+  const env = { ...process.env };
+  delete env.LD_LIBRARY_PATH; // some Nix profiles point it at a different glibc
+  const child = spawn(
+    daemonPath,
+    ['--backend', 'fake', '--http', '0', '--no-realtime', '--fake-devices', '3', '--socket', join(tmp, 'sock'),
+      '--config-dir', join(tmp, 'config'), '--state-dir', join(tmp, 'state'), '--webui-dir', join(here, '../dist')],
+    { env, stdio: ['ignore', 'pipe', 'pipe'] },
+  );
+  return new Promise((ok, fail) => {
+    let text = '';
+    const timer = setTimeout(() => fail(new Error(`no address from huysyncd:\n${text}`)), 15000);
+    const read = (b) => {
+      text += b.toString();
+      const m = /http:\/\/127\.0\.0\.1:(\d+)\/#token=([0-9a-f]{64})/.exec(text);
+      if (m) {
+        clearTimeout(timer);
+        ok({ child, port: Number(m[1]), token: m[2] });
+      }
+    };
+    child.stdout.on('data', read);
+    child.stderr.on('data', read);
+    child.on('exit', (code) => fail(new Error(`huysyncd exited (${code}):\n${text}`)));
+  });
+}
+
+// A second client, to check what the page did from the daemon's side: one-shot requests to /api/rpc.
+function rpc(port, token) {
+  let id = 1;
+  return {
+    call: async (method, params = {}) => {
+      const r = await fetch(`http://127.0.0.1:${port}/api/rpc`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', huysync: 1, id: id++, method, params }),
+      });
+      return r.json();
+    },
+    close: () => {},
+  };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(what, f, ms = 10000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      if (await f()) return true;
+    } catch {
+      /* not yet */
+    }
+    if (Date.now() > end) {
+      check(false, `${what} (timed out)`);
+      return false;
+    }
+    await sleep(100);
+  }
+}
+
+let daemon;
+let browser;
+try {
+  daemon = await startDaemon();
+  const { port, token } = daemon;
+  const api = rpc(port, token);
+  const chromeEnv = { ...process.env };
+  delete chromeEnv.LD_LIBRARY_PATH;
+  browser = await puppeteer.launch({
+    executablePath: chromePath,
+    env: chromeEnv,
+    headless: true,
+    userDataDir: join(tmp, 'chrome'),
+    args: ['--no-first-run', '--no-default-browser-check', '--disable-extensions'],
+  });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 900 });
+  const problems = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.type() === 'warning') problems.push(`console ${m.type()}: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+  page.on('response', (r) => {
+    if (r.status() >= 400) problems.push(`HTTP ${r.status()} for ${r.url()}`);
+  });
+  // Where a blocked style or script came from, not only that it was blocked.
+  await page.evaluateOnNewDocument(() => {
+    document.addEventListener('securitypolicyviolation', (e) =>
+      console.error(`CSP ${e.violatedDirective} blocked ${e.blockedURI} at ${e.sourceFile}:${e.lineNumber}:${e.columnNumber} sample ${e.sample}`),
+    );
+  });
+  await page.setRequestInterception(true);
+  page.on('request', (r) => {
+    const u = new URL(r.url());
+    if (u.hostname === '127.0.0.1') r.continue();
+    else {
+      problems.push(`request outside the machine: ${r.url()}`);
+      r.abort();
+    }
+  });
+  const shot = async (name) => {
+    if (!shots) return;
+    mkdirSync(shots, { recursive: true });
+    await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true });
+  };
+  const tab = async (name) => {
+    await page.click(`[data-testid="tab-${name}"]`);
+    await page.waitForSelector(`[data-testid="view-${name}"]`, { timeout: 5000 });
+    await sleep(400);
+  };
+  const text = () => page.evaluate(() => document.body.innerText);
+
+  await page.goto(`http://127.0.0.1:${port}/#token=${token}`);
+  await until('the page connects', async () => /\bconnected\b/.test(await page.$eval('[data-testid="connection"]', (e) => e.textContent ?? '')));
+  check(!page.url().includes('token='), 'the token leaves the address bar');
+
+  // First run: the wizard, then three outputs.
+  await page.waitForSelector('[data-testid="wizard"]', { timeout: 5000 });
+  check(true, 'an empty group shows the set-up wizard');
+  await shot('0-wizard');
+  const outputs = (await api.call('device.list')).result.outputs.map((o) => o.id);
+  for (const id of outputs) {
+    await page.click(`[data-testid="wizard-add-${id}"]`);
+    await sleep(200);
+  }
+  await until('the outputs joined the group', async () => (await api.call('state.get')).result.group.members.length === 3);
+  await shot('0-wizard-filled');
+  await page.click('[data-testid="wizard-done"]');
+  await page.waitForSelector('[data-testid="sync-hero"]', { timeout: 5000 });
+  await page.click('[data-testid="source-tone"]');
+  await until('the tone plays', async () => (await api.call('engine.status')).result.source_active === true);
+  await until('the sync figure shows', async () => /ms\s+apart/.test(await text()), 15000);
+  await sleep(1500);
+  await shot('1-overview');
+
+  // Mixer: the first output's volume, with the keyboard on its slider.
+  await tab('mixer');
+  const first = outputs[0];
+  const before = (await api.call('state.get')).result.outputs[first].gain;
+  await page.focus(`[data-testid="gain-${first}"]`);
+  for (let i = 0; i < 6; ++i) await page.keyboard.press('ArrowLeft');
+  await until('the volume key reached the daemon', async () => (await api.call('state.get')).result.outputs[first].gain < before);
+  await shot('2-mixer');
+
+  // Equalizer: a band added to the first output; the drawn curve is the daemon's response.
+  await tab('eq');
+  const name = (await api.call('state.get')).result.outputs[first].name;
+  const target = await page.$$('[role="radio"]');
+  for (const t of target) {
+    if ((await t.evaluate((e) => e.textContent)) === name) await t.click();
+  }
+  await sleep(300);
+  await page.click('[data-testid="add-band"]');
+  await until('the band reached the daemon', async () => (await api.call('state.get')).result.outputs[first].eq.length === 1);
+  await api.call('output.set_eq', { id: first, bands: [{ type: 'peaking', frequency_hz: 1000, q: 1.4, gain_db: 6 }] });
+  await api.call('output.set_crossover', { id: first, high_pass_hz: 80 });
+  const resp = (await api.call('output.response', { id: first, points: 31 })).result;
+  const st = (await api.call('state.get')).result;
+  let worst = 0;
+  resp.hz.forEach((hz, i) => {
+    const mine = eqDb(st.outputs[first].eq, hz) + crossoverDb(st.outputs[first].crossover, hz) + eqDb(st.group.eq.bands, hz);
+    worst = Math.max(worst, Math.abs(mine - resp.db[i]));
+  });
+  check(worst < 0.01, `the web curve equals the daemon's response (worst ${worst.toExponential(2)} dB)`);
+  await sleep(500);
+  await shot('3-equalizer');
+
+  // Scenes and sound: save a scene, night mode on, apply it again.
+  await tab('sound');
+  await page.type('input[placeholder="Movie, Party, Night…"]', 'Evening');
+  await page.click('[data-testid="save-scene"]');
+  await until('the scene was saved', async () => (await api.call('scene.list')).result.scenes.some((s) => s.name === 'Evening'));
+  await page.$eval('[data-testid="night"]', (e) => (e.matches('[role="switch"]') ? e : e.querySelector('[role="switch"]'))?.click());
+  await until('night mode reached the daemon', async () => (await api.call('state.get')).result.group.night === true);
+  await page.waitForSelector('[data-testid="scene-Evening"]', { timeout: 5000 });
+  await page.click('[data-testid="scene-Evening"]');
+  await until('the scene was applied', async () => (await api.call('state.get')).result.group.scene.current === 'Evening');
+  await shot('4-sound');
+
+  // Room: measuring needs a microphone; the simulated daemon has none, and says so.
+  await tab('room');
+  await page.click('[data-testid="room-measure"]');
+  await sleep(1000);
+  check((await text()).length > 0, 'the room tab renders');
+  await shot('5-room');
+
+  await tab('devices');
+  for (const id of outputs) check(!!(await page.$(`[data-testid="device-${id}"]`)), `devices lists ${id}`);
+  await shot('6-devices');
+  await tab('tune');
+  check(!!(await page.$(`[data-testid="tune-${first}"]`)), 'tune shows each output');
+  await shot('7-tune');
+  await tab('settings');
+  check((await text()).includes('Profiles'), 'settings render');
+  await shot('8-settings');
+  await tab('overview');
+  await sleep(500);
+
+  // Narrow screens: no horizontal scrolling.
+  await page.setViewport({ width: 390, height: 844 });
+  await sleep(500);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(overflow <= 1, `a phone-width screen does not scroll sideways (${overflow} px)`);
+  await shot('9-phone');
+
+  const real = problems.filter((p) => !/the room|microphone|calibration is not available|room.measure/i.test(p));
+  for (const p of real) check(false, p);
+  check(real.length === 0, 'no console errors, page errors or outside requests');
+  api.close();
+} catch (e) {
+  check(false, `run: ${e instanceof Error ? e.stack : String(e)}`);
+} finally {
+  await browser?.close();
+  daemon?.child.kill('SIGTERM');
+  await sleep(300);
+  rmSync(tmp, { recursive: true, force: true });
+}
+console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');
+process.exit(failures.length ? 1 : 0);

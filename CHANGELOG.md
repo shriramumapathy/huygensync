@@ -53,6 +53,13 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   matrix and crossover for you. `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
   `huysyncctl group eq|layout`, `huysyncctl presets`, and an EQ screen (F4) in `huysyncctl ui` with the
   curve drawn. Tested against simulated outputs only.
+- Web UI rebuilt with React, TypeScript and Vite on the Astryx design system: Overview (sync figure, source
+  picker, every output live with meters, sync history, health and battery, spectrum), Mixer, Equalizer
+  (the drawn curve is what plays, presets, A/B, crossover and roles), Scenes & sound, Room (before and
+  after curves, apply, undo), Devices, Tune, Settings, and a first-run wizard. Its API client is generated
+  from the API schema. Checked by `scripts/check_webui.sh` (types, lint, unit tests, build, and every tab
+  in headless Chrome against the simulated daemon, offline) as part of the gate. Never used by a person
+  on real speakers yet.
 - Room correction: `room [--wait] | show | apply | undo` (`room.measure`, `room.proposal`, `room.apply`,
   `room.undo`): a wide sweep measures each speaker's response and level at the microphone; the proposal
   flattens 100 Hz to 10 kHz with boosts capped at +6 dB and evens out the levels by turning the louder

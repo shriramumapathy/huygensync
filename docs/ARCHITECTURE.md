@@ -605,12 +605,22 @@ No frontend contains engine logic; each is a client of the API in §12.
 | `huysyncd` | Linux | The core library | The daemon. Runs as a systemd user service. |
 | `huysyncctl` | Linux, Windows | C++ | Scriptable commands; `top`, a live table; `tune`, lag by ear. |
 | `huysyncctl ui` (P2 onward) | Linux | C++ with FTXUI (MIT) | The full interactive terminal UI: Dashboard, Mixer, EQ, Tune, Devices, Scenes, Sources. Keyboard and mouse. `tune` becomes one of its tabs. |
-| Web UI (redesign: P7) | Any browser on the same machine | React, TypeScript and Vite; Astryx as the design system if its licence and offline use allow, otherwise Radix and Tailwind. Built once; the daemon serves the bundle and users need no Node. | Everything the terminal UI does, plus a first-run wizard and guided calibration. |
+| Web UI (P7) | Any browser on the same machine | React 19, TypeScript and Vite, on Meta's Astryx design system (MIT, beta) with its neutral theme in dark mode; the curves, spectrum and meters are drawn on Canvas. Built once in `apps/webui/`; the bundle (`dist/`: `index.html`, `app.js`, `style.css`, `favicon.svg`) is committed and served by the daemon, so users need no Node. | Overview (sync, source, every output live, spectrum), Mixer, Equalizer (curve as it will play), Scenes & sound, Room (before and after), Devices, Tune, Settings, and a first-run wizard. |
 | HuygenSync for Windows (P8) | Windows 10 and 11 | A Windows service hosting the core, and a small WebView2 shell with a tray icon that shows the web UI | One interface on every platform; the Windows-only code stays a thin adapter. Replaces the WinUI 3 app planned earlier, of which only a stub exists. |
 
 Each terminal and web screen is split the same way: a pure model (state in, requests out), a pure renderer,
 and a thin adapter for the terminal or the browser. The first two are unit-tested; the adapter is exercised
 in a pseudo-terminal or a headless browser against the simulated daemon.
+
+The web client's methods, parameter types and limits are generated from the API schema
+(`scripts/gen-api.mjs` writes `src/api/methods.gen.ts` from `docs/api-schema.json`; the check fails when it
+is stale), so a call the daemon would refuse by name or type does not compile. The page follows the state
+with `state.get` and the `state` events' merge patches (asking again when a revision is missed) and
+draws telemetry at 12 Hz. The equaliser curve is computed in the browser with the same filter designs as
+the daemon; the browser test checks it against `output.response` (equal to 3e-10 dB). The page runs under
+the daemon's content security policy (`default-src 'self'`): no inline script or style, nothing fetched
+from another machine. Astryx inserts one `<style>` element at run time for its popover placement rules;
+the build puts those rules into `style.css` instead and marks the stylesheet so Astryx skips it.
 
 ## 14. Packaging and distribution
 

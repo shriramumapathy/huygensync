@@ -10,7 +10,7 @@ endif()
 if(UNIX)
   add_subdirectory(posix)
   # Where huysyncd finds the web UI files by default: the source tree for a build, overridden at install.
-  set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui" CACHE PATH "Web UI static files")
+  set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui/dist" CACHE PATH "Web UI static files (the built bundle)")
   add_subdirectory(http)
 endif()
 

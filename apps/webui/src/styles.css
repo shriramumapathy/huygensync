@@ -1,0 +1,162 @@
+@import '@astryxdesign/core/reset.css';
+@import '@astryxdesign/core/astryx.css';
+@import '@astryxdesign/theme-neutral/theme.css';
+
+/* The app's own layout, on the theme's tokens. */
+:root {
+  --hs-accent: #7c5cff;
+  --hs-accent-2: #22d3ee;
+  --hs-good: #34d399;
+  --hs-warn: #fbbf24;
+  --hs-bad: #f87171;
+  --hs-glow: 0 0 0 1px rgba(124, 92, 255, 0.25), 0 12px 40px -12px rgba(124, 92, 255, 0.35);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(124, 92, 255, 0.18), transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, rgba(34, 211, 238, 0.12), transparent 60%),
+    var(--color-background-body);
+  background-attachment: fixed;
+  color: var(--color-text-primary);
+}
+
+.hs-app {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.hs-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.hs-brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-right: auto;
+}
+
+.hs-logo {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: linear-gradient(90deg, var(--hs-accent), var(--hs-accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hs-tagline {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.hs-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+}
+
+.hs-wide {
+  grid-column: 1 / -1;
+}
+
+.hs-panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.hs-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hs-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.hs-big {
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.hs-muted {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.hs-canvas {
+  width: 100%;
+  display: block;
+  border-radius: 10px;
+}
+
+.hs-meter {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(127, 127, 127, 0.18);
+  overflow: hidden;
+}
+
+.hs-meter > .fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, var(--hs-good) 0%, var(--hs-good) 70%, var(--hs-warn) 85%, var(--hs-bad) 100%);
+  background-size: var(--w, 100%) 100%;
+  transition: width 80ms linear;
+}
+
+.hs-meter > .hold {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--color-text-primary);
+  opacity: 0.7;
+}
+
+.hs-matrix {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+.hs-output-card {
+  transition: box-shadow 160ms ease;
+  border-radius: 12px;
+  align-self: start;
+  cursor: pointer;
+}
+
+.hs-output-card[data-selected='true'] {
+  box-shadow: var(--hs-glow);
+}
+
+.hs-footer {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-align: center;
+}

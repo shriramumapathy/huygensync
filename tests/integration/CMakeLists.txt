@@ -38,5 +38,5 @@ if(TARGET huysync_webui)
   huysync_test(integration_webui LABEL integration
     SOURCES http_test.cpp
     LINKS huysync_webui huysync_backend_fake huysync_engine)
-  target_compile_definitions(integration_webui PRIVATE HUYSYNC_TEST_WEBUI_DIR="${PROJECT_SOURCE_DIR}/apps/webui")
+  target_compile_definitions(integration_webui PRIVATE HUYSYNC_TEST_WEBUI_DIR="${PROJECT_SOURCE_DIR}/apps/webui/dist")
 endif()
