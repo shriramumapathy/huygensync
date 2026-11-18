@@ -160,6 +160,8 @@ try {
   await page.click('[data-testid="source-tone"]');
   await until('the tone plays', async () => (await api.call('engine.status')).result.source_active === true);
   await until('the sync figure shows', async () => /ms\s+apart/.test(await text()), 15000);
+  const told = (await api.call('engine.status')).result.lipsync_ms;
+  await until('the lip-sync figure shows', async () => (await text()).includes(`video players are told ${told.toFixed(0)} ms`));
   await sleep(1500);
   await shot('1-overview');
 

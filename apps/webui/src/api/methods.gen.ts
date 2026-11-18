@@ -67,6 +67,7 @@ export interface Methods {
   "source.list": {  };
   "source.select": { "kind": string; "params"?: Record<string, unknown> };
   "source.set_loudness": { "enabled"?: boolean; "target_lufs"?: number };
+  "source.set_mix_gain": { "index": number; "gain": number };
   "source.stop": {  };
   "state.get": {  };
   "system.doctor": {  };
@@ -93,6 +94,7 @@ export const LIMITS = {
   "output.set_trim": { trim_ms: { min: -500, max: 500 } },
   "scene.apply": { crossfade_ms: { min: 0, max: 30000 } },
   "source.set_loudness": { target_lufs: { min: -40, max: -5 } },
+  "source.set_mix_gain": { gain: { min: 0, max: 4 } },
   "telemetry.subscribe": { rate_hz: { min: 0.1, max: 20 } },
 } as const;
 

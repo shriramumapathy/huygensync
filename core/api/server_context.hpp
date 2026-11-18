@@ -77,6 +77,7 @@ struct ServerContext {
   std::string scene;                       // the scene applied last; empty when none
   std::map<std::string, int> scene_times;  // scene name -> minute of the day it is applied at
   int last_minute = -1;                    // local minute of the day at the last tick; -1 before the first
+  std::optional<Duration> lipsync;         // what the latency reporters were last told
   std::optional<Json> room_proposal;       // the last room measurement's proposal (room.cpp)
   // What room.apply replaced, by output: its equaliser and gain. Empty when nothing is applied.
   std::map<std::string, std::pair<dsp::EqSettings, float>> room_undo;
@@ -157,6 +158,12 @@ Json member_to_json(const ServerContext& ctx, const engine::OutputStatus& o);
 // The four matrix cells of `matrix_fields()`.
 dsp::MixSettings mix_from(const Args& a);
 Result<MemberSettings> member_from_json(const Json& member);
+
+// Lip-sync (lipsync.cpp). How long after a player hands audio to HuygenSync it is heard: the group
+// latency plus how far ahead of the schedule ingest writes.
+Duration lipsync_latency(const engine::EngineStatus& status, const engine::EngineConfig& config);
+// Tells the reporters when it changed by a millisecond or more.
+void tick_lipsync(ServerContext& ctx);
 
 // Room correction (room.cpp): a proposal from a room measurement report.
 Json room_proposal_from(const Json& report, const dsp::CorrectionConfig& config);

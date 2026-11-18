@@ -24,6 +24,38 @@ std::optional<double> number(std::string_view s) {
   return v;
 }
 
+constexpr const char* kMixUsage =
+    "source mix KIND[:GAIN] KIND[:GAIN] ... [--duck N] | source mix-gain INDEX GAIN   (sources counted from "
+    "0)";
+
+// source mix tone:0.5 loopback --duck 1: several kinds, each with an optional gain; --duck names the voice.
+Result<Command> mix(Command c, Words a) {
+  Json sources = Json::array();
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    if (a[i] == "--duck") {
+      if (i + 1 >= a.size()) return usage_error(kMixUsage);
+      const auto v = number(a[i + 1]);
+      if (!v || *v < 0) return usage_error(kMixUsage);
+      c.params["params"]["duck"] = Json{{"voice", static_cast<int>(*v)}};
+      ++i;
+      continue;
+    }
+    const auto colon = a[i].find(':');
+    Json s{{"kind", std::string(a[i].substr(0, colon))}};
+    if (colon != std::string_view::npos) {
+      const auto g = number(a[i].substr(colon + 1));
+      if (!g) return usage_error(kMixUsage);
+      s["gain"] = *g;
+    }
+    sources.push_back(std::move(s));
+  }
+  if (sources.empty()) return usage_error(kMixUsage);
+  c.method = "source.select";
+  c.params["kind"] = "mix";
+  c.params["params"]["sources"] = std::move(sources);
+  return c;
+}
+
 Result<Command> scene(Command c, Words a) {
   if (a.size() == 1 && a[0] == "list") return c.method = "scene.list", c;
   if (a.size() == 2 && a[0] == "save") {
@@ -112,6 +144,16 @@ std::optional<Result<Command>> parse_dynamics_command(Words w) {
     return c;
   }
   if (cmd == "source" && a.size() == 1 && a[0] == "stop") return c.method = "source.stop", c;
+  if (cmd == "source" && !a.empty() && a[0] == "mix") return mix(c, a.subspan(1));
+  if (cmd == "source" && a.size() == 3 && a[0] == "mix-gain") {
+    const auto i = number(a[1]);
+    const auto g = number(a[2]);
+    if (!i || !g || *i < 0 || *i != static_cast<int>(*i)) return usage_error(kMixUsage);
+    c.method = "source.set_mix_gain";
+    c.params["index"] = static_cast<int>(*i);
+    c.params["gain"] = *g;
+    return c;
+  }
   if (cmd == "room") {
     if (a.empty() || (a.size() == 1 && a[0] == "--wait")) {
       c.method = "room.measure";

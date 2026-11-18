@@ -9,6 +9,7 @@
 
 #include <memory>
 
+#include "huysync/source/latency_reporter.hpp"
 #include "huysync/source/loopback.hpp"
 #include "huysync/util/clock.hpp"
 
@@ -18,5 +19,7 @@ class Session;  // one connection to the PipeWire daemon
 
 Result<std::shared_ptr<Session>> connect(util::Clock& clock);
 std::unique_ptr<source::LoopbackProvider> make_loopback(std::shared_ptr<Session> session);
+// The loopback made by make_loopback() also reports the lip-sync figure on its sink; this is that side.
+source::LatencyReporter* latency_reporter(source::LoopbackProvider& loopback);
 
 }  // namespace huysync::backends::pipewire

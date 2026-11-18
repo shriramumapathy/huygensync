@@ -86,7 +86,19 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"sleep", "off"})->params["minutes"] == 0);
   REQUIRE_FALSE(cmd({"sleep", "soon"}).ok());
   REQUIRE(cmd({"source", "stop"})->method == "source.stop");
+  const auto mixed = cmd({"source", "mix", "loopback", "capture:0.5", "--duck", "1"});
+  REQUIRE(mixed->method == "source.select");
+  REQUIRE(mixed->params["kind"] == "mix");
+  REQUIRE(mixed->params["params"]["sources"] ==
+          api::Json::array({api::Json{{"kind", "loopback"}}, api::Json{{"kind", "capture"}, {"gain", 0.5}}}));
+  REQUIRE(mixed->params["params"]["duck"]["voice"] == 1);
+  REQUIRE_FALSE(cmd({"source", "mix"}).ok());
+  REQUIRE_FALSE(cmd({"source", "mix", "tone:loud"}).ok());
+  REQUIRE(cmd({"source", "mix-gain", "1", "0.25"})->params["index"] == 1);
+  REQUIRE_FALSE(cmd({"source", "mix-gain", "1.5", "1"}).ok());
   REQUIRE(cmd({"doctor"})->method == "system.doctor");
+  REQUIRE(ctl::render("engine.status", api::Json{{"running", true}, {"lipsync_ms", 263.0}})
+              .find("lip-sync:       video players are told 263 ms") != std::string::npos);
   REQUIRE_FALSE(cmd({"doctor", "now"}).ok());
   REQUIRE(ctl::render("system.doctor", api::Json{{"ok", true}, {"findings", api::Json::array()}})
               .starts_with("Nothing wrong"));

@@ -16,6 +16,7 @@
 #include "huysync/device/device_ownership.hpp"
 #include "huysync/device/output_device.hpp"
 #include "huysync/source/audio_source.hpp"
+#include "huysync/source/latency_reporter.hpp"
 #include "huysync/util/wall_clock.hpp"
 
 namespace huysync::api {
@@ -31,6 +32,14 @@ class SourceFactory {
   [[nodiscard]] virtual std::vector<SourceKind> kinds() const = 0;
   // `params` were checked to be an object; the factory validates their contents.
   virtual Result<std::unique_ptr<source::AudioSource>> create(std::string_view kind, const Json& params) = 0;
+  // A source of kind "mix" plays several at once. Changes one of the latest mix's gains while it plays.
+  virtual Status set_mix_gain(std::size_t index, float gain) {
+    (void)index;
+    (void)gain;
+    return Error{ErrorCode::kUnsupported, "no source can be mixed here"};
+  }
+  // The latest mix: [{"kind", "gain"}] in its order, and how far it is ducked now; empty when none.
+  [[nodiscard]] virtual Json mix_state() const { return Json::array(); }
 };
 
 // Named group profiles, stored as JSON documents with this shape:
@@ -102,6 +111,8 @@ struct Services {
   device::DeviceOwnership* ownership = nullptr;  // absent: outputs are not taken from the desktop
   SourceFactory* sources = nullptr;
   ProfileStore* profiles = nullptr;
+  // Told how late sound comes out of the group (lip-sync): the HuygenSync sink, the add-ons' file.
+  std::vector<source::LatencyReporter*> latency_reporters;
   ProfileStore* scenes = nullptr;  // scenes: the same documents as profiles, plus dynamics and a time
   // Local time of day, for scenes applied at a time. Absent: scenes cannot be scheduled.
   const util::WallClock* wall = nullptr;

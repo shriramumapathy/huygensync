@@ -1,9 +1,14 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <fstream>
+#include <iterator>
+
 #include "huysync/config/device_database.hpp"
 #include "huysync/config/legacy_import.hpp"
+#include "huysync/config/lipsync_file.hpp"
 #include "huysync/config/profile_store.hpp"
 
+#include "support/memory_store.hpp"
 #include "support/temp_dir.hpp"
 
 using namespace huysync;
@@ -180,4 +185,38 @@ TEST_CASE("the outputs the group has had round-trip through members.toml", "[con
   REQUIRE(store.read(TomlMemberStore::kKey).error().code == ErrorCode::kNotFound);
   REQUIRE(store.read(std::string(TomlMemberStore::kKey) + ".corrupt").ok());
   REQUIRE(members.load()->empty());
+}
+
+TEST_CASE("the lip-sync file holds the latest figure and goes away with the daemon", "[config][lipsync]") {
+  test::MemoryStore store;
+  REQUIRE(lipsync_json(std::chrono::microseconds(243'456)) == "{\"schema\": 1, \"latency_ms\": 243.5}\n");
+  REQUIRE(lipsync_json(Duration{-5}) == "{\"schema\": 1, \"latency_ms\": 0.0}\n");
+  {
+    LipsyncFile f(store);
+    f.clear();  // nothing written: nothing removed
+    REQUIRE(store.write(kLipsyncKey, "someone else's").ok());
+    {
+      LipsyncFile other(store);
+    }  // never wrote, so it leaves the file alone
+    REQUIRE(*store.read(kLipsyncKey) == "someone else's");
+    f.report(std::chrono::milliseconds(180));
+    REQUIRE(*store.read(kLipsyncKey) == "{\"schema\": 1, \"latency_ms\": 180.0}\n");
+    f.report(std::chrono::milliseconds(220));
+    REQUIRE(store.read(kLipsyncKey)->find("220.0") != std::string::npos);
+  }
+  REQUIRE(store.read(kLipsyncKey).error().code == ErrorCode::kNotFound);  // removed on the way out
+}
+
+TEST_CASE("the player add-ons read the file and key the daemon writes", "[config][lipsync]") {
+  // The add-ons are Lua and are not run here; this keeps them pointed at what the daemon writes.
+  for (const char* addon : {"addons/mpv/huysync-lipsync.lua", "addons/vlc/huysync_lipsync.lua"}) {
+    std::ifstream f(std::string(HUYSYNC_SOURCE_DIR) + "/" + addon);
+    INFO(addon);
+    REQUIRE(f.good());
+    const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    REQUIRE(text.find(std::string("/huysync/") + kLipsyncKey) != std::string::npos);
+    REQUIRE(text.find("\"latency_ms\"") != std::string::npos);
+    REQUIRE(lipsync_json(std::chrono::milliseconds(1)).find("\"latency_ms\"") != std::string::npos);
+    REQUIRE(text.find("//") == std::string::npos);  // VLC 3 embeds Lua 5.2: no integer-division operator
+  }
 }

@@ -24,7 +24,11 @@ Off, devices that appear are only announced.
 .BI "profile save " name ", profile load " name ", profile list"
 .TP
 .BI "source list, source select " kind " [" key=value ...]
-Kinds: tone, silence, click (period_ms=...), file (path=...), pipe, network, capture, loopback.
+Kinds: tone, silence, click (period_ms=...), file (path=...), pipe, network, capture, loopback, mix.
+.TP
+.BI "source mix " KIND[:GAIN] " ... [\-\-duck " N "], source mix\-gain " "INDEX GAIN"
+Several sources at once, each with a volume; with \fB\-\-duck\fR the N-th (from 0) turns the others down
+while it is above \-40 dB. \fBmix\-gain\fR changes one volume while it plays.
 .TP
 .BI "output gain|mute|route|trim|latency|eq " "id value"
 .TP

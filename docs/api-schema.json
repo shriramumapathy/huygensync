@@ -1196,6 +1196,27 @@
     },
     {
       "feature": "source",
+      "name": "source.set_mix_gain",
+      "params": [
+        {
+          "max": 7,
+          "min": 0,
+          "name": "index",
+          "required": true,
+          "type": "integer"
+        },
+        {
+          "max": 4.0,
+          "min": 0.0,
+          "name": "gain",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "summary": "The volume of one source of the mix that plays now (source.select kind \"mix\")."
+    },
+    {
+      "feature": "source",
       "name": "source.stop",
       "params": [],
       "summary": "Stops what the group plays (it fades out)."

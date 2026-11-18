@@ -138,6 +138,19 @@ void register_dynamics_commands(CommandExecutor& ex, ServerContext& ctx) {
                        return loudness_to_json(*l);
                      });
 
+  ex.register_method(
+      {"source.set_mix_gain",
+       "The volume of one source of the mix that plays now (source.select kind \"mix\").",
+       {param::integer("index", 0, 7), param::number("gain", 0.0, Gain::kMaxLinear)}},
+      [&ctx](const Args& a, const CallContext&) -> Result<Json> {
+        if (!ctx.services.sources) return Error{ErrorCode::kUnavailable, "no sources available"};
+        if (ctx.source_kind != "mix") return Error{ErrorCode::kNotFound, "no mix is playing"};
+        const auto index = static_cast<std::size_t>(a.integer("index"));
+        if (auto s = ctx.services.sources->set_mix_gain(index, static_cast<float>(a.num("gain"))); !s)
+          return s.error();
+        return Json{{"index", index}, {"gain", a.num("gain")}};
+      });
+
   ex.register_method({"source.stop", "Stops what the group plays (it fades out).", {}},
                      [&ctx](const Args&, const CallContext&) -> Result<Json> {
                        stop_source(ctx);

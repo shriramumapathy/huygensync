@@ -43,7 +43,7 @@ export interface Compressor {
 
 export interface DaemonState {
   revision: number;
-  engine: { latency_mode: string; group_latency_ms: number; resampler_quality: string; volume: number };
+  engine: { latency_mode: string; group_latency_ms: number; resampler_quality: string; volume: number; lipsync_ms?: number };
   group: {
     kind: string;
     auto_calibrate: boolean;
@@ -59,7 +59,13 @@ export interface DaemonState {
     waiting: string[];
   };
   outputs: Record<string, OutputSettings>;
-  source: { kind: string; name: string; active: boolean; loudness: { enabled: boolean; target_lufs: number } };
+  source: {
+    kind: string;
+    name: string;
+    active: boolean;
+    loudness: { enabled: boolean; target_lufs: number };
+    mix?: { kind: string; gain: number }[];
+  };
   ownership: Record<string, Json>;
 }
 
@@ -99,6 +105,7 @@ export interface Telemetry {
     volume: number;
     loudness_lufs?: number;
     loudness_gain_db?: number;
+    lipsync_ms?: number;
   };
   group: {
     kind: string;

@@ -49,6 +49,10 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
 - **Scenes and dynamics.** Save how the group sounds as a scene ("Movie", "Party", "Night") and switch
   with a crossfade, by hand or at a time of day. Night mode keeps quiet passages audible at a low volume,
   loudness normalisation evens out tracks of different loudness, and a sleep timer fades out and stops.
+- **Lip-sync.** Video players are told how late the speakers play, so the picture waits for the sound;
+  mpv and VLC add-ons do it where the system does not pass the figure on.
+- **Several sources at once.** Mix system audio, a microphone and a file with their own volumes; music
+  drops while someone speaks into the microphone.
 - **Room correction.** One command measures every speaker at the listening position and proposes an
   equaliser that flattens it and gains that make them equally loud; apply it, compare, undo it.
 - **Hot-plug.** A speaker the group had before joins again by itself when it appears, with its settings,
@@ -146,6 +150,7 @@ huysyncctl scene schedule Night 22:30      # apply a scene every day at that loc
 huysyncctl night on                        # night mode; loudness on [-18] evens out tracks; sleep 30
 huysyncctl room --wait                     # measure the room (microphone); then: room apply | room undo
 huysyncctl doctor                          # what is wrong, if anything, and what to do about it
+huysyncctl source mix loopback capture:1.5 --duck 1   # system audio plus a microphone that ducks it
 huysyncctl group layout stereo_sub --sub <device-id>   # one output plays the bass, the others the rest
 huysyncctl tune                            # set each output's lag by ear (arrow keys); for earphones
 huysyncctl top                             # live view, with the group's sync level (target: under 10 ms)

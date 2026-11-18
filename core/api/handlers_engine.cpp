@@ -8,8 +8,10 @@ namespace huysync::api::detail {
 void register_engine_commands(CommandExecutor& ex, ServerContext& ctx) {
   ex.register_method({"engine.status", "What the engine is doing now, and the group's sync level.", {}},
                      [&ctx](const Args&, const CallContext&) -> Result<Json> {
-                       Json j = to_json(ctx.engine.status());
+                       const auto st = ctx.engine.status();
+                       Json j = to_json(st);
                        j["protocol"] = kProtocolVersion;
+                       j["lipsync_ms"] = to_ms(lipsync_latency(st, ctx.engine.config()));
                        j["group"] = ctx.group_summary();
                        return j;
                      });

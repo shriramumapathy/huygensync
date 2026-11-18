@@ -1,5 +1,6 @@
 #include "default_source_factory.hpp"
 
+#include <cmath>
 #include <filesystem>
 
 #include "huysync/api/params.hpp"
@@ -65,6 +66,7 @@ std::vector<api::SourceKind> DefaultSourceFactory::kinds() const {
   if (capture_) k.push_back({"capture", "a capture device (line-in)"});
   if (loopback_)
     k.push_back({"loopback", "system audio: what other applications play into the HuygenSync output"});
+  k.push_back({"mix", "several sources at once with their own volumes; one can duck the others"});
   return k;
 }
 
@@ -121,6 +123,7 @@ Made DefaultSourceFactory::create(std::string_view kind, const api::Json& params
     return upcast(NetworkSource::listen(cfg));
   }
 #endif
+  if (kind == "mix") return create_mix(params);
   if (kind == "capture" && capture_) {
     if (auto s = r.finish(); !s) return s.error();
     auto dev = capture_();
@@ -134,6 +137,68 @@ Made DefaultSourceFactory::create(std::string_view kind, const api::Json& params
     return upcast(CaptureSource::open(std::move(dev).value()));
   }
   return Error{ErrorCode::kNotFound, "unknown source kind"};
+}
+
+Result<std::unique_ptr<source::AudioSource>> DefaultSourceFactory::create_mix(const api::Json& params) {
+  api::ParamReader r(params);
+  const auto list = r.array("sources", MixSource::kMaxChildren);
+  const auto duck = r.object("duck", false);
+  if (auto s = r.finish(); !s) return s.error();
+  std::vector<std::unique_ptr<source::AudioSource>> children;
+  std::vector<float> gains;
+  std::vector<std::string> kinds;
+  for (const auto& item : *list) {
+    api::ParamReader c(item);
+    const auto kind = c.string("kind", 32);
+    const auto sub = c.object("params", false);
+    const auto gain = c.number("gain", 0.0, Gain::kMaxLinear, false);
+    if (auto s = c.finish(); !s) return s.error();
+    if (*kind == "mix") return Error{ErrorCode::kInvalidArgument, "a mix cannot hold a mix"};
+    auto child = create(*kind, sub.value_or(api::Json::object()));
+    if (!child) return child.error();
+    children.push_back(std::move(child).value());
+    gains.push_back(static_cast<float>(gain.value_or(1.0)));
+    kinds.push_back(*kind);
+  }
+  DuckSettings d;
+  if (duck) {
+    api::ParamReader k(*duck);
+    const auto voice = k.integer("voice", 0, static_cast<std::int64_t>(MixSource::kMaxChildren) - 1);
+    const auto threshold = k.number("threshold_db", -80.0, 0.0, false);
+    const auto depth = k.number("depth_db", -60.0, 0.0, false);
+    const auto attack = k.number("attack_ms", 1.0, 1000.0, false);
+    const auto release = k.number("release_ms", 10.0, 5000.0, false);
+    if (auto s = k.finish(); !s) return s.error();
+    d.enabled = true;
+    d.voice = static_cast<std::size_t>(*voice);
+    d.threshold_db = static_cast<float>(threshold.value_or(d.threshold_db));
+    d.depth_db = static_cast<float>(depth.value_or(d.depth_db));
+    d.attack_ms = static_cast<float>(attack.value_or(d.attack_ms));
+    d.release_ms = static_cast<float>(release.value_or(d.release_ms));
+  }
+  auto control = std::make_shared<MixControl>(gains);
+  auto mix = MixSource::create(std::move(children), control, d);
+  if (!mix) return mix.error();
+  mix_ = std::move(control);
+  mix_kinds_ = std::move(kinds);
+  return std::unique_ptr<source::AudioSource>(std::move(mix).value());
+}
+
+Status DefaultSourceFactory::set_mix_gain(std::size_t index, float gain) {
+  if (!mix_) return Error{ErrorCode::kNotFound, "no mix has been made"};
+  if (index >= mix_->size()) return Error{ErrorCode::kOutOfRange, "no such source in the mix"};
+  mix_->set_gain(index, gain);
+  return ok_status();
+}
+
+api::Json DefaultSourceFactory::mix_state() const {
+  api::Json out = api::Json::array();
+  if (!mix_) return out;
+  for (std::size_t i = 0; i < mix_kinds_.size(); ++i)
+    out.push_back(
+        api::Json{{"kind", mix_kinds_[i]},
+                  {"gain", std::round(static_cast<double>(mix_->gain(i)) * 1e4) / 1e4}});  // as it was set
+  return out;
 }
 
 }  // namespace huysync::sources

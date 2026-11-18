@@ -53,6 +53,13 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   matrix and crossover for you. `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
   `huysyncctl group eq|layout`, `huysyncctl presets`, and an EQ screen (F4) in `huysyncctl ui` with the
   curve drawn. Tested against simulated outputs only.
+- Lip-sync: the latency players should allow for (the group latency plus the ingest lead) is reported on
+  the "HuygenSync" PipeWire sink and in `$XDG_RUNTIME_DIR/huysync/lipsync.json`, shown as `lipsync_ms` in
+  status, telemetry and every UI. mpv and VLC add-ons (`addons/`) apply it where the platform does not.
+  The PipeWire part and the add-ons have never run.
+- Source mixer: `source.select` kind `mix` plays up to eight sources with their own gains
+  (`source.set_mix_gain`) and can duck the others while a voice speaks; `huysyncctl source mix` and
+  `source mix-gain`; sliders on the web Overview.
 - `huysyncctl doctor` (`system.doctor`), also in the web UI's Settings: what is wrong and what to do,
   from the takeover's problems, the group, the source and every output; it reports a daemon that is not
   running too.

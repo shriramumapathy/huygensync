@@ -3,11 +3,14 @@
 
 #include <atomic>
 #include <cstring>
+#include <mutex>
+#include <optional>
 #include <vector>
 
 #include <pipewire/pipewire.h>
 #include <poll.h>
 #include <spa/param/audio/format-utils.h>
+#include <spa/param/latency-utils.h>
 #include <spa/utils/dict.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
@@ -157,10 +160,32 @@ device::WaitResult wait_fd(int fd, int wake, Duration timeout) noexcept {
 }
 
 // Captures the monitor of the "HuygenSync" virtual sink, which this object creates and owns.
+// The lip-sync figure and the sink it belongs on, shared by the provider (which is told the figure) and
+// the capture that owns the "HuygenSync" sink while it is open. Always taken after the PipeWire lock.
+struct SinkLatency {
+  std::mutex mutex;
+  pw_proxy* sink = nullptr;  // the node of the open sink, or none
+  std::optional<std::int64_t> ns;
+
+  // With the PipeWire lock held: the sink tells PipeWire how late what is played into it is heard, and
+  // PipeWire passes that on to the players (lip-sync). UNVERIFIED: whether it reaches them.
+  void apply_locked() {
+    if (!sink || !ns) return;
+    std::uint8_t buf[256];
+    spa_pod_builder b{};
+    spa_pod_builder_init(&b, buf, sizeof(buf));
+    spa_process_latency_info info{};
+    info.ns = *ns;
+    const spa_pod* param = spa_process_latency_build(&b, SPA_PARAM_ProcessLatency, &info);
+    pw_node_set_param(reinterpret_cast<pw_node*>(sink), SPA_PARAM_ProcessLatency, 0, param);
+  }
+};
+
 class LoopbackCapture final : public device::CaptureDevice {
  public:
-  explicit LoopbackCapture(std::shared_ptr<Session> s)
+  LoopbackCapture(std::shared_ptr<Session> s, std::shared_ptr<SinkLatency> latency)
       : session_(std::move(s)),
+        latency_(std::move(latency)),
         ready_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
         wake_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {
     info_.id = DeviceId{std::string("pw:") + kVirtualSinkName};
@@ -182,6 +207,11 @@ class LoopbackCapture final : public device::CaptureDevice {
                                                          PW_VERSION_NODE, &sink->dict, 0));
     pw_properties_free(sink);
     if (!sink_) return Error{ErrorCode::kUnavailable, "PipeWire: cannot create the HuygenSync sink"};
+    {
+      const std::lock_guard l(latency_->mutex);
+      latency_->sink = sink_;
+      latency_->apply_locked();  // the figure the daemon already has
+    }
     events_.version = PW_VERSION_STREAM_EVENTS;
     events_.process = &LoopbackCapture::on_process;
     pw_properties* props = pw_properties_new(
@@ -222,6 +252,10 @@ class LoopbackCapture final : public device::CaptureDevice {
   void close() override {
     if (!stream_ && !sink_) return;
     const Session::Lock lock(*session_);
+    {
+      const std::lock_guard l(latency_->mutex);
+      if (latency_->sink == sink_) latency_->sink = nullptr;
+    }
     if (stream_) pw_stream_destroy(stream_);
     if (sink_) pw_proxy_destroy(sink_);
     stream_ = nullptr;
@@ -243,6 +277,7 @@ class LoopbackCapture final : public device::CaptureDevice {
   }
 
   std::shared_ptr<Session> session_;
+  std::shared_ptr<SinkLatency> latency_;
   device::DeviceInfo info_;
   pw_proxy* sink_ = nullptr;
   pw_stream* stream_ = nullptr;
@@ -253,15 +288,22 @@ class LoopbackCapture final : public device::CaptureDevice {
   posix::UniqueFd wake_;
 };
 
-class PipeWireLoopback final : public source::LoopbackProvider {
+class PipeWireLoopback final : public source::LoopbackProvider, public source::LatencyReporter {
  public:
   explicit PipeWireLoopback(std::shared_ptr<Session> s) : session_(std::move(s)) {}
   Result<std::unique_ptr<device::CaptureDevice>> open_loopback() override {
-    return std::unique_ptr<device::CaptureDevice>(std::make_unique<LoopbackCapture>(session_));
+    return std::unique_ptr<device::CaptureDevice>(std::make_unique<LoopbackCapture>(session_, latency_));
+  }
+  void report(Duration latency) override {
+    const Session::Lock lock(*session_);
+    const std::lock_guard l(latency_->mutex);
+    latency_->ns = latency.count();
+    latency_->apply_locked();
   }
 
  private:
   std::shared_ptr<Session> session_;
+  std::shared_ptr<SinkLatency> latency_ = std::make_shared<SinkLatency>();
 };
 
 }  // namespace
@@ -274,6 +316,10 @@ Result<std::shared_ptr<Session>> connect(util::Clock& clock) {
 
 std::unique_ptr<source::LoopbackProvider> make_loopback(std::shared_ptr<Session> session) {
   return std::make_unique<PipeWireLoopback>(std::move(session));
+}
+
+source::LatencyReporter* latency_reporter(source::LoopbackProvider& loopback) {
+  return dynamic_cast<PipeWireLoopback*>(&loopback);
 }
 
 }  // namespace huysync::backends::pipewire

@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product), P8 done (doctor and packaging tested; Windows app written, not verified), P9 next. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product), P9 done (tested against fakes; PipeWire latency and player add-ons never run), P10 blocked on the owner, P11 next. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-18 (P8), debug asan tsan release clang + packaging + web UI check, PASS 365/365 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-18 (P9), debug asan tsan release clang + packaging + web UI check, PASS 373/373 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,7 +21,7 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8, P9.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
@@ -37,7 +37,7 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P
       checked in headless Chrome against the simulated daemon
 - [x] P8 Windows shell, packaging, doctor (`feat/p8-windows-packaging-doctor`); the Windows app is written,
       not verified
-- [ ] P9 Source mixer, lip-sync. Owner's direction (2026-11-18): general platform-level support first
+- [x] P9 Source mixer, lip-sync (`feat/p9-mixer-lipsync`). Owner's direction (2026-11-18): general platform-level support first
       (the HuygenSync sink reports the group latency so players delay their picture by themselves), and
       mpv and VLC integration as add-ons (they read the daemon's lipsync.json in $XDG_RUNTIME_DIR/huysync
       and set the player's audio delay; no subprocess, no network). Show the figure in the UIs too.
@@ -505,7 +505,48 @@ compiles it only after a push). Not built: a Windows installer (MSIX or WiX).
 For the owner to try: `huysyncctl doctor` with the daemon running, stopped, and with a speaker switched
 off; the Settings tab shows the same list.
 
+### Part 2, P9: Source mixer, lip-sync
+Built: `source::LatencyReporter`; `api::lipsync_latency` (group latency + ingest lead) and `tick_lipsync`
+(reports a change of 1 ms or more), `lipsync_ms` in `state.get`, `engine.status` and telemetry; the
+PipeWire loopback reports it as the "HuygenSync" sink's `SPA_PARAM_ProcessLatency` (shared state taken
+after the PipeWire lock, so a report never touches a sink being destroyed); `config::LipsyncFile` writes
+`huysync/lipsync.json` next to the control socket and removes it on stop; `addons/mpv/huysync-lipsync.lua`
+and `addons/vlc/huysync_lipsync.lua` read it and set the audio delay (only their own part; a hand-set
+delay stays), with `addons/README.md` (how to check the platform way first). Shown in `huysyncctl
+status`, the TUI dashboard and the web Overview. `sources::MixSource` (up to 8 sources at 48 kHz, live
+gains through a shared `MixControl`, ducking with threshold, depth, attack, release; allocation-free
+read), the `mix` kind in `DefaultSourceFactory`, `SourceFactory::set_mix_gain`/`mix_state`,
+`source.set_mix_gain`, `source.mix` in the state, `huysyncctl source mix ... --duck N` and `mix-gain`,
+sliders per source on the web Overview.
+Tests (fakes only): `lipsync_test` (the reported figure equals the group latency + lead after a join of a
+slower output, a latency-mode change and a removal, and is not repeated when unchanged), `database_test`
+(the file's text, removal on the way out, never removing a file it did not write; the add-ons read the
+same file and key), `mix_source_test` (the mix equals the weighted sum, worst difference 0, with a mono
+16-bit child converted; a gain change applies at once; ducking: -7.6 dB after one attack time, -11.9 dB
+after five (depth -12), held while the voice speaks, two thirds back after one release time and all
+back after six; refusals; sources of different lengths; a source delivering in pieces leaves no gap;
+the factory builds a mix from API parameters), CLI parsing, UI rendering, browser run (the Overview shows
+the figure the daemon reports). By hand against `--backend fake`: the file follows the group and goes
+away on stop; a mix plays and its gain changes.
+Written, not verified: the PipeWire latency report (whether players see it), both add-ons (no Lua, mpv
+or VLC here).
+For the owner to try:
+1. With the daemon playing system audio: `pactl list sinks | grep -A40 HuygenSync | grep -i latency`
+   should show about `huysyncctl status`'s lip-sync figure.
+2. Play a clip with clear lip movements in mpv. If lips and voice match, nothing more is needed; if not,
+   install `addons/mpv/huysync-lipsync.lua` and try again (see `addons/README.md`).
+3. `huysyncctl source mix loopback capture:1.5 --duck 1` and speak into the microphone: the music drops
+   and comes back.
+
 ## Decisions
+- P9 (owner, 2026-11-18): lip-sync at platform level first, mpv and VLC add-ons as an extra. The add-ons
+  read a file the daemon keeps rather than calling `huysyncctl` or the network API: no subprocess, no
+  token, nothing a page or another user could reach.
+- P9: the lip-sync file lives next to the control socket, so a test daemon (which always passes
+  `--socket` in its own directory) never touches the real daemon's file.
+- P9: the mixer is a source kind built by the source factory, not an API object: the sources module
+  depends on the API, so the API reaches a playing mix only through `SourceFactory::set_mix_gain`.
+- P9: every source of a mix must run at 48 kHz; resampling each one inside the mix is left for later.
 - P8: the Windows app shows the web bundle from a WebView2 virtual host and reaches the service through
   WebView2's message channel and the existing named pipe, rather than porting the HTTP server to
   Windows: no network port on Windows at all, and the page needs only a second socket-shaped transport.
@@ -796,6 +837,10 @@ off; the Settings tab shows the same list.
   dbus-daemon it starts printed no address within 10 s. Not reproduced in 12 parallel runs or the next
   gates. The test now reports whether the bus exited (and its stderr) or stayed silent; watch for a repeat.
   Same run, found and fixed: `system.doctor` iterated over part of a temporary (ASan: heap-use-after-free).
+- P9: mixing sources at other rates than 48 kHz (each would need its own resampler), and clock-drift
+  correction between two live sources in one mix (a microphone and system audio from different
+  devices drift apart slowly; the mix plays what each delivers).
+- P9: the TUI shows the lip-sync figure but has no mixer controls; the web Overview and the CLI have them.
 - P8: Windows installer (MSIX or WiX) and code signing: not written; needs a Windows machine and a
   certificate.
 - P6: the laptop microphone's own response is not corrected for (no calibration file support).
@@ -854,6 +899,8 @@ Windows (compiled by the windows-latest CI job, unit+sim tests pass there; never
 audio or Bluetooth):
 - backends/wasapi/wasapi_backend.*, backends/winrt_bt/winrt_bluetooth.*, backends/winpipe/*,
   apps/windows/service/service_main.cpp, huysyncctl's Windows client path.
+- P9, never run: the PipeWire sink's latency report (`backends/pipewire/pipewire_backend.cpp`,
+  `SinkLatency`), `addons/mpv/huysync-lipsync.lua`, `addons/vlc/huysync_lipsync.lua`.
 - P8, never compiled anywhere yet (CI compiles it only after a push): apps/windows/shell/main.cpp
   (huysync-app), NamedPipeClient::try_receive, the WebView2 FetchContent in apps/windows/CMakeLists.txt.
 - Checks a human must run on Windows: (1) [done: CI compiles and runs the core tests]; (2) `huysync-service

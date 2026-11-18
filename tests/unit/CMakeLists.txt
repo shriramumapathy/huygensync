@@ -34,12 +34,13 @@ if(CMAKE_CXX_FLAGS MATCHES "sanitize")
 endif()
 endif()
 huysync_test(unit_api LABEL unit
-  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp api/group_sync_test.cpp api/schema_test.cpp api/mixer_test.cpp api/spectrum_test.cpp api/frequency_test.cpp api/health_test.cpp api/health_api_test.cpp api/doctor_test.cpp
+  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp api/group_sync_test.cpp api/schema_test.cpp api/mixer_test.cpp api/spectrum_test.cpp api/frequency_test.cpp api/health_test.cpp api/health_api_test.cpp api/doctor_test.cpp api/lipsync_test.cpp
   LINKS huysync_api huysync_config huysync_backend_fake huysync_ownership)
 target_compile_definitions(unit_api PRIVATE HUYSYNC_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 huysync_test(unit_config LABEL unit
   SOURCES config/store_test.cpp config/config_test.cpp config/database_test.cpp
-  LINKS huysync_config)
+  LINKS huysync_config huysync_backend_fake)
+target_compile_definitions(unit_config PRIVATE HUYSYNC_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 huysync_test(unit_ownership LABEL unit
   SOURCES ownership/coordinator_test.cpp
   LINKS huysync_ownership huysync_backend_fake)
@@ -47,8 +48,8 @@ huysync_test(unit_calibration LABEL unit
   SOURCES calibration/analyzer_test.cpp calibration/response_test.cpp
   LINKS huysync_calibration huysync_dsp)
 huysync_test(unit_sources LABEL unit
-  SOURCES sources/wav_test.cpp sources/loop_source_test.cpp sources/click_source_test.cpp sources/network_protocol_test.cpp
-  LINKS huysync_sources)
+  SOURCES sources/wav_test.cpp sources/loop_source_test.cpp sources/click_source_test.cpp sources/network_protocol_test.cpp sources/mix_source_test.cpp
+  LINKS huysync_sources huysync_backend_fake)
 if(HUYSYNC_HAVE_ALSA)
   huysync_test(unit_backend_alsa LABEL unit
     SOURCES backends/alsa_logic_test.cpp

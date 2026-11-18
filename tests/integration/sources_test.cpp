@@ -189,7 +189,7 @@ TEST_CASE("finding_19_declared_sources_actually_work", "[sources][integration][r
   DefaultSourceFactory factory;
   std::vector<std::string> kinds;
   for (const auto& k : factory.kinds()) kinds.push_back(k.name);
-  REQUIRE(kinds == std::vector<std::string>{"tone", "silence", "click", "file", "pipe", "network"});
+  REQUIRE(kinds == std::vector<std::string>{"tone", "silence", "click", "file", "pipe", "network", "mix"});
 
   struct Made {
     std::string kind;

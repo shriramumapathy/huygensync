@@ -545,6 +545,15 @@ Source loudness normalisation: tracks of different loudness end at the same leve
 | `enabled` | boolean | no |  |  |
 | `target_lufs` | number | no | -40 to -5 | absent: unchanged |
 
+### `source.set_mix_gain`
+
+The volume of one source of the mix that plays now (source.select kind "mix").
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `index` | integer | yes | 0 to 7 |  |
+| `gain` | number | yes | 0 to 4 |  |
+
 ### `source.stop`
 
 Stops what the group plays (it fades out).

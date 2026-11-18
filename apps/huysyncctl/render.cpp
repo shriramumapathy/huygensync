@@ -108,6 +108,9 @@ std::string render(const std::string& method, const Json& r) {
       << " ms\n"
       << "ingest:         fill " << num(r, "ring_fill_ms") << " ms, trim " << num(r, "ingest_trim_ppm", 0)
       << " ppm";
+    if (r.contains("lipsync_ms"))
+      o << "\nlip-sync:       video players are told " << num(r, "lipsync_ms", 0)
+        << " ms (they hold the picture back by as much)";
     if (const auto line = sync_line(r.value("group", Json::object())); !line.empty()) o << "\n" << line;
     return o.str();
   }

@@ -1101,6 +1101,7 @@ TEST_CASE("ui_sound_night_loudness_and_sleep_toggle_and_show_on_the_dashboard", 
   f["group"]["sleep_remaining_s"] = 0.0;
   f["engine"]["loudness"] = {{"enabled", true}, {"target_lufs", -18.0}};
   f["engine"]["loudness_gain_db"] = 4.5;
+  f["engine"]["lipsync_ms"] = 263.0;
   m.update(f, 0);
   REQUIRE(m.sound().loudness());
   REQUIRE(m.sound().scene() == "Movie");
@@ -1134,6 +1135,7 @@ TEST_CASE("ui_sound_night_loudness_and_sleep_toggle_and_show_on_the_dashboard", 
   REQUIRE(d.has("scene Movie"));
   REQUIRE(d.has("loudness on +4.5 dB"));
   REQUIRE(d.has("sleep 26 min"));
+  REQUIRE(d.has("lip-sync 263 ms"));
   REQUIRE(d.has("night"));
   REQUIRE(d.has("1-9"));
 }

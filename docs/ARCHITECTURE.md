@@ -622,6 +622,28 @@ the daemon's content security policy (`default-src 'self'`): no inline script or
 from another machine. Astryx inserts one `<style>` element at run time for its popover placement rules;
 the build puts those rules into `style.css` instead and marks the stylesheet so Astryx skips it.
 
+### Lip-sync and the source mixer
+
+A player that plays into HuygenSync is heard one *lip-sync latency* later: the group latency plus how far
+ahead of the schedule a live source is written (`api::lipsync_latency`). Whenever it changes by a
+millisecond or more the API tells every `source::LatencyReporter`:
+
+- the PipeWire backend sets it as the "HuygenSync" sink's process latency (`SPA_PARAM_ProcessLatency`),
+  so players that ask their sink how late it is hold the picture back by themselves (platform level,
+  never run: whether PipeWire passes it on to the player is checked by the owner);
+- `config::LipsyncFile` writes `huysync/lipsync.json` next to the control socket
+  (`$XDG_RUNTIME_DIR/huysync/lipsync.json` normally) and removes it when the daemon stops; the mpv and VLC
+  add-ons in `addons/` read it and set the player's audio delay, for setups where the platform figure
+  does not reach the player.
+
+`state.get`, `engine.status` and telemetry carry it as `lipsync_ms`, and every UI shows it, so it can be
+typed into any other player too.
+
+A source of kind `mix` (`sources::MixSource`) plays up to eight sources at once, each with its own gain
+(changed while playing with `source.set_mix_gain`), and can duck: while one of them (the voice) is above a
+threshold, the others go down by a set depth with an attack and a release. Every source of a mix must run
+at 48 kHz; a live one that delivers less than asked adds silence for the rest of that block.
+
 ### Doctor
 
 `system.doctor` (and `huysyncctl doctor`, and the Settings tab's health check) turns what the daemon knows

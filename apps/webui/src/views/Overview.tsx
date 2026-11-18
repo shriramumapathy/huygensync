@@ -11,7 +11,7 @@ import { outputName, type TelemetryDevice } from '../api/store';
 import { LevelMeter } from '../charts/LevelMeter';
 import { Sparkline } from '../charts/Sparkline';
 import { Spectrum } from '../charts/Spectrum';
-import { ms, StateDot, SYNC_WORDS } from './controls';
+import { GainSlider, ms, StateDot, SYNC_WORDS } from './controls';
 import { Wizard } from './Wizard';
 
 function SyncHero() {
@@ -53,6 +53,7 @@ function SourceCard() {
       <Heading level={3}>{e?.source || 'Nothing selected'}</Heading>
       <Text color="secondary">
         {`group latency ${ms(e?.group_latency_ms, 0)} · buffer ${ms(e?.ring_fill_ms, 0)}`}
+        {e?.lipsync_ms !== undefined ? ` · video players are told ${e.lipsync_ms.toFixed(0)} ms` : ''}
         {state?.source.loudness.enabled && e?.loudness_gain_db !== undefined
           ? ` · loudness ${e.loudness_gain_db > 0 ? '+' : ''}${e.loudness_gain_db.toFixed(1)} dB`
           : ''}
@@ -73,6 +74,15 @@ function SourceCard() {
           ))}
         <Button label="Stop" size="sm" variant="ghost" clickAction={async () => void (await act('source.stop', {}))} />
       </div>
+      {(state?.source.mix ?? []).map((m, i) => (
+        <GainSlider
+          key={`${m.kind}-${i}`}
+          label={`${i}: ${m.kind}`}
+          gain={m.gain}
+          onSend={(g) => void act('source.set_mix_gain', { index: i, gain: g })}
+          testId={`mix-${i}`}
+        />
+      ))}
       {state?.group.scene.current ? (
         <div className="hs-row" style={{ marginTop: 8 }}>
           <Badge variant="info" label={`scene ${state.group.scene.current}${state.group.scene.crossfading ? ' (crossfading)' : ''}`} />

@@ -49,6 +49,8 @@ Element group_panel(const UiModel& m, const Palette& p) {
                  label("   loudness ", p),
                  on_off(s.loudness())};
   if (s.loudness()) third.push_back(label(" " + signed_fixed(s.loudness_gain_db(), 1) + " dB", p));
+  if (m.engine().contains("lipsync_ms"))
+    third.push_back(label("   lip-sync " + fixed(json_number(m.engine(), "lipsync_ms"), 0) + " ms", p));
   third.push_back(label("   sleep ", p));
   third.push_back(s.sleep_remaining_s() > 0.0
                       ? text(fixed(std::ceil(s.sleep_remaining_s() / 60.0), 0) + " min") | color(p.accent)

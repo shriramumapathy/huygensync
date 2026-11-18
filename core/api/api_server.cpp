@@ -178,6 +178,7 @@ class ApiServer::Impl {
            {"group", ctx_.group_summary()},
            {"devices", devices}};
     j["engine"]["volume"] = ctx_.engine.master_gain();
+    j["engine"]["lipsync_ms"] = to_ms(detail::lipsync_latency(ctx_.engine.status(), ctx_.engine.config()));
     j["group"]["eq"] = detail::group_eq_to_json(ctx_.engine.group_eq());
     const auto compressor = ctx_.engine.compressor();
     j["group"]["night"] = compressor == dsp::night_mode();
@@ -190,6 +191,7 @@ class ApiServer::Impl {
   void tick(TimePoint now) {
     detail::tick_scenes(ctx_, now);
     detail::tick_sleep(ctx_, now);
+    detail::tick_lipsync(ctx_);
     // Device state changes become events.
     for (const auto& o : ctx_.engine.outputs()) {
       auto& last = last_state_[o.id];

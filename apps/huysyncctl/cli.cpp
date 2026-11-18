@@ -51,6 +51,7 @@ std::string usage() {
          "  presets                         the named equaliser curves\n"
          "  profile save NAME | load NAME | list\n"
          "  source list | select KIND [key=value ...] | stop\n"
+         "         mix KIND[:GAIN] ... [--duck N] | mix-gain INDEX GAIN   several sources at once\n"
          "  scene list | save NAME | apply NAME [CROSSFADE_MS] | schedule NAME HH:MM|off\n"
          "  night on|off                    night mode: quiet parts up, loud parts down\n"
          "  compressor on|off | threshold=DB ratio=R knee=DB attack=MS release=MS makeup=DB\n"

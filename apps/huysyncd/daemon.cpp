@@ -11,6 +11,7 @@
 #include "huysync/api/in_process_transport.hpp"
 #include "huysync/config/config_service.hpp"
 #include "huysync/config/device_database.hpp"
+#include "huysync/config/lipsync_file.hpp"
 #include "huysync/config/paths.hpp"
 #include "huysync/config/profile_store.hpp"
 #include "huysync/util/system_clock.hpp"
@@ -61,6 +62,10 @@ struct Daemon::Parts {
   std::unique_ptr<config::TomlProfileStore> scenes;
   std::unique_ptr<config::TomlMemberStore> members;  // outlives the server, which saves into it on stop
   std::unique_ptr<config::DeviceDatabase> devices_db;
+  // The lip-sync figure for the player add-ons; removed when the daemon stops (the file object's
+  // destructor), after the server, which reports into it, is gone.
+  std::unique_ptr<config::FileStore> runtime_store;
+  std::unique_ptr<config::LipsyncFile> lipsync;
   std::unique_ptr<engine::Engine> engine;
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
   std::shared_ptr<backends::pipewire::Session> pipewire;
@@ -265,6 +270,13 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   if (mic) p.calibrator = std::make_unique<api::AcousticCalibrator>(*p.engine, p.clock, mic);
 
   // --- API -------------------------------------------------------------------------------------------------
+  p.socket_path = !o.socket.empty() ? std::filesystem::path(o.socket) : dirs.runtime / "huysync.sock";
+  // Next to the socket: $XDG_RUNTIME_DIR/huysync by default, and inside a test's own directory when it
+  // passes --socket, so a test daemon never touches the real one's file.
+  const auto runtime_dir = p.socket_path.parent_path() / "huysync";
+  (void)p.fs->create_directories(runtime_dir);
+  p.runtime_store = std::make_unique<config::FileStore>(*p.fs, runtime_dir);
+  p.lipsync = std::make_unique<config::LipsyncFile>(*p.runtime_store);
   api::Services services;
   for (auto& prov : p.providers) services.providers.push_back(prov.get());
   services.bluetooth = p.bluetooth.get();
@@ -273,6 +285,10 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   services.profiles = p.profiles.get();
   services.members = p.members.get();
   services.scenes = p.scenes.get();
+  services.latency_reporters.push_back(p.lipsync.get());
+#if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
+  if (p.loopback) services.latency_reporters.push_back(backends::pipewire::latency_reporter(*p.loopback));
+#endif
   services.wall = &p.wall;
   services.latencies = p.devices_db.get();
   services.calibration = p.calibrator.get();
@@ -283,7 +299,6 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   };
   p.server = std::make_unique<api::ApiServer>(*p.engine, p.clock, services);
 
-  p.socket_path = !o.socket.empty() ? std::filesystem::path(o.socket) : dirs.runtime / "huysync.sock";
   p.socket = std::make_unique<backends::posix::UnixSocketTransport>(
       backends::posix::UnixSocketConfig{p.socket_path.string()});
   p.server->add_transport(*p.socket);
