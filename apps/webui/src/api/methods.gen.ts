@@ -69,6 +69,7 @@ export interface Methods {
   "source.set_loudness": { "enabled"?: boolean; "target_lufs"?: number };
   "source.stop": {  };
   "state.get": {  };
+  "system.doctor": {  };
   "telemetry.subscribe": { "rate_hz": number; "spectrum"?: boolean };
   "telemetry.unsubscribe": {  };
 }

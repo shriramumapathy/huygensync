@@ -86,6 +86,14 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"sleep", "off"})->params["minutes"] == 0);
   REQUIRE_FALSE(cmd({"sleep", "soon"}).ok());
   REQUIRE(cmd({"source", "stop"})->method == "source.stop");
+  REQUIRE(cmd({"doctor"})->method == "system.doctor");
+  REQUIRE_FALSE(cmd({"doctor", "now"}).ok());
+  REQUIRE(ctl::render("system.doctor", api::Json{{"ok", true}, {"findings", api::Json::array()}})
+              .starts_with("Nothing wrong"));
+  const auto absent = ctl::render("system.doctor", ctl::daemon_absent("/run/x.sock", "no such file"));
+  REQUIRE(absent.find("✗ error") != std::string::npos);
+  REQUIRE(absent.find("systemctl --user start huysyncd") != std::string::npos);
+  REQUIRE(absent.find("[daemon.not_running]") != std::string::npos);
   REQUIRE(cmd({"room"})->method == "room.measure");
   REQUIRE(cmd({"room", "--wait"})->wait_for_job);
   REQUIRE(cmd({"room", "apply"})->method == "room.apply");

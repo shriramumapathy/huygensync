@@ -606,7 +606,7 @@ No frontend contains engine logic; each is a client of the API in §12.
 | `huysyncctl` | Linux, Windows | C++ | Scriptable commands; `top`, a live table; `tune`, lag by ear. |
 | `huysyncctl ui` (P2 onward) | Linux | C++ with FTXUI (MIT) | The full interactive terminal UI: Dashboard, Mixer, EQ, Tune, Devices, Scenes, Sources. Keyboard and mouse. `tune` becomes one of its tabs. |
 | Web UI (P7) | Any browser on the same machine | React 19, TypeScript and Vite, on Meta's Astryx design system (MIT, beta) with its neutral theme in dark mode; the curves, spectrum and meters are drawn on Canvas. Built once in `apps/webui/`; the bundle (`dist/`: `index.html`, `app.js`, `style.css`, `favicon.svg`) is committed and served by the daemon, so users need no Node. | Overview (sync, source, every output live, spectrum), Mixer, Equalizer (curve as it will play), Scenes & sound, Room (before and after), Devices, Tune, Settings, and a first-run wizard. |
-| HuygenSync for Windows (P8) | Windows 10 and 11 | A Windows service hosting the core, and a small WebView2 shell with a tray icon that shows the web UI | One interface on every platform; the Windows-only code stays a thin adapter. Replaces the WinUI 3 app planned earlier, of which only a stub exists. |
+| HuygenSync for Windows (P8) | Windows 10 and 11 | A Windows service hosting the core (`huysync-service`), and `huysync-app`: a WebView2 window with a notification-area icon showing the same web bundle from a local virtual host. The page's API messages go through WebView2's message channel to the app, which carries them over the service's named pipe (`apps/webui/src/api/bridge.ts` is the page's end, unit-tested on Linux) | One interface on every platform; the Windows-only code is one file of window, tray and pipe plumbing. The WinUI 3 stub is removed. Written on Linux, never compiled or run. |
 
 Each terminal and web screen is split the same way: a pure model (state in, requests out), a pure renderer,
 and a thin adapter for the terminal or the browser. The first two are unit-tested; the adapter is exercised
@@ -621,6 +621,16 @@ the daemon; the browser test checks it against `output.response` (equal to 3e-10
 the daemon's content security policy (`default-src 'self'`): no inline script or style, nothing fetched
 from another machine. Astryx inserts one `<style>` element at run time for its popover placement rules;
 the build puts those rules into `style.css` instead and marks the stylesheet so Astryx skips it.
+
+### Doctor
+
+`system.doctor` (and `huysyncctl doctor`, and the Settings tab's health check) turns what the daemon knows
+into findings a person can act on, each with a stable code, a severity, a title and a fix: what the
+takeover could not do (a busy card, a mixer, Bluetooth not available, a speaker that did not reconnect,
+an incomplete release), outputs that are with the desktop, an empty group, outputs waiting to rejoin, no
+source or a silent one, the volume at zero, lost, unstable or muted outputs, delays that are only assumed,
+the group out of sync, and no microphone. `huysyncctl doctor` also reports a daemon that is not running.
+The diagnosis is a pure function (`api::diagnose`).
 
 ## 14. Packaging and distribution
 

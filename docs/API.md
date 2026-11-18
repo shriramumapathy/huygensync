@@ -557,6 +557,12 @@ Everything a frontend can change, with a revision; later changes arrive as 'stat
 
 No parameters.
 
+### `system.doctor`
+
+What is wrong, if anything, and what to do about it.
+
+No parameters.
+
 ### `telemetry.subscribe`
 
 Starts (or changes the rate of) this client's telemetry notifications.

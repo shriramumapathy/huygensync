@@ -2,7 +2,8 @@
 // telemetry, and `act` for anything that changes something (errors become the page's message).
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { ApiError, HuysyncClient, readToken, type ConnectionState } from './client';
+import { BridgeSocket, webview } from './bridge';
+import { ApiError, HuysyncClient, readToken, type ConnectionState, type SocketLike } from './client';
 import type { MethodName, Methods } from './methods.gen';
 import { appendHistory, applyStateEvent, type DaemonState, type Telemetry } from './store';
 
@@ -63,6 +64,8 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // Inside the Windows app the API arrives through WebView2, not a WebSocket, and needs no token.
+    const wv = webview();
     const client = new HuysyncClient(
       (t) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws?token=${t}`,
       {
@@ -93,8 +96,13 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
           }
         },
       },
+      wv ? (): SocketLike => new BridgeSocket(wv) : undefined,
     );
     clientRef.current = client;
+    if (wv) {
+      client.connect('bridge');
+      return () => client.close();
+    }
     const { token, fromHash } = readToken(location.hash, storage());
     if (fromHash) window.history.replaceState(null, '', location.pathname); // keep the token out of the address bar
     client.connect(token);

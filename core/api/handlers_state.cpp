@@ -1,6 +1,7 @@
 // Command groups: api (the schema) and state (the whole controllable state and its change events).
 #include <algorithm>
 
+#include "huysync/api/doctor.hpp"
 #include "huysync/api/state.hpp"
 
 #include "server_context.hpp"
@@ -110,6 +111,47 @@ void register_api_commands(CommandExecutor& ex, ServerContext& ctx) {
         Json j = ctx.published_state;
         j["revision"] = ctx.revision;
         return j;
+      });
+
+  ex.register_method(
+      {"system.doctor", "What is wrong, if anything, and what to do about it.", {}},
+      [&ctx](const Args&, const CallContext&) -> Result<Json> {
+        DoctorFacts f;
+        if (ctx.services.ownership) {
+          const auto own = ctx.services.ownership->status();
+          f.ownership_available = true;
+          f.owned = own.state == device::OwnershipState::kOwned;
+          f.ownership_problems = own.problems;
+        }
+        f.bluetooth = ctx.services.bluetooth != nullptr;
+        f.microphone = ctx.services.calibration != nullptr;
+        f.group_kind = std::string(to_string(ctx.group_kind));
+        f.auto_calibrate = ctx.auto_calibrate;
+        for (const auto& o : ctx.engine.outputs()) {
+          const auto e = ctx.estimator.estimate(o.id);
+          f.outputs.push_back({o.id.str(), o.name, std::string(engine::to_string(o.state)),
+                               std::string(to_string(rate_health(ctx.health.window(o.id)))),
+                               e ? std::string(sync::to_string(e->source)) : "default", o.params.muted});
+        }
+        const Json state = ctx.build_state();  // held: a range-for over part of a temporary would dangle
+        for (const auto& w : state["group"]["waiting"]) f.waiting.push_back(w.get<std::string>());
+        const auto st = ctx.engine.status();
+        f.source = st.source_name;
+        f.source_active = st.source_active;
+        const Json sync = ctx.group_summary()["sync"];
+        f.sync_verdict = sync.value("verdict", std::string("idle"));
+        f.skew_ms = sync.value("skew_ms", 0.0);
+        f.volume = ctx.engine.master_gain();
+        Json findings = Json::array();
+        bool error = false;
+        for (const auto& x : diagnose(f)) {
+          error = error || x.severity == Severity::kError;
+          findings.push_back(Json{{"code", x.code},
+                                  {"severity", std::string(to_string(x.severity))},
+                                  {"title", x.title},
+                                  {"fix", x.fix}});
+        }
+        return Json{{"ok", !error}, {"findings", findings}};
       });
 
   ex.register_method({"api.schema",

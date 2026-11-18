@@ -1207,6 +1207,12 @@
       "summary": "Everything a frontend can change, with a revision; later changes arrive as 'state' events."
     },
     {
+      "feature": "system",
+      "name": "system.doctor",
+      "params": [],
+      "summary": "What is wrong, if anything, and what to do about it."
+    },
+    {
       "feature": "telemetry",
       "name": "telemetry.subscribe",
       "params": [

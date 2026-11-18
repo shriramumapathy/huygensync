@@ -76,6 +76,7 @@ std::string usage() {
          "  top [--once]                    live dashboard (--once: one frame, then exit)\n"
          "  ui                              full-screen dashboard, mixer and tuning, keys and mouse\n"
          "  tune                            set each output's lag by ear, with the arrow keys\n"
+         "  doctor                          what is wrong, if anything, and what to do about it\n"
          "  diagnose [--out FILE]           bundle status, devices, config and telemetry for a bug report\n"
          "  shutdown                        stop the daemon\n";
 }
@@ -125,6 +126,7 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     return c;
   };
   if (cmd == "status") return simple("engine.status");
+  if (cmd == "doctor") return simple("system.doctor");
   if (cmd == "devices") return simple("device.list");
   if (cmd == "report") return simple("calibration.report");
   if (cmd == "shutdown") return simple("engine.shutdown");

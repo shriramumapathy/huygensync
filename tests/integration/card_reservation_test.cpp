@@ -7,10 +7,13 @@
 #include <atomic>
 #include <climits>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <spawn.h>
@@ -40,6 +43,9 @@ class PrivateBus {
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_adddup2(&fa, out[1], 1);
     posix_spawn_file_actions_addclose(&fa, out[0]);
+    // Its complaints go to a file, so a failure to start says why.
+    const std::string err = (dir_.path() / "dbus.err").string();
+    posix_spawn_file_actions_addopen(&fa, 2, err.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
     const std::string listen = "--address=unix:path=" + (dir_.path() / "bus").string();
     std::vector<std::string> argv_s{kDbusDaemon,   "--session",         "--nofork",
                                     "--nopidfile", "--print-address=1", listen};
@@ -54,7 +60,17 @@ class PrivateBus {
     pollfd p{out[0], POLLIN, 0};
     while (::poll(&p, 1, 10'000) > 0 && ::read(out[0], &c, 1) == 1 && c != '\n') address_ += c;
     ::close(out[0]);
-    REQUIRE(address_.starts_with("unix:path="));
+    if (!address_.starts_with("unix:path=")) {
+      // Seen once in a gate run (2026-11-18) and not since: say what the bus was doing.
+      int status = 0;
+      const pid_t done = ::waitpid(pid_, &status, WNOHANG);
+      std::ifstream e(err);
+      const std::string stderr_text((std::istreambuf_iterator<char>(e)), std::istreambuf_iterator<char>());
+      INFO("dbus-daemon " << (done == pid_ ? "exited, status " + std::to_string(status)
+                                           : std::string("is still silent"))
+                          << "; printed '" << address_ << "'; stderr: " << stderr_text);
+      REQUIRE(address_.starts_with("unix:path="));
+    }
   }
   ~PrivateBus() {
     ::kill(pid_, SIGTERM);

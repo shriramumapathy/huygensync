@@ -62,6 +62,10 @@ Measure each speaker's delay with the microphone; \fB\-\-wait\fR prints the repo
 .BI "scan on|off, pair|trust|connect|disconnect|forget " address
 Bluetooth. Each waits for the operation and reports how it ended; \fB\-\-no\-wait\fR returns at once.
 .TP
+.B doctor
+What is wrong, if anything, and what to do about it: the takeover's problems, the group, the source and
+each output. Exit status 1 when something is an error, or when the daemon is not running.
+.TP
 .B state
 Everything that can be set (group, outputs, source, engine), as one JSON document with a revision. The
 frontends start from this and follow the daemon's "state" events.

@@ -222,6 +222,12 @@ try {
   await shot('7-tune');
   await tab('settings');
   check((await text()).includes('Profiles'), 'settings render');
+  await page.waitForSelector('[data-testid="doctor"]', { timeout: 5000 });
+  await sleep(300);
+  // What the page lists is what the daemon's doctor says.
+  const expected = (await api.call('system.doctor')).result.findings.map((f) => f.code);
+  const shown = await page.$$eval('[data-testid^="finding-"]', (els) => els.map((e) => e.getAttribute('data-testid').slice(8)));
+  check(JSON.stringify(shown) === JSON.stringify(expected), `the health check lists the doctor's findings (${expected.join(', ') || 'none'})`);
   await shot('8-settings');
   await tab('overview');
   await sleep(500);

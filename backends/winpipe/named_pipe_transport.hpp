@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -42,6 +43,9 @@ class NamedPipeClient {
   ~NamedPipeClient();
   Status send(const std::string& message);
   Result<std::string> receive(Duration timeout);
+  // A whole line if one has arrived, nullopt if not; never blocks, so another thread's send() on the
+  // same handle is never held up by a read waiting for the service.
+  Result<std::optional<std::string>> try_receive();
 
  private:
   NamedPipeClient() = default;

@@ -34,7 +34,8 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
 | ALSA backend (wired outputs) | Exercised against the ALSA null device only |
 | BlueALSA outputs, BlueZ control, PipeWire input ("HuygenSync" sink) | Compiled, logic unit-tested, never run |
 | Packaging (.deb, .rpm, CMake package, systemd user unit, man pages) | Built and inspected; not installed |
-| Windows (WASAPI, WinRT Bluetooth, service, tray app) | Compiles in CI (MSVC); core tests pass on Windows; never run against Windows audio |
+| Windows (WASAPI, WinRT Bluetooth, service) | Compiles in CI (MSVC); core tests pass on Windows; never run against Windows audio |
+| Windows desktop app (WebView2 shell around the web UI) | Written on Linux; never compiled or run (CI compiles it only if the branch is pushed) |
 
 ## What it does
 
@@ -144,6 +145,7 @@ huysyncctl scene save Movie                # how the group sounds now; later: sc
 huysyncctl scene schedule Night 22:30      # apply a scene every day at that local time
 huysyncctl night on                        # night mode; loudness on [-18] evens out tracks; sleep 30
 huysyncctl room --wait                     # measure the room (microphone); then: room apply | room undo
+huysyncctl doctor                          # what is wrong, if anything, and what to do about it
 huysyncctl group layout stereo_sub --sub <device-id>   # one output plays the bass, the others the rest
 huysyncctl tune                            # set each output's lag by ear (arrow keys); for earphones
 huysyncctl top                             # live view, with the group's sync level (target: under 10 ms)

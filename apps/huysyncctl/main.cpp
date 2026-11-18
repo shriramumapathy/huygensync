@@ -292,6 +292,11 @@ int main(int argc, char** argv) {
   const std::string path = g->socket.empty() ? default_socket() : g->socket;
   auto client = ControlClient::connect(path);
   if (!client) {
+    if (cmd->method == "system.doctor") {
+      // The first thing doctor checks is the one it cannot ask the daemon about.
+      std::cout << ctl::render("system.doctor", ctl::daemon_absent(path, client.error().message)) << "\n";
+      return 1;
+    }
     std::fprintf(stderr, "huysyncctl: %s (is huysyncd running?)\n", client.error().message.c_str());
     return 3;
   }
@@ -307,6 +312,10 @@ int main(int argc, char** argv) {
     return 3;
   }
   if (r->contains("error")) return report_error(*r);
+  if (cmd->method == "system.doctor" && !g->json) {
+    std::cout << ctl::render(cmd->method, (*r)["result"]) << "\n";
+    return (*r)["result"].value("ok", false) ? 0 : 1;
+  }
   if (cmd->wait_for_job) return wait_for_job(s, *r, *g);
   std::cout << (g->json ? api::dump((*r)["result"]) : ctl::render(cmd->method, (*r)["result"])) << "\n";
   return 0;

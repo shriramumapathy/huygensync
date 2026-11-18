@@ -53,6 +53,11 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   matrix and crossover for you. `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
   `huysyncctl group eq|layout`, `huysyncctl presets`, and an EQ screen (F4) in `huysyncctl ui` with the
   curve drawn. Tested against simulated outputs only.
+- `huysyncctl doctor` (`system.doctor`), also in the web UI's Settings: what is wrong and what to do,
+  from the takeover's problems, the group, the source and every output; it reports a daemon that is not
+  running too.
+- Windows: the desktop app is now a WebView2 window with a notification-area icon showing the web UI,
+  talking to the service over its named pipe (replaces the WinUI 3 stub). Written on Linux; never compiled.
 - Web UI rebuilt with React, TypeScript and Vite on the Astryx design system: Overview (sync figure, source
   picker, every output live with meters, sync history, health and battery, spectrum), Mixer, Equalizer
   (the drawn curve is what plays, presets, A/B, crossover and roles), Scenes & sound, Room (before and

@@ -271,4 +271,27 @@ Result<std::string> NamedPipeClient::receive(Duration) {
   }
 }
 
+Result<std::optional<std::string>> NamedPipeClient::try_receive() {
+  for (;;) {
+    if (const auto nl = buffer_.find('\n'); nl != std::string::npos) {
+      std::string m = buffer_.substr(0, nl);
+      buffer_.erase(0, nl + 1);
+      return std::optional<std::string>(std::move(m));
+    }
+    DWORD available = 0;
+    if (!PeekNamedPipe(static_cast<HANDLE>(handle_), nullptr, 0, nullptr, &available, nullptr)) {
+      return Error{ErrorCode::kDisconnected, "the service closed the pipe"};
+    }
+    if (available == 0) return std::optional<std::string>();
+    char buf[4096];
+    DWORD got = 0;
+    const DWORD want = available < sizeof(buf) ? available : static_cast<DWORD>(sizeof(buf));
+    if (!ReadFile(static_cast<HANDLE>(handle_), buf, want, &got, nullptr) || got == 0) {
+      return Error{ErrorCode::kDisconnected, "the service closed the pipe"};
+    }
+    buffer_.append(buf, got);
+    if (buffer_.size() > api::kMaxMessageBytes) return Error{ErrorCode::kOutOfRange, "reply too large"};
+  }
+}
+
 }  // namespace huysync::backends::winpipe

@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product), P7 done (tested against fakes in headless Chrome), P8 next. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product), P8 done (doctor and packaging tested; Windows app written, not verified), P9 next. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-16 (P7), debug asan tsan release clang + web UI check and headless browser run, PASS 363/363 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-18 (P8), debug asan tsan release clang + packaging + web UI check, PASS 365/365 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,7 +21,7 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
@@ -35,8 +35,12 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7.
       (`feat/p6-room-correction`); tested against a simulated room
 - [x] P7 Web UI: React, TypeScript, Vite, Astryx; every area of the TUI plus a wizard (`feat/p7-web-ui`);
       checked in headless Chrome against the simulated daemon
-- [ ] P8 Windows shell, packaging, doctor
-- [ ] P9 Source mixer, lip-sync
+- [x] P8 Windows shell, packaging, doctor (`feat/p8-windows-packaging-doctor`); the Windows app is written,
+      not verified
+- [ ] P9 Source mixer, lip-sync. Owner's direction (2026-11-18): general platform-level support first
+      (the HuygenSync sink reports the group latency so players delay their picture by themselves), and
+      mpv and VLC integration as add-ons (they read the daemon's lipsync.json in $XDG_RUNTIME_DIR/huysync
+      and set the player's audio delay; no subprocess, no network). Show the figure in the UIs too.
 - [ ] P10 Phone remote (blocked: needs the owner's approval to bind beyond localhost)
 - [ ] P11 Zones
 
@@ -478,7 +482,35 @@ Not seen by a person: the page has only been driven by the test and looked at in
 For the owner to try: start the daemon with `--http`, open the address it prints, and use each tab while
 music plays; tell me what looks wrong or feels slow.
 
+### Part 2, P8: Windows shell, packaging, doctor
+Built: `api::diagnose` and `system.doctor` (stable codes; ownership problems classified by the
+coordinator's own words), `huysyncctl doctor` (exit 1 on an error; names a daemon that is not running),
+the Settings tab's health check. Windows: `apps/windows/shell/main.cpp` (`huysync-app`: WebView2 window,
+virtual host for the bundle, tray icon with Open and Quit, a pipe thread forwarding between the page and
+`huysync-service`), `NamedPipeClient::try_receive` (never blocks, so the app's writes are not held up by
+a read), the WebView2 SDK fetched in CMake on Windows only, the bundle copied next to the program; the
+WinUI 3 stub (`apps/windows/tray`) removed. Web: `BridgeSocket` (the page's end of that channel, chosen
+when `window.chrome.webview` exists). Packaging: the install tree and the .deb/.rpm carry the built web
+bundle (`index.html`, `app.js`, `style.css`, `favicon.svg`), checked by `check_packaging.sh`, which also
+fails if sources or `node_modules` would be installed.
+Tests: unit `doctor_test` (every seeded fault of the simulated desktop and group named: no Bluetooth
+service, a busy card, a mixer that fails, an empty group, no source, no microphone, a lost output, a
+muted one, assumed delays, zero volume, the outputs given back; each ownership message's code; a healthy
+group has no finding), CLI parsing and rendering (also with no daemon), web `bridge.test.ts` (the client
+over the bridge: hello, open, requests and replies, events, close), browser run (the health check lists
+exactly the daemon's findings). `huysyncctl doctor` run by hand against `--backend fake` and against no
+daemon.
+Written, not verified: everything under `apps/windows/` and `backends/winpipe/` (not compiled here; CI
+compiles it only after a push). Not built: a Windows installer (MSIX or WiX).
+For the owner to try: `huysyncctl doctor` with the daemon running, stopped, and with a speaker switched
+off; the Settings tab shows the same list.
+
 ## Decisions
+- P8: the Windows app shows the web bundle from a WebView2 virtual host and reaches the service through
+  WebView2's message channel and the existing named pipe, rather than porting the HTTP server to
+  Windows: no network port on Windows at all, and the page needs only a second socket-shaped transport.
+- P8: ownership problems keep their wording; doctor classifies them by the words the coordinator uses,
+  and a test drives the real coordinator over the fake desktop so the two cannot drift apart unseen.
 - P7: Astryx over Radix + Tailwind: MIT, works offline (pre-built CSS, no build plugin), React 19. It is a
   beta (0.7.16); the version is pinned in the lockfile.
 - P7: the built bundle is committed so users and packagers need no Node; the gate rebuilds it, so a
@@ -760,6 +792,12 @@ music plays; tell me what looks wrong or feels slow.
 - P4: the ALSA provider does not report changes: a USB sound card plugged in shows up in the next
   `device.list` but is not announced and a known one does not join by itself until the daemon restarts.
   Needs udev or ALSA control-device monitoring in the backend.
+- P8: `integration_ownership:ownership_16` failed once in a gate run (2026-11-18): the private
+  dbus-daemon it starts printed no address within 10 s. Not reproduced in 12 parallel runs or the next
+  gates. The test now reports whether the bus exited (and its stderr) or stayed silent; watch for a repeat.
+  Same run, found and fixed: `system.doctor` iterated over part of a temporary (ASan: heap-use-after-free).
+- P8: Windows installer (MSIX or WiX) and code signing: not written; needs a Windows machine and a
+  certificate.
 - P6: the laptop microphone's own response is not corrected for (no calibration file support).
 - P6: the correction is fitted at one listening position; averaging several positions (moving the
   laptop between measurements) is not built.
@@ -815,13 +853,16 @@ music plays; tell me what looks wrong or feels slow.
 Windows (compiled by the windows-latest CI job, unit+sim tests pass there; never run against Windows
 audio or Bluetooth):
 - backends/wasapi/wasapi_backend.*, backends/winrt_bt/winrt_bluetooth.*, backends/winpipe/*,
-  apps/windows/service/service_main.cpp, apps/windows/tray/*, huysyncctl's Windows client path.
+  apps/windows/service/service_main.cpp, huysyncctl's Windows client path.
+- P8, never compiled anywhere yet (CI compiles it only after a push): apps/windows/shell/main.cpp
+  (huysync-app), NamedPipeClient::try_receive, the WebView2 FetchContent in apps/windows/CMakeLists.txt.
 - Checks a human must run on Windows: (1) [done: CI compiles and runs the core tests]; (2) `huysync-service
   --console` starts and `huysyncctl status` answers over the pipe; (3) `huysyncctl devices` lists the
   WASAPI endpoints with correct kinds; (4) adding two endpoints plays a tone in sync (`top` shows locked,
   error < 1 ms); (5) `calibrate --wait` with the laptop mic; (6) `scan on` then `pair ADDRESS` on a
   speaker; (7) loopback source plays system audio; (8) install as a service (`sc create`) and stop it
-  cleanly; (9) the tray app connects and shows telemetry.
+  cleanly; (9) `huysync-app` shows the web UI, says "connected" while the service runs and
+  "reconnecting…" when it is stopped, every tab works, the tray icon hides and shows the window.
 - The virtual audio driver: design notes only (docs/windows-virtual-audio-driver.md).
 - packaging/arch/PKGBUILD: never built with makepkg.
 - Web UI in a real browser beyond first render (WebSocket session, controls) - not observed.

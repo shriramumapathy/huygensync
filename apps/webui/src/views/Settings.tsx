@@ -12,6 +12,46 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useHuysync } from '../api/HuysyncContext';
 
+interface Finding {
+  code: string;
+  severity: 'error' | 'warning' | 'info';
+  title: string;
+  fix: string;
+}
+
+function Doctor() {
+  const { call } = useHuysync();
+  const [findings, setFindings] = useState<Finding[] | null>(null);
+  const run = useCallback(async () => {
+    try {
+      setFindings(((await call('system.doctor', {})) as { findings: Finding[] }).findings);
+    } catch {
+      setFindings(null);
+    }
+  }, [call]);
+  useEffect(() => void run(), [run]);
+  return (
+    <Card padding={5} className="hs-wide" data-testid="doctor">
+      <div className="hs-panel-title">
+        <Heading level={3}>Health check</Heading>
+        <Button label="Check again" size="sm" variant="secondary" clickAction={run} />
+      </div>
+      {findings?.length === 0 && <Text color="secondary">Nothing wrong found: the outputs are held, playing and in sync.</Text>}
+      {findings?.map((f) => (
+        <div key={f.code + f.title} style={{ padding: '6px 0' }} data-testid={`finding-${f.code}`}>
+          <div className="hs-row">
+            <Badge variant={f.severity === 'error' ? 'error' : f.severity === 'warning' ? 'warning' : 'neutral'} label={f.severity} />
+            <Text weight="semibold">{f.title}</Text>
+          </div>
+          <Text color="secondary" size="sm">
+            {f.fix}
+          </Text>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
 export function Settings() {
   const { state, act, call } = useHuysync();
   const [profiles, setProfiles] = useState<string[]>([]);
@@ -28,6 +68,7 @@ export function Settings() {
   const own = state.ownership as { available?: boolean; state?: string; problems?: string[] };
   return (
     <div className="hs-grid">
+      <Doctor />
       <Card padding={5}>
         <Heading level={3}>Group</Heading>
         <div style={{ margin: '12px 0' }}>

@@ -203,6 +203,19 @@ std::string render(const std::string& method, const Json& r) {
          "'room undo' puts back what was there.";
     return o.str();
   }
+  if (method == "system.doctor") {
+    const auto findings = r.value("findings", Json::array());
+    if (findings.empty()) return "Nothing wrong found: the outputs are held, playing and in sync.";
+    for (const auto& f : findings) {
+      const std::string sev = str(f, "severity");
+      o << (sev == "error"     ? "✗ "
+            : sev == "warning" ? "! "
+                               : "· ")
+        << pad(sev, 8) << str(f, "title") << "\n"
+        << "            " << str(f, "fix") << "  [" << str(f, "code") << "]\n";
+    }
+    return o.str();
+  }
   if (method == "group.sleep") {
     const double m = r.value("minutes", 0.0);
     if (m <= 0.0) return "sleep timer off";
@@ -223,6 +236,16 @@ std::string render(const std::string& method, const Json& r) {
   if (r.is_object() && r.contains("id") && r.contains("state"))
     return member_table(Json::array({r})) + calibration_note(r);
   return r.dump(2, ' ', false, Json::error_handler_t::replace);
+}
+
+Json daemon_absent(const std::string& socket, const std::string& why) {
+  return Json{
+      {"ok", false},
+      {"findings",
+       {Json{{"code", "daemon.not_running"},
+             {"severity", "error"},
+             {"title", "huysyncd is not running, or not on " + socket + " (" + why + ")"},
+             {"fix", "Start it: 'systemctl --user start huysyncd', or run 'huysyncd' in a terminal."}}}}};
 }
 
 std::string render_dashboard(const Json& t) {

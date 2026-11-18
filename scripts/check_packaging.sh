@@ -14,12 +14,16 @@ fail() { echo "check_packaging: $*"; status=1; }
 cmake --install "$build" --prefix "$tmp/prefix" >/dev/null || fail "install failed"
 for f in bin/huysyncd bin/huysyncctl include/huysync/engine/engine.hpp include/huysync/api/api_server.hpp \
          lib/cmake/huysync/huysyncConfig.cmake lib/cmake/huysync/huysyncTargets.cmake lib/libhuysync_engine.a \
-         share/huysync/webui/index.html share/huysync/webui/app.js lib/systemd/user/huysyncd.service \
+         share/huysync/webui/index.html share/huysync/webui/app.js share/huysync/webui/style.css \
+         share/huysync/webui/favicon.svg lib/systemd/user/huysyncd.service \
          share/man/man1/huysyncd.1 share/man/man1/huysyncctl.1 share/doc/huysync/README.md \
          share/doc/huysync/50-huysync-bluealsa.rules; do
   [ -e "$tmp/prefix/$f" ] || fail "missing from the install tree: $f"
 done
-for f in include/catch2 bin/unit_util; do
+# The installed page is the built bundle, not the sources.
+grep -q 'src="./app.js"' "$tmp/prefix/share/huysync/webui/index.html" 2>/dev/null ||
+  fail "the installed web UI is not the built bundle (apps/webui/dist)"
+for f in include/catch2 bin/unit_util share/huysync/webui/src share/huysync/webui/node_modules; do
   [ -e "$tmp/prefix/$f" ] && fail "test material installed: $f"
 done
 
