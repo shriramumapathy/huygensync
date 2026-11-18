@@ -16,7 +16,7 @@ for p in "${presets[@]}"; do
     echo "=== preset $p: FAIL ==="; failed+=("$p")
   fi
 done
-for s in "check_layering.sh --self-test" check_layering.sh check_forbidden.sh check_format.sh; do
+for s in "check_layering.sh --self-test" check_layering.sh check_forbidden.sh check_format.sh check_parity.py; do
   echo "=== $s ==="
   # shellcheck disable=SC2086
   ./scripts/$s || failed+=("$s")

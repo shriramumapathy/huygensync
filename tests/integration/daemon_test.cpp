@@ -329,9 +329,14 @@ class UiSession {
   // Waits until the daemon's state of `id` holds `text`. The terminal is read meanwhile: a program whose
   // output nobody reads stops.
   bool reaches(const std::string& id, const std::string& text) {
+    return until([&] { return output_state(d_, id).find(text) != std::string::npos; });
+  }
+  // Waits until `ok` holds, reading the terminal meanwhile.
+  template <typename Fn>
+  bool until(Fn ok) {
     const auto deadline = std::chrono::steady_clock::now() + 20s;
     while (std::chrono::steady_clock::now() < deadline) {
-      if (output_state(d_, id).find(text) != std::string::npos) return true;
+      if (ok()) return true;
       screen_ += read_all(ui_.out, 100ms);
     }
     return false;
@@ -400,6 +405,35 @@ TEST_CASE("ui_19_keys_typed_into_a_terminal_change_the_daemon_and_quitting_puts_
   REQUIRE(after.find("\"muted\":true") != std::string::npos);
   REQUIRE(after.find("\"inverted\":true") != std::string::npos);
   REQUIRE(d.ctl({"--json", "state"}).out.find("\"volume\":1.12201") != std::string::npos);  // +1 dB
+}
+
+TEST_CASE("ui_21_the_command_line_the_system_screen_and_zones_work_in_a_terminal",
+          "[integration][daemon][ui]") {
+  DaemonFixture d;
+  REQUIRE(d.ctl({"group", "add", "fake-0", "120"}).code == 0);
+  UiSession ui(d);
+  // Any CLI command, from inside the interface.
+  ui.type(":output gain fake-0 0.5\r");
+  REQUIRE(ui.reaches("fake-0", "\"gain\":0.5"));
+  // System (F7): the latency mode steps on from what the daemon has.
+  ui.type("\x1b[18~");
+  REQUIRE(ui.until([&] { return ui.screen().find("Health") != std::string::npos; }));
+  REQUIRE(ui.until([&] { return ui.screen().find("balanced") != std::string::npos; }));
+  ui.type("l");
+  REQUIRE(ui.until(
+      [&] { return d.ctl({"--json", "state"}).out.find("\"latency_mode\":\"safe\"") != std::string::npos; }));
+  // A zone made, entered, and given a speaker, all from the terminal.
+  ui.type(":zone create den\r");
+  REQUIRE(ui.until([&] { return d.ctl({"zone", "list"}).out.find("den") != std::string::npos; }));
+  ui.type(":use den\r");
+  REQUIRE(ui.until([&] { return ui.screen().find("zone den") != std::string::npos; }));
+  ui.type(":group add fake-1 90 --no-calibrate\r");
+  REQUIRE(ui.until([&] {
+    return d.ctl({"--zone", "den", "--json", "state"}).out.find("\"fake-1\":{") != std::string::npos;
+  }));
+  REQUIRE(d.ctl({"--json", "state"}).out.find("\"fake-1\":{") == std::string::npos);  // not in main
+  ui.type("q");
+  REQUIRE(ui.finish() == 0);
 }
 
 TEST_CASE("ui_20_a_signal_or_a_closed_terminal_ends_the_interface_in_order", "[integration][daemon][ui]") {

@@ -21,10 +21,12 @@ class UiLink {
   virtual Result<api::Json> call(const std::string& method, const api::Json& params) = 0;
   // The next event or telemetry frame; kTimeout when none arrived in time.
   virtual Result<api::Json> next_notification(Duration timeout) = 0;
+  // Requests from now on go to this zone ("main": none named).
+  virtual void set_zone(const std::string& zone) = 0;
 };
 
 // The exit code of 'huysyncctl ui': 0, 1 when the daemon refused, 2 without a terminal, 3 when the daemon
 // went away.
-int run_ui(UiLink& link, const util::Clock& clock);
+int run_ui(UiLink& link, const util::Clock& clock, const std::string& zone = "main");
 
 }  // namespace huysync::ctl

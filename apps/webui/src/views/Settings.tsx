@@ -11,6 +11,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { useCallback, useEffect, useState } from 'react';
 
 import { useHuysync } from '../api/HuysyncContext';
+import { AdvancedCards } from './Advanced';
 import { ZonesCard } from './Zones';
 
 interface Finding {
@@ -142,6 +143,7 @@ export function Settings() {
           </>
         )}
       </Card>
+      <AdvancedCards />
     </div>
   );
 }

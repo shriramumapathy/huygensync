@@ -75,6 +75,26 @@ bool send_due(UiLink& link, UiModel& model, std::int64_t now_ms, bool& sent) {
   return true;
 }
 
+// Leaves the zone shown for `zone`: what this interface set up there is put back, its telemetry stops,
+// and the next zone's starts. A zone that does not exist is refused and the old one stays.
+bool switch_zone(UiLink& link, UiModel& model, const std::string& zone) {
+  const std::string old = model.zone();
+  link.set_zone(zone);
+  auto sub = link.call("telemetry.subscribe", Json{{"rate_hz", kTelemetryHz}, {"spectrum", true}});
+  if (!sub) return false;
+  if (const std::string why = refusal(*sub); !why.empty()) {
+    link.set_zone(old);
+    model.zone_refused(zone, why);
+    return true;
+  }
+  link.set_zone(old);
+  for (const auto& req : model.closing_requests()) (void)link.call(req.method, req.params);
+  (void)link.call("telemetry.unsubscribe", Json::object());
+  link.set_zone(zone);
+  model.enter_zone(zone);
+  return true;
+}
+
 // The loop itself. Returns why the daemon was lost, or nothing when the interface was closed.
 std::string interact(UiLink& link, const util::Clock& clock, UiModel& model) {
   const auto now_ms = [&clock] { return static_cast<std::int64_t>(to_ms(clock.now().time_since_epoch())); };
@@ -97,6 +117,10 @@ std::string interact(UiLink& link, const util::Clock& clock, UiModel& model) {
     loop.RunOnce();
     bool changed = false;
     if (!send_due(link, model, now_ms(), changed)) return "the daemon stopped answering";
+    if (auto zone = model.take_zone()) {
+      if (!switch_zone(link, model, *zone)) return "the daemon stopped answering";
+      changed = true;
+    }
     auto n = link.next_notification(std::chrono::milliseconds(15));
     if (!n && n.error().code != ErrorCode::kTimeout) return n.error().describe();
     if (n && json_text(*n, "method") == "telemetry" && n->contains("params")) {
@@ -113,7 +137,7 @@ std::string interact(UiLink& link, const util::Clock& clock, UiModel& model) {
 
 }  // namespace
 
-int run_ui(UiLink& link, const util::Clock& clock) {
+int run_ui(UiLink& link, const util::Clock& clock, const std::string& zone) {
   if (::isatty(STDIN_FILENO) == 0 || ::isatty(STDOUT_FILENO) == 0) {
     std::fprintf(stderr, "huysyncctl: this command needs a terminal\n");
     return 2;
@@ -128,6 +152,7 @@ int run_ui(UiLink& link, const util::Clock& clock) {
     return 1;
   }
   UiModel model;
+  if (zone != "main") model.enter_zone(zone);
   const std::string lost = interact(link, clock, model);  // the terminal is back to normal after this
   if (!lost.empty()) {
     std::fprintf(stderr, "huysyncctl: %s\n", lost.c_str());

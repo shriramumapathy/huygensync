@@ -31,6 +31,15 @@ interface BtRow {
   rssi?: number;
 }
 
+// Spelled out, so every method this interface sends is written in it whole (scripts/check_parity.py).
+const BT_OPS = {
+  pair: 'device.pair',
+  connect: 'device.connect',
+  disconnect: 'device.disconnect',
+  trust: 'device.trust',
+  forget: 'device.forget',
+} as const;
+
 export function Devices() {
   const { call, act, events, state } = useHuysync();
   const [outputs, setOutputs] = useState<OutputRow[]>([]);
@@ -54,8 +63,8 @@ export function Devices() {
   useEffect(() => {
     if (last && (last.type === 'device_changed' || last.type === 'group_changed' || last.type === 'job')) void refresh();
   }, [last, refresh]);
-  const op = (verb: 'pair' | 'connect' | 'disconnect' | 'trust' | 'forget', address: string) =>
-    act(`device.${verb}` as 'device.pair', { address }, `${verb} ${address}: started`).then(() => refresh());
+  const op = (verb: keyof typeof BT_OPS, address: string) =>
+    act(BT_OPS[verb], { address }, `${verb} ${address}: started`).then(() => refresh());
 
   return (
     <div className="hs-grid">

@@ -77,7 +77,7 @@ if(TARGET huysyncd_lib)
 endif()
 if(TARGET huysyncctl_ui)
   huysync_test(unit_apps_ui LABEL unit
-    SOURCES apps_ui_test.cpp
+    SOURCES apps_ui_test.cpp apps_ui_panels_test.cpp
     LINKS huysyncctl_ui)
 endif()
 if(TARGET huysync_webui)

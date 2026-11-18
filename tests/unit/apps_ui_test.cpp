@@ -145,8 +145,16 @@ TEST_CASE("ui_02_keys_switch_screens_and_quit_and_junk_is_dropped", "[apps][ui]"
   m.on_input("\t");
   REQUIRE(m.screen() == UiScreen::kDevices);
   m.on_input("\t");
+  REQUIRE(m.screen() == UiScreen::kRoom);
+  m.on_input("\t");
+  REQUIRE(m.screen() == UiScreen::kSystem);
+  m.on_input("\t");
   REQUIRE(m.screen() == UiScreen::kDashboard);
   m.on_input("\x1b[Z");  // Shift-Tab
+  REQUIRE(m.screen() == UiScreen::kSystem);
+  m.on_input("\x1b[Z");
+  REQUIRE(m.screen() == UiScreen::kRoom);
+  m.on_input("\x1b[Z");
   REQUIRE(m.screen() == UiScreen::kDevices);
   m.on_input("\x1b[Z");
   REQUIRE(m.screen() == UiScreen::kEq);
@@ -544,7 +552,7 @@ TEST_CASE("ui_17_any_terminal_size_and_any_device_name_can_be_drawn", "[apps][ui
     }
     draw(m, 80, 24, d);
     REQUIRE(d.has("quit"));  // the keys stay on the screen when the rest does not fit
-    REQUIRE(d.has(" Dashboard  Mixer  Tune  EQ  Devices "));  // 80 columns are enough for whole words
+    REQUIRE(d.has(" Dashboard  Mixer  Tune  EQ  Devices  Room  System "));  // whole words in 80 columns
     REQUIRE(d.has("Büds ♪"));
     REQUIRE(d.has("Evil?[2J?name"));
   }

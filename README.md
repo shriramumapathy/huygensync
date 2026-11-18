@@ -145,7 +145,7 @@ huysyncctl group add <device-id>           # choose the outputs (repeat); a spea
 huysyncctl source select loopback          # system audio: play into the "HuygenSync" output
 huysyncctl source select file path=/music/song.mp3 loop=true   # or: pipe ..., network token=..., tone
 huysyncctl calibrate --wait                # measure again by hand with the laptop microphone
-huysyncctl ui                              # full-screen: dashboard, mixer (volume, balance, matrix, solo), tune, EQ, devices
+huysyncctl ui                              # full-screen: dashboard, mixer, tune, EQ, devices, room, system; ':' runs any command
 huysyncctl group auto-join off             # outputs that appear are only announced (default: known ones rejoin)
 huysyncctl scene save Movie                # how the group sounds now; later: scene apply Movie [CROSSFADE_MS]
 huysyncctl scene schedule Night 22:30      # apply a scene every day at that local time

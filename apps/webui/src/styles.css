@@ -160,3 +160,16 @@ body {
   font-size: 12px;
   text-align: center;
 }
+
+/* Configuration: one field per setting, as many to a row as fit. */
+.hs-config-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px 12px;
+  margin-top: 6px;
+}
+
+.hs-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}

@@ -4,7 +4,9 @@
 // Screens: Dashboard (what the group is doing), Mixer (volume, balance, matrix, polarity, mute, solo, with
 // meters and a spectrum), Tune (the lag of each output, by ear: the model of 'huysyncctl tune'), EQ (the
 // equaliser and crossover of each output and the group's equaliser: ui_eq_model.hpp), Devices (outputs and
-// Bluetooth devices: add, remove, scan, pair, connect; ui_devices_model.hpp).
+// Bluetooth devices: add, remove, scan, pair, connect; ui_devices_model.hpp), Room (calibration and room
+// correction) and System (health, ownership, latency, resampler, source, zones; ui_panels_model.hpp).
+// ':' opens a command line that takes every 'huysyncctl' command (ui_command_model.hpp).
 // Thread-safety: none; one thread. Not real-time safe.
 #pragma once
 
@@ -16,8 +18,10 @@
 #include <vector>
 
 #include "tune.hpp"
+#include "ui_command_model.hpp"
 #include "ui_devices_model.hpp"
 #include "ui_eq_model.hpp"
+#include "ui_panels_model.hpp"
 #include "ui_sound_model.hpp"
 
 namespace huysync::ctl {
@@ -27,8 +31,8 @@ double json_number(const api::Json& j, const char* key, double fallback = 0.0);
 std::string json_text(const api::Json& j, const char* key, std::string fallback = {});
 api::Json json_object(const api::Json& j, const char* key);
 
-enum class UiScreen { kDashboard, kMixer, kTune, kEq, kDevices };
-inline constexpr std::size_t kUiScreens = 5;
+enum class UiScreen { kDashboard, kMixer, kTune, kEq, kDevices, kRoom, kSystem };
+inline constexpr std::size_t kUiScreens = 7;
 std::string_view to_string(UiScreen screen);
 
 // What the left and right keys change on the Mixer screen.
@@ -122,6 +126,19 @@ class UiModel {
   [[nodiscard]] const EqModel& eq() const { return eq_; }
   [[nodiscard]] const DevicesModel& devices() const { return devices_; }
   [[nodiscard]] const SoundModel& sound() const { return sound_; }
+  [[nodiscard]] const CommandLine& command() const { return command_; }
+  [[nodiscard]] const RoomModel& room() const { return room_; }
+  [[nodiscard]] const SystemModel& system_panel() const { return system_; }
+  [[nodiscard]] const std::string& zone() const { return zone_; }
+  void open_command_line() { command_.open(); }
+  // A zone asked for from the command line ('use') or the System screen ('w'), once. The caller points
+  // the link at it and then calls enter_zone.
+  std::optional<std::string> take_zone();
+  // Starts over in another zone: nothing of the old one stays; the screen and the command line do.
+  void enter_zone(const std::string& zone);
+  void zone_refused(const std::string& zone, const std::string& why) {
+    message_ = "zone " + zone + ": " + why;
+  }
   void select_device(std::size_t row) { devices_.select(row); }
 
   // A linear gain as decibels, never below kSilentDb.
@@ -161,6 +178,10 @@ class UiModel {
   EqModel eq_;
   DevicesModel devices_;
   SoundModel sound_;
+  CommandLine command_;
+  RoomModel room_;
+  SystemModel system_;
+  std::string zone_ = "main";
 };
 
 }  // namespace huysync::ctl

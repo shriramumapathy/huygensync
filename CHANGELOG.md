@@ -53,6 +53,12 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   matrix and crossover for you. `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
   `huysyncctl group eq|layout`, `huysyncctl presets`, and an EQ screen (F4) in `huysyncctl ui` with the
   curve drawn. Tested against simulated outputs only.
+- Every feature in every interface: the terminal UI gets Room (calibration, verify, stop; room measure,
+  apply, undo) and System (health, ownership, latency mode, resampler, stop source, zones) screens and a
+  `:` command line that runs any huysyncctl command; the web UI gets latency calibration (start, stop,
+  progress, report, verify), speaker layouts, EQ copy, fine trim, the configuration file, engine status,
+  what the takeover holds, and stopping the daemon; the CLI gets `calibrate cancel` and `codec`.
+  `scripts/check_parity.py` in the gate keeps it so.
 - Zones: several groups at once, each with its own outputs, source and settings (`zone.list`,
   `zone.create`, `zone.remove`; a `"zone"` member on any request; `huysyncctl --zone NAME`, `huysyncctl
   zone ...`; a zone switcher and a Zones card in the web UI). An output plays in one zone at a time. Zones

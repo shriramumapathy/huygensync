@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product): P0-P9 and P11 done (tested against fakes); P10 blocked on the owner's approval to bind beyond localhost. All milestones wait for the owner's hardware test. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product): P0-P9, P11 and P12 done (tested against fakes); P10 blocked on the owner's approval to bind beyond localhost. All milestones wait for the owner's hardware test. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-18 (P11), debug asan tsan release clang + packaging + web UI check, PASS 377/377 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-18 (P12), debug asan tsan release clang + packaging + parity + web UI check, PASS 383/383 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,7 +21,7 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P11.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P11, P12.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
@@ -43,6 +43,8 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P
       and set the player's audio delay; no subprocess, no network). Show the figure in the UIs too.
 - [ ] P10 Phone remote (blocked: needs the owner's approval to bind beyond localhost)
 - [x] P11 Zones (`feat/p11-zones`, started from P9); tested in simulation
+- [x] P12 Parity: every feature in every interface (`feat/p12-parity`, started from P11; owner's request
+      2026-11-18)
 
 Earlier, kept for the open items:
 Redesign: daemon-owned outputs. Plan approved by the owner 2026-11-13. Work is on branch `impl/phase-work`.
@@ -561,7 +563,40 @@ For the owner to try: `huysyncctl zone create kitchen`; `huysyncctl --zone kitch
 one speaker and `huysyncctl --zone kitchen source select tone`; the main group keeps playing its own
 source on the other speakers; the web UI's header switches between the two.
 
+### Part 2, P12: every feature in every interface (owner's request, 2026-11-18)
+An audit found user-facing API methods that some interfaces could not reach: the terminal UI about 40
+(calibration, room correction, profiles, scene save and schedule, layouts, ownership, zones, doctor, ...),
+the web UI about 15 (layouts, EQ copy, trim, calibration report and verify, configuration, jobs,
+shutdown), the CLI 2. The plan had promised a terminal UI covering every function; it did not.
+Built: `scripts/check_parity.py` in the gate (a user-facing method missing from any interface fails it;
+exceptions are listed with reasons). Terminal UI: Room screen (F6: calibrate, verify the selected output,
+stop, measure the room, apply, undo, the report and proposal), System screen (F7: health, ownership with
+take over / give back, latency mode, resampler, stop source, zones with w for the next, engine status), a
+`:` command line that runs any huysyncctl command through the CLI's own parser and shows the answer as
+the CLI prints it (Tab completion, history, `help`, `use ZONE`), zone switching (`huysyncctl --zone NAME
+ui` and while running; what the interface set up in the old zone is put back). Web UI: latency
+calibration card (start, stop, progress from job.status, report, verify per output), speaker layout
+card, EQ copy, fine trim, configuration editor (config.get/set, types kept), engine status with what
+the takeover holds, stopping the daemon (asks first); the Bluetooth operations name their methods whole.
+CLI: `calibrate cancel JOB`, `codec ID NAME`. The two-line top bar of the terminal UI fits seven tabs in
+80 columns.
+Tests: apps_ui_panels_test (command line: requests as the CLI's, refusals, completion, history, editing;
+Room and System keys and reads; zone switching; every screen in 80 columns with the line open),
+ui_21 in a pseudo-terminal against the fake daemon (command line, System's latency key, a zone made,
+entered and given a speaker), CLI parsing, web unit test (configuration values keep their types),
+browser run (copy EQ, party layout, trim, calibration card, configuration, engine status).
+Found: `device.set_codec` is a stub in every backend (answers "unsupported"). The CLI command says so;
+the web UI shows no button for it (Deferred).
+Parity now: 70 user-facing methods; CLI 70, terminal UI 70 (44 by screen keys, the rest from its command
+line), web 68 plus 2 done otherwise (the EQ curve computed in the browser; the codec stub).
+For the owner to try: `huysyncctl ui`, F6 and F7, `:help`, `:zone list`; the web UI's Room tab (latency
+calibration with the real microphone) and Settings (configuration, engine status).
+
 ## Decisions
+- P12: the terminal UI reaches CLI-only functions through a command line using the CLI's parser rather
+  than a screen per function: one grammar, already tested, nothing to keep in step; screens were added
+  where watching matters (calibration and room jobs, health, ownership, zones).
+- P12: the web UI hides the codec choice instead of showing a button that always fails.
 - P11: a zone is the whole of what the API used to hold for its one group (a `Zone` object), and the
   server routes between zones; every handler stays as it was and works in every zone.
 - P11: the extra zones share main's devices, sources and stores, but auto-join (remembered members) and
@@ -855,6 +890,8 @@ source on the other speakers; the web UI's header switches between the two.
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
+- P12: Bluetooth codec choice (`device.set_codec`): no backend implements it (BlueALSA can select a codec
+  over D-Bus with `org.bluealsa.PCM1.SelectCodec`; not built). The web UI gets the control when one does.
 - P3: the compressor of the planned chain order is P5's; the chain has no slot for it yet.
 - P3: `apps/huysyncctl/ui_eq_model.cpp` (about 410 lines) is over the size guide. (The engine was split
   in P4.)
@@ -948,17 +985,22 @@ audio or Bluetooth):
 - packaging/arch/PKGBUILD: never built with makepkg.
 - Web UI in a real browser beyond first render (WebSocket session, controls) - not observed.
 - backends/pipewire (input only: virtual sink + loopback): compiled, logic unit-tested, never run.
-- backends/bluez (sd-bus manager): compiled, parsing unit-tested, never connected to a bus.
-- backends/bluealsa (raw PCM definition, provider): compiled, config and listing tested, never opened.
-- backends/linux_ownership: the whole real takeover. Card reservation ran against a private dbus-daemon
-  only; the WirePlumber file, the systemd calls (restart WirePlumber, start/stop BlueALSA) and the speaker
-  reconnect have never been executed anywhere. `huysyncd --backend owned|auto` and `huysyncd --release`
-  against a real journal: never run.
+(Corrected 2026-11-18 from the hardware runs of 2026-11-14 recorded under Decisions; the list had not been
+updated after them.)
+- backends/bluez (sd-bus manager): on the owner's laptop it reconnected speakers during the takeover runs
+  (one reconnect failed with the earbuds off, `br-connection-page-timeout`, which led to ownership_21).
+  Scan, pair, trust and forget from the API: never run on hardware.
+- backends/bluealsa: opened and played on the owner's two earbuds (locked 0.5 ms apart on the host side).
+  The later fixes (mono downmix, averaged noisy delay) are tested against fakes only; not re-run.
+- backends/linux_ownership: the takeover ran on the owner's laptop (card 0 reserved, WirePlumber's
+  Bluetooth monitor dropped, bluealsa.service started). Never run: release after a kill (`huysyncd
+  --release` against a real journal); restoring the mixer at release.
 - packaging/systemd/huysyncd.service (`ExecStopPost`, `ReadWritePaths`) and
   packaging/polkit/50-huysync-bluealsa.rules: written, never installed or exercised.
 - tests/hardware/owned_outputs_hw_test.cpp (M0 measurement): compiles, never run.
 - Web UI ownership banner and token handling: syntax-checked, never seen in a browser.
-- backends/alsa on real cards (only the null PCM was exercised).
+- backends/alsa on real cards: the owner's wired output played in the three-output run of 2026-11-14 (it
+  flapped, fixed since; not re-run).
 - backends/linux_ownership/card_mixer.cpp (ALSA simple mixer: read, set, restore): setting was seen on the
   owner's card 2026-11-14 (Master and Speaker on, Capture 60 %, boosts 0, found settings in the record);
   putting the settings back at release has not been checked on the card yet.

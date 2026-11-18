@@ -39,6 +39,16 @@ export function Tune() {
                 <Button key={s} label={`${s > 0 ? '+' : ''}${s} ms`} size="sm" variant="ghost" onClick={() => set(o.latency_ms + s)} />
               ))}
             </div>
+            <LiveSlider
+              label="Fine trim (kept apart from the measured lag)"
+              value={o.trim_ms}
+              min={-50}
+              max={50}
+              step={0.5}
+              format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} ms`}
+              onSend={(v) => void act('output.set_trim', { id, trim_ms: v })}
+              testId={`trim-${id}`}
+            />
           </Card>
         );
       })}

@@ -13,6 +13,7 @@ import { useHuysync } from '../api/HuysyncContext';
 import { outputName } from '../api/store';
 import { Curve } from '../charts/Curve';
 import { fitRange } from '../charts/scale';
+import { CalibrationCard } from './Calibration';
 
 interface ProposalDevice {
   id: string;
@@ -51,6 +52,7 @@ export function Room() {
   }, [last, job, load]);
   return (
     <div className="hs-grid">
+      <CalibrationCard />
       <Card padding={5} className="hs-wide">
         <div className="hs-panel-title">
           <Heading level={3}>Room correction</Heading>
@@ -69,6 +71,7 @@ export function Room() {
                 }
               }}
             />
+            {job !== null && <Button label="Stop" variant="ghost" clickAction={async () => void (await act('job.cancel', { job }, 'measurement stopped'))} />}
             <Button label="Apply" variant="secondary" isDisabled={!proposal} clickAction={async () => void (await act('room.apply', {}, 'room correction applied'))} />
             <Button label="Undo" variant="ghost" isDisabled={!state?.group.room.applied} clickAction={async () => void (await act('room.undo', {}, 'put back'))} />
           </div>

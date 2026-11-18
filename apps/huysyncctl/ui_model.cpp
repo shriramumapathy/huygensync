@@ -114,6 +114,10 @@ std::string_view to_string(UiScreen screen) {
       return "EQ";
     case UiScreen::kDevices:
       return "Devices";
+    case UiScreen::kRoom:
+      return "Room";
+    case UiScreen::kSystem:
+      return "System";
   }
   return "";
 }
@@ -134,6 +138,10 @@ const std::string& UiModel::message() const {
   if (screen_ == UiScreen::kDevices && !devices_.message().empty()) return devices_.message();
   if (!message_.empty()) return message_;
   switch (screen_) {
+    case UiScreen::kRoom:
+      return room_.message();
+    case UiScreen::kSystem:
+      return system_.message();
     case UiScreen::kTune:
       return tune_.message();
     case UiScreen::kEq:
@@ -207,7 +215,26 @@ void UiModel::on_input(std::string_view bytes) {
 }
 
 void UiModel::on_token(std::string_view token) {
+  if (command_.on_key(token)) return;
+  if (token == ":") {
+    command_.open();
+    return;
+  }
   if (on_global(token)) return;
+  if (screen_ == UiScreen::kRoom) {
+    if (room_.on_key(token, selected_ < outputs_.size() ? outputs_[selected_].id : std::string())) {
+      message_.clear();
+    } else if (token == "j" || token == "\x1b[B") {
+      select(selected_ + 1);
+    } else if (token == "k" || token == "\x1b[A") {
+      if (selected_ > 0) select(selected_ - 1);
+    }
+    return;
+  }
+  if (screen_ == UiScreen::kSystem) {
+    if (system_.on_key(token)) message_.clear();
+    return;
+  }
   if (screen_ == UiScreen::kTune) {
     for (const auto key : decode_keys(token)) tune_.on_key(key);
     sync_selection();
@@ -238,46 +265,6 @@ void UiModel::on_eq_key(std::string_view t) {
   } else {
     eq_.on_key(t, selected_);
   }
-}
-
-bool UiModel::on_global(std::string_view t) {
-  const auto count = static_cast<int>(kUiScreens);
-  const int at = static_cast<int>(screen_);
-  if (t == "q" || t == "\x03" || t == "\x04") {
-    quit_ = true;
-  } else if (t == "\t") {
-    show(static_cast<UiScreen>((at + 1) % count));
-  } else if (t == "\x1b[Z") {  // Shift-Tab
-    show(static_cast<UiScreen>((at + count - 1) % count));
-  } else if (t == "\x1bOP" || t == "\x1b[11~") {
-    show(UiScreen::kDashboard);
-  } else if (t == "\x1bOQ" || t == "\x1b[12~") {
-    show(UiScreen::kMixer);
-  } else if (t == "\x1bOR" || t == "\x1b[13~") {
-    show(UiScreen::kTune);
-  } else if (t == "\x1bOS" || t == "\x1b[14~") {
-    show(UiScreen::kEq);
-  } else if (t == "\x1b[15~") {
-    show(UiScreen::kDevices);
-  } else if (t == "[") {
-    adjust_master(-1);
-  } else if (t == "]") {
-    adjust_master(1);
-  } else if (t == "{") {
-    adjust_master(-kFast);
-  } else if (t == "}") {
-    adjust_master(kFast);
-  } else {
-    return false;
-  }
-  return true;
-}
-
-void UiModel::show(UiScreen screen) {
-  if (screen == screen_) return;
-  screen_ = screen;
-  message_.clear();
-  devices_.set_visible(screen == UiScreen::kDevices);
 }
 
 void UiModel::select(std::size_t output) {
@@ -319,6 +306,9 @@ std::vector<TuneRequest> UiModel::take_requests(std::int64_t now_ms) {
   for (auto& r : eq_.take_requests(now_ms)) out.push_back(std::move(r));
   for (auto& r : devices_.take_requests(now_ms)) out.push_back(std::move(r));
   for (auto& r : sound_.take_requests()) out.push_back(std::move(r));
+  for (auto& r : command_.take_requests()) out.push_back(std::move(r));
+  for (auto& r : room_.take_requests()) out.push_back(std::move(r));
+  for (auto& r : system_.take_requests()) out.push_back(std::move(r));
   const bool due = now_ms - last_send_ms_ >= kSendEveryMs;
   for (auto& o : outputs_) {
     if (o.changed) o.hold_until_ms = now_ms + kHoldMs;
@@ -353,7 +343,12 @@ void UiModel::on_reply(const TuneRequest& request, const std::string& error, std
   eq_.on_reply(request, error, now_ms);
   devices_.on_reply(request, error);
   sound_.on_reply(request, error);
+  command_.on_reply(request, error);
+  room_.on_reply(request, error);
+  system_.on_reply(request, error);
   if (error.empty()) return;
+  // The panels and the command line show their own refusals.
+  if (screen_ == UiScreen::kRoom || screen_ == UiScreen::kSystem || !command_.output().empty()) return;
   message_ = error;
   // Refused: show what the daemon really has again, from the next telemetry frame on.
   if (request.method == "group.set_volume") master_hold_until_ms_ = now_ms;
@@ -366,9 +361,16 @@ void UiModel::on_reply(const TuneRequest& request, const std::string& error, std
 void UiModel::on_result(const TuneRequest& request, const Json& result) {
   if (request.method == "device.list") devices_.on_list(result);
   sound_.on_result(request, result);
+  command_.on_result(request, result);
+  room_.on_result(request, result);
+  system_.on_result(request, result);
 }
 
-void UiModel::on_event(const Json& event) { devices_.on_event(event); }
+void UiModel::on_event(const Json& event) {
+  devices_.on_event(event);
+  room_.on_event(event);
+  system_.on_event(event);
+}
 
 std::vector<TuneRequest> UiModel::closing_requests() const {
   std::vector<TuneRequest> out = tune_.closing_requests();

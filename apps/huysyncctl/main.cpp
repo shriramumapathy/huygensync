@@ -65,6 +65,8 @@ class Session {
       events_.push_back(std::move(j));
     }
   }
+  void set_zone(std::string zone) { zone_ = std::move(zone); }
+  [[nodiscard]] std::string zone() const { return zone_.empty() ? std::string("main") : zone_; }
   // Next notification (event or telemetry).
   Result<Json> next_notification(Duration timeout) {
     if (!events_.empty()) {
@@ -226,6 +228,7 @@ class SessionLink final : public ctl::UiLink {
     return s_.call(method, params);
   }
   Result<Json> next_notification(Duration timeout) override { return s_.next_notification(timeout); }
+  void set_zone(const std::string& zone) override { s_.set_zone(zone == "main" ? std::string() : zone); }
 
  private:
   Session& s_;
@@ -233,7 +236,7 @@ class SessionLink final : public ctl::UiLink {
 
 int ui(Session& s) {
   SessionLink link(s);
-  return ctl::run_ui(link, util::SystemClock());
+  return ctl::run_ui(link, util::SystemClock(), s.zone());
 }
 #else
 int ui(Session&) {

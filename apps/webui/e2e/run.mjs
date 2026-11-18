@@ -194,8 +194,24 @@ try {
     worst = Math.max(worst, Math.abs(mine - resp.db[i]));
   });
   check(worst < 0.01, `the web curve equals the daemon's response (worst ${worst.toExponential(2)} dB)`);
+  // Copy that equaliser to the second output with its button.
+  const second = outputs[1];
+  await page.waitForSelector('[data-testid="copy-eq"] button', { timeout: 5000 });
+  await page.click('[data-testid="copy-eq"] button');
+  await until('the copy reached the daemon', async () => (await api.call('state.get')).result.outputs[second].eq.length === 1);
   await sleep(500);
   await shot('3-equalizer');
+  // The whole group: a layout sets every output at once (party: everything mono).
+  for (const t of await page.$$('[role="radio"]')) {
+    if ((await t.evaluate((e) => e.textContent)) === 'Whole group') await t.click();
+  }
+  await page.waitForSelector('[data-testid="layout"]', { timeout: 5000 });
+  for (const t of await page.$$('[data-testid="layout"] [role="radio"]')) {
+    if ((await t.evaluate((e) => e.textContent)) === 'Party') await t.click();
+  }
+  await page.click('[data-testid="apply-layout"]');
+  await until('the layout reached the daemon', async () => (await api.call('state.get')).result.group.layout === 'party');
+  await shot('3b-layout');
 
   // Scenes and sound: save a scene, night mode on, apply it again.
   await tab('sound');
@@ -211,6 +227,8 @@ try {
 
   // Room: measuring needs a microphone; the simulated daemon has none, and says so.
   await tab('room');
+  await page.waitForSelector('[data-testid="calibration"]', { timeout: 5000 });
+  check((await text()).includes('Latency calibration'), 'the room tab has latency calibration with a row per output');
   await page.click('[data-testid="room-measure"]');
   await sleep(1000);
   check((await text()).length > 0, 'the room tab renders');
@@ -221,9 +239,15 @@ try {
   await shot('6-devices');
   await tab('tune');
   check(!!(await page.$(`[data-testid="tune-${first}"]`)), 'tune shows each output');
+  await page.focus(`[data-testid="trim-${first}"]`);
+  for (let i = 0; i < 4; ++i) await page.keyboard.press('ArrowRight');
+  await until('the trim reached the daemon', async () => (await api.call('state.get')).result.outputs[first].trim_ms > 0);
   await shot('7-tune');
   await tab('settings');
   check((await text()).includes('Profiles'), 'settings render');
+  await page.waitForSelector('[data-testid="config"] input', { timeout: 5000 });
+  check((await page.$$('[data-testid="config"] input')).length > 3, 'the configuration is shown, a field per setting');
+  await until('the engine card reads the engine', async () => (await text()).includes('in the group'));
   await page.waitForSelector('[data-testid="doctor"]', { timeout: 5000 });
   await sleep(300);
   // What the page lists is what the daemon's doctor says.

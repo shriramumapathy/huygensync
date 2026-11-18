@@ -63,6 +63,12 @@ After that many minutes the volume fades out over 30 s, the source stops, and th
 .BI "calibrate [" id ...] " [\-\-wait]" ", verify " id
 Measure each speaker's delay with the microphone; \fB\-\-wait\fR prints the report when done.
 .TP
+.BI "calibrate cancel " job
+Stop a running calibration; what it changed is put back.
+.TP
+.BI "codec " "id " sbc|aac|aptx|aptx_hd|ldac
+Choose a speaker's Bluetooth codec. No backend can do this yet; the daemon says so.
+.TP
 .BI "scan on|off, pair|trust|connect|disconnect|forget " address
 Bluetooth. Each waits for the operation and reports how it ended; \fB\-\-no\-wait\fR returns at once.
 .TP
@@ -97,10 +103,17 @@ Live dashboard.
 The full-screen interface: Dashboard (the group, each output's sync error, levels, spectrum), Mixer (volume,
 balance, matrix, polarity, mute and solo of each output, with meters), Tune (as \fBtune\fR below), EQ and
 Devices (outputs and Bluetooth devices: a adds the selected output to the group, r removes it, s scans,
-p c d t f pair, connect, disconnect, trust or forget, A switches auto-join). On the Dashboard, 1 to 9 apply
+p c d t f pair, connect, disconnect, trust or forget, A switches auto-join), Room (c calibrates the group,
+v verifies the selected output, x stops the measurement, m measures the room, a applies the proposed
+correction, u undoes it) and System (the health check, which d runs again; t takes the outputs from the
+desktop, g gives them back; l and e step the latency mode and the resampler quality; s stops the source;
+w moves to the next zone). On the Dashboard, 1 to 9 apply
 the saved scenes in name order, n switches night mode, u loudness normalisation, and z steps the sleep
 timer through 15, 30, 60 and 90 minutes and off.
-Tab or F1 to F5 change the screen, up and down select an output, left and right change the focused value
+: opens a command line that takes every command of this program (Tab completes the command, up and down
+recall earlier ones, \fBhelp\fR lists them all, \fBuse\fR \fIzone\fR moves to another zone), and shows
+the answer as the command would print it; Esc closes it.
+Tab or F1 to F7 change the screen, up and down select an output, left and right change the focused value
 (Shift, or H and L, five steps), v b x choose volume, balance or a matrix cell, m mutes, s solos, i flips
 the polarity, r goes through the routes, 0 resets the focused value, [ and ] change the group's volume, q
 leaves. The mouse works too: click a tab, an output or a control, turn the wheel over it. Solos set here end

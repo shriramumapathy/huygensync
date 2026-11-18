@@ -604,7 +604,7 @@ No frontend contains engine logic; each is a client of the API in §12.
 | --- | --- | --- | --- |
 | `huysyncd` | Linux | The core library | The daemon. Runs as a systemd user service. |
 | `huysyncctl` | Linux, Windows | C++ | Scriptable commands; `top`, a live table; `tune`, lag by ear. |
-| `huysyncctl ui` (P2 onward) | Linux | C++ with FTXUI (MIT) | The full interactive terminal UI: Dashboard, Mixer, EQ, Tune, Devices, Scenes, Sources. Keyboard and mouse. `tune` becomes one of its tabs. |
+| `huysyncctl ui` (P2 onward) | Linux | C++ with FTXUI (MIT) | The full interactive terminal UI: Dashboard, Mixer, Tune, EQ, Devices, Room, System, and a `:` command line that runs the CLI's own parser. Keyboard and mouse. `tune` becomes one of its tabs. |
 | Web UI (P7) | Any browser on the same machine | React 19, TypeScript and Vite, on Meta's Astryx design system (MIT, beta) with its neutral theme in dark mode; the curves, spectrum and meters are drawn on Canvas. Built once in `apps/webui/`; the bundle (`dist/`: `index.html`, `app.js`, `style.css`, `favicon.svg`) is committed and served by the daemon, so users need no Node. | Overview (sync, source, every output live, spectrum), Mixer, Equalizer (curve as it will play), Scenes & sound, Room (before and after), Devices, Tune, Settings, and a first-run wizard. |
 | HuygenSync for Windows (P8) | Windows 10 and 11 | A Windows service hosting the core (`huysync-service`), and `huysync-app`: a WebView2 window with a notification-area icon showing the same web bundle from a local virtual host. The page's API messages go through WebView2's message channel to the app, which carries them over the service's named pipe (`apps/webui/src/api/bridge.ts` is the page's end, unit-tested on Linux) | One interface on every platform; the Windows-only code is one file of window, tray and pipe plumbing. The WinUI 3 stub is removed. Written on Linux, never compiled or run. |
 
@@ -643,6 +643,16 @@ A source of kind `mix` (`sources::MixSource`) plays up to eight sources at once,
 (changed while playing with `source.set_mix_gain`), and can duck: while one of them (the voice) is above a
 threshold, the others go down by a set depth with an attack and a release. Every source of a mix must run
 at 48 kHz; a live one that delivers less than asked adds silence for the rest of that block.
+
+### Every feature in every interface
+
+Each user-facing API method is reachable from the CLI, from the terminal UI and from the web UI (and so the
+Windows app, which shows the web UI). `scripts/check_parity.py`, part of the gate, fails when one is not.
+It counts a method as reached when its full name is written in that interface's sources (names are never
+put together from pieces there). The terminal UI reaches the CLI's commands through its `:` command line,
+which runs the CLI's own parser; its screens cover the rest by keys. Exceptions are listed in the script
+with their reasons: plumbing every client uses (`state.get`, `telemetry.*`, `api.schema`), the EQ curve the
+web UI computes itself, and `device.set_codec`, which no backend implements yet.
 
 ### Zones
 

@@ -70,6 +70,8 @@ std::string usage() {
          "  latency-mode low|balanced|safe | custom MS\n"
          "  quality fast|balanced|best\n"
          "  calibrate [ID ...] [--wait] | verify ID [--wait] | report | job ID | cancel JOB\n"
+         "  calibrate cancel JOB             stop a calibration (puts back what it changed)\n"
+         "  codec ID sbc|aac|aptx|aptx_hd|ldac   the Bluetooth codec a speaker uses\n"
          "  scan on|off | pair|trust|connect|disconnect|forget ADDRESS [--no-wait]\n"
          "  ownership                       what the daemon has taken from the desktop, and any problem\n"
          "  takeover | release [--no-wait]  take the outputs from the desktop | give them back\n"
@@ -301,6 +303,20 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     c.params["quality"] = std::string(args[0]);
     return c;
   }
+  if (cmd == "calibrate" && args.size() == 2 && args[0] == "cancel") {
+    auto n = number(args[1]);
+    if (!n || *n < 1) return usage_error("calibrate cancel JOB");
+    c.method = "calibration.cancel";
+    c.params["job"] = static_cast<std::int64_t>(*n);
+    return c;
+  }
+  if (cmd == "codec") {
+    if (args.size() != 2) return usage_error("codec ID sbc|aac|aptx|aptx_hd|ldac");
+    c.method = "device.set_codec";
+    c.params["id"] = std::string(args[0]);
+    c.params["codec"] = std::string(args[1]);
+    return c;
+  }
   if (cmd == "calibrate" || cmd == "verify") {
     Json devices = Json::array();
     for (auto a : args) {
@@ -340,7 +356,12 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
   const auto job_args = no_wait ? args.first(args.size() - 1) : args;
   if (cmd == "pair" || cmd == "trust" || cmd == "connect" || cmd == "disconnect" || cmd == "forget") {
     if (job_args.size() != 1) return usage_error(std::string(cmd) + " ADDRESS [--no-wait]");
-    c.method = "device." + std::string(cmd);
+    // Spelled out, so every method this program can send is written in it whole (scripts/check_parity.py).
+    c.method = cmd == "pair"      ? "device.pair"
+               : cmd == "trust"   ? "device.trust"
+               : cmd == "connect" ? "device.connect"
+               : cmd == "forget"  ? "device.forget"
+                                  : "device.disconnect";
     c.params["address"] = std::string(job_args[0]);
     c.wait_for_job = !no_wait;
     return c;
@@ -358,7 +379,7 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
   }
   if (cmd == "takeover" || cmd == "release") {
     if (!job_args.empty()) return usage_error(std::string(cmd) + " [--no-wait]");
-    c.method = "ownership." + std::string(cmd);
+    c.method = cmd == "takeover" ? "ownership.takeover" : "ownership.release";
     c.wait_for_job = !no_wait;
     return c;
   }

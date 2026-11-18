@@ -78,18 +78,49 @@ Element top_bar(const UiModel& m, const Palette& p, UiHits& hits) {
     row.push_back(std::move(tab) | reflect(hits.tabs[i]));
   }
   row.push_back(filler());
-  row.push_back(sync_summary(m, p));
-  // Five tabs, the sync figure and the volume fit 80 columns.
-  row.push_back(label(" vol ", p));
-  row.push_back(slider(volume_fraction(m.master_gain()), 8, p.accent, p) | reflect(hits.master));
-  row.push_back(right(volume_text(m.master_gain()), 8));
-  row.push_back(text(" "));
-  return hbox(std::move(row));
+  // The tabs fill most of 80 columns; the zone, the sync figure and the volume go on a line of their own.
+  Elements second{text(" zone ") | color(p.dim),
+                  text(clean(m.zone())) | bold,
+                  filler(),
+                  sync_summary(m, p),
+                  label("   vol ", p),
+                  slider(volume_fraction(m.master_gain()), 8, p.accent, p) | reflect(hits.master),
+                  right(volume_text(m.master_gain()), 8),
+                  text(" ")};
+  return vbox({hbox(std::move(row)), hbox(std::move(second))});
+}
+
+// The command line, and what the last command answered, over the bottom of any screen.
+Element command_area(const UiModel& m, const Palette& p) {
+  const CommandLine& c = m.command();
+  Elements out;
+  if (!c.output().empty()) {
+    Elements lines;
+    constexpr std::size_t kShown = 9;  // the screen keeps most of the terminal
+    for (std::size_t i = 0; i < c.output().size() && i < kShown; ++i)
+      lines.push_back(text(clean(c.output()[i])));
+    if (c.output().size() > kShown)
+      lines.push_back(
+          label("… " + std::to_string(c.output().size() - kShown) + " more lines (Esc closes)", p));
+    out.push_back(panel(": " + clip(clean(c.title()), 60), vbox(std::move(lines)), p) |
+                  size(HEIGHT, LESS_THAN, static_cast<int>(kShown) + 3));
+  }
+  if (c.active())
+    out.push_back(
+        hbox({text(" :") | bold | color(p.accent), text(clean(c.text())), text("▏") | color(p.accent)}));
+  return vbox(std::move(out));
 }
 
 Element footer(const UiModel& m, const Palette& p) {
   Element help;
-  if (m.screen() == UiScreen::kTune) {
+  if (m.command().active()) {
+    help = keys({{"Enter", "run"},
+                 {"Tab", "complete"},
+                 {"↑↓", "earlier"},
+                 {"Esc", "close"},
+                 {"help", "every command"}},
+                p);
+  } else if (m.screen() == UiScreen::kTune) {
     help = keys({{"←→", "lag"},
                  {"⇧←→", "×5"},
                  {"↑↓", "output"},
@@ -134,6 +165,30 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"g", "refresh"},
                  {"q", "quit"}},
                 p);
+  } else if (m.screen() == UiScreen::kRoom) {
+    help = keys({{"c", "calibrate"},
+                 {"v", "verify output"},
+                 {"x", "stop"},
+                 {"m", "measure room"},
+                 {"a", "apply"},
+                 {"u", "undo"},
+                 {"j k", "output"},
+                 {"r", "refresh"},
+                 {":", "command"},
+                 {"q", "quit"}},
+                p);
+  } else if (m.screen() == UiScreen::kSystem) {
+    help = keys({{"d", "check"},
+                 {"t", "take over"},
+                 {"g", "give back"},
+                 {"l", "latency"},
+                 {"e", "resampler"},
+                 {"s", "stop source"},
+                 {"w", "next zone"},
+                 {"r", "refresh"},
+                 {":", "command"},
+                 {"q", "quit"}},
+                p);
   } else if (m.screen() == UiScreen::kMixer) {
     help = keys({{"←→", "adjust"},
                  {"⇧←→", "×5"},
@@ -158,7 +213,8 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"n", "night"},
                  {"u", "loudness"},
                  {"z", "sleep"},
-                 {"Tab F1-F5", "screen"},
+                 {"Tab F1-F7", "screen"},
+                 {":", "command"},
                  {"q", "quit"}},
                 p);
   }
@@ -210,13 +266,17 @@ ftxui::Element render_ui(const UiModel& m, const Palette& p, UiHits& hits) {
                  : m.screen() == UiScreen::kTune    ? view::tune_screen(m, p, hits)
                  : m.screen() == UiScreen::kEq      ? view::eq_screen(m, p, hits)
                  : m.screen() == UiScreen::kDevices ? view::devices_screen(m, p, hits)
+                 : m.screen() == UiScreen::kRoom    ? view::room_screen(m, p, hits)
+                 : m.screen() == UiScreen::kSystem  ? view::system_screen(m, p)
                                                     : view::dashboard_screen(m, p, hits);
-  if (m.outputs().empty() && m.screen() != UiScreen::kDevices) {
+  if (m.outputs().empty() && m.screen() != UiScreen::kDevices && m.screen() != UiScreen::kSystem &&
+      m.screen() != UiScreen::kRoom) {
     body = vbox(
         {text(""), text("  no outputs in the group: add some on the Devices screen (F5)") | color(p.warn)});
   }
-  return vbox(
-      {view::top_bar(m, p, hits), separator() | color(p.faint), std::move(body) | flex, view::footer(m, p)});
+  // The screen gives way first: the command line and the keys stay when the terminal is short.
+  return vbox({view::top_bar(m, p, hits), separator() | color(p.faint), std::move(body) | yflex_shrink | flex,
+               view::command_area(m, p), view::footer(m, p)});
 }
 
 bool on_mouse(UiModel& m, const UiHits& h, const ftxui::Mouse& mouse) {

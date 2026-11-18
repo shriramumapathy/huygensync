@@ -1,0 +1,104 @@
+// 'huysyncctl ui', the Room and System screens. Each asks the daemon for what it shows (as the CLI prints
+// it: render) when it comes to the front and when an event says it changed, and turns keys into requests.
+// Room: c calibrate the group, v verify the selected output, x stop the running calibration, m measure the
+// room, a apply the proposal, u undo it, r read again.
+// System: d run the health check, t take the outputs over, g give them back, l next latency mode, e next
+// resampler quality, s stop the source, w talk to the next zone, r read again.
+// Pure and unit-tested. Thread-safety: none; one thread. Not real-time safe.
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "tune.hpp"
+
+namespace huysync::ctl {
+
+// What a panel screen shows: one block of text per method it reads, in order.
+class PanelModel {
+ public:
+  void set_visible(bool visible);
+  void on_reply(const TuneRequest& request, const std::string& error);
+  void on_result(const TuneRequest& request, const api::Json& result);
+  std::vector<TuneRequest> take_requests();
+
+  [[nodiscard]] const std::string& message() const { return message_; }
+  // The text read for `method`, line by line; empty until it arrived.
+  [[nodiscard]] std::vector<std::string> block(const std::string& method) const;
+
+ protected:
+  explicit PanelModel(std::vector<std::string> reads) : reads_(std::move(reads)) {}
+  void refresh() { stale_ = true; }
+  void send(std::string method, api::Json params, std::string saying);
+  [[nodiscard]] bool visible() const { return visible_; }
+  // Hooks for the screens: a result they read more of than its text, a refusal of a read.
+  virtual void on_read(const std::string& /*method*/, const api::Json& /*result*/) {}
+  virtual std::optional<std::string> on_refused_read(const std::string& /*method*/,
+                                                     const std::string& /*error*/) {
+    return std::nullopt;
+  }
+
+  std::string message_;
+
+ public:
+  virtual ~PanelModel() = default;
+  PanelModel(const PanelModel&) = default;
+  PanelModel& operator=(const PanelModel&) = default;
+
+ private:
+  std::vector<std::string> reads_;
+  std::map<std::string, std::string> text_;
+  std::vector<TuneRequest> immediate_;
+  bool visible_ = false;
+  bool stale_ = true;
+};
+
+class RoomModel final : public PanelModel {
+ public:
+  RoomModel() : PanelModel({"calibration.report", "room.proposal"}) {}
+  // `selected` is the output chosen on the other screens (its id), for verify.
+  bool on_key(std::string_view token, const std::string& selected);
+  void on_event(const api::Json& event);
+  [[nodiscard]] std::int64_t running_job() const { return job_; }
+  [[nodiscard]] bool has_proposal() const { return proposal_; }
+
+ private:
+  void on_read(const std::string& method, const api::Json& result) override;
+  std::optional<std::string> on_refused_read(const std::string& method, const std::string& error) override;
+  std::int64_t job_ = 0;  // the calibration or room job running, 0 when none
+  bool proposal_ = false;
+};
+
+class SystemModel final : public PanelModel {
+ public:
+  static constexpr const char* kLatencyModes[] = {"low", "balanced", "safe"};
+  static constexpr const char* kQualities[] = {"fast", "balanced", "best"};
+
+  // state.get is read for the settings the keys step through; it is not shown.
+  SystemModel()
+      : PanelModel(
+            {"system.doctor", "ownership.get", "zone.list", "source.list", "engine.status", "state.get"}) {}
+  bool on_key(std::string_view token);
+  [[nodiscard]] const std::string& latency_mode() const { return latency_mode_; }
+  [[nodiscard]] const std::string& quality() const { return quality_; }
+  void on_event(const api::Json& event);
+  // The zone the 'w' key asked for, once.
+  std::optional<std::string> take_zone();
+  void set_zone(std::string zone) { zone_ = std::move(zone); }
+  [[nodiscard]] const std::string& zone() const { return zone_; }
+  [[nodiscard]] const std::vector<std::string>& zones() const { return zones_; }
+
+ private:
+  void on_read(const std::string& method, const api::Json& result) override;
+  std::string zone_ = "main";
+  std::vector<std::string> zones_;
+  std::optional<std::string> next_zone_;
+  std::string latency_mode_;
+  std::string quality_;
+};
+
+}  // namespace huysync::ctl

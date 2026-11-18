@@ -155,6 +155,13 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(sel->params["params"]["frequency"] == 440.0);
   auto mute = cmd({"output", "mute", "x", "on"});
   REQUIRE(mute->params["muted"] == true);
+  REQUIRE(cmd({"calibrate", "cancel", "7"})->method == "calibration.cancel");
+  REQUIRE(cmd({"calibrate", "cancel", "7"})->params["job"] == 7);
+  REQUIRE(cmd({"codec", "bt-1", "aac"})->method == "device.set_codec");
+  REQUIRE(cmd({"codec", "bt-1", "aac"})->params["codec"] == "aac");
+  REQUIRE_FALSE(cmd({"codec", "bt-1"}).ok());
+  REQUIRE(cmd({"forget", "AA:BB"})->method == "device.forget");
+  REQUIRE(cmd({"release", "--no-wait"})->method == "ownership.release");
   auto cal = cmd({"calibrate", "a", "b", "--wait"});
   REQUIRE(cal->wait_for_job);
   REQUIRE(cal->params["devices"].size() == 2);

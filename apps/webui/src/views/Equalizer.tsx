@@ -9,6 +9,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useHuysync } from '../api/HuysyncContext';
+import { LayoutCard } from './Layout';
 import { outputName } from '../api/store';
 import { Curve } from '../charts/Curve';
 import { crossoverDb, eqDb, logSpaced, type Band, type BandType, type Crossover } from '../dsp/eq';
@@ -141,6 +142,28 @@ export function Equalizer() {
           onRemove={() => send(bands.filter((_, j) => j !== i))}
         />
       ))}
+      {isGroup && <LayoutCard />}
+      {!isGroup && ids.length > 1 && (
+        <Card padding={4} data-testid="copy-eq">
+          <Heading level={4}>Copy this equaliser</Heading>
+          <Text color="secondary" size="sm">
+            Gives another output these same bands.
+          </Text>
+          <div className="hs-row" style={{ marginTop: 8 }}>
+            {ids
+              .filter((id) => id !== target)
+              .map((id) => (
+                <Button
+                  key={id}
+                  label={`to ${outputName(id, state?.outputs[id])}`}
+                  size="sm"
+                  variant="secondary"
+                  clickAction={async () => void (await act('output.copy_eq', { from: target, to: id }, `copied to ${id}`))}
+                />
+              ))}
+          </div>
+        </Card>
+      )}
       {!isGroup && out && (
         <Card padding={4}>
           <Heading level={4}>Crossover and role</Heading>
