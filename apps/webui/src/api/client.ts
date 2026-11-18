@@ -40,6 +40,8 @@ export class HuysyncClient {
   private retry: ReturnType<typeof setTimeout> | null = null;
   private opened = false;
   private stopped = false;
+  /** The zone requests go to; empty: main (the field is left out, as for a daemon without zones). */
+  zone = '';
 
   constructor(
     private readonly url: (token: string) => string,
@@ -91,7 +93,9 @@ export class HuysyncClient {
       }
       const id = this.nextId++;
       this.pending.set(id, { resolve, reject });
-      s.send(JSON.stringify({ jsonrpc: '2.0', huysync: 1, id, method, params }));
+      const req: Record<string, unknown> = { jsonrpc: '2.0', huysync: 1, id, method, params };
+      if (this.zone) req.zone = this.zone;
+      s.send(JSON.stringify(req));
     });
   }
 

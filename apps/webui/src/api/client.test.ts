@@ -91,6 +91,17 @@ describe('the client speaks JSON-RPC over one socket', () => {
     expect(sockets).toHaveLength(3);
   });
 
+  it('names the zone in every request once one is chosen', () => {
+    client.connect('ab');
+    sockets[0]!.open();
+    void client.call('state.get', {}).catch(() => {});
+    client.zone = 'kitchen';
+    void client.call('state.get', {}).catch(() => {});
+    expect(sockets[0]!.sent[0]).not.toHaveProperty('zone');
+    expect(sockets[0]!.sent[1]).toMatchObject({ zone: 'kitchen', method: 'state.get' });
+    client.close();
+  });
+
   it('without a token it does not try', () => {
     client.connect('');
     expect(sockets).toHaveLength(0);

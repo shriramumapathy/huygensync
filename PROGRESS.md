@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product), P9 done (tested against fakes; PipeWire latency and player add-ons never run), P10 blocked on the owner, P11 next. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product): P0-P9 and P11 done (tested against fakes); P10 blocked on the owner's approval to bind beyond localhost. All milestones wait for the owner's hardware test. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-18 (P9), debug asan tsan release clang + packaging + web UI check, PASS 373/373 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-18 (P11), debug asan tsan release clang + packaging + web UI check, PASS 377/377 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,7 +21,7 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8, P9.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P11.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
@@ -42,7 +42,7 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P
       mpv and VLC integration as add-ons (they read the daemon's lipsync.json in $XDG_RUNTIME_DIR/huysync
       and set the player's audio delay; no subprocess, no network). Show the figure in the UIs too.
 - [ ] P10 Phone remote (blocked: needs the owner's approval to bind beyond localhost)
-- [ ] P11 Zones
+- [x] P11 Zones (`feat/p11-zones`, started from P9); tested in simulation
 
 Earlier, kept for the open items:
 Redesign: daemon-owned outputs. Plan approved by the owner 2026-11-13. Work is on branch `impl/phase-work`.
@@ -538,7 +538,37 @@ For the owner to try:
 3. `huysyncctl source mix loopback capture:1.5 --duck 1` and speak into the microphone: the music drops
    and comes back.
 
+### Part 2, P11: Zones
+Built: `api::detail::Zone` (a zone's handler context, executor, jobs, telemetry and tick; the handlers
+are unchanged), the API server as a router over zones (`"zone"` request member, events and telemetry
+tagged and sent to the clients that talk to that zone, `zone.list`, `zone.create`, `zone.remove`, event
+`zone_changed`), `ApiServerConfig::make_engine` (the daemon makes each new zone's engine like the first),
+`ServerContext::held_elsewhere` (an output plays in one zone at a time; `device.list` names the zone that
+has it), `api::ZoneStore` and `config::TomlZoneStore` (`zones.toml`), `huysyncctl --zone NAME` and
+`zone list|create|remove`, the web UI's zone switcher (requests carry the zone; the screens wait for the
+new zone's state; telemetry and events of other zones are ignored) and Zones card; the wizard and the
+Devices tab show outputs that play in another zone.
+Tests (simulation only): `sim_zones` (two zones of two outputs each, each with its own ramp, both
+within the 10 ms target: 0.036 and 0.025 ms; each has its own members, volume and latency mode; a
+latency change in main leaves the other zone in sync; an output in main is refused to another zone with
+main's name, and freed when its zone is removed; main cannot be removed, nor a zone by itself; events
+reach only the clients that talk to a zone; stored zones come back, invalid names skipped),
+`database_test` (zones.toml round trip, damaged file set aside), CLI parsing and rendering, web client
+test (the zone in every request), browser run (create a zone, switch to it, see its empty group, switch
+back).
+Not seen by a person: zones have never played on real speakers.
+For the owner to try: `huysyncctl zone create kitchen`; `huysyncctl --zone kitchen group add ID` for
+one speaker and `huysyncctl --zone kitchen source select tone`; the main group keeps playing its own
+source on the other speakers; the web UI's header switches between the two.
+
 ## Decisions
+- P11: a zone is the whole of what the API used to hold for its one group (a `Zone` object), and the
+  server routes between zones; every handler stays as it was and works in every zone.
+- P11: the extra zones share main's devices, sources and stores, but auto-join (remembered members) and
+  the lip-sync report on the HuygenSync sink stay with main: one system-audio sink, one set of known
+  speakers.
+- P11: a client hears a zone's events once it has sent that zone a request; a request without a zone is
+  main's, so existing clients see what they saw before.
 - P9 (owner, 2026-11-18): lip-sync at platform level first, mpv and VLC add-ons as an extra. The add-ons
   read a file the daemon keeps rather than calling `huysyncctl` or the network API: no subprocess, no
   token, nothing a page or another user could reach.
@@ -837,6 +867,10 @@ For the owner to try:
   dbus-daemon it starts printed no address within 10 s. Not reproduced in 12 parallel runs or the next
   gates. The test now reports whether the bus exited (and its stderr) or stayed silent; watch for a repeat.
   Same run, found and fixed: `system.doctor` iterated over part of a temporary (ASan: heap-use-after-free).
+- P11: the TUI talks to one zone (`huysyncctl --zone NAME ui`) and has no zone switcher; scenes and
+  profiles are shared by all zones (a scene applied in a zone sets that zone's members it names).
+- P11: two zones that both play system audio capture the same sink; each zone can have its own sink only
+  with one virtual sink per zone in the PipeWire backend (not built).
 - P9: mixing sources at other rates than 48 kHz (each would need its own resampler), and clock-drift
   correction between two live sources in one mix (a microphone and system audio from different
   devices drift apart slowly; the mix plays what each delivers).

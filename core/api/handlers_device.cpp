@@ -35,6 +35,10 @@ Json bt_event(const device::BluetoothEvent& e) {
 
 Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency,
                     const dsp::ChainParams* params) {
+  if (ctx.held_elsewhere) {
+    if (const auto zone = ctx.held_elsewhere(id))
+      return Error{ErrorCode::kAlreadyExists, "this output plays in zone \"" + *zone + "\""};
+  }
   std::unique_ptr<device::OutputDevice> dev;
   for (auto* p : ctx.services.providers) {
     for (const auto& info : p->enumerate()) {
@@ -95,6 +99,9 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
                    {"rates", rates},
                    {"in_group", in_group.contains(d.id)},
                    {"known", ctx.remembered.contains(d.id.str())}};
+            if (ctx.held_elsewhere) {
+              if (const auto zone = ctx.held_elsewhere(d.id)) j["zone"] = *zone;
+            }
             if (const auto b = battery_of(ctx, d.id)) j["battery"] = *b;
             if (d.reported_latency) j["reported_latency_ms"] = to_ms(*d.reported_latency);
             out.push_back(std::move(j));

@@ -15,6 +15,7 @@ import { Room } from './views/Room';
 import { Settings } from './views/Settings';
 import { Sound } from './views/Sound';
 import { Tune } from './views/Tune';
+import { ZoneSwitcher } from './views/Zones';
 
 export const TABS: { value: string; label: string; view: () => ReactNode }[] = [
   { value: 'overview', label: 'Overview', view: () => <Overview /> },
@@ -41,7 +42,7 @@ function initialTab(): string {
 }
 
 export function App() {
-  const { connection, telemetry, state, act, notice } = useHuysync();
+  const { connection, telemetry, state, act, notice, zone } = useHuysync();
   const [tab, setTab] = useState(initialTab);
   const [shownNotice, setShownNotice] = useState(notice);
   useEffect(() => {
@@ -65,6 +66,7 @@ export function App() {
           <StatusDot variant={c.variant} label={c.text} isPulsing={connection === 'connecting' || connection === 'closed'} />
           {c.text}
         </span>
+        <ZoneSwitcher />
         {sync && verdict !== 'idle' && (
           <Badge
             variant={verdict === 'in_sync' ? 'success' : verdict === 'acceptable' ? 'warning' : verdict === 'out_of_sync' ? 'error' : 'neutral'}
@@ -98,7 +100,10 @@ export function App() {
           data-testid="notice"
         />
       )}
-      <main data-testid={`view-${current.value}`}>{state ? current.view() : null}</main>
+      {/* Keyed by zone: a screen's own state (a selection, an open wizard) belongs to one zone. */}
+      <main key={zone} data-testid={`view-${current.value}`}>
+        {state ? current.view() : null}
+      </main>
       <footer className="hs-footer">HuygenSync · served by your own computer · no account, no cloud</footer>
     </div>
   );

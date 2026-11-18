@@ -5,6 +5,7 @@
 // Thread-safety: start/stop/add_transport from the owner's thread; transports call the sink from theirs.
 #pragma once
 
+#include <functional>
 #include <memory>
 
 #include "huysync/api/command_executor.hpp"
@@ -20,7 +21,14 @@ struct ApiServerConfig {
   bool threaded = true;  // false: deterministic, driven by run_pending()
   Duration tick = std::chrono::milliseconds(50);
   Duration default_unknown_latency = std::chrono::milliseconds(0);
+  // Makes the engine of a new zone, started. Absent: only the "main" zone exists.
+  std::function<Result<std::shared_ptr<engine::Engine>>()> make_engine;
 };
+
+// The zone a request without one goes to, and the one the engine passed to the server plays.
+inline constexpr const char* kMainZone = "main";
+// 1..32 characters: lower-case letters, digits and '-'.
+bool valid_zone_name(std::string_view name) noexcept;
 
 class ApiServer {
  public:

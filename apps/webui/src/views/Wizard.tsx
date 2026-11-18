@@ -13,6 +13,7 @@ interface Listed {
   name: string;
   kind: string;
   in_group: boolean;
+  zone?: string; // another zone plays it
 }
 
 export function Wizard({ onDone }: { onDone?: () => void }) {
@@ -48,8 +49,10 @@ export function Wizard({ onDone }: { onDone?: () => void }) {
           {outputs.map((o) => (
             <Button
               key={o.id}
-              label={members.has(o.id) ? `${o.name || o.id} ✓` : `Add ${o.name || o.id}`}
-              isDisabled={members.has(o.id)}
+              label={
+                members.has(o.id) ? `${o.name || o.id} ✓` : o.zone ? `${o.name || o.id} (in ${o.zone})` : `Add ${o.name || o.id}`
+              }
+              isDisabled={members.has(o.id) || !!o.zone}
               variant="secondary"
               data-testid={`wizard-add-${o.id}`}
               clickAction={async () => {

@@ -41,6 +41,10 @@
       "type": "room"
     },
     {
+      "summary": "A zone was created ({created: name}) or removed ({removed: name}).",
+      "type": "zone_changed"
+    },
+    {
       "summary": "The sleep timer ran out: the volume faded and the source stopped ({ended: true}).",
       "type": "sleep"
     }
@@ -1258,6 +1262,38 @@
       "name": "telemetry.unsubscribe",
       "params": [],
       "summary": "Stops this client's telemetry notifications."
+    },
+    {
+      "feature": "zone",
+      "name": "zone.create",
+      "params": [
+        {
+          "max_bytes": 32,
+          "name": "name",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "A new zone with no outputs and no source."
+    },
+    {
+      "feature": "zone",
+      "name": "zone.list",
+      "params": [],
+      "summary": "The zones: each a group with its own outputs and source."
+    },
+    {
+      "feature": "zone",
+      "name": "zone.remove",
+      "params": [
+        {
+          "max_bytes": 32,
+          "name": "name",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Stops a zone and frees its outputs. Ask another zone (main) to do it."
     }
   ],
   "protocol": 1

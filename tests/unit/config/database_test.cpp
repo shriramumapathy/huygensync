@@ -7,6 +7,7 @@
 #include "huysync/config/legacy_import.hpp"
 #include "huysync/config/lipsync_file.hpp"
 #include "huysync/config/profile_store.hpp"
+#include "huysync/config/zone_store.hpp"
 
 #include "support/memory_store.hpp"
 #include "support/temp_dir.hpp"
@@ -219,4 +220,17 @@ TEST_CASE("the player add-ons read the file and key the daemon writes", "[config
     REQUIRE(lipsync_json(std::chrono::milliseconds(1)).find("\"latency_ms\"") != std::string::npos);
     REQUIRE(text.find("//") == std::string::npos);  // VLC 3 embeds Lua 5.2: no integer-division operator
   }
+}
+
+TEST_CASE("zone names round-trip through zones.toml; a damaged file is set aside", "[config][zones]") {
+  test::MemoryStore store;
+  TomlZoneStore zones(store);
+  REQUIRE(zones.load().empty());
+  REQUIRE(zones.save({"kitchen", "patio"}).ok());
+  REQUIRE(zones.load() == std::vector<std::string>{"kitchen", "patio"});
+  REQUIRE(zones.save({}).ok());
+  REQUIRE(zones.load().empty());
+  REQUIRE(store.write(TomlZoneStore::kKey, "names = [ \"half").ok());
+  REQUIRE(zones.load().empty());
+  REQUIRE(store.read(std::string(TomlZoneStore::kKey) + ".corrupt").ok());
 }

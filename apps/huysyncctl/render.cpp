@@ -206,6 +206,18 @@ std::string render(const std::string& method, const Json& r) {
          "'room undo' puts back what was there.";
     return o.str();
   }
+  if (method == "zone.list") {
+    o << pad("ZONE", 16) << pad("SOURCE", 26) << "OUTPUTS\n";
+    for (const auto& z : r.value("zones", Json::array())) {
+      std::string members;
+      for (const auto& m : z.value("members", Json::array()))
+        members += (members.empty() ? "" : ", ") + m.get<std::string>();
+      o << pad(str(z, "name"), 16)
+        << pad(str(z, "source") + (z.value("playing", false) ? "" : " (silent)"), 26)
+        << (members.empty() ? "-" : members) << "\n";
+    }
+    return o.str();
+  }
   if (method == "system.doctor") {
     const auto findings = r.value("findings", Json::array());
     if (findings.empty()) return "Nothing wrong found: the outputs are held, playing and in sync.";

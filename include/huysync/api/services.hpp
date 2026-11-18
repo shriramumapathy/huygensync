@@ -63,6 +63,14 @@ class MemberStore {
   virtual Status save(const Json& members) = 0;
 };
 
+// The zones besides "main", by name, so they are there again after a restart.
+class ZoneStore {
+ public:
+  virtual ~ZoneStore() = default;
+  virtual std::vector<std::string> load() = 0;
+  virtual Status save(const std::vector<std::string>& names) = 0;
+};
+
 // Absolute downstream latencies per device, persisted across runs (the device database).
 struct StoredLatency {
   Duration value{0};
@@ -113,6 +121,7 @@ struct Services {
   ProfileStore* profiles = nullptr;
   // Told how late sound comes out of the group (lip-sync): the HuygenSync sink, the add-ons' file.
   std::vector<source::LatencyReporter*> latency_reporters;
+  ZoneStore* zones = nullptr;      // absent: zones last until the daemon stops
   ProfileStore* scenes = nullptr;  // scenes: the same documents as profiles, plus dynamics and a time
   // Local time of day, for scenes applied at a time. Absent: scenes cannot be scheduled.
   const util::WallClock* wall = nullptr;

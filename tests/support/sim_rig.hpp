@@ -72,11 +72,29 @@ class SimRig {
 
   void start() { engine_->start(); }
 
+  // Another engine on the same clock, started and stepped with this one: a zone's. The rig keeps only a
+  // weak reference, so whoever owns it may drop it.
+  std::shared_ptr<engine::Engine> make_engine() {
+    engine::EngineConfig cfg = engine_->config();
+    auto e = std::make_shared<engine::Engine>(cfg, clock_);
+    e->start();
+    extra_.push_back(e);
+    return e;
+  }
+
   void run_for(Duration d, const std::function<void()>& each_ms = {}) {
     const auto steps = d / std::chrono::milliseconds(1);
     for (std::int64_t i = 0; i < steps; ++i) {
       clock_.advance(std::chrono::milliseconds(1));
       engine_->step();
+      for (auto it = extra_.begin(); it != extra_.end();) {
+        if (auto e = it->lock()) {
+          e->step();
+          ++it;
+        } else {
+          it = extra_.erase(it);
+        }
+      }
       if (each_ms) each_ms();
     }
   }
@@ -121,6 +139,7 @@ class SimRig {
   util::FakeClock clock_;
   std::unique_ptr<engine::Engine> engine_;
   std::vector<FakeOutput*> fakes_;
+  std::vector<std::weak_ptr<engine::Engine>> extra_;
 };
 
 // Tracks the worst skew over a window, counting samples that could not be measured.

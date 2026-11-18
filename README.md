@@ -53,6 +53,8 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
   mpv and VLC add-ons do it where the system does not pass the figure on.
 - **Several sources at once.** Mix system audio, a microphone and a file with their own volumes; music
   drops while someone speaks into the microphone.
+- **Zones.** Several groups at once, each with its own speakers and its own music: the kitchen plays the
+  radio while the living room plays a film.
 - **Room correction.** One command measures every speaker at the listening position and proposes an
   equaliser that flattens it and gains that make them equally loud; apply it, compare, undo it.
 - **Hot-plug.** A speaker the group had before joins again by itself when it appears, with its settings,
@@ -151,6 +153,7 @@ huysyncctl night on                        # night mode; loudness on [-18] evens
 huysyncctl room --wait                     # measure the room (microphone); then: room apply | room undo
 huysyncctl doctor                          # what is wrong, if anything, and what to do about it
 huysyncctl source mix loopback capture:1.5 --duck 1   # system audio plus a microphone that ducks it
+huysyncctl zone create kitchen             # another group; then: huysyncctl --zone kitchen group add ID
 huysyncctl group layout stereo_sub --sub <device-id>   # one output plays the bass, the others the rest
 huysyncctl tune                            # set each output's lag by ear (arrow keys); for earphones
 huysyncctl top                             # live view, with the group's sync level (target: under 10 ms)

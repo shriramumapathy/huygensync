@@ -73,6 +73,9 @@ export interface Methods {
   "system.doctor": {  };
   "telemetry.subscribe": { "rate_hz": number; "spectrum"?: boolean };
   "telemetry.unsubscribe": {  };
+  "zone.create": { "name": string };
+  "zone.list": {  };
+  "zone.remove": { "name": string };
 }
 
 export type MethodName = keyof Methods;
@@ -98,5 +101,5 @@ export const LIMITS = {
   "telemetry.subscribe": { rate_hz: { min: 0.1, max: 20 } },
 } as const;
 
-export const EVENT_TYPES = ["state", "group_changed", "source_changed", "device_state", "device_changed", "job", "calibration_applied", "ownership_changed", "scene", "room", "sleep"] as const;
+export const EVENT_TYPES = ["state", "group_changed", "source_changed", "device_state", "device_changed", "job", "calibration_applied", "ownership_changed", "scene", "room", "zone_changed", "sleep"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];

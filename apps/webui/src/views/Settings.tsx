@@ -11,6 +11,7 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { useCallback, useEffect, useState } from 'react';
 
 import { useHuysync } from '../api/HuysyncContext';
+import { ZonesCard } from './Zones';
 
 interface Finding {
   code: string;
@@ -69,6 +70,7 @@ export function Settings() {
   return (
     <div className="hs-grid">
       <Doctor />
+      <ZonesCard />
       <Card padding={5}>
         <Heading level={3}>Group</Heading>
         <div style={{ margin: '12px 0' }}>

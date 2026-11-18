@@ -77,8 +77,10 @@ struct ServerContext {
   std::string scene;                       // the scene applied last; empty when none
   std::map<std::string, int> scene_times;  // scene name -> minute of the day it is applied at
   int last_minute = -1;                    // local minute of the day at the last tick; -1 before the first
-  std::optional<Duration> lipsync;         // what the latency reporters were last told
-  std::optional<Json> room_proposal;       // the last room measurement's proposal (room.cpp)
+  // Another zone that plays this output, if any: an output belongs to one zone at a time.
+  std::function<std::optional<std::string>(const DeviceId&)> held_elsewhere;
+  std::optional<Duration> lipsync;    // what the latency reporters were last told
+  std::optional<Json> room_proposal;  // the last room measurement's proposal (room.cpp)
   // What room.apply replaced, by output: its equaliser and gain. Empty when nothing is applied.
   std::map<std::string, std::pair<dsp::EqSettings, float>> room_undo;
   std::string source_kind;                // what source.select last chose; empty until then

@@ -53,6 +53,10 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   matrix and crossover for you. `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
   `huysyncctl group eq|layout`, `huysyncctl presets`, and an EQ screen (F4) in `huysyncctl ui` with the
   curve drawn. Tested against simulated outputs only.
+- Zones: several groups at once, each with its own outputs, source and settings (`zone.list`,
+  `zone.create`, `zone.remove`; a `"zone"` member on any request; `huysyncctl --zone NAME`, `huysyncctl
+  zone ...`; a zone switcher and a Zones card in the web UI). An output plays in one zone at a time. Zones
+  are kept across restarts. Tested in simulation only.
 - Lip-sync: the latency players should allow for (the group latency plus the ingest lead) is reported on
   the "HuygenSync" PipeWire sink and in `$XDG_RUNTIME_DIR/huysync/lipsync.json`, shown as `lipsync_ms` in
   status, telemetry and every UI. mpv and VLC add-ons (`addons/`) apply it where the platform does not.

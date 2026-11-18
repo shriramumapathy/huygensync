@@ -1,65 +1,36 @@
 #include "huysync/api/api_server.hpp"
 
+#include <algorithm>
 #include <map>
 #include <mutex>
+#include <set>
 
-#include "huysync/api/spectrum.hpp"
-#include "huysync/api/telemetry_hub.hpp"
+#include "huysync/api/params.hpp"
 
-#include "server_context.hpp"
+#include "zone.hpp"
 
 namespace huysync::api {
 
-using detail::join_all_known;
+bool valid_zone_name(std::string_view name) noexcept {
+  return !name.empty() && name.size() <= 32 && std::all_of(name.begin(), name.end(), [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+  });
+}
 
+// Zones, transports and clients. A request names its zone with a "zone" member next to "huysync"
+// (absent: main); the server takes it off and hands the request to that zone. A client hears the events
+// of the zones it has sent a request to; a request without a zone is main's, so a client that knows
+// nothing of zones sees exactly what it saw before there were any.
 class ApiServer::Impl {
  public:
   Impl(engine::Engine& engine, util::Clock& clock, Services services, ApiServerConfig config)
-      : config_(config),
-        ctx_(engine, clock, std::move(services), config.default_unknown_latency),
-        executor_(clock, config.threaded),
-        jobs_([this](const JobEvent& ev) { on_job_event(ev); }, config.threaded),
-        telemetry_([this](TimePoint now, bool spectrum) { return snapshot(now, spectrum); }) {
-    ctx_.executor = &executor_;
-    ctx_.jobs = &jobs_;
-    ctx_.telemetry = &telemetry_;
-    ctx_.broadcast = [this](const Json& j) { broadcast(j); };
-    if (ctx_.services.config) {
-      const Json stored = ctx_.services.config->get();
-      if (const auto g = stored.find("group"); g != stored.end()) ctx_.adopt_group_config(*g);
+      : clock_(clock), base_(std::move(services)), config_(std::move(config)) {
+    zones_[kMainZone] = make_zone(kMainZone, engine, nullptr, base_);
+    if (base_.zones) {
+      for (const auto& name : base_.zones->load()) {
+        if (name != kMainZone && valid_zone_name(name)) (void)create_zone(name, false);
+      }
     }
-    detail::register_engine_commands(executor_, ctx_);
-    detail::register_source_commands(executor_, ctx_);
-    detail::register_config_commands(executor_, ctx_);
-    detail::register_device_commands(executor_, ctx_);
-    detail::register_group_commands(executor_, ctx_);
-    detail::register_output_commands(executor_, ctx_);
-    detail::register_frequency_commands(executor_, ctx_);
-    detail::register_calibration_commands(executor_, ctx_);
-    detail::register_telemetry_commands(executor_, ctx_);
-    detail::register_ownership_commands(executor_, ctx_);
-    detail::register_dynamics_commands(executor_, ctx_);
-    detail::register_scene_commands(executor_, ctx_);
-    detail::register_room_commands(executor_, ctx_);
-    detail::register_api_commands(executor_, ctx_);
-    executor_.set_entitlements(ctx_.services.entitlements);
-    // Known outputs that are here already join before the first client sees the state.
-    ctx_.load_remembered();
-    detail::load_scene_times(ctx_);
-    join_all_known(ctx_);
-    for (auto* p : ctx_.services.providers) {
-      subscriptions_.push_back(p->on_change([this](device::DeviceChange c, const device::DeviceInfo& info) {
-        // Providers call from their own threads: the work is done on the executor's.
-        executor_.post([this, c, info] { detail::on_device_change(ctx_, c, info); });
-      }));
-    }
-    // What exists before the first client connects is the starting point, not a change.
-    ctx_.published_state = ctx_.build_state();
-    executor_.set_after_work([this] {
-      ctx_.remember_members();
-      ctx_.publish_state();
-    });
-    executor_.set_tick(config.tick, [this](TimePoint now) { tick(now); });
   }
 
   ~Impl() { stop(); }
@@ -87,8 +58,7 @@ class ApiServer::Impl {
 
   Status start() {
     stopped_ = false;
-    executor_.start();
-    jobs_.start();
+    for (auto& z : all_zones()) z->start();
     for (auto& a : adapters_) {
       if (auto s = a->transport().start(*a); !s) return s;
     }
@@ -100,127 +70,216 @@ class ApiServer::Impl {
     if (stopped_) return;
     stopped_ = true;
     for (auto& a : adapters_) a->transport().stop();
-    subscriptions_.clear();
-    jobs_.stop();
-    executor_.stop();
-    ctx_.remember_members(true);
+    for (auto& z : all_zones()) z->stop();
   }
 
   std::size_t run_pending() {
-    std::size_t n = executor_.run_pending();
-    n += jobs_.run_pending();
-    n += executor_.run_pending();  // results jobs posted back
+    std::size_t n = 0;
+    for (auto& z : all_zones()) n += z->run_pending();
     return n;
   }
 
-  CommandExecutor& executor() { return executor_; }
-  JobManager& jobs() { return jobs_; }
+  CommandExecutor& executor() { return zone(kMainZone)->executor(); }
+  JobManager& jobs() { return zone(kMainZone)->jobs(); }
   std::size_t clients() const {
     const std::lock_guard lock(mutex_);
     return clients_.size();
   }
 
  private:
+  using ZonePtr = std::shared_ptr<detail::Zone>;
+
+  ZonePtr make_zone(const std::string& name, engine::Engine& engine, std::shared_ptr<engine::Engine> owned,
+                    Services services) {
+    return std::make_shared<detail::Zone>(
+        name, engine, std::move(owned), clock_, std::move(services), config_,
+        [this, name](const Json& event) { broadcast(name, event); },
+        [this, name](ClientId c, std::string m) { send(c, std::move(m)); },
+        [this, name](const DeviceId& id) { return held_elsewhere(name, id); },
+        [this](CommandExecutor& ex, detail::Zone& z) { register_zone_commands(ex, z); });
+  }
+
+  ZonePtr zone(const std::string& name) const {
+    const std::lock_guard lock(zones_mutex_);
+    const auto it = zones_.find(name);
+    return it == zones_.end() ? nullptr : it->second;
+  }
+
+  std::vector<ZonePtr> all_zones() const {
+    const std::lock_guard lock(zones_mutex_);
+    std::vector<ZonePtr> v;
+    for (const auto& [n, z] : zones_) v.push_back(z);
+    return v;
+  }
+
+  std::optional<std::string> held_elsewhere(const std::string& self, const DeviceId& id) const {
+    for (const auto& z : all_zones()) {
+      if (z->name() != self && z->engine().output(id)) return z->name();
+    }
+    return std::nullopt;
+  }
+
+  Status save_zones() {
+    if (!base_.zones) return ok_status();
+    std::vector<std::string> names;
+    for (const auto& z : all_zones()) {
+      if (z->name() != kMainZone) names.push_back(z->name());
+    }
+    return base_.zones->save(names);
+  }
+
+  Status create_zone(const std::string& name, bool persist) {
+    if (!valid_zone_name(name))
+      return Error{ErrorCode::kInvalidArgument, "a zone name is 1..32 lower-case letters, digits or '-'"};
+    if (zone(name)) return Error{ErrorCode::kAlreadyExists, "there is a zone of that name"};
+    if (!config_.make_engine) return Error{ErrorCode::kUnsupported, "this daemon plays one zone only"};
+    auto engine = config_.make_engine();
+    if (!engine) return engine.error();
+    // The extra zones share the devices, sources and stores, but not what belongs to one group: the
+    // remembered members (auto-join stays with main) and the lip-sync report (for the HuygenSync sink).
+    Services s = base_;
+    s.members = nullptr;
+    s.latency_reporters.clear();
+    s.zones = nullptr;
+    auto z = make_zone(name, **engine, *engine, std::move(s));
+    z->context().auto_join = false;
+    if (!stopped_) z->start();
+    {
+      const std::lock_guard lock(zones_mutex_);
+      zones_[name] = std::move(z);
+    }
+    return persist ? save_zones() : ok_status();
+  }
+
+  // Runs on `caller`'s executor; a zone cannot stop the executor it is running on.
+  Status remove_zone(const std::string& name, const std::string& caller) {
+    if (name == kMainZone) return Error{ErrorCode::kInvalidArgument, "the main zone stays"};
+    if (name == caller)
+      return Error{ErrorCode::kInvalidArgument, "remove a zone from another zone (e.g. main)"};
+    ZonePtr z;
+    {
+      const std::lock_guard lock(zones_mutex_);
+      const auto it = zones_.find(name);
+      if (it == zones_.end()) return Error{ErrorCode::kNotFound, "no such zone"};
+      z = std::move(it->second);
+      zones_.erase(it);
+    }
+    z->stop();  // its outputs are closed with its engine, when the last reference goes
+    return save_zones();
+  }
+
+  void register_zone_commands(CommandExecutor& ex, detail::Zone& self) {
+    ex.register_method({"zone.list", "The zones: each a group with its own outputs and source.", {}},
+                       [this](const Args&, const CallContext&) -> Result<Json> {
+                         Json list = Json::array();
+                         for (const auto& z : all_zones()) {
+                           Json members = Json::array();
+                           for (const auto& o : z->engine().outputs()) members.push_back(o.id.str());
+                           const auto st = z->engine().status();
+                           list.push_back(Json{{"name", z->name()},
+                                               {"members", members},
+                                               {"source", st.source_name},
+                                               {"playing", st.source_active}});
+                         }
+                         return Json{{"zones", list}, {"can_create", static_cast<bool>(config_.make_engine)}};
+                       });
+    ex.register_method(
+        {"zone.create", "A new zone with no outputs and no source.", {param::string("name", 32)}},
+        [this](const Args& a, const CallContext&) -> Result<Json> {
+          if (auto s = create_zone(a.str("name"), true); !s) return s.error();
+          broadcast(kMainZone, make_event("zone_changed", Json{{"created", a.str("name")}}));
+          return Json{{"created", a.str("name")}};
+        });
+    ex.register_method({"zone.remove",
+                        "Stops a zone and frees its outputs. Ask another zone (main) to do it.",
+                        {param::string("name", 32)}},
+                       [this, &self](const Args& a, const CallContext&) -> Result<Json> {
+                         if (auto s = remove_zone(a.str("name"), self.name()); !s) return s.error();
+                         broadcast(kMainZone, make_event("zone_changed", Json{{"removed", a.str("name")}}));
+                         return Json{{"removed", a.str("name")}};
+                       });
+  }
+
   void opened(ClientId c, Adapter* a) {
     const std::lock_guard lock(mutex_);
-    clients_[c] = a;
+    clients_[c] = Client{a, {}};
   }
+
   void closed(ClientId c) {
     {
       const std::lock_guard lock(mutex_);
       clients_.erase(c);
     }
-    executor_.post([this, c] { telemetry_.unsubscribe(c); });
+    for (auto& z : all_zones()) z->forget_client(c);
   }
+
   void message(ClientId c, std::string m) {
-    executor_.submit(c, std::move(m), [this, c](std::string reply) { send(c, std::move(reply)); });
+    std::string name = kMainZone;
+    Json j = Json::parse(m, nullptr, false);
+    if (j.is_object()) {
+      if (const auto it = j.find("zone"); it != j.end()) {
+        if (it->is_string()) name = it->get<std::string>();
+        j.erase(it);
+        m = dump(j);
+      }
+    }
+    const ZonePtr z = zone(name);
+    if (!z) {
+      const Json id = j.is_object() && j.contains("id") ? j["id"] : Json();
+      send(c, dump(make_error(id, kInvalidParams, Error{ErrorCode::kNotFound, "no such zone: " + name})));
+      return;
+    }
+    {
+      const std::lock_guard lock(mutex_);
+      if (const auto it = clients_.find(c); it != clients_.end()) it->second.zones.insert(name);
+    }
+    z->submit(c, std::move(m), [this, c](std::string reply) { send(c, std::move(reply)); });
   }
+
   void send(ClientId c, std::string m) {
     Adapter* a = nullptr;
     {
       const std::lock_guard lock(mutex_);
       const auto it = clients_.find(c);
       if (it == clients_.end()) return;  // the client went away mid-request: drop the reply
-      a = it->second;
+      a = it->second.adapter;
     }
     a->send(c, std::move(m));
   }
-  void broadcast(const Json& j) {
+
+  // A zone's event, marked with the zone, to the clients that listen to it.
+  void broadcast(const std::string& zone_name, const Json& event) {
+    Json j = event;
+    if (j.contains("params") && j["params"].is_object()) j["params"]["zone"] = zone_name;
     const std::string text = dump(j);
     std::vector<std::pair<ClientId, Adapter*>> targets;
     {
       const std::lock_guard lock(mutex_);
-      targets.assign(clients_.begin(), clients_.end());
+      for (const auto& [c, client] : clients_) {
+        if (client.zones.contains(zone_name)) targets.emplace_back(c, client.adapter);
+      }
     }
     for (auto& [c, a] : targets) a->send(c, text);
   }
 
-  void on_job_event(const JobEvent& ev) {
-    broadcast(make_event("job", Json{{"job", ev.id},
-                                     {"kind", ev.kind},
-                                     {"state", std::string(to_string(ev.state))},
-                                     {"progress", ev.progress},
-                                     {"message", ev.message},
-                                     {"result", ev.result}}));
-  }
+  struct Client {
+    Adapter* adapter = nullptr;
+    std::set<std::string> zones;  // whose events it hears
+  };
 
-  Json snapshot(TimePoint now, bool spectrum) {
-    Json devices = Json::array();
-    for (const auto& o : ctx_.engine.outputs()) {
-      Json d = ctx_.describe(o);
-      if (spectrum) {
-        if (const auto block = ctx_.engine.scope(o.id)) d["spectrum_db"] = spectrum_.analyze(*block);
-      }
-      devices.push_back(std::move(d));
-    }
-    Json j{{"t_ms", to_ms(now.time_since_epoch())},
-           {"engine", detail::to_json(ctx_.engine.status())},
-           {"group", ctx_.group_summary()},
-           {"devices", devices}};
-    j["engine"]["volume"] = ctx_.engine.master_gain();
-    j["engine"]["lipsync_ms"] = to_ms(detail::lipsync_latency(ctx_.engine.status(), ctx_.engine.config()));
-    j["group"]["eq"] = detail::group_eq_to_json(ctx_.engine.group_eq());
-    const auto compressor = ctx_.engine.compressor();
-    j["group"]["night"] = compressor == dsp::night_mode();
-    j["group"]["compressor"] = detail::compressor_to_json(compressor);
-    j["group"]["scene"] = Json{{"current", ctx_.scene}, {"crossfading", ctx_.transition.has_value()}};
-    if (spectrum) j["spectrum_hz"] = spectrum_.centres();
-    return j;
-  }
-
-  void tick(TimePoint now) {
-    detail::tick_scenes(ctx_, now);
-    detail::tick_sleep(ctx_, now);
-    detail::tick_lipsync(ctx_);
-    // Device state changes become events.
-    for (const auto& o : ctx_.engine.outputs()) {
-      auto& last = last_state_[o.id];
-      if (last != o.state) {
-        last = o.state;
-        broadcast(make_event("device_state",
-                             Json{{"id", o.id.str()}, {"state", std::string(engine::to_string(o.state))}}));
-      }
-      ctx_.health.update(o.id, now, o.xruns, o.resyncs, o.reconnects, o.state == engine::OutputState::kLost);
-    }
-    telemetry_.tick(now, [this](ClientId c, const Json& j) { send(c, dump(j)); });
-  }
-
+  util::Clock& clock_;
+  Services base_;
   ApiServerConfig config_;
-  detail::ServerContext ctx_;
-  CommandExecutor executor_;
-  JobManager jobs_;
-  TelemetryHub telemetry_;
-  SpectrumAnalyzer spectrum_;
+  mutable std::mutex zones_mutex_;
+  std::map<std::string, ZonePtr> zones_;
   std::vector<std::unique_ptr<Adapter>> adapters_;
   mutable std::mutex mutex_;
-  std::map<ClientId, Adapter*> clients_;
-  std::map<DeviceId, engine::OutputState> last_state_;
-  std::vector<device::Subscription> subscriptions_;
+  std::map<ClientId, Client> clients_;
   bool stopped_ = true;
 };
 
 ApiServer::ApiServer(engine::Engine& engine, util::Clock& clock, Services services, ApiServerConfig config)
-    : impl_(std::make_unique<Impl>(engine, clock, std::move(services), config)) {}
+    : impl_(std::make_unique<Impl>(engine, clock, std::move(services), std::move(config))) {}
 ApiServer::~ApiServer() = default;
 void ApiServer::add_transport(Transport& t) { impl_->add_transport(t); }
 Status ApiServer::start() { return impl_->start(); }

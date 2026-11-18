@@ -14,6 +14,7 @@
 #include "huysync/config/lipsync_file.hpp"
 #include "huysync/config/paths.hpp"
 #include "huysync/config/profile_store.hpp"
+#include "huysync/config/zone_store.hpp"
 #include "huysync/util/system_clock.hpp"
 #include "huysync/util/version.hpp"
 
@@ -60,6 +61,7 @@ struct Daemon::Parts {
   std::unique_ptr<config::FileConfigService> config;
   std::unique_ptr<config::TomlProfileStore> profiles;
   std::unique_ptr<config::TomlProfileStore> scenes;
+  std::unique_ptr<config::TomlZoneStore> zones;
   std::unique_ptr<config::TomlMemberStore> members;  // outlives the server, which saves into it on stop
   std::unique_ptr<config::DeviceDatabase> devices_db;
   // The lip-sync figure for the player add-ons; removed when the daemon stops (the file object's
@@ -171,6 +173,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   p.profiles = std::make_unique<config::TomlProfileStore>(*p.state_store);
   p.scenes = std::make_unique<config::TomlProfileStore>(*p.state_store, "scenes");
   p.members = std::make_unique<config::TomlMemberStore>(*p.state_store);
+  p.zones = std::make_unique<config::TomlZoneStore>(*p.state_store);
   p.devices_db = std::make_unique<config::DeviceDatabase>(*p.state_store, p.wall);
   if (auto s = p.devices_db->load(); !s) {
     log.log(Level::kWarn, "device database is corrupt; moved aside and starting empty",
@@ -285,6 +288,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   services.profiles = p.profiles.get();
   services.members = p.members.get();
   services.scenes = p.scenes.get();
+  services.zones = p.zones.get();
   services.latency_reporters.push_back(p.lipsync.get());
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
   if (p.loopback) services.latency_reporters.push_back(backends::pipewire::latency_reporter(*p.loopback));
@@ -297,7 +301,14 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     const std::uint64_t one = 1;
     [[maybe_unused]] const auto n = ::write(fd, &one, sizeof(one));
   };
-  p.server = std::make_unique<api::ApiServer>(*p.engine, p.clock, services);
+  api::ApiServerConfig server_config;
+  // Each zone besides main gets an engine of its own, set up as the first one.
+  server_config.make_engine = [&p]() -> Result<std::shared_ptr<engine::Engine>> {
+    auto e = std::make_shared<engine::Engine>(p.engine->config(), p.clock);
+    e->start();
+    return e;
+  };
+  p.server = std::make_unique<api::ApiServer>(*p.engine, p.clock, services, server_config);
 
   p.socket = std::make_unique<backends::posix::UnixSocketTransport>(
       backends::posix::UnixSocketConfig{p.socket_path.string()});

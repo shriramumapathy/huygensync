@@ -68,6 +68,16 @@ class MemoryMembers final : public api::MemberStore {
   int saves = 0;
 };
 
+class MemoryZones final : public api::ZoneStore {
+ public:
+  std::vector<std::string> load() override { return names; }
+  Status save(const std::vector<std::string>& n) override {
+    names = n;
+    return ok_status();
+  }
+  std::vector<std::string> names;
+};
+
 class ApiHarness {
  public:
   using Configure = std::function<void(ApiHarness&, api::Services&)>;
@@ -88,10 +98,12 @@ class ApiHarness {
     if (!s.members) s.members = &members_;
     if (!s.scenes) s.scenes = &scenes_;
     if (!s.wall) s.wall = &wall_;
+    if (!s.zones) s.zones = &zones_;
     s.on_shutdown = [this] { shutdown_requested = true; };
     if (configure) configure(*this, s);
     api::ApiServerConfig cfg;
     cfg.threaded = false;
+    cfg.make_engine = [this]() -> Result<std::shared_ptr<engine::Engine>> { return rig_.make_engine(); };
     server_ = std::make_unique<api::ApiServer>(rig_.engine(), rig_.clock(), s, cfg);
     server_->add_transport(transport_);
     (void)server_->start();
@@ -105,6 +117,19 @@ class ApiHarness {
     const int id = next_id_++;
     client_->send(
         api::dump(api::Json{{"jsonrpc", "2.0"}, {"id", id}, {"method", method}, {"params", params}}));
+    server_->run_pending();
+    return response(id);
+  }
+  // The same, to one zone.
+  api::Json call_in(const std::string& zone, const std::string& method,
+                    api::Json params = api::Json::object()) {
+    const int id = next_id_++;
+    client_->send(api::dump(api::Json{{"jsonrpc", "2.0"},
+                                      {"huysync", 1},
+                                      {"zone", zone},
+                                      {"id", id},
+                                      {"method", method},
+                                      {"params", params}}));
     server_->run_pending();
     return response(id);
   }
@@ -156,6 +181,7 @@ class ApiHarness {
   MemoryMembers& members() { return members_; }
   MemoryProfiles& scenes() { return scenes_; }
   util::FakeWallClock& wall() { return wall_; }
+  MemoryZones& zones() { return zones_; }
   api::ApiServer& server() { return *server_; }
   api::InProcessTransport& transport() { return transport_; }
   bool shutdown_requested = false;
@@ -169,6 +195,7 @@ class ApiHarness {
   MemoryMembers members_;
   MemoryProfiles scenes_;
   util::FakeWallClock wall_{1'790'000'000};
+  MemoryZones zones_;
   api::InProcessTransport transport_;
   std::unique_ptr<api::ApiServer> server_;
   std::shared_ptr<api::InProcessTransport::Client> client_;

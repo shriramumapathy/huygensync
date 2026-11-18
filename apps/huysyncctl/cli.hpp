@@ -14,6 +14,7 @@ struct GlobalOptions {
   std::string socket;
   bool json = false;
   double timeout_s = 10.0;
+  std::string zone;  // empty: the main zone
 };
 
 struct Command {

@@ -4,6 +4,8 @@
 #include <charconv>
 #include <map>
 
+#include "huysync/api/api_server.hpp"
+
 namespace huysync::ctl {
 namespace {
 
@@ -41,7 +43,8 @@ Result<Json> key_values(std::span<const std::string_view> words) {
 }  // namespace
 
 std::string usage() {
-  return "usage: huysyncctl [--socket PATH] [--json] [--timeout S] COMMAND\n"
+  return "usage: huysyncctl [--socket PATH] [--json] [--timeout S] [--zone NAME] COMMAND\n"
+         "  (--zone: talk to that zone; without it, the main zone)\n"
          "  status                          engine status\n"
          "  devices                         outputs and Bluetooth devices\n"
          "  group list | add ID [LATENCY_MS] [--no-calibrate] | remove ID | volume GAIN\n"
@@ -78,6 +81,7 @@ std::string usage() {
          "  ui                              full-screen dashboard, mixer and tuning, keys and mouse\n"
          "  tune                            set each output's lag by ear, with the arrow keys\n"
          "  doctor                          what is wrong, if anything, and what to do about it\n"
+         "  zone list | create NAME | remove NAME   groups with their own outputs and source\n"
          "  diagnose [--out FILE]           bundle status, devices, config and telemetry for a bug report\n"
          "  shutdown                        stop the daemon\n";
 }
@@ -89,9 +93,13 @@ Result<GlobalOptions> parse_globals(std::span<const std::string_view> args, std:
     const auto a = args[i];
     if (a == "--json") {
       g.json = true;
-    } else if (a == "--socket" || a == "--timeout") {
+    } else if (a == "--socket" || a == "--timeout" || a == "--zone") {
       if (i + 1 >= args.size()) return usage_error(std::string(a) + " needs a value");
-      if (a == "--socket") {
+      if (a == "--zone") {
+        g.zone = args[++i];
+        if (!api::valid_zone_name(g.zone))
+          return usage_error("--zone: 1..32 lower-case letters, digits or '-'");
+      } else if (a == "--socket") {
         g.socket = args[++i];
       } else {
         auto n = number(args[++i]);
@@ -128,6 +136,13 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
   };
   if (cmd == "status") return simple("engine.status");
   if (cmd == "doctor") return simple("system.doctor");
+  if (cmd == "zone" && args.size() == 1 && args[0] == "list") return c.method = "zone.list", c;
+  if (cmd == "zone" && args.size() == 2 && (args[0] == "create" || args[0] == "remove")) {
+    c.method = args[0] == "create" ? "zone.create" : "zone.remove";
+    c.params["name"] = std::string(args[1]);
+    return c;
+  }
+  if (cmd == "zone") return usage_error("zone list | create NAME | remove NAME");
   if (cmd == "devices") return simple("device.list");
   if (cmd == "report") return simple("calibration.report");
   if (cmd == "shutdown") return simple("engine.shutdown");

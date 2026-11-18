@@ -18,6 +18,7 @@ interface OutputRow {
   in_group: boolean;
   known?: boolean;
   battery?: number;
+  zone?: string; // another zone plays it
 }
 interface BtRow {
   address: string;
@@ -75,9 +76,10 @@ export function Devices() {
               <Text color="secondary" size="sm">{`${o.id} · ${o.kind} · ${o.backend}`}</Text>
               {o.in_group && <Badge variant="success" label="in group" />}
               {!o.in_group && o.known && <Badge variant="info" label="known" />}
+              {o.zone && <Badge variant="neutral" label={`in ${o.zone}`} />}
               {o.battery !== undefined && <Badge variant={o.battery <= 15 ? 'error' : 'neutral'} label={`battery ${o.battery}%`} />}
             </div>
-            {o.in_group ? (
+            {o.zone ? null : o.in_group ? (
               <Button label="Remove" variant="ghost" size="sm" clickAction={async () => void (await act('group.remove', { id: o.id }), await refresh())} />
             ) : (
               <Button label="Add to group" variant="primary" size="sm" clickAction={async () => void (await act('group.add', { id: o.id }), await refresh())} />

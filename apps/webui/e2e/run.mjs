@@ -231,7 +231,24 @@ try {
   const shown = await page.$$eval('[data-testid^="finding-"]', (els) => els.map((e) => e.getAttribute('data-testid').slice(8)));
   check(JSON.stringify(shown) === JSON.stringify(expected), `the health check lists the doctor's findings (${expected.join(', ') || 'none'})`);
   await shot('8-settings');
+  // Zones: create one, switch to it (an empty group: the wizard), back to main.
+  await page.type('[data-testid="zones"] input', 'patio');
+  await page.click('[data-testid="create-zone"]');
+  await until('the zone exists', async () => (await api.call('zone.list')).result.zones.some((z) => z.name === 'patio'));
+  await page.waitForSelector('[data-testid="zone-switcher"]', { timeout: 5000 });
+  await page.evaluate(() => [...document.querySelectorAll('[data-testid="zone-switcher"] [role="radio"]')].find((b) => b.textContent === 'patio')?.click());
   await tab('overview');
+  await page.waitForSelector('[data-testid="wizard"]', { timeout: 5000 });
+  check(true, 'a new zone starts empty: its overview is the set-up wizard');
+  await shot('8b-zone');
+  const clicked = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('[data-testid="zone-switcher"] [role="radio"]')].find((x) => x.textContent === 'main');
+    b?.click();
+    return [...document.querySelectorAll('[data-testid="zone-switcher"] [role="radio"]')].map((x) => x.textContent).join(',');
+  });
+  check(clicked === 'main,patio', 'the switcher lists both zones');
+  await page.waitForSelector('[data-testid="sync-hero"]', { timeout: 5000 });
+  check(true, 'back in main, its group is there');
   await sleep(500);
 
   // Narrow screens: no horizontal scrolling.

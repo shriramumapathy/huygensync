@@ -97,6 +97,25 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"source", "mix-gain", "1", "0.25"})->params["index"] == 1);
   REQUIRE_FALSE(cmd({"source", "mix-gain", "1.5", "1"}).ok());
   REQUIRE(cmd({"doctor"})->method == "system.doctor");
+  REQUIRE(cmd({"zone", "list"})->method == "zone.list");
+  REQUIRE(cmd({"zone", "create", "kitchen"})->params["name"] == "kitchen");
+  REQUIRE(cmd({"zone", "remove", "kitchen"})->method == "zone.remove");
+  REQUIRE_FALSE(cmd({"zone"}).ok());
+  {
+    std::size_t first = 0;
+    const std::vector<std::string_view> a{"--zone", "kitchen", "status"};
+    const auto g = ctl::parse_globals(a, first);
+    REQUIRE(g->zone == "kitchen");
+    REQUIRE(first == 2);
+    const std::vector<std::string_view> bad{"--zone", "Kitchen!", "status"};
+    REQUIRE_FALSE(ctl::parse_globals(bad, first));
+  }
+  REQUIRE(ctl::render("zone.list", api::Json{{"zones",
+                                              {api::Json{{"name", "kitchen"},
+                                                         {"members", {"spk2"}},
+                                                         {"source", "loopback"},
+                                                         {"playing", true}}}}})
+              .find("kitchen         loopback                  spk2") != std::string::npos);
   REQUIRE(ctl::render("engine.status", api::Json{{"running", true}, {"lipsync_ms", 263.0}})
               .find("lip-sync:       video players are told 263 ms") != std::string::npos);
   REQUIRE_FALSE(cmd({"doctor", "now"}).ok());

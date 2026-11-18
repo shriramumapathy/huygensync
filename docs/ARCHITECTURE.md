@@ -644,6 +644,19 @@ A source of kind `mix` (`sources::MixSource`) plays up to eight sources at once,
 threshold, the others go down by a set depth with an attack and a release. Every source of a mix must run
 at 48 kHz; a live one that delivers less than asked adds silence for the rest of that block.
 
+### Zones
+
+A zone is a group with its own engine, outputs and source; the daemon starts with one, `main`, and more
+are made with `zone.create` (kept in `zones.toml` in the state directory). The API server holds a zone
+for each: its handler context, command executor, jobs, telemetry and tick are the zone's, so every command
+works the same in every zone. A request names its zone with a `"zone"` member next to `"huysync"`; without
+one it goes to main, so clients that know nothing of zones are unchanged. Events and telemetry carry the
+zone's name and go only to clients that have sent that zone a request. An output plays in one zone at a
+time: adding one that another zone holds is refused with that zone's name, and `device.list` shows it.
+The extra zones share the devices, sources and stores but not main's remembered members (auto-join) nor
+the lip-sync report on the HuygenSync sink. `huysyncctl --zone NAME` and the web UI's zone switcher talk
+to a zone; `zone.remove` (asked of another zone) stops one and frees its outputs.
+
 ### Doctor
 
 `system.doctor` (and `huysyncctl doctor`, and the Settings tab's health check) turns what the daemon knows

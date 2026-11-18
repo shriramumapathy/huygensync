@@ -25,6 +25,9 @@ export interface Huysync {
   act<M extends MethodName>(method: M, params: Methods[M], done?: string): Promise<unknown>;
   say(text: string, tone?: Notice['tone']): void;
   events: Record<string, unknown>[];
+  zone: string;
+  /** Talk to another zone from now on: its state, its telemetry, its events. */
+  setZone(zone: string): void;
 }
 
 const Ctx = createContext<Huysync | null>(null);
@@ -52,6 +55,8 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   const [events, setEvents] = useState<Record<string, unknown>[]>([]);
   const clientRef = useRef<HuysyncClient | null>(null);
   const stateRef = useRef<DaemonState | null>(null);
+  const [zone, setZoneState] = useState('main');
+  const zoneRef = useRef('main');
 
   const say = useCallback((text: string, tone: Notice['tone'] = 'info') => setNotice({ text, tone, at: Date.now() }), []);
 
@@ -79,11 +84,13 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
           }
         },
         onTelemetry: (f) => {
-          const frame = f as Telemetry;
+          const frame = f as Telemetry & { zone?: string };
+          if (frame.zone && frame.zone !== zoneRef.current) return; // the zone left a moment ago
           setTelemetry(frame);
           setHistory((h) => appendHistory(h, frame));
         },
         onEvent: (e) => {
+          if (typeof e.zone === 'string' && e.zone !== zoneRef.current) return; // another zone's
           setEvents((list) => [e, ...list].slice(0, 50));
           if (e.type === 'state') {
             const r = applyStateEvent(stateRef.current, e as unknown as { revision: number; patch: unknown });
@@ -140,9 +147,35 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
     [call, say],
   );
 
+  const setZone = useCallback(
+    (next: string) => {
+      const c = clientRef.current;
+      if (!c || next === zoneRef.current) return;
+      void (async () => {
+        await c.call('telemetry.unsubscribe', {}).catch(() => null); // from the zone being left
+        c.zone = next === 'main' ? '' : next;
+        zoneRef.current = next;
+        // Nothing of the old zone stays on screen: the screens wait for the new zone's state.
+        stateRef.current = null;
+        setState(null);
+        setZoneState(next);
+        setTelemetry(null);
+        setHistory(new Map());
+        setEvents([]);
+        try {
+          await c.call('telemetry.subscribe', { rate_hz: 12, spectrum: true });
+          await reload();
+        } catch (e) {
+          say(e instanceof Error ? e.message : String(e), 'error');
+        }
+      })();
+    },
+    [reload, say],
+  );
+
   const value = useMemo(
-    () => ({ connection, state, telemetry, history: syncHistory, notice, call, act, say, events }),
-    [connection, state, telemetry, syncHistory, notice, call, act, say, events],
+    () => ({ connection, state, telemetry, history: syncHistory, notice, call, act, say, events, zone, setZone }),
+    [connection, state, telemetry, syncHistory, notice, call, act, say, events, zone, setZone],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

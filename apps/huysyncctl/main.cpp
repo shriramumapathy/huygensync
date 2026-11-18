@@ -43,16 +43,18 @@ std::string default_socket() {
 
 class Session {
  public:
-  Session(ControlClient c, Duration timeout) : client_(std::move(c)), timeout_(timeout) {}
+  Session(ControlClient c, Duration timeout, std::string zone = {})
+      : client_(std::move(c)), timeout_(timeout), zone_(std::move(zone)) {}
 
   // Sends a request and returns its response, keeping any events that arrive meanwhile.
   Result<Json> call(const std::string& method, const Json& params) {
     const int id = next_id_++;
-    const Json req{{"jsonrpc", "2.0"},
-                   {"huysync", api::kProtocolVersion},
-                   {"id", id},
-                   {"method", method},
-                   {"params", params}};
+    Json req{{"jsonrpc", "2.0"},
+             {"huysync", api::kProtocolVersion},
+             {"id", id},
+             {"method", method},
+             {"params", params}};
+    if (!zone_.empty()) req["zone"] = zone_;
     if (auto s = client_.send(api::dump(req)); !s) return s.error();
     for (;;) {
       auto msg = client_.receive(timeout_);
@@ -80,6 +82,7 @@ class Session {
  private:
   ControlClient client_;
   Duration timeout_;
+  std::string zone_;  // empty: main
   int next_id_ = 1;
   std::vector<Json> events_;
 };
@@ -300,7 +303,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "huysyncctl: %s (is huysyncd running?)\n", client.error().message.c_str());
     return 3;
   }
-  Session s(std::move(client).value(), from_seconds(g->timeout_s));
+  Session s(std::move(client).value(), from_seconds(g->timeout_s), g->zone);
   if (cmd->kind == ctl::Command::Kind::kTop) return top(s, cmd->out_file == "once");
   if (cmd->kind == ctl::Command::Kind::kTune) return tune(s);
   if (cmd->kind == ctl::Command::Kind::kUi) return ui(s);

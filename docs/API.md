@@ -587,6 +587,28 @@ Stops this client's telemetry notifications.
 
 No parameters.
 
+### `zone.create`
+
+A new zone with no outputs and no source.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | at most 32 bytes |  |
+
+### `zone.list`
+
+The zones: each a group with its own outputs and source.
+
+No parameters.
+
+### `zone.remove`
+
+Stops a zone and frees its outputs. Ask another zone (main) to do it.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | at most 32 bytes |  |
+
 ## Events
 
 Sent to every client as `event` notifications; `type` says which.
@@ -603,4 +625,5 @@ Sent to every client as `event` notifications; `type` says which.
 | `ownership_changed` | The outputs were taken from the desktop or given back. |
 | `scene` | A scene began to crossfade ({name, crossfade_ms}) or reached its stored state ({name, done}). |
 | `room` | A room measurement finished ({measured}), or its proposal was applied ({applied: [ids]}) or undone ({undone: [ids]}). |
+| `zone_changed` | A zone was created ({created: name}) or removed ({removed: name}). |
 | `sleep` | The sleep timer ran out: the volume faded and the source stopped ({ended: true}). |
