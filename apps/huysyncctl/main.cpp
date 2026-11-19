@@ -234,12 +234,16 @@ class SessionLink final : public ctl::UiLink {
   Session& s_;
 };
 
-int ui(Session& s) {
+int ui(Session& s, const std::string& theme) {
   SessionLink link(s);
-  return ctl::run_ui(link, util::SystemClock(), s.zone());
+  const char* env = std::getenv("HUYSYNC_THEME");
+  const std::string chosen = !theme.empty()                               ? theme
+                             : env != nullptr && ctl::valid_ui_theme(env) ? env
+                                                                          : "auto";
+  return ctl::run_ui(link, util::SystemClock(), s.zone(), chosen);
 }
 #else
-int ui(Session&) {
+int ui(Session&, const std::string&) {
   std::fprintf(stderr, "huysyncctl: ui is not available in this build\n");
   return 2;
 }
@@ -309,7 +313,7 @@ int main(int argc, char** argv) {
   Session s(std::move(client).value(), from_seconds(g->timeout_s), g->zone);
   if (cmd->kind == ctl::Command::Kind::kTop) return top(s, cmd->out_file == "once");
   if (cmd->kind == ctl::Command::Kind::kTune) return tune(s);
-  if (cmd->kind == ctl::Command::Kind::kUi) return ui(s);
+  if (cmd->kind == ctl::Command::Kind::kUi) return ui(s, cmd->theme);
   if (cmd->kind == ctl::Command::Kind::kDiagnose) return diagnose(s, cmd->out_file);
 
   auto r = s.call(cmd->method, cmd->params);

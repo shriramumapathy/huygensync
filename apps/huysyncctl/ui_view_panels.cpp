@@ -1,15 +1,34 @@
 // 'huysyncctl ui', Room and System: what the daemon says about calibration, room correction, health,
 // ownership, sources and zones, as the CLI prints it, with the keys that act on it.
+#include <algorithm>
+
 #include "ui_view_parts.hpp"
 
 namespace huysync::ctl::view {
 
 using namespace ftxui;
 
+namespace {
+
+// A line as the CLI prints it, in two roles: "label: value" and "LABEL   value" lines get a quiet label
+// and a bright value; a line of headings is all label; anything else is value.
+Element styled(const std::string& line, const Palette& p) {
+  const std::string l = clean(line);
+  const auto colon = l.find(": ");
+  if (colon != std::string::npos && colon < 28) {
+    return hbox({text(l.substr(0, colon + 1)) | color(p.dim), text(l.substr(colon + 1)) | color(p.value)});
+  }
+  const bool headings =
+      !l.empty() && std::none_of(l.begin(), l.end(), [](char c) { return c >= 'a' && c <= 'z'; });
+  return text(l) | color(headings ? p.dim : p.value);
+}
+
+}  // namespace
+
 Element text_panel(const std::string& title, const std::vector<std::string>& lines, const char* empty,
                    const Palette& p) {
   Elements rows;
-  for (const auto& l : lines) rows.push_back(text(clean(l)));
+  for (const auto& l : lines) rows.push_back(styled(l, p));
   if (rows.empty()) rows.push_back(label(empty, p));
   return panel(title, vbox(std::move(rows)), p);
 }
@@ -43,7 +62,8 @@ Element system_screen(const UiModel& m, const Palette& p) {
                text_panel("Outputs and the desktop (t takes over, g gives back)", s.block("ownership.get"),
                           "  reading…", p),
                hbox({text_panel("Zones (w: next)", s.block("zone.list"), "  reading…", p) | flex,
-                     text_panel("Sources (s stops)", s.block("source.list"), "  reading…", p) | flex}),
+                     text_panel("Sources (s stops)", s.block("source.list"), "  reading…", p) | flex}) |
+                   size(HEIGHT, LESS_THAN, 12),
                text_panel("Engine", s.block("engine.status"), "  reading…", p)});
 }
 

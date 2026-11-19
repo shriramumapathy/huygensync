@@ -27,7 +27,7 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
 | DSP chain (routing, EQ, gain ramp, limiter, resampler, dither) | Tested (signal-level unit tests) |
 | Acoustic calibration | Tested against a simulated room; never with a real microphone |
 | Daemon, `huysyncctl`, Unix socket API | Working with the simulated backend (integration-tested end to end) |
-| Web UI (React, Astryx) | Every tab worked in headless Chrome against the simulated daemon (`scripts/check_webui.sh`); not yet used by a person against real speakers |
+| Web UI (React, own Glaze kit, six themes) | Every tab worked in headless Chrome against the simulated daemon (`scripts/check_webui.sh`); not yet used by a person against real speakers |
 | Config, profiles, device database | Working (file tests incl. crash safety) |
 | Sources: WAV, tone, pipe/stdin, network (token), FFmpeg files | Working (tested over real pipes and loopback TCP) |
 | Taking the outputs from the desktop and giving them back | Logic tested against a simulated desktop, including a kill at every step; card reservation tested on a private D-Bus daemon; never run on a real desktop |

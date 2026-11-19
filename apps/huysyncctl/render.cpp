@@ -207,15 +207,26 @@ std::string render(const std::string& method, const Json& r) {
     return o.str();
   }
   if (method == "zone.list") {
+    // One line per zone, then its outputs one per line: an output id is never cut in the middle.
     o << pad("ZONE", 16) << pad("SOURCE", 26) << "OUTPUTS\n";
     for (const auto& z : r.value("zones", Json::array())) {
-      std::string members;
-      for (const auto& m : z.value("members", Json::array()))
-        members += (members.empty() ? "" : ", ") + m.get<std::string>();
+      const auto members = z.value("members", Json::array());
       o << pad(str(z, "name"), 16)
-        << pad(str(z, "source") + (z.value("playing", false) ? "" : " (silent)"), 26)
-        << (members.empty() ? "-" : members) << "\n";
+        << pad(str(z, "source") + (z.value("playing", false) ? "" : " (silent)"), 26) << members.size()
+        << "\n";
+      for (const auto& m : members) {
+        if (m.is_string()) o << "    " << m.get<std::string>() << "\n";
+      }
     }
+    return o.str();
+  }
+  if (method == "source.list") {
+    std::string kinds;
+    for (const auto& k : r.value("kinds", Json::array()))
+      kinds += (kinds.empty() ? "" : ", ") + str(k, "kind");
+    o << "current: " << (str(r, "current").empty() ? "-" : str(r, "current"))
+      << (r.value("active", false) ? " (playing)" : " (silent)") << "\n"
+      << "kinds: " << kinds << "\n";
     return o.str();
   }
   if (method == "system.doctor") {

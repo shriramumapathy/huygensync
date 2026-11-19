@@ -1,0 +1,290 @@
+// The Glaze component kit: the few controls the screens use, drawn from the theme's CSS variables. Each is
+// the native element it looks like (button, input, range), keyboard-reachable, with its state in ARIA, so
+// it works with assistive technology and the browser tests find it by role.
+import {
+  createContext,
+  useContext,
+  useId,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+
+type Variant = 'success' | 'warning' | 'error' | 'neutral' | 'info';
+
+function cx(...names: (string | false | null | undefined)[]): string {
+  return names.filter(Boolean).join(' ');
+}
+
+const PAD = ['0', '6px', '10px', '14px', '18px', '22px', '28px'];
+
+export function Card({
+  padding = 5,
+  className,
+  children,
+  style,
+  ...rest
+}: {
+  padding?: number;
+  className?: string;
+  children?: ReactNode;
+  style?: CSSProperties;
+  'data-testid'?: string;
+}) {
+  return (
+    <section className={cx('g-card', className)} style={{ padding: PAD[padding] ?? PAD[5], ...style }} data-testid={rest['data-testid']}>
+      {children}
+    </section>
+  );
+}
+
+export function Heading({ level = 3, children }: { level?: number; maxLines?: number; children?: ReactNode }) {
+  const Tag = (`h${Math.min(6, Math.max(2, level))}` as unknown) as 'h2';
+  return <Tag className={`g-h g-h${level}`}>{children}</Tag>;
+}
+
+export function Text({
+  color,
+  size,
+  weight,
+  children,
+}: {
+  color?: 'primary' | 'secondary' | 'tertiary';
+  size?: 'sm' | 'md' | 'lg';
+  weight?: 'normal' | 'semibold' | 'bold';
+  children?: ReactNode;
+}) {
+  return <span className={cx('g-text', color && `g-c-${color}`, size && `g-s-${size}`, weight && `g-w-${weight}`)}>{children}</span>;
+}
+
+export function Button({
+  label,
+  variant = 'secondary',
+  size = 'md',
+  clickAction,
+  onClick,
+  isDisabled,
+  isLoading,
+  tooltip,
+  ...rest
+}: {
+  label: string;
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  size?: 'sm' | 'md';
+  clickAction?: () => unknown;
+  onClick?: () => void;
+  isDisabled?: boolean;
+  isLoading?: boolean;
+  tooltip?: string;
+  'data-testid'?: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const loading = isLoading || busy;
+  return (
+    <button
+      type="button"
+      className={cx('g-btn', `g-btn-${variant}`, `g-btn-${size}`, loading && 'g-busy')}
+      disabled={isDisabled || loading}
+      aria-busy={loading || undefined}
+      title={tooltip}
+      data-testid={rest['data-testid']}
+      onClick={() => {
+        if (onClick) onClick();
+        if (!clickAction) return;
+        setBusy(true);
+        void Promise.resolve()
+          .then(clickAction)
+          .finally(() => setBusy(false));
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
+export function Badge({ variant = 'neutral', label }: { variant?: Variant; label: string }) {
+  return <span className={cx('g-badge', `g-v-${variant}`)}>{label}</span>;
+}
+
+// A state dot: filled when well, a ring while settling, a cross on a fault, so it reads without colour.
+export function StatusDot({ variant = 'neutral', label, isPulsing }: { variant?: Variant; label: string; isPulsing?: boolean }) {
+  return <span className={cx('g-dot', `g-v-${variant}`, isPulsing && 'g-pulse')} role="img" aria-label={label} />;
+}
+
+const SegCtx = createContext<{ value: string; onChange: (v: string) => void; size: string } | null>(null);
+
+export function SegmentedControl({
+  label,
+  value,
+  onChange,
+  size = 'md',
+  children,
+  ...rest
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  size?: 'sm' | 'md';
+  layout?: string;
+  children?: ReactNode;
+  'data-testid'?: string;
+}) {
+  return (
+    <div className="g-seg-wrap">
+      <span className="g-label">{label}</span>
+      <div className={cx('g-seg', `g-seg-${size}`)} role="radiogroup" aria-label={label} data-testid={rest['data-testid']}>
+        <SegCtx.Provider value={{ value, onChange, size }}>{children}</SegCtx.Provider>
+      </div>
+    </div>
+  );
+}
+
+export function SegmentedControlItem({ value, label }: { value: string; label: string }) {
+  const seg = useContext(SegCtx);
+  const on = seg?.value === value;
+  return (
+    <button type="button" role="radio" aria-checked={on} className={cx('g-seg-item', on && 'g-on')} onClick={() => seg?.onChange(value)}>
+      {label}
+    </button>
+  );
+}
+
+export function Switch({ label, value, onChange, ...rest }: { label: string; value: boolean; onChange: (v: boolean) => void; 'data-testid'?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={value} className="g-switch" onClick={() => onChange(!value)} data-testid={rest['data-testid']}>
+      <span className="g-switch-label">{label}</span>
+      <span className="g-switch-track" aria-hidden="true">
+        <span className="g-switch-knob" />
+      </span>
+    </button>
+  );
+}
+
+export function TextInput({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  size?: string;
+}) {
+  const id = useId();
+  return (
+    <span className="g-field">
+      <label className="g-label" htmlFor={id}>
+        {label}
+      </label>
+      <input id={id} className="g-input" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </span>
+  );
+}
+
+export function ProgressBar({ label, value, max = 100, hasValueLabel }: { label: string; value: number; max?: number; hasValueLabel?: boolean }) {
+  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  return (
+    <div className="g-progress">
+      <div className="g-row-between">
+        <span className="g-label">{label}</span>
+        {hasValueLabel && <span className="g-num g-c-secondary">{`${Math.round(pct)} %`}</span>}
+      </div>
+      <div className="g-track" role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="g-fill" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export function Banner({
+  status = 'info',
+  title,
+  description,
+  isDismissable,
+  onDismiss,
+  ...rest
+}: {
+  status?: 'info' | 'success' | 'warning' | 'error';
+  title: string;
+  description?: string;
+  isDismissable?: boolean;
+  onDismiss?: () => void;
+  'data-testid'?: string;
+}) {
+  const v = status === 'success' ? 'success' : status === 'warning' ? 'warning' : status === 'error' ? 'error' : 'info';
+  return (
+    <div className={cx('g-banner', `g-v-${v}`)} role={status === 'error' ? 'alert' : 'status'} data-testid={rest['data-testid']}>
+      <span className={cx('g-dot', `g-v-${v}`)} aria-hidden="true" />
+      <div className="g-banner-body">
+        <span className="g-banner-title">{title}</span>
+        {description && <span className="g-c-secondary">{description}</span>}
+      </div>
+      {isDismissable && (
+        <button type="button" className="g-icon-btn" aria-label="Dismiss" onClick={onDismiss}>
+          ×
+        </button>
+      )}
+    </div>
+  );
+}
+
+// A range slider with its label and value; the value is a separate element so it never jitters the track.
+export function Slider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  isDisabled,
+  formatValue,
+  onChange,
+  onChangeEnd,
+  inline,
+  ...rest
+}: {
+  inline?: boolean;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  isDisabled?: boolean;
+  formatValue?: (v: number) => string;
+  onChange: (v: number) => void;
+  onChangeEnd: (v: number) => void;
+  'data-testid'?: string;
+}) {
+  const id = useId();
+  const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  const end = (e: { currentTarget: HTMLInputElement }) => onChangeEnd(Number(e.currentTarget.value));
+  const shown = formatValue ? formatValue(value) : String(value);
+  return (
+    <div className={inline ? 'g-slider g-slider-inline' : 'g-slider'}>
+      <div className="g-row-between">
+        <label className={inline ? 'g-sr' : 'g-label'} htmlFor={id}>
+          {label}
+        </label>
+        {!inline && <span className="g-num">{shown}</span>}
+      </div>
+      <input
+        id={id}
+        type="range"
+        className="g-range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        disabled={isDisabled}
+        style={{ '--g-pct': `${pct}%` } as CSSProperties}
+        data-testid={rest['data-testid']}
+        onChange={(e) => onChange(Number(e.target.value))}
+        onPointerUp={end}
+        onKeyUp={end}
+        onBlur={end}
+      />
+      {inline && <span className="g-num g-slider-value">{shown}</span>}
+    </div>
+  );
+}

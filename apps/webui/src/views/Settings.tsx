@@ -1,14 +1,7 @@
 // The group and the engine: kind, automatic measurement and joining, latency mode, quality, profiles,
 // and who holds the outputs.
-import { Badge } from '@astryxdesign/core/Badge';
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { Switch } from '@astryxdesign/core/Switch';
-import { Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import { useCallback, useEffect, useState } from 'react';
+import { Badge, Button, Card, Heading, SegmentedControl, SegmentedControlItem, Switch, Text, TextInput } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
 import { AdvancedCards } from './Advanced';
@@ -69,7 +62,7 @@ export function Settings() {
   if (!state) return null;
   const own = state.ownership as { available?: boolean; state?: string; problems?: string[] };
   return (
-    <div className="hs-grid">
+    <div className="hs-masonry">
       <Doctor />
       <ZonesCard />
       <Card padding={5}>

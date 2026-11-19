@@ -5,14 +5,14 @@ export function Sparkline({ values, limit = 5, height = 36 }: { values: readonly
   const ref = useCanvas((ctx, w, h) => {
     const n = values.length;
     const mid = h / 2;
-    ctx.strokeStyle = token('--color-border', 'rgba(255,255,255,0.15)');
+    ctx.strokeStyle = token('--g-line2', 'rgba(127,127,127,0.25)');
     ctx.beginPath();
     ctx.moveTo(0, mid);
     ctx.lineTo(w, mid);
     ctx.stroke();
     if (n < 2) return;
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = token('--hs-good', '#34d399');
+    ctx.strokeStyle = token('--g-ok', '#3dd68c');
     ctx.beginPath();
     values.forEach((v, i) => {
       const x = (i / (n - 1)) * w;

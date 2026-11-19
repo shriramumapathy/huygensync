@@ -1,12 +1,7 @@
 // Latency calibration: every output plays a short sweep, the microphone times its arrival, and each
 // output's delay is set from it. Start, stop, follow the job, read the last report, verify one output.
-import { Badge } from '@astryxdesign/core/Badge';
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { ProgressBar } from '@astryxdesign/core/ProgressBar';
-import { Text } from '@astryxdesign/core/Text';
 import { useCallback, useEffect, useState } from 'react';
+import { Badge, Button, Card, Heading, ProgressBar, Text } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
 import { outputName } from '../api/store';

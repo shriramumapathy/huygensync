@@ -17,9 +17,9 @@ Element cell(Element e, int width) { return std::move(e) | size(WIDTH, EQUAL, wi
 Element right(std::string s, int width) { return cell(hbox({filler(), text(std::move(s))}), width); }
 
 Element panel(const std::string& title, Element content, const Palette& p) {
-  // The colour of the whole box is the frame's; the content and the title then set their own.
-  return window(text(" " + title + " ") | bold | color(p.accent),
-                std::move(content) | color(Color::Default)) |
+  // The frame is a faint rule; the title is bold in the value colour (a title is not a control, so not
+  // the accent); the content is in the value colour unless it sets its own.
+  return window(text(" " + title + " ") | bold | color(p.value), std::move(content) | color(p.value)) |
          color(p.faint);
 }
 
@@ -35,7 +35,8 @@ Element state_dot(const std::string& state, const Palette& p) {
 Element keys(std::initializer_list<std::pair<const char*, const char*>> pairs, const Palette& p) {
   Elements out;
   for (const auto& [key, what] : pairs) {
-    out.push_back(hbox({text(std::string(" ") + key) | bold, label(std::string(" ") + what + " ", p)}));
+    out.push_back(hbox(
+        {text(std::string(" ") + key) | bold | color(p.value), label(std::string(" ") + what + " ", p)}));
   }
   return hflow(std::move(out));  // onto a second line when the terminal is narrow
 }
@@ -69,18 +70,19 @@ Element sync_summary(const UiModel& m, const Palette& p) {
 }
 
 Element top_bar(const UiModel& m, const Palette& p, UiHits& hits) {
-  Elements row{text(" HuygenSync ") | bold | color(p.accent)};
+  Elements row{text(" HuygenSync ") | bold | color(p.value)};
   for (std::size_t i = 0; i < kUiScreens; ++i) {
     const auto screen = static_cast<UiScreen>(i);
     Element tab = text(" " + std::string(to_string(screen)) + " ");
-    tab = screen == m.screen() ? std::move(tab) | bold | color(p.accent) | inverted
+    // The current tab is the accent, bold and underlined: the place the keys act on.
+    tab = screen == m.screen() ? std::move(tab) | bold | underlined | color(p.accent)
                                : std::move(tab) | color(p.dim);
     row.push_back(std::move(tab) | reflect(hits.tabs[i]));
   }
   row.push_back(filler());
   // The tabs fill most of 80 columns; the zone, the sync figure and the volume go on a line of their own.
   Elements second{text(" zone ") | color(p.dim),
-                  text(clean(m.zone())) | bold,
+                  text(clean(m.zone())) | bold | color(p.value),
                   filler(),
                   sync_summary(m, p),
                   label("   vol ", p),

@@ -1,10 +1,7 @@
 // Each output's lag, by ear: for earphones, which the microphone cannot measure. Play test ticks, then
 // raise the lag of the output you hear last until both land together.
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { Text } from '@astryxdesign/core/Text';
 
+import { Button, Card, Heading, Text } from '../ui/kit';
 import { useHuysync } from '../api/HuysyncContext';
 import { outputName } from '../api/store';
 import { LiveSlider } from './controls';

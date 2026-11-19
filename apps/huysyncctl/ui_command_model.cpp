@@ -51,7 +51,7 @@ std::vector<std::string> CommandLine::split(std::string_view line) {
 
 const std::vector<std::string>& CommandLine::commands() {
   static const std::vector<std::string> words = [] {
-    std::vector<std::string> out{"use", "help"};
+    std::vector<std::string> out{"use", "help", "theme"};
     for (const auto& line : lines_of(usage())) {
       // "  word ..." lines start a command; deeper indents continue the one before.
       if (line.size() < 3 || line[0] != ' ' || line[1] != ' ' || line[2] == ' ' || line[2] == '(') continue;
@@ -129,7 +129,19 @@ void CommandLine::run() {
   if (history_.empty() || history_.back() != text_) history_.push_back(text_);
   while (history_.size() > kMaxHistory) history_.pop_front();
   if (words[0] == "help" || words[0] == "?") {
-    show("help", usage() + "  use ZONE                        (here) talk to another zone\n");
+    show("help",
+         usage() +
+             "  use ZONE                        (here) talk to another zone\n"
+             "  theme NAME                      (here) auto dusk porcelain graphite moss ember sand\n");
+    return;
+  }
+  if (words[0] == "theme") {
+    if (words.size() != 2 || !valid_ui_theme(words[1])) {
+      show(text_, "theme auto|dusk|porcelain|graphite|moss|ember|sand");
+      return;
+    }
+    theme_ = words[1];
+    show(text_, "theme " + words[1]);
     return;
   }
   if (words[0] == "use") {
@@ -195,6 +207,12 @@ void CommandLine::on_result(const TuneRequest& request, const Json& result) {
             " (: job N for how it is going)";
   output_ = lines_of(text);
   if (output_.empty()) output_.push_back("done");
+}
+
+std::optional<std::string> CommandLine::take_theme() {
+  auto t = std::move(theme_);
+  theme_.reset();
+  return t;
 }
 
 std::optional<std::string> CommandLine::take_zone() {

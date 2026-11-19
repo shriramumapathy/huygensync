@@ -157,9 +157,10 @@ try {
   await shot('0-wizard-filled');
   await page.click('[data-testid="wizard-done"]');
   await page.waitForSelector('[data-testid="sync-hero"]', { timeout: 5000 });
+  await page.waitForSelector('[data-testid="source-tone"]', { timeout: 5000 });
   await page.click('[data-testid="source-tone"]');
   await until('the tone plays', async () => (await api.call('engine.status')).result.source_active === true);
-  await until('the sync figure shows', async () => /ms\s+apart/.test(await text()), 15000);
+  await until('the sync figure shows', async () => /\d+\.\d{2}\s*ms/.test(await page.$eval('[data-testid="sync-hero"]', (e) => e.innerText)), 15000);
   const told = (await api.call('engine.status')).result.lipsync_ms;
   await until('the lip-sync figure shows', async () => (await text()).includes(`video players are told ${told.toFixed(0)} ms`));
   await sleep(1500);
@@ -197,7 +198,7 @@ try {
   // Copy that equaliser to the second output with its button.
   const second = outputs[1];
   await page.waitForSelector('[data-testid="copy-eq"] button', { timeout: 5000 });
-  await page.click('[data-testid="copy-eq"] button');
+  await page.$eval('[data-testid="copy-eq"] button', (b) => b.click()); // a toast may sit over it
   await until('the copy reached the daemon', async () => (await api.call('state.get')).result.outputs[second].eq.length === 1);
   await sleep(500);
   await shot('3-equalizer');
@@ -249,11 +250,18 @@ try {
   check((await page.$$('[data-testid="config"] input')).length > 3, 'the configuration is shown, a field per setting');
   await until('the engine card reads the engine', async () => (await text()).includes('in the group'));
   await page.waitForSelector('[data-testid="doctor"]', { timeout: 5000 });
-  await sleep(300);
-  // What the page lists is what the daemon's doctor says.
-  const expected = (await api.call('system.doctor')).result.findings.map((f) => f.code);
-  const shown = await page.$$eval('[data-testid^="finding-"]', (els) => els.map((e) => e.getAttribute('data-testid').slice(8)));
-  check(JSON.stringify(shown) === JSON.stringify(expected), `the health check lists the doctor's findings (${expected.join(', ') || 'none'})`);
+  // What the page lists is what the daemon's doctor says. The trim just changed moves the sync, so the
+  // findings may change between the page's check and this one: check again until both agree.
+  let expected = [];
+  let shown = [];
+  await until('the health check lists the doctor\'s findings', async () => {
+    await page.click('[data-testid="doctor"] button');
+    await sleep(400);
+    expected = (await api.call('system.doctor')).result.findings.map((f) => f.code);
+    shown = await page.$$eval('[data-testid^="finding-"]', (els) => els.map((e) => e.getAttribute('data-testid').slice(8)));
+    return JSON.stringify(shown) === JSON.stringify(expected);
+  });
+  check(true, `the health check lists the doctor's findings (${expected.join(', ') || 'none'})`);
   await shot('8-settings');
   // Zones: create one, switch to it (an empty group: the wizard), back to main.
   await page.type('[data-testid="zones"] input', 'patio');
@@ -275,11 +283,50 @@ try {
   check(true, 'back in main, its group is there');
   await sleep(500);
 
+  // Themes: every one applies (its scheme on <html>, its text colour on the page), dark and light; and
+  // the screens are photographed in one of each.
+  for (const id of ['dusk', 'porcelain', 'graphite', 'moss', 'ember', 'sand']) {
+    await page.click(`[data-testid="theme-${id}"]`);
+    const applied = await page.evaluate(() => ({
+      theme: document.documentElement.dataset.theme,
+      scheme: document.documentElement.dataset.scheme,
+      text: getComputedStyle(document.body).color,
+    }));
+    const light = id === 'porcelain' || id === 'sand';
+    check(applied.theme === id && applied.scheme === (light ? 'light' : 'dark'), `theme ${id} applies (${applied.scheme})`);
+    const [r, g, b] = (applied.text.match(/\d+/g) ?? []).map(Number);
+    check(light ? r + g + b < 200 : r + g + b > 600, `theme ${id}: the text is ${light ? 'dark on light' : 'light on dark'} (${applied.text})`);
+    if (id === 'dusk' || id === 'porcelain') {
+      for (const t of ['overview', 'mixer', 'eq', 'settings']) {
+        await tab(t);
+        await sleep(400);
+        await shot(`theme-${id}-${t}`);
+      }
+    }
+  }
+  await page.click('[data-testid="theme-auto"]');
+
   // Narrow screens: no horizontal scrolling.
   await page.setViewport({ width: 390, height: 844 });
   await sleep(500);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  check(overflow <= 1, `a phone-width screen does not scroll sideways (${overflow} px)`);
+  // On failure, name the widest elements, which is where to look.
+  const wide = overflow > 1
+    ? await page.evaluate(() =>
+        [...document.querySelectorAll('body *')]
+          .filter((e) => {
+            if (e.getBoundingClientRect().right <= window.innerWidth + 1) return false;
+            // Content inside a box that scrolls on its own does not widen the page.
+            for (let n = e.parentElement; n && n !== document.body; n = n.parentElement) {
+              if (['auto', 'scroll', 'hidden'].includes(getComputedStyle(n).overflowX)) return false;
+            }
+            return true;
+          })
+          .slice(0, 6)
+          .map((e) => `${e.tagName.toLowerCase()}.${e.className} ${Math.round(e.getBoundingClientRect().width)}px`)
+          .join('; '))
+    : '';
+  check(overflow <= 1, `a phone-width screen does not scroll sideways (${overflow} px)${wide ? `: ${wide}` : ''}`);
   await shot('9-phone');
 
   const real = problems.filter((p) => !/the room|microphone|calibration is not available|room.measure/i.test(p));

@@ -1,12 +1,7 @@
 // Zones: several groups, each with its own outputs and source. The header switches between them; the
 // Settings card creates and removes them.
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import { useCallback, useEffect, useState } from 'react';
+import { Button, Card, Heading, SegmentedControl, SegmentedControlItem, Text, TextInput } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
 

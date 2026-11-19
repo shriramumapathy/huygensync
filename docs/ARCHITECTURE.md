@@ -605,7 +605,7 @@ No frontend contains engine logic; each is a client of the API in §12.
 | `huysyncd` | Linux | The core library | The daemon. Runs as a systemd user service. |
 | `huysyncctl` | Linux, Windows | C++ | Scriptable commands; `top`, a live table; `tune`, lag by ear. |
 | `huysyncctl ui` (P2 onward) | Linux | C++ with FTXUI (MIT) | The full interactive terminal UI: Dashboard, Mixer, Tune, EQ, Devices, Room, System, and a `:` command line that runs the CLI's own parser. Keyboard and mouse. `tune` becomes one of its tabs. |
-| Web UI (P7) | Any browser on the same machine | React 19, TypeScript and Vite, on Meta's Astryx design system (MIT, beta) with its neutral theme in dark mode; the curves, spectrum and meters are drawn on Canvas. Built once in `apps/webui/`; the bundle (`dist/`: `index.html`, `app.js`, `style.css`, `favicon.svg`) is committed and served by the daemon, so users need no Node. | Overview (sync, source, every output live, spectrum), Mixer, Equalizer (curve as it will play), Scenes & sound, Room (before and after), Devices, Tune, Settings, and a first-run wizard. |
+| Web UI (P7, redesigned in P13) | Any browser on the same machine | React 19, TypeScript and Vite, with HuygenSync's own small component kit (`src/ui/`, "Glaze": glass chrome over a themed wallpaper, near-solid material under content, six themes, dark and light); the curves, spectrum and meters are drawn on Canvas. Built once in `apps/webui/`; the bundle (`dist/`: `index.html`, `app.js`, `style.css`, `favicon.svg`) is committed and served by the daemon, so users need no Node. | Overview (sync, source, every output live, spectrum), Mixer, Equalizer (curve as it will play), Scenes & sound, Room (before and after), Devices, Tune, Settings, and a first-run wizard. |
 | HuygenSync for Windows (P8) | Windows 10 and 11 | A Windows service hosting the core (`huysync-service`), and `huysync-app`: a WebView2 window with a notification-area icon showing the same web bundle from a local virtual host. The page's API messages go through WebView2's message channel to the app, which carries them over the service's named pipe (`apps/webui/src/api/bridge.ts` is the page's end, unit-tested on Linux) | One interface on every platform; the Windows-only code is one file of window, tray and pipe plumbing. The WinUI 3 stub is removed. Written on Linux, never compiled or run. |
 
 Each terminal and web screen is split the same way: a pure model (state in, requests out), a pure renderer,
@@ -619,8 +619,24 @@ with `state.get` and the `state` events' merge patches (asking again when a revi
 draws telemetry at 12 Hz. The equaliser curve is computed in the browser with the same filter designs as
 the daemon; the browser test checks it against `output.response` (equal to 3e-10 dB). The page runs under
 the daemon's content security policy (`default-src 'self'`): no inline script or style, nothing fetched
-from another machine. Astryx inserts one `<style>` element at run time for its popover placement rules;
-the build puts those rules into `style.css` instead and marks the stylesheet so Astryx skips it.
+from another machine.
+
+### Glaze: the look of the web UI and the terminal UI
+
+Function first: tables, sliders and toggles that are the native elements they look like, every area on a
+key (1 to 8), state as a dot and a word (filled, ring, cross: never colour alone). Frosted glass only on
+the chrome (sidebar, toolbar, notices); everything you read sits on near-solid material, so text passes
+WCAG AA on any wallpaper. A theme is the whole environment: wallpaper, glass, material, text levels, one
+accent, state colours re-tuned for its contrast, and one colour per output. Six themes, two light
+(Porcelain, Sand) and four dark (Dusk, Graphite, Moss, Ember), plus Auto (Dusk or Porcelain, following
+the system); the viewer also picks how much glass (full, reduced, off) and the density. The themes live in
+`apps/webui/src/ui/themes.ts`, become CSS variables on `<html>`, and are checked by `themes.test.ts` (every
+text level on material and on glass, over the wallpaper's base and its strongest tint, at least 4.5:1).
+The terminal UI uses the same themes by name (`huysyncctl ui --theme NAME`, `HUYSYNC_THEME`, `:theme`),
+in 24-bit colour that FTXUI reduces for the terminal, with the same roles: values bright, labels quiet,
+rules faint, the accent on the current tab, the selection and the value the keys change. Auto picks a
+light theme on a light terminal (`COLORFGBG`). The fonts named (Onest, JetBrains Mono) are used when
+installed; they are not bundled (licence: see PROGRESS.md), so the system UI and monospace fonts stand in.
 
 ### Lip-sync and the source mixer
 

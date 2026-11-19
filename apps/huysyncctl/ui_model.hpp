@@ -134,6 +134,8 @@ class UiModel {
   // A zone asked for from the command line ('use') or the System screen ('w'), once. The caller points
   // the link at it and then calls enter_zone.
   std::optional<std::string> take_zone();
+  // A theme asked for from the command line ('theme NAME'), once.
+  std::optional<std::string> take_theme() { return command_.take_theme(); }
   // Starts over in another zone: nothing of the old one stays; the screen and the command line do.
   void enter_zone(const std::string& zone);
   void zone_refused(const std::string& zone, const std::string& why) {

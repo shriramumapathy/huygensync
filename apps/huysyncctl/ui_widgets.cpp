@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 
 #include <ftxui/dom/canvas.hpp>
 
@@ -14,8 +16,6 @@ using ftxui::Color;
 using ftxui::Element;
 using ftxui::Elements;
 using ftxui::text;
-
-Color c256(int index, bool on) { return on ? Color(static_cast<Color::Palette256>(index)) : Color(); }
 
 std::size_t cells(std::string_view s) {
   std::size_t n = 0;
@@ -45,15 +45,115 @@ void place(std::string& scale, const std::vector<double>& hz, std::size_t pitch,
 
 }  // namespace
 
-Palette::Palette(bool color)
-    : accent(c256(87, color)),
-      lag(c256(213, color)),
-      good(c256(114, color)),
-      warn(c256(221, color)),
-      bad(c256(203, color)),
-      dim(c256(244, color)),
-      faint(c256(238, color)),
-      low(c256(38, color)) {}
+namespace {
+
+struct Rgb {
+  std::uint8_t r, g, b;
+};
+struct ThemeColours {
+  const char* name;
+  Rgb value, label, rule, accent, ok, warn, bad, series;
+};
+
+// The same values as the web UI's themes (text, text3, a rule, accent, ok, warn, bad, s1).
+constexpr std::array<ThemeColours, 6> kThemes{{
+    {"dusk",
+     {242, 243, 248},
+     {147, 152, 172},
+     {48, 51, 70},
+     {165, 184, 255},
+     {91, 228, 155},
+     {255, 200, 87},
+     {255, 122, 133},
+     {127, 211, 255}},
+    {"porcelain",
+     {14, 18, 32},
+     {89, 96, 117},
+     {214, 218, 228},
+     {47, 91, 234},
+     {13, 127, 66},
+     {143, 84, 0},
+     {196, 43, 43},
+     {31, 127, 201}},
+    {"graphite",
+     {245, 245, 247},
+     {148, 148, 156},
+     {52, 52, 58},
+     {100, 210, 255},
+     {48, 209, 88},
+     {255, 214, 10},
+     {255, 105, 97},
+     {191, 140, 255}},
+    {"moss",
+     {238, 244, 239},
+     {143, 162, 148},
+     {40, 58, 47},
+     {232, 200, 114},
+     {123, 224, 165},
+     {255, 184, 107},
+     {255, 123, 123},
+     {143, 211, 255}},
+    {"ember",
+     {251, 241, 236},
+     {174, 151, 142},
+     {66, 44, 37},
+     {255, 159, 128},
+     {110, 231, 168},
+     {255, 209, 102},
+     {255, 107, 129},
+     {142, 201, 255}},
+    {"sand",
+     {28, 23, 18},
+     {101, 91, 80},
+     {222, 212, 198},
+     {91, 71, 214},
+     {15, 122, 70},
+     {140, 82, 0},
+     {191, 47, 47},
+     {31, 120, 180}},
+}};
+
+const ThemeColours& theme_colours(std::string_view name) {
+  for (const auto& t : kThemes) {
+    if (name == t.name) return t;
+  }
+  return kThemes[0];
+}
+
+Color rgb(Rgb c, bool on) { return on ? Color::RGB(c.r, c.g, c.b) : Color(); }
+
+}  // namespace
+
+std::vector<std::string> palette_themes() {
+  std::vector<std::string> out{"auto"};
+  for (const auto& t : kThemes) out.emplace_back(t.name);
+  return out;
+}
+
+std::string resolve_palette_theme(std::string_view theme, const char* colorfgbg) {
+  if (theme != "auto") return std::string(theme_colours(theme).name);
+  // COLORFGBG is "fg;bg" (sometimes "fg;x;bg"); a background of 7 or 15 is a light terminal.
+  if (colorfgbg != nullptr) {
+    const std::string_view v(colorfgbg);
+    const auto at = v.rfind(';');
+    const std::string_view bg = at == std::string_view::npos ? v : v.substr(at + 1);
+    if (bg == "7" || bg == "15") return "porcelain";
+  }
+  return "dusk";
+}
+
+Palette::Palette(bool color, std::string_view theme) {
+  const ThemeColours& t = theme_colours(resolve_palette_theme(theme, std::getenv("COLORFGBG")));
+  value = rgb(t.value, color);
+  accent = rgb(t.accent, color);
+  lag = accent;
+  good = rgb(t.ok, color);
+  warn = rgb(t.warn, color);
+  bad = rgb(t.bad, color);
+  dim = rgb(t.label, color);
+  faint = rgb(t.rule, color);
+  low = rgb(t.series, color);
+}
 
 std::string fixed(double value, int decimals) {
   std::array<char, 32> buf{};

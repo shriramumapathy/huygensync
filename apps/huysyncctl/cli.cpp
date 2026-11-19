@@ -80,7 +80,8 @@ std::string usage() {
          "  api-schema [--markdown]         every API method with its parameters and limits\n"
          "  call METHOD [JSON]              raw request\n"
          "  top [--once]                    live dashboard (--once: one frame, then exit)\n"
-         "  ui                              full-screen dashboard, mixer and tuning, keys and mouse\n"
+         "  ui [--theme NAME]               full-screen interface, keys and mouse; themes: auto dusk\n"
+         "                                  porcelain graphite moss ember sand (or HUYSYNC_THEME)\n"
          "  tune                            set each output's lag by ear, with the arrow keys\n"
          "  doctor                          what is wrong, if anything, and what to do about it\n"
          "  zone list | create NAME | remove NAME   groups with their own outputs and source\n"
@@ -116,6 +117,13 @@ Result<GlobalOptions> parse_globals(std::span<const std::string_view> args, std:
   return g;
 }
 
+bool valid_ui_theme(std::string_view name) {
+  for (const char* t : {"auto", "dusk", "porcelain", "graphite", "moss", "ember", "sand"}) {
+    if (name == t) return true;
+  }
+  return false;
+}
+
 Result<Command> parse_command(std::span<const std::string_view> w) {
   Command c;
   if (w.empty() || w[0] == "help" || w[0] == "--help" || w[0] == "-h") {
@@ -149,8 +157,11 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
   if (cmd == "report") return simple("calibration.report");
   if (cmd == "shutdown") return simple("engine.shutdown");
   if (cmd == "ui") {
-    if (!args.empty()) return usage_error("ui takes no arguments");
     c.kind = Command::Kind::kUi;
+    if (args.empty()) return c;
+    if (args.size() != 2 || args[0] != "--theme" || !valid_ui_theme(args[1]))
+      return usage_error("ui [--theme auto|dusk|porcelain|graphite|moss|ember|sand]");
+    c.theme = std::string(args[1]);
     return c;
   }
   if (cmd == "tune") {

@@ -1,12 +1,7 @@
 // Advanced: the saved configuration as it is in the file, the engine's figures, what the takeover holds,
 // and stopping the daemon.
-import { Badge } from '@astryxdesign/core/Badge';
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import { useCallback, useEffect, useState } from 'react';
+import { Badge, Button, Card, Heading, Text, TextInput } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
 

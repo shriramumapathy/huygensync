@@ -1,10 +1,6 @@
 // First run: an empty group. Pick the outputs, say what they are, and choose what to play.
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { Text } from '@astryxdesign/core/Text';
 import { useEffect, useState } from 'react';
+import { Button, Card, Heading, SegmentedControl, SegmentedControlItem, Text } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
 

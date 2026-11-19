@@ -23,6 +23,7 @@ struct Command {
   api::Json params = api::Json::object();
   bool wait_for_job = false;  // e.g. calibrate --wait: block until the job finishes
   std::string out_file;       // diagnose --out
+  std::string theme;          // ui --theme: empty means HUYSYNC_THEME, or auto
 };
 
 // Splits global options (--socket, --json, --timeout) from the command words.
@@ -34,5 +35,7 @@ std::optional<Result<Command>> parse_frequency_command(std::span<const std::stri
 // Scenes, night mode, compressor, loudness, sleep timer, source stop; nullopt when none of them.
 std::optional<Result<Command>> parse_dynamics_command(std::span<const std::string_view> words);
 std::string usage();
+// The terminal UI's themes (the web UI's, by name), and auto.
+bool valid_ui_theme(std::string_view name);
 
 }  // namespace huysync::ctl

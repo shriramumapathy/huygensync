@@ -1,12 +1,6 @@
 // Scenes, dynamics and the sleep timer: how the group sounds, switched in one click.
-import { Badge } from '@astryxdesign/core/Badge';
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { Switch } from '@astryxdesign/core/Switch';
-import { Text } from '@astryxdesign/core/Text';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import { useCallback, useEffect, useState } from 'react';
+import { Badge, Button, Card, Heading, Switch, Text, TextInput } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
 import { LiveSlider } from './controls';

@@ -1,11 +1,7 @@
 // Speaker layouts: one choice sets every output's role, matrix and crossover (stereo, party, a pair, with
 // or without a sub).
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { Text } from '@astryxdesign/core/Text';
 import { useState } from 'react';
+import { Button, Card, Heading, SegmentedControl, SegmentedControlItem, Text } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
 import { outputName } from '../api/store';

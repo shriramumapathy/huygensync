@@ -1,11 +1,10 @@
-// The page: a header with the connection, the group's sync and its volume; one tab per area; messages.
-import { Badge } from '@astryxdesign/core/Badge';
-import { Banner } from '@astryxdesign/core/Banner';
-import { StatusDot } from '@astryxdesign/core/StatusDot';
-import { Tab, TabList } from '@astryxdesign/core/TabList';
+// The page: a glass sidebar (areas, zone, connection, appearance) and a glass toolbar (where you are, the
+// group's sync and its volume) floating over the theme's wallpaper; the screen below on solid material.
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { useHuysync } from './api/HuysyncContext';
+import { Badge, Banner, StatusDot } from './ui/kit';
+import { Appearance } from './ui/Appearance';
 import { GainSlider, SYNC_WORDS } from './views/controls';
 import { Devices } from './views/Devices';
 import { Equalizer } from './views/Equalizer';
@@ -41,6 +40,13 @@ function initialTab(): string {
   return TABS.some((x) => x.value === t) ? (t as string) : 'overview';
 }
 
+// 1 to 8 open the areas, unless a field or a slider has the keys.
+function isTyping(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+}
+
 export function App() {
   const { connection, telemetry, state, act, notice, zone } = useHuysync();
   const [tab, setTab] = useState(initialTab);
@@ -51,60 +57,101 @@ export function App() {
     const t = setTimeout(() => setShownNotice(null), notice.tone === 'error' ? 8000 : 3000);
     return () => clearTimeout(t);
   }, [notice]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= TABS.length) setTab(TABS[n - 1]!.value);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const c = CONNECTION[connection] ?? { variant: 'neutral' as const, text: connection };
   const sync = telemetry?.group.sync;
   const verdict = sync?.verdict ?? 'idle';
   const current = TABS.find((t) => t.value === tab) ?? TABS[0]!;
   return (
-    <div className="hs-app">
-      <header className="hs-header">
-        <div className="hs-brand">
-          <span className="hs-logo">HuygenSync</span>
-          <span className="hs-tagline">an odd sympathy between speakers</span>
+    <div className="g-shell">
+      <nav className="g-sidebar g-chrome" aria-label="Areas">
+        <div className="g-brand">
+          <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true">
+            <path d="M3 13 C 6 4, 10 4, 13 13 S 20 22, 23 13" fill="none" strokeWidth="2.4" strokeLinecap="round" />
+          </svg>
+          HuygenSync
         </div>
-        <span className="hs-row hs-muted" data-testid="connection">
-          <StatusDot variant={c.variant} label={c.text} isPulsing={connection === 'connecting' || connection === 'closed'} />
-          {c.text}
-        </span>
         <ZoneSwitcher />
-        {sync && verdict !== 'idle' && (
-          <Badge
-            variant={verdict === 'in_sync' ? 'success' : verdict === 'acceptable' ? 'warning' : verdict === 'out_of_sync' ? 'error' : 'neutral'}
-            label={`${SYNC_WORDS[verdict] ?? verdict} · ${sync.skew_ms.toFixed(2)} ms`}
+        <div className="g-nav">
+          {TABS.map((t, i) => (
+            <button
+              key={t.value}
+              type="button"
+              className="g-nav-item"
+              aria-current={t.value === current.value ? 'page' : undefined}
+              data-testid={`tab-${t.value}`}
+              onClick={() => setTab(t.value)}
+            >
+              {t.label}
+              <span className="g-kbd" aria-hidden="true">
+                {i + 1}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="g-side-foot">
+          <Appearance />
+          <span className="hs-row hs-muted" data-testid="connection" style={{ padding: '0 8px', gap: 8 }}>
+            <StatusDot variant={c.variant} label={c.text} isPulsing={connection === 'connecting' || connection === 'closed'} />
+            {c.text}
+          </span>
+        </div>
+      </nav>
+
+      <div className="g-main">
+        <header className="g-toolbar g-chrome">
+          <div className="g-crumb">
+            <span className="g-label">{zone === 'main' ? 'Main zone' : zone}</span>
+            <span className="g-label" aria-hidden="true">
+              /
+            </span>
+            <h1>{current.label}</h1>
+          </div>
+          {sync && verdict !== 'idle' && (
+            <Badge
+              variant={verdict === 'in_sync' ? 'success' : verdict === 'acceptable' ? 'warning' : verdict === 'out_of_sync' ? 'error' : 'neutral'}
+              label={`${SYNC_WORDS[verdict] ?? verdict} · ${sync.skew_ms.toFixed(2)} ms`}
+            />
+          )}
+          {state && (
+            <div style={{ width: 260 }}>
+              <GainSlider label="Volume" gain={state.engine.volume} onSend={(g) => void act('group.set_volume', { gain: g })} testId="master-volume" />
+            </div>
+          )}
+        </header>
+        {(connection === 'refused' || connection === 'no-token') && (
+          <Banner
+            status="error"
+            title={connection === 'no-token' ? 'No session token' : 'Cannot reach the daemon'}
+            description="Open the address huysyncd printed when it started (it carries a one-session token). If the daemon is running, this token may be from an earlier start."
           />
         )}
-        {state && (
-          <div style={{ width: 240 }}>
-            <GainSlider label="Volume" gain={state.engine.volume} onSend={(g) => void act('group.set_volume', { gain: g })} testId="master-volume" />
-          </div>
-        )}
-      </header>
-      {(connection === 'refused' || connection === 'no-token') && (
-        <Banner
-          status="error"
-          title={connection === 'no-token' ? 'No session token' : 'Cannot reach the daemon'}
-          description="Open the address huysyncd printed when it started (it carries a one-session token). If the daemon is running, this token may be from an earlier start."
-        />
-      )}
-      <TabList value={current.value} onChange={setTab} aria-label="Areas">
-        {TABS.map((t) => (
-          <Tab key={t.value} value={t.value} label={t.label} data-testid={`tab-${t.value}`} />
-        ))}
-      </TabList>
+        {/* Keyed by zone: a screen's own state (a selection, an open wizard) belongs to one zone. */}
+        <main key={zone} className="g-content" data-testid={`view-${current.value}`}>
+          {state ? current.view() : null}
+        </main>
+        <footer className="g-footer">HuygenSync · served by your own computer · no account, no cloud</footer>
+      </div>
+
       {shownNotice && (
-        <Banner
-          status={shownNotice.tone === 'error' ? 'error' : shownNotice.tone === 'success' ? 'success' : 'info'}
-          title={shownNotice.text}
-          isDismissable
-          onDismiss={() => setShownNotice(null)}
-          data-testid="notice"
-        />
+        <div className="g-notices">
+          <Banner
+            status={shownNotice.tone === 'error' ? 'error' : shownNotice.tone === 'success' ? 'success' : 'info'}
+            title={shownNotice.text}
+            isDismissable
+            onDismiss={() => setShownNotice(null)}
+            data-testid="notice"
+          />
+        </div>
       )}
-      {/* Keyed by zone: a screen's own state (a selection, an open wizard) belongs to one zone. */}
-      <main key={zone} data-testid={`view-${current.value}`}>
-        {state ? current.view() : null}
-      </main>
-      <footer className="hs-footer">HuygenSync · served by your own computer · no account, no cloud</footer>
     </div>
   );
 }

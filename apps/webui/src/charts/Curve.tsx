@@ -1,6 +1,6 @@
 // Frequency responses on a logarithmic axis: an equaliser, a measured room, before and after.
 import { F_MAX, F_MIN, GRID_HZ, hzLabel, xOfHz, yOfDb } from './scale';
-import { token, useCanvas } from './useCanvas';
+import { paint, token, useCanvas } from './useCanvas';
 
 export interface Series {
   hz: readonly number[];
@@ -28,9 +28,9 @@ export function Curve({ series, top, bottom, height = 220, marks = [], ariaLabel
     const ph = h - pad.t - pad.b;
     const X = (hz: number) => pad.l + xOfHz(hz, pw, F_MIN, F_MAX);
     const Y = (db: number) => pad.t + yOfDb(db, ph, top, bottom);
-    const grid = token('--color-border', 'rgba(255,255,255,0.12)');
-    const text = token('--color-text-secondary', '#9aa0a6');
-    ctx.font = '11px system-ui, sans-serif';
+    const grid = token('--g-line2', 'rgba(127,127,127,0.25)');
+    const text = token('--g-text-3', '#8a8f9c');
+    ctx.font = `11px ${token('--g-mono', 'monospace')}`;
     ctx.lineWidth = 1;
     ctx.strokeStyle = grid;
     ctx.fillStyle = text;
@@ -64,14 +64,15 @@ export function Curve({ series, top, bottom, height = 220, marks = [], ariaLabel
       });
       ctx.setLineDash(s.dashed ? [5, 4] : []);
       ctx.lineWidth = 2;
-      ctx.strokeStyle = s.color;
+      const color = paint(s.color);
+      ctx.strokeStyle = color;
       ctx.stroke();
       if (s.fill) {
         ctx.lineTo(X(s.hz[s.hz.length - 1] ?? F_MAX), Y(0));
         ctx.lineTo(X(s.hz[0] ?? F_MIN), Y(0));
         ctx.closePath();
         ctx.globalAlpha = 0.12;
-        ctx.fillStyle = s.color;
+        ctx.fillStyle = color;
         ctx.fill();
         ctx.globalAlpha = 1;
       }
@@ -80,8 +81,11 @@ export function Curve({ series, top, bottom, height = 220, marks = [], ariaLabel
     for (const m of marks) {
       ctx.beginPath();
       ctx.arc(X(m.hz), Y(m.db), m.active ? 6 : 4, 0, Math.PI * 2);
-      ctx.fillStyle = m.active ? '#ffffff' : 'rgba(255,255,255,0.7)';
+      ctx.fillStyle = m.active ? token('--g-accent', '#7fa6ff') : token('--g-raised', '#222');
+      ctx.strokeStyle = m.active ? token('--g-text', '#fff') : token('--g-text-2', '#aaa');
+      ctx.lineWidth = 2;
       ctx.fill();
+      ctx.stroke();
     }
   }, height);
   return <canvas ref={ref} className="hs-canvas" style={{ height }} role="img" aria-label={ariaLabel} />;

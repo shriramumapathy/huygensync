@@ -13,18 +13,28 @@
 
 namespace huysync::ctl {
 
-// The colours of the interface. Without colour every one is the terminal's own foreground.
+// The colours of the interface, by role, in one of the Glaze themes the web UI has (apps/webui/src/ui/
+// themes.ts): values bright, labels quiet, rules faint, the accent only on what the keys are changing, and
+// green, amber and red only for state. 24-bit colours; FTXUI brings them down to what the terminal shows.
+// Without colour every one is the terminal's own foreground.
 struct Palette {
-  explicit Palette(bool color);
-  ftxui::Color accent;
-  ftxui::Color lag;
+  // `theme`: dusk, porcelain, graphite, moss, ember, sand, or auto (a light theme on a light terminal).
+  explicit Palette(bool color, std::string_view theme = "auto");
+  ftxui::Color value;   // numbers and names: the answer
+  ftxui::Color accent;  // the current tab, the selection, the value the keys change
+  ftxui::Color lag;     // the lag being tuned: it is what the keys change, so the accent
   ftxui::Color good;
   ftxui::Color warn;
   ftxui::Color bad;
-  ftxui::Color dim;
-  ftxui::Color faint;
-  ftxui::Color low;  // the quiet part of a spectrum
+  ftxui::Color dim;    // labels, units, hints
+  ftxui::Color faint;  // rules and empty tracks
+  ftxui::Color low;    // the spectrum: the first output's series colour
 };
+
+// The theme names Palette takes, auto first.
+std::vector<std::string> palette_themes();
+// auto: porcelain when the terminal says its background is light (COLORFGBG), dusk otherwise.
+std::string resolve_palette_theme(std::string_view theme, const char* colorfgbg);
 
 inline constexpr double kMeterFloorDb = -60.0;
 inline constexpr double kSpectrumFloorDb = -80.0;

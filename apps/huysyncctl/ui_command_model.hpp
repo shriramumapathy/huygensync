@@ -29,6 +29,8 @@ class CommandLine {
   void on_result(const TuneRequest& request, const api::Json& result);
   // A zone asked for with 'use', once.
   std::optional<std::string> take_zone();
+  // A theme asked for with 'theme NAME', once.
+  std::optional<std::string> take_theme();
 
   [[nodiscard]] const std::string& text() const { return text_; }
   // What the last command answered, line by line; empty when nothing is shown.
@@ -53,6 +55,7 @@ class CommandLine {
   std::vector<TuneRequest> immediate_;
   std::vector<TuneRequest> pending_;  // sent from here, not answered yet
   std::optional<std::string> zone_;
+  std::optional<std::string> theme_;
   std::string title_;
   std::vector<std::string> output_;
 };

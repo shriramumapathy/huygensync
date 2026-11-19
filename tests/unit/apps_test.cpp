@@ -97,6 +97,9 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"source", "mix-gain", "1", "0.25"})->params["index"] == 1);
   REQUIRE_FALSE(cmd({"source", "mix-gain", "1.5", "1"}).ok());
   REQUIRE(cmd({"doctor"})->method == "system.doctor");
+  REQUIRE(cmd({"ui", "--theme", "sand"})->theme == "sand");
+  REQUIRE(cmd({"ui"})->theme.empty());
+  REQUIRE_FALSE(cmd({"ui", "--theme", "plaid"}).ok());
   REQUIRE(cmd({"zone", "list"})->method == "zone.list");
   REQUIRE(cmd({"zone", "create", "kitchen"})->params["name"] == "kitchen");
   REQUIRE(cmd({"zone", "remove", "kitchen"})->method == "zone.remove");
@@ -115,7 +118,16 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
                                                          {"members", {"spk2"}},
                                                          {"source", "loopback"},
                                                          {"playing", true}}}}})
-              .find("kitchen         loopback                  spk2") != std::string::npos);
+              .find("kitchen         loopback                  1\n    spk2\n") != std::string::npos);
+  {
+    const std::string sources = ctl::render(
+        "source.list", api::Json{{"current", "capture:HuygenSync"},
+                                 {"active", true},
+                                 {"kinds", {api::Json{{"kind", "tone"}}, api::Json{{"kind", "mix"}}}}});
+    REQUIRE(sources.find("current: capture:HuygenSync (playing)") != std::string::npos);
+    REQUIRE(sources.find("kinds: tone, mix") != std::string::npos);
+    REQUIRE(sources.find('{') == std::string::npos);  // no raw JSON
+  }
   REQUIRE(ctl::render("engine.status", api::Json{{"running", true}, {"lipsync_ms", 263.0}})
               .find("lip-sync:       video players are told 263 ms") != std::string::npos);
   REQUIRE_FALSE(cmd({"doctor", "now"}).ok());

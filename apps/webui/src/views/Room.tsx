@@ -1,13 +1,7 @@
 // Room correction: measure every speaker at the listening position, see each one before and after the
 // proposed equaliser, apply it, compare, undo.
-import { Badge } from '@astryxdesign/core/Badge';
-import { Banner } from '@astryxdesign/core/Banner';
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { ProgressBar } from '@astryxdesign/core/ProgressBar';
-import { Text } from '@astryxdesign/core/Text';
 import { useCallback, useEffect, useState } from 'react';
+import { Badge, Banner, Button, Card, Heading, ProgressBar, Text } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
 import { outputName } from '../api/store';
@@ -116,8 +110,8 @@ export function Room() {
               bottom={range.bottom}
               height={180}
               series={[
-                { hz: d.hz, db: d.before_db, color: '#f87171', label: 'before', dashed: true },
-                { hz: d.hz, db: d.after_db, color: '#34d399', label: 'after' },
+                { hz: d.hz, db: d.before_db, color: 'var(--g-text-3)', label: 'before', dashed: true },
+                { hz: d.hz, db: d.after_db, color: 'var(--g-ok)', label: 'after' },
               ]}
             />
           </Card>

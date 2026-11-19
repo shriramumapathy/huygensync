@@ -1,12 +1,7 @@
 // Frequency control: the equaliser of one output or of the whole group, drawn as it will sound (the
 // output's crossover and the group's equaliser included), with presets, A/B and a crossover per output.
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
-import { Switch } from '@astryxdesign/core/Switch';
-import { Text } from '@astryxdesign/core/Text';
 import { useEffect, useMemo, useState } from 'react';
+import { Button, Card, Heading, SegmentedControl, SegmentedControlItem, Switch, Text } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
 import { LayoutCard } from './Layout';
@@ -114,8 +109,8 @@ export function Equalizer() {
           bottom={-30}
           height={260}
           series={[
-            ...(isGroup ? [] : [{ hz: HZ, db: curve.total, color: '#22d3ee', label: 'as it plays', dashed: true }]),
-            { hz: HZ, db: curve.own, color: '#7c5cff', label: 'this equaliser', fill: true },
+            ...(isGroup ? [] : [{ hz: HZ, db: curve.total, color: 'var(--g-text-2)', label: 'as it plays', dashed: true }]),
+            { hz: HZ, db: curve.own, color: 'var(--g-accent)', label: 'this equaliser', fill: true },
           ]}
           marks={bands.map((b) => ({ hz: b.frequency_hz, db: eqDb(bypass ? [] : bands, b.frequency_hz) }))}
         />

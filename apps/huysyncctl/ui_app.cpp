@@ -96,9 +96,10 @@ bool switch_zone(UiLink& link, UiModel& model, const std::string& zone) {
 }
 
 // The loop itself. Returns why the daemon was lost, or nothing when the interface was closed.
-std::string interact(UiLink& link, const util::Clock& clock, UiModel& model) {
+std::string interact(UiLink& link, const util::Clock& clock, UiModel& model, const std::string& theme) {
   const auto now_ms = [&clock] { return static_cast<std::int64_t>(to_ms(clock.now().time_since_epoch())); };
-  const Palette palette(std::getenv("NO_COLOR") == nullptr);
+  const bool colour = std::getenv("NO_COLOR") == nullptr;
+  Palette palette(colour, theme);
   SignalWatch signals;
   UiHits hits;
   auto screen = ftxui::ScreenInteractive::Fullscreen();
@@ -117,6 +118,10 @@ std::string interact(UiLink& link, const util::Clock& clock, UiModel& model) {
     loop.RunOnce();
     bool changed = false;
     if (!send_due(link, model, now_ms(), changed)) return "the daemon stopped answering";
+    if (auto t = model.take_theme()) {
+      palette = Palette(colour, *t);
+      changed = true;
+    }
     if (auto zone = model.take_zone()) {
       if (!switch_zone(link, model, *zone)) return "the daemon stopped answering";
       changed = true;
@@ -137,7 +142,7 @@ std::string interact(UiLink& link, const util::Clock& clock, UiModel& model) {
 
 }  // namespace
 
-int run_ui(UiLink& link, const util::Clock& clock, const std::string& zone) {
+int run_ui(UiLink& link, const util::Clock& clock, const std::string& zone, const std::string& theme) {
   if (::isatty(STDIN_FILENO) == 0 || ::isatty(STDOUT_FILENO) == 0) {
     std::fprintf(stderr, "huysyncctl: this command needs a terminal\n");
     return 2;
@@ -153,7 +158,7 @@ int run_ui(UiLink& link, const util::Clock& clock, const std::string& zone) {
   }
   UiModel model;
   if (zone != "main") model.enter_zone(zone);
-  const std::string lost = interact(link, clock, model);  // the terminal is back to normal after this
+  const std::string lost = interact(link, clock, model, theme);  // the terminal is back to normal after this
   if (!lost.empty()) {
     std::fprintf(stderr, "huysyncctl: %s\n", lost.c_str());
     return 3;

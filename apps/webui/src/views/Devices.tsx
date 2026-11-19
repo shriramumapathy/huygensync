@@ -1,12 +1,7 @@
 // Every output the daemon can play on, and the Bluetooth devices it knows: add, remove, scan, pair,
 // connect. Refreshed when the daemon announces a device or a Bluetooth job ends, and every few seconds.
-import { Badge } from '@astryxdesign/core/Badge';
-import { Button } from '@astryxdesign/core/Button';
-import { Card } from '@astryxdesign/core/Card';
-import { Heading } from '@astryxdesign/core/Heading';
-import { Switch } from '@astryxdesign/core/Switch';
-import { Text } from '@astryxdesign/core/Text';
 import { useCallback, useEffect, useState } from 'react';
+import { Badge, Button, Card, Heading, Switch, Text } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
 

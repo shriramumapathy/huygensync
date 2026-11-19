@@ -6,6 +6,7 @@
 
 #include <ftxui/screen/screen.hpp>
 
+#include "cli.hpp"
 #include "ui_model.hpp"
 #include "ui_view.hpp"
 
@@ -188,5 +189,30 @@ TEST_CASE("ui_panels_05_every_screen_draws_in_80_columns_with_the_command_line_o
     REQUIRE(d.find(":zo") != std::string::npos);
     REQUIRE(d.find("Enter") != std::string::npos);
     m.on_input("\x1b");
+  }
+}
+
+TEST_CASE("ui_panels_06_themes_resolve_and_auto_follows_a_light_terminal", "[apps][ui]") {
+  REQUIRE(ctl::resolve_palette_theme("auto", nullptr) == "dusk");
+  REQUIRE(ctl::resolve_palette_theme("auto", "0;15") == "porcelain");
+  REQUIRE(ctl::resolve_palette_theme("auto", "15;default;7") == "porcelain");
+  REQUIRE(ctl::resolve_palette_theme("auto", "15;0") == "dusk");
+  REQUIRE(ctl::resolve_palette_theme("sand", "15;0") == "sand");
+  REQUIRE(ctl::resolve_palette_theme("nonsense", nullptr) == "dusk");
+  REQUIRE(ctl::palette_themes().size() == 7);
+  UiModel m;
+  m.on_input(":theme porcelain\r");
+  REQUIRE(m.take_theme() == std::optional<std::string>("porcelain"));
+  m.on_input(":theme plaid\r");
+  REQUIRE_FALSE(m.take_theme());
+  REQUIRE(ctl::valid_ui_theme("moss"));
+  REQUIRE_FALSE(ctl::valid_ui_theme("plaid"));
+  // The roles differ where they must: a value is not a label, the accent is not a state.
+  for (const auto& name : ctl::palette_themes()) {
+    const Palette p(true, name);
+    INFO(name);
+    REQUIRE(p.value != p.dim);
+    REQUIRE(p.accent != p.good);
+    REQUIRE(p.lag == p.accent);
   }
 }

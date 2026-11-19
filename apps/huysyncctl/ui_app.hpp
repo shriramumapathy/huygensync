@@ -27,6 +27,7 @@ class UiLink {
 
 // The exit code of 'huysyncctl ui': 0, 1 when the daemon refused, 2 without a terminal, 3 when the daemon
 // went away.
-int run_ui(UiLink& link, const util::Clock& clock, const std::string& zone = "main");
+int run_ui(UiLink& link, const util::Clock& clock, const std::string& zone = "main",
+           const std::string& theme = "auto");
 
 }  // namespace huysync::ctl

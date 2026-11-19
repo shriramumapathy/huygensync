@@ -1,10 +1,14 @@
 // A canvas sized to its element in device pixels, redrawn when its size or its inputs change.
 import { useEffect, useRef } from 'react';
 
+import { useAppearance } from '../ui/ThemeProvider';
+
 export type Draw = (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
 
 export function useCanvas(draw: Draw, height: number) {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  // Subscribed to the theme, so a new theme redraws with its colours (they are applied before this runs).
+  useAppearance();
   // No dependency list: it runs after every render, with that render's `draw`.
   useEffect(() => {
     const c = ref.current;
@@ -35,4 +39,10 @@ export function token(name: string, fallback: string): string {
   if (typeof document === 'undefined') return fallback;
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return v || fallback;
+}
+
+/** A colour for the canvas: `var(--g-x)` resolved through the theme, anything else as it is. */
+export function paint(color: string, fallback = '#888888'): string {
+  const m = /^var\((--[a-z0-9-]+)\)$/.exec(color.trim());
+  return m ? token(m[1]!, fallback) : color;
 }

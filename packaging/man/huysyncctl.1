@@ -99,8 +99,10 @@ itself at start and stop; these are for doing it while it runs.
 .B top [\-\-once]
 Live dashboard.
 .TP
-.B ui
-The full-screen interface: Dashboard (the group, each output's sync error, levels, spectrum), Mixer (volume,
+.BI "ui [\-\-theme " name ]
+The full-screen interface, in one of the web UI's themes: auto (the default: a light theme on a light
+terminal), dusk, porcelain, graphite, moss, ember or sand; also \fBHUYSYNC_THEME\fR, and \fB:theme\fR
+\fIname\fR while it runs. The full-screen interface: Dashboard (the group, each output's sync error, levels, spectrum), Mixer (volume,
 balance, matrix, polarity, mute and solo of each output, with meters), Tune (as \fBtune\fR below), EQ and
 Devices (outputs and Bluetooth devices: a adds the selected output to the group, r removes it, s scans,
 p c d t f pair, connect, disconnect, trust or forget, A switches auto-join), Room (c calibrates the group,

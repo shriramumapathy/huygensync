@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product): P0-P9, P11 and P12 done (tested against fakes); P10 blocked on the owner's approval to bind beyond localhost. All milestones wait for the owner's hardware test. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product): P0-P9, P11, P12 and P13 done (tested against fakes); P10 blocked on the owner's approval to bind beyond localhost. All milestones wait for the owner's hardware test. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-18 (P12), debug asan tsan release clang + packaging + parity + web UI check, PASS 383/383 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-20 (P13), debug asan tsan release clang + packaging + parity + web UI check, PASS 384/384 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,7 +21,7 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P11, P12.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P11, P12, P13.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
@@ -45,6 +45,8 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P
 - [x] P11 Zones (`feat/p11-zones`, started from P9); tested in simulation
 - [x] P12 Parity: every feature in every interface (`feat/p12-parity`, started from P11; owner's request
       2026-11-18)
+- [x] P13 Glaze: the redesign the owner chose on the design canvas (`feat/p13-glaze`, from P12; 2026-11-19)
+- [ ] P10 Phone remote: approved by the owner 2026-11-19; not started (the redesign came first)
 
 Earlier, kept for the open items:
 Redesign: daemon-owned outputs. Plan approved by the owner 2026-11-13. Work is on branch `impl/phase-work`.
@@ -592,7 +594,39 @@ line), web 68 plus 2 done otherwise (the EQ curve computed in the browser; the c
 For the owner to try: `huysyncctl ui`, F6 and F7, `:help`, `:zone list`; the web UI's Room tab (latency
 calibration with the real microphone) and Settings (configuration, engine status).
 
+### Part 2, P13: Glaze, the redesign (owner's direction, 2026-11-19)
+The owner rejected two design directions on the canvas (https://claude.ai/artifact/WyAWcRVJcFK7yTwFZNKcZq:
+a generic dark dashboard, then a hardware look) and chose the third: "smooth, glazed interior, heavy
+theming, function over style", asking for tasteful proportions and working dark and light modes.
+Built: `apps/webui/src/ui/` (themes.ts: six themes as data; ThemeProvider: CSS variables on <html>,
+Auto following the system, glass full/reduced/off, density, kept in this browser only; kit.tsx: Card,
+Button, Badge, StatusDot, SegmentedControl, Switch, TextInput, Slider (inline variant), ProgressBar,
+Banner, all native elements with ARIA state; Appearance), a new shell (glass sidebar with areas on keys
+1-8, zone, appearance and connection; glass toolbar with the sync badge and volume; notices as toasts),
+Overview as key figures + one sync chart for every output + source + outputs table, Mixer as a table with
+route and matrix opening under a row, Settings in balanced columns, charts drawn in theme colours and
+redrawn on a theme change. Astryx, its theme and StyleX are removed: the page depends on React only
+(bundle 1.2 MB to 309 kB: script 851 kB to 295 kB, stylesheet 349 kB to 14 kB). Terminal UI: Palette by role in the same six themes (24-bit), `ui --theme`,
+`HUYSYNC_THEME`, `:theme`; titles bold in the value colour, the accent only on the current tab, the
+selection and the value the keys change; panel lines styled label/value; `source.list` and `zone.list`
+renderers (no raw JSON; one output id per line).
+Tests: themes.test.ts (44: AA contrast of every text level on material and glass over each wallpaper's
+extremes, accent on material, text on accent), browser run (every theme applies with the right scheme and
+text colour, screenshots of four screens in Dusk and Porcelain; phone width: names the overflowing
+elements when it fails), apps tests (renderers, theme resolution incl. COLORFGBG, `ui --theme`,
+`:theme`). Seen by me: screenshots of every web screen in Porcelain and Dusk, and the terminal UI in Dusk
+and Porcelain captured from a pseudo-terminal against the simulated daemon.
+Not seen by a person yet; Room, Devices, Tune, Scenes kept their layouts with the new kit and themes.
+
 ## Decisions
+- P13: HuygenSync's own small component kit replaces Astryx: heavy theming (wallpaper, glass, material,
+  every state colour per theme) does not fit a design system with one neutral theme, and the kit is ten
+  components on native elements.
+- P13: the theme choice is kept in the browser (localStorage), per viewer, not in the daemon: two people
+  may like different themes; nothing breaks without it.
+- P13: the fonts in the design (Onest, JetBrains Mono) are not bundled: they are under the SIL Open Font
+  Licence, which CLAUDE.md's list does not name. The page names them first and falls back to the system's
+  fonts. See Needs a human.
 - P12: the terminal UI reaches CLI-only functions through a command line using the CLI's parser rather
   than a screen per function: one grammar, already tested, nothing to keep in step; screens were added
   where watching matters (calibration and room jobs, health, ownership, zones).
@@ -939,6 +973,10 @@ calibration with the real microphone) and Settings (configuration, engine status
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- Fonts for the web UI: allow SIL OFL-1.1 for font files (Onest, JetBrains Mono)? They would be shipped as
+  files next to style.css (the page's policy forbids fonts from elsewhere). Until then the system fonts
+  are used.
+- Look at the redesign (P13) in a real browser, in a dark and a light theme, and say what to change.
 - On real hardware after this change: `amixer -c0 sget Master` / `Speaker` / `Capture` while the daemon
   runs (switches on, capture near 60 %) and again after `shutdown` (as before); adding outputs to a speakers
   group starts a calibration by itself; `huysyncctl top` shows the sync line.
@@ -1011,8 +1049,8 @@ updated after them.)
 
 ## Dependencies
 - P7 web UI (apps/webui, npm, lockfile committed, installed with --ignore-scripts): react and react-dom
-  19 (MIT), @astryxdesign/core and theme-neutral 0.7.16 (MIT), @stylexjs/stylex (MIT), lucide-react (ISC),
-  intl-messageformat (BSD-3-Clause); dev only: vite (MIT), @vitejs/plugin-react (MIT), typescript
+  19 (MIT); since P13 nothing else ships in the bundle (Astryx, its theme, StyleX, lucide-react and
+  intl-messageformat removed); dev only: vite (MIT), @vitejs/plugin-react (MIT), typescript
   (Apache-2.0), vitest (MIT), eslint and typescript-eslint (MIT), eslint-plugin-react-hooks (MIT), globals
   (MIT), puppeteer-core (Apache-2.0, drives the installed Chrome, downloads nothing), @types/* (MIT).
   All 251 packages in the lockfile carry permissive licences (checked by script on install).

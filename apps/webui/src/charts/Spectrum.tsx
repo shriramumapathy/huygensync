@@ -6,10 +6,8 @@ export function Spectrum({ db, height = 120, ariaLabel }: { db: readonly number[
     const n = Math.max(db.length, 1);
     const gap = 2;
     const bw = (w - gap * (n - 1)) / n;
-    const grad = ctx.createLinearGradient(0, h, 0, 0);
-    grad.addColorStop(0, token('--hs-accent', '#7c5cff'));
-    grad.addColorStop(1, token('--hs-accent-2', '#22d3ee'));
-    ctx.fillStyle = grad;
+    ctx.fillStyle = token('--g-accent', '#7fa6ff');
+    ctx.globalAlpha = 0.85;
     db.forEach((v, i) => {
       const t = Math.min(Math.max((v + 80) / 80, 0), 1);
       const bh = Math.max(2, t * h);

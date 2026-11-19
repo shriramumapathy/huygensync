@@ -53,6 +53,14 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   matrix and crossover for you. `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
   `huysyncctl group eq|layout`, `huysyncctl presets`, and an EQ screen (F4) in `huysyncctl ui` with the
   curve drawn. Tested against simulated outputs only.
+- Glaze, a new look for the web UI and the terminal UI: glass sidebar and toolbar over a themed
+  wallpaper, near-solid panels for everything you read, six themes (Dusk, Porcelain, Graphite, Moss,
+  Ember, Sand; Auto follows the system's light or dark), glass full/reduced/off, compact tables, keys 1-8
+  for the areas. Overview and Mixer are tables now: every output's state, lag, error, drift, level, volume
+  and toggles on one row; one chart shows every output's sync error. Astryx is removed (the page depends on
+  React only; the bundle went from 1.2 MB to 309 kB). The terminal UI gets the same themes and colour
+  roles (`ui --theme NAME`, `HUYSYNC_THEME`, `:theme NAME`), the source list no longer prints raw JSON, and
+  zone outputs are listed one per line instead of cut off.
 - Every feature in every interface: the terminal UI gets Room (calibration, verify, stop; room measure,
   apply, undo) and System (health, ownership, latency mode, resampler, stop source, zones) screens and a
   `:` command line that runs any huysyncctl command; the web UI gets latency calibration (start, stop,
