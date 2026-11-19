@@ -660,6 +660,30 @@ A source of kind `mix` (`sources::MixSource`) plays up to eight sources at once,
 threshold, the others go down by a set depth with an attack and a release. Every source of a mix must run
 at 48 kHz; a live one that delivers less than asked adds silence for the rest of that block.
 
+### The phone remote (P10)
+
+Off unless the daemon is started with `--remote` (or `[api] remote = true`). Then the web server opens a
+second listener, on port 7480 by default and on every address unless `--remote-bind` names one. It is a
+separate listener so its rules cannot weaken the computer's own:
+
+- **Who may connect:** private and link-local addresses only (10/8, 172.16/12, 192.168/16, 169.254/16;
+  loopback for tests). Anyone else is closed on accept.
+- **Host and Origin:** the Host must name one of this machine's private addresses (container and
+  virtual-machine bridges are skipped), and the Origin must be that same host. The policy's
+  `connect-src` names that host.
+- **Tokens:** the session token does not work there. A phone pairs with an 8-character one-time code
+  shown on the computer (`remote.pair`, from the web UI's Settings or `huysyncctl remote pair`). The code
+  lasts five minutes, works once, and is cancelled after five wrong tries. The phone gets a 256-bit
+  device token, which it keeps in its browser.
+- **Storage:** only the SHA-256 digests of device tokens are stored (`remotes.toml`), and
+  `remote.revoke` ends a device's access.
+- **Restricted clients:** the transport marks these clients `restricted()`. The server refuses them
+  `engine.shutdown`, `config.set`, `ownership.takeover` and `.release`, `remote.pair` and `.revoke`, and
+  `zone.remove` (`api::restricted_method`). `remote.status` tells a page which kind of client it is, so
+  a phone is not shown those controls.
+- **No encryption:** the traffic is not encrypted (a browser would refuse a self-signed certificate,
+  and a phone cannot be given one), so it is for a trusted home network. The documentation says so.
+
 ### Every feature in every interface
 
 Each user-facing API method is reachable from the CLI, from the terminal UI and from the web UI (and so the

@@ -53,6 +53,8 @@ their own. He called it "an odd kind of sympathy". This project does the same fo
   mpv and VLC add-ons do it where the system does not pass the figure on.
 - **Several sources at once.** Mix system audio, a microphone and a file with their own volumes; music
   drops while someone speaks into the microphone.
+- **Phone remote.** Off by default; `huysyncd --remote`, then pair a phone with the QR code in Settings:
+  the same interface in the phone's browser, on your own network, with no app and no account.
 - **Zones.** Several groups at once, each with its own speakers and its own music: the kitchen plays the
   radio while the living room plays a film.
 - **Room correction.** One command measures every speaker at the listening position and proposes an

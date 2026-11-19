@@ -121,6 +121,45 @@ export class HuysyncClient {
 }
 
 /** The session token arrives in the address (#token=...) and is kept for this tab only. */
+/** The page is on this computer (its own address), not a phone on the network: the controls only this
+ *  computer may use (stopping the daemon, taking the outputs, the configuration, pairing) are shown. */
+export function onThisComputer(): boolean {
+  if (typeof location === 'undefined') return true;
+  return location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.protocol === 'https:';
+}
+
+/** The pairing code in an address a phone opened (#pair=CODE), if any. */
+export function pairCode(hash: string): string | null {
+  const m = /pair=([2-9A-HJ-NP-Za-hj-np-z-]{8,12})/.exec(hash);
+  return m?.[1] ?? null;
+}
+
+/** A name the phone gives itself when it pairs: its platform, in a few words. */
+export function deviceName(userAgent: string): string {
+  if (/iPhone/.test(userAgent)) return 'iPhone';
+  if (/iPad/.test(userAgent)) return 'iPad';
+  const android = /Android[^;)]*;\s*([^;)]+?)(?:\s+Build|\))/.exec(userAgent);
+  if (android?.[1]) return android[1].trim().slice(0, 40);
+  if (/Android/.test(userAgent)) return 'Android phone';
+  return 'browser';
+}
+
+/** Pairs this device with the code shown on the computer: the device token, or an error message. */
+export async function pairDevice(
+  code: string,
+  name: string,
+  post: (body: string) => Promise<{ status: number; json: () => Promise<unknown> }>,
+): Promise<{ token: string } | { error: string }> {
+  try {
+    const r = await post(JSON.stringify({ code, name }));
+    const body = (await r.json()) as { token?: string; error?: string };
+    if (r.status === 200 && typeof body.token === 'string' && /^[0-9a-f]{64}$/.test(body.token)) return { token: body.token };
+    return { error: body.error ?? `pairing failed (${r.status})` };
+  } catch {
+    return { error: 'the computer did not answer' };
+  }
+}
+
 export function readToken(hash: string, storage: Pick<Storage, 'getItem' | 'setItem'> | null): {
   token: string;
   fromHash: boolean;

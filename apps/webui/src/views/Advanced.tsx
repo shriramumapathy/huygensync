@@ -26,7 +26,7 @@ export function parseValue(text: string, was: unknown): unknown {
 }
 
 function ConfigCard() {
-  const { call, act } = useHuysync();
+  const { call, act, computer } = useHuysync();
   const [config, setConfig] = useState<Config | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const load = useCallback(async () => {
@@ -45,6 +45,7 @@ function ConfigCard() {
         <Heading level={3}>Configuration</Heading>
         <div className="hs-row">
           <Button label="Reload" size="sm" variant="ghost" clickAction={load} />
+          {computer && (
           <Button
             label={changed.length ? `Save ${changed.length} change${changed.length > 1 ? 's' : ''}` : 'Save'}
             size="sm"
@@ -61,6 +62,7 @@ function ConfigCard() {
               if ((await act('config.set', { values }, 'configuration saved')) !== null) await load();
             }}
           />
+          )}
         </div>
       </div>
       <Text color="secondary" size="sm">
@@ -96,7 +98,7 @@ function ConfigCard() {
 }
 
 function EngineCard() {
-  const { call, act, events } = useHuysync();
+  const { call, act, events, computer } = useHuysync();
   const [status, setStatus] = useState<Record<string, unknown> | null>(null);
   const [members, setMembers] = useState<number | null>(null);
   const [own, setOwn] = useState<Record<string, unknown> | null>(null);
@@ -145,7 +147,7 @@ function EngineCard() {
           </ul>
         </div>
       )}
-      <div className="hs-row" style={{ marginTop: 14 }}>
+      <div className="hs-row" style={{ marginTop: 14, display: computer ? undefined : 'none' }}>
         {!confirm ? (
           <Button label="Stop the daemon…" variant="ghost" onClick={() => setConfirm(true)} />
         ) : (

@@ -10,6 +10,7 @@
 
 #include "huysync/api/command_executor.hpp"
 #include "huysync/api/job_manager.hpp"
+#include "huysync/api/remote_access.hpp"
 #include "huysync/api/services.hpp"
 #include "huysync/api/transport.hpp"
 #include "huysync/engine/engine.hpp"
@@ -23,7 +24,14 @@ struct ApiServerConfig {
   Duration default_unknown_latency = std::chrono::milliseconds(0);
   // Makes the engine of a new zone, started. Absent: only the "main" zone exists.
   std::function<Result<std::shared_ptr<engine::Engine>>()> make_engine;
+  // The phone remote (P10): pairing and device tokens, and where phones reach this computer (whether it
+  // listens on the network, its port, the addresses). Absent: remote.* say it is not available.
+  RemoteAccess* remote = nullptr;
+  std::function<Json()> remote_endpoint;
 };
+
+// Methods a client from another device (Transport::restricted) may not call.
+bool restricted_method(std::string_view method) noexcept;
 
 // The zone a request without one goes to, and the one the engine passed to the server plays.
 inline constexpr const char* kMainZone = "main";

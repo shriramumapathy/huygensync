@@ -96,6 +96,11 @@ class FakeOutput final : public device::OutputDevice {
   // straight line between them, which would dull the top octave. sounding() stays linear because the skew
   // tests decode positions from a ramp, which a sinc would ring on.
   [[nodiscard]] std::optional<std::array<float, 2>> heard(TimePoint t) const;
+  // True time up to which sounding() and heard() are final; TimePoint::max() while the device is closed or
+  // disconnected (it plays nothing more until reopened, later). The log only grows when the output thread
+  // calls the device, so a reader on another thread (the daemon's fake room) that reads past this would
+  // record a late output thread as silence.
+  [[nodiscard]] TimePoint settled_until() const;
   // Raw played samples (left channel) starting at true time `from`, one per device frame; for analysis.
   [[nodiscard]] std::vector<float> played_since(TimePoint from, std::size_t max_frames) const;
 
@@ -142,6 +147,7 @@ class FakeOutput final : public device::OutputDevice {
   double pending_jitter_s_ = -1.0;
   std::int64_t lifetime_base_ = 0;  // lifetime index of frame 0 of this open
   std::int64_t lifetime_consumed_ = 0;
+  TimePoint advanced_at_{};     // the last advance(), under log_mutex_ with shared_log
   std::vector<float> history_;  // lifetime frames, ring of kHistory frames, stereo
   std::vector<Segment> segments_;
   static constexpr std::int64_t kHistory = std::int64_t{1} << 20;

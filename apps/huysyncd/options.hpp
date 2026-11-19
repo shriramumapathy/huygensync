@@ -21,8 +21,11 @@ struct Options {
   bool release_only = false;               // --release: undo a takeover left by a killed daemon, then exit
   std::string capture_device = "default";  // ALSA PCM for line-in and the calibration microphone
   bool realtime = true;
-  bool http = false;   // web UI (phase 11); overrides the config file when given
-  int http_port = -1;  // -1: from config
+  bool http = false;                    // web UI (phase 11); overrides the config file when given
+  int http_port = -1;                   // -1: from config
+  bool remote = false;                  // the phone remote (P10); overrides the config file when given
+  int remote_port = -1;                 // -1: from config
+  std::string remote_bind = "0.0.0.0";  // tests keep it on 127.0.0.1
   std::filesystem::path webui_dir;
   std::string log_level = "info";
   bool help = false;

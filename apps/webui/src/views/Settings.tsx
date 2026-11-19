@@ -5,6 +5,8 @@ import { Badge, Button, Card, Heading, SegmentedControl, SegmentedControlItem, S
 
 import { useHuysync } from '../api/HuysyncContext';
 import { AdvancedCards } from './Advanced';
+import { Appearance } from '../ui/Appearance';
+import { RemoteCard } from './Remote';
 import { ZonesCard } from './Zones';
 
 interface Finding {
@@ -48,7 +50,7 @@ function Doctor() {
 }
 
 export function Settings() {
-  const { state, act, call } = useHuysync();
+  const { state, act, call, computer } = useHuysync();
   const [profiles, setProfiles] = useState<string[]>([]);
   const [name, setName] = useState('');
   const refresh = useCallback(async () => {
@@ -63,8 +65,12 @@ export function Settings() {
   const own = state.ownership as { available?: boolean; state?: string; problems?: string[] };
   return (
     <div className="hs-masonry">
+      <div className="g-narrow-only g-card" style={{ padding: 0, border: 0, background: 'transparent' }}>
+        <Appearance />
+      </div>
       <Doctor />
       <ZonesCard />
+      <RemoteCard />
       <Card padding={5}>
         <Heading level={3}>Group</Heading>
         <div style={{ margin: '12px 0' }}>
@@ -129,7 +135,7 @@ export function Settings() {
                 {p}
               </Text>
             ))}
-            <div className="hs-row" style={{ marginTop: 10 }}>
+            <div className="hs-row" style={{ marginTop: 10, display: computer ? undefined : 'none' }}>
               <Button label="Take over" size="sm" variant="secondary" clickAction={async () => void (await act('ownership.takeover', {}))} />
               <Button label="Give back" size="sm" variant="ghost" clickAction={async () => void (await act('ownership.release', {}))} />
             </div>

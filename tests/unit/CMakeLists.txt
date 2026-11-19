@@ -1,5 +1,5 @@
 huysync_test(unit_util LABEL unit
-  SOURCES util/version_test.cpp util/result_test.cpp util/clock_test.cpp util/lockfree_test.cpp
+  SOURCES util/version_test.cpp util/result_test.cpp util/clock_test.cpp util/lockfree_test.cpp util/sha256_test.cpp
   LINKS huysync_util)
 huysync_test(unit_timeline LABEL unit
   SOURCES timeline/audio_format_test.cpp timeline/ring_test.cpp
@@ -34,7 +34,7 @@ if(CMAKE_CXX_FLAGS MATCHES "sanitize")
 endif()
 endif()
 huysync_test(unit_api LABEL unit
-  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp api/group_sync_test.cpp api/schema_test.cpp api/mixer_test.cpp api/spectrum_test.cpp api/frequency_test.cpp api/health_test.cpp api/health_api_test.cpp api/doctor_test.cpp api/lipsync_test.cpp
+  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp api/group_sync_test.cpp api/schema_test.cpp api/mixer_test.cpp api/spectrum_test.cpp api/frequency_test.cpp api/health_test.cpp api/health_api_test.cpp api/doctor_test.cpp api/lipsync_test.cpp api/remote_access_test.cpp
   LINKS huysync_api huysync_config huysync_backend_fake huysync_ownership)
 target_compile_definitions(unit_api PRIVATE HUYSYNC_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 huysync_test(unit_config LABEL unit

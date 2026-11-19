@@ -45,6 +45,10 @@
       "type": "zone_changed"
     },
     {
+      "summary": "A paired device was revoked ({revoked: id}).",
+      "type": "remote_changed"
+    },
+    {
       "summary": "The sleep timer ran out: the volume faded and the source stopped ({ended: true}).",
       "type": "sleep"
     }
@@ -1059,6 +1063,31 @@
       "name": "ownership.takeover",
       "params": [],
       "summary": "Takes the outputs from the desktop. Returns a job."
+    },
+    {
+      "feature": "remote",
+      "name": "remote.pair",
+      "params": [],
+      "summary": "A one-time code (5 minutes) a phone enters, or opens as a link, to pair. Only from this computer."
+    },
+    {
+      "feature": "remote",
+      "name": "remote.revoke",
+      "params": [
+        {
+          "max_bytes": 16,
+          "name": "id",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "A paired device may no longer connect."
+    },
+    {
+      "feature": "remote",
+      "name": "remote.status",
+      "params": [],
+      "summary": "The phone remote: whether this computer listens on the network, where, and the paired devices."
     },
     {
       "feature": "room",

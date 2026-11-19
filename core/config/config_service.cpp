@@ -12,7 +12,12 @@ Json config_to_json(const Config& c) {
   engine["latency_ms"] = c.latency_ms ? Json(*c.latency_ms) : Json(nullptr);
   return Json{
       {"engine", engine},
-      {"api", {{"socket", c.socket_path}, {"http", c.http_enabled}, {"http_port", c.http_port}}},
+      {"api",
+       {{"socket", c.socket_path},
+        {"http", c.http_enabled},
+        {"http_port", c.http_port},
+        {"remote", c.remote_enabled},
+        {"remote_port", c.remote_port}}},
       {"controller", {{"kp", c.controller_kp}, {"ki", c.controller_ki}}},
       {"group", {{"kind", c.group_kind}, {"auto_calibrate", c.auto_calibrate}, {"auto_join", c.auto_join}}}};
 }
@@ -34,6 +39,8 @@ Result<Config> config_from_json(const Json& j) {
   const auto sock = a.string("socket", 100);
   const auto http = a.boolean("http");
   const auto port = a.integer("http_port", 0, 65535);
+  const auto remote = a.boolean("remote");
+  const auto rport = a.integer("remote_port", 1, 65535);
   if (auto s = a.finish(); !s) return s.error();
   api::ParamReader k(*controller);
   const auto kp = k.number("kp", 0.0, 10.0);
@@ -53,6 +60,8 @@ Result<Config> config_from_json(const Json& j) {
   c.socket_path = *sock;
   c.http_enabled = *http;
   c.http_port = static_cast<std::uint16_t>(*port);
+  c.remote_enabled = *remote;
+  c.remote_port = static_cast<std::uint16_t>(*rport);
   c.controller_kp = *kp;
   c.controller_ki = *ki;
   if (auto s = validate(c); !s) return s.error();

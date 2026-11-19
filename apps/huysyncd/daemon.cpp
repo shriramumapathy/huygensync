@@ -1,5 +1,7 @@
 #include "daemon.hpp"
 
+#include <random>
+
 #include <poll.h>
 #include <signal.h>
 #include <sys/eventfd.h>
@@ -14,6 +16,7 @@
 #include "huysync/config/lipsync_file.hpp"
 #include "huysync/config/paths.hpp"
 #include "huysync/config/profile_store.hpp"
+#include "huysync/config/remote_store.hpp"
 #include "huysync/config/zone_store.hpp"
 #include "huysync/util/system_clock.hpp"
 #include "huysync/util/version.hpp"
@@ -62,6 +65,8 @@ struct Daemon::Parts {
   std::unique_ptr<config::TomlProfileStore> profiles;
   std::unique_ptr<config::TomlProfileStore> scenes;
   std::unique_ptr<config::TomlZoneStore> zones;
+  std::unique_ptr<config::TomlRemoteStore> remotes;
+  std::unique_ptr<api::RemoteAccess> remote;         // the phone remote, when it is on
   std::unique_ptr<config::TomlMemberStore> members;  // outlives the server, which saves into it on stop
   std::unique_ptr<config::DeviceDatabase> devices_db;
   // The lip-sync figure for the player add-ons; removed when the daemon stops (the file object's
@@ -174,6 +179,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   p.scenes = std::make_unique<config::TomlProfileStore>(*p.state_store, "scenes");
   p.members = std::make_unique<config::TomlMemberStore>(*p.state_store);
   p.zones = std::make_unique<config::TomlZoneStore>(*p.state_store);
+  p.remotes = std::make_unique<config::TomlRemoteStore>(*p.state_store);
   p.devices_db = std::make_unique<config::DeviceDatabase>(*p.state_store, p.wall);
   if (auto s = p.devices_db->load(); !s) {
     log.log(Level::kWarn, "device database is corrupt; moved aside and starting empty",
@@ -254,6 +260,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   if (p.fake_provider != nullptr) {
     mic = [&p]() -> Result<std::unique_ptr<device::CaptureDevice>> {
       backends::fake::FakeMicConfig mc;
+      mc.wait_for_outputs = true;  // the outputs play on their own threads, which may run late under load
       for (const auto& o2 : p.engine->outputs()) {
         if (const auto* f = p.fake_provider->last_created(o2.id)) {
           backends::fake::RoomSource src;
@@ -302,6 +309,28 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     [[maybe_unused]] const auto n = ::write(fd, &one, sizeof(one));
   };
   api::ApiServerConfig server_config;
+#if defined(HUYSYNC_HAVE_WEBUI)
+  // The phone remote: pairing and device tokens. Its network listener is set up with the web server.
+  const bool remote_on = o.remote || cfg.remote_enabled;
+  if (remote_on) {
+    p.remote = std::make_unique<api::RemoteAccess>(p.clock, p.wall, p.remotes.get(), [](std::size_t bytes) {
+      std::random_device rd;  // a credential: not a seeded generator
+      std::string out;
+      for (std::size_t i = 0; i < bytes; ++i) out += static_cast<char>(rd() & 0xFFU);
+      return out;
+    });
+    server_config.remote = p.remote.get();
+  }
+  server_config.remote_endpoint = [&p, remote_on]() {
+    api::Json urls = api::Json::array();
+    if (p.http && p.http->remote_port() != 0) {
+      for (const auto& h : p.http->remote_hosts()) urls.push_back("http://" + h + "/");
+    }
+    return api::Json{{"enabled", remote_on && p.http && p.http->remote_port() != 0},
+                     {"port", p.http ? p.http->remote_port() : 0},
+                     {"urls", urls}};
+  };
+#endif
   // Each zone besides main gets an engine of its own, set up as the first one.
   server_config.make_engine = [&p]() -> Result<std::shared_ptr<engine::Engine>> {
     auto e = std::make_shared<engine::Engine>(p.engine->config(), p.clock);
@@ -320,6 +349,13 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     webui::HttpConfig hc;
     hc.port = static_cast<std::uint16_t>(o.http_port >= 0 ? o.http_port : cfg.http_port);
     hc.static_dir = !o.webui_dir.empty() ? o.webui_dir : default_webui_dir();
+    if (p.remote) {
+      hc.remote_port = static_cast<std::uint16_t>(o.remote_port > 0 ? o.remote_port : cfg.remote_port);
+      hc.remote_bind = o.remote_bind;
+      api::RemoteAccess* r = p.remote.get();
+      hc.pair = [r](std::string_view code, std::string_view name) { return r->pair(code, name); };
+      hc.authorise_device = [r](std::string_view token) { return r->authorise(token).has_value(); };
+    }
     p.http = std::make_unique<webui::HttpTransport>(hc);
     p.server->add_transport(*p.http);
   }
@@ -408,6 +444,12 @@ int Daemon::run() {
   if (p.http)
     started.emplace_back("http",
                          "http://127.0.0.1:" + std::to_string(p.http->port()) + "/#token=" + p.http->token());
+  if (p.http && p.http->remote_port() != 0) {
+    std::string where;
+    for (const auto& h : p.http->remote_hosts()) where += (where.empty() ? "http://" : " http://") + h + "/";
+    started.emplace_back("remote", (where.empty() ? std::string("no private network address yet") : where) +
+                                       " (pair a phone: huysyncctl remote pair)");
+  }
 #endif
   log.log(Level::kInfo, "huysyncd started", started);
 

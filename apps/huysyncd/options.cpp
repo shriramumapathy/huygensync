@@ -22,6 +22,10 @@ std::string usage() {
          "  --no-bluetooth                      do not connect to BlueZ\n"
          "  --no-realtime                       do not request real-time priority\n"
          "  --http [PORT]                       serve the web UI on 127.0.0.1 (0 or no PORT: pick one)\n"
+         "  --remote [PORT]                     also serve it to paired phones on the local network\n"
+         "                                      (default port 7480; implies --http)\n"
+         "  --remote-bind ADDRESS               where the phone remote listens (default 0.0.0.0; tests\n"
+         "                                      use 127.0.0.1)\n"
          "  --webui-dir DIR                     web UI files (default: installed location)\n"
          "  --log-level debug|info|warn|error   (default info)\n"
          "  --version, --help\n";
@@ -97,6 +101,23 @@ Result<Options> parse_options(std::span<const std::string_view> args) {
         }
         o.http_port = port;
       }
+    } else if (a == "--remote") {
+      o.remote = true;
+      o.http = true;
+      if (o.http_port < 0) o.http_port = 0;
+      if (i + 1 < args.size() && !args[i + 1].starts_with("--")) {
+        const auto v = args[++i];
+        int port = 0;
+        const auto [p, ec] = std::from_chars(v.data(), v.data() + v.size(), port);
+        if (ec != std::errc{} || p != v.data() + v.size() || port < 1 || port > 65535) {
+          return Error{ErrorCode::kOutOfRange, "--remote port must be 1..65535"};
+        }
+        o.remote_port = port;
+      }
+    } else if (a == "--remote-bind") {
+      auto v = value(i, a);
+      if (!v) return v.error();
+      o.remote_bind = std::string(*v);
     } else if (a == "--log-level") {
       auto v = value(i, a);
       if (!v) return v.error();

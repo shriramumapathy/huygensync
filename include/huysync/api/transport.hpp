@@ -31,6 +31,10 @@ class Transport {
   virtual void stop() = 0;
   virtual bool send(ClientId client, std::string message) = 0;
   virtual void close(ClientId client) = 0;
+  // A client from another device on the network (the phone remote): it may not do what only the person
+  // at this computer should (stop the daemon, take or give back the outputs, change the configuration,
+  // pair or revoke devices). Thread-safety: called from the server's threads.
+  [[nodiscard]] virtual bool restricted(ClientId /*client*/) const { return false; }
 };
 
 }  // namespace huysync::api

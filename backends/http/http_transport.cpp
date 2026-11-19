@@ -1,5 +1,6 @@
 #include "http_transport.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <fstream>
@@ -7,6 +8,7 @@
 #include <vector>
 
 #include <arpa/inet.h>
+#include <ifaddrs.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/eventfd.h>
@@ -84,7 +86,57 @@ const std::map<std::string_view, StaticFile>& static_files() {
   return files;
 }
 
+// One listening TCP socket on `bind`:`port`.
+Result<backends::posix::UniqueFd> listen_on(const std::string& bind, std::uint16_t port,
+                                            std::uint16_t& bound) {
+  backends::posix::UniqueFd fd(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
+  if (!fd.valid()) return Error{ErrorCode::kIo, "socket failed"};
+  const int one = 1;
+  ::setsockopt(fd.get(), SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  if (::inet_pton(AF_INET, bind.c_str(), &addr.sin_addr) != 1)
+    return Error{ErrorCode::kInvalidArgument, "bad address " + bind};
+  if (::bind(fd.get(), reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0 ||
+      ::listen(fd.get(), 16) != 0) {
+    return Error{ErrorCode::kIo,
+                 "cannot listen on " + bind + ":" + std::to_string(port) + ": " + std::strerror(errno)};
+  }
+  socklen_t len = sizeof(addr);
+  ::getsockname(fd.get(), reinterpret_cast<sockaddr*>(&addr), &len);
+  bound = ntohs(addr.sin_port);
+  return fd;
+}
+
 }  // namespace
+
+bool lan_peer(std::uint32_t a) noexcept {
+  return (a >> 24) == 10 || (a >> 20) == ((172U << 4) | 1U) || (a >> 16) == ((192U << 8) | 168U) ||
+         (a >> 16) == ((169U << 8) | 254U) || (a >> 24) == 127;
+}
+
+std::vector<std::string> private_addresses() {
+  std::vector<std::string> out;
+  ifaddrs* list = nullptr;
+  if (::getifaddrs(&list) != 0) return out;
+  for (const ifaddrs* i = list; i != nullptr; i = i->ifa_next) {
+    if (i->ifa_addr == nullptr || i->ifa_addr->sa_family != AF_INET) continue;
+    const auto* in = reinterpret_cast<const sockaddr_in*>(i->ifa_addr);
+    const std::uint32_t a = ntohl(in->sin_addr.s_addr);
+    if (!lan_peer(a) || (a >> 24) == 127) continue;  // loopback is not reachable from a phone
+    // Bridges for containers and virtual machines are not where a phone is.
+    const std::string_view name(i->ifa_name != nullptr ? i->ifa_name : "");
+    if (name.starts_with("docker") || name.starts_with("br-") || name.starts_with("virbr") ||
+        name.starts_with("veth") || name.starts_with("vmnet") || name.starts_with("vboxnet") ||
+        name.starts_with("lxc") || name.starts_with("podman") || name.starts_with("cni"))
+      continue;
+    char buf[INET_ADDRSTRLEN] = {};
+    if (::inet_ntop(AF_INET, &in->sin_addr, buf, sizeof(buf)) != nullptr) out.emplace_back(buf);
+  }
+  ::freeifaddrs(list);
+  return out;
+}
 
 HttpTransport::HttpTransport(HttpConfig config) : config_(std::move(config)) {
   if (config_.token.empty()) config_.token = random_token();
@@ -113,6 +165,21 @@ Status HttpTransport::start(api::TransportSink& sink) {
   socklen_t len = sizeof(addr);
   ::getsockname(listen_.get(), reinterpret_cast<sockaddr*>(&addr), &len);
   port_ = ntohs(addr.sin_port);
+  if (config_.remote_port) {
+    if (!config_.pair || !config_.authorise_device)
+      return Error{ErrorCode::kInvalidArgument, "the phone remote needs pairing"};
+    auto fd = listen_on(config_.remote_bind, *config_.remote_port, remote_port_);
+    if (!fd) return fd.error();
+    remote_listen_ = std::move(*fd);
+    // Listening on one address: that is the only one a phone can use. On all of them: this machine's
+    // private addresses.
+    if (config_.remote_bind != "0.0.0.0") {
+      remote_hosts_.push_back(config_.remote_bind + ":" + std::to_string(remote_port_));
+    } else {
+      for (const auto& a : private_addresses())
+        remote_hosts_.push_back(a + ":" + std::to_string(remote_port_));
+    }
+  }
   wake_.reset(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
   thread_ = std::jthread([this](const std::stop_token& st) { loop(st); });
   return ok_status();
@@ -135,6 +202,7 @@ void HttpTransport::stop() {
     for (auto c : clients) sink_->on_close(c);
   }
   listen_.reset();
+  remote_listen_.reset();
 }
 
 void HttpTransport::wake() const noexcept {
@@ -143,10 +211,18 @@ void HttpTransport::wake() const noexcept {
     const auto n = ::write(wake_.get(), &one, sizeof(one));
 }
 
-std::string HttpTransport::security_headers() const {
+std::vector<std::string> HttpTransport::remote_hosts() const { return remote_hosts_; }
+
+bool HttpTransport::restricted(api::ClientId client) const {
+  const std::lock_guard lock(remote_mutex_);
+  return remote_clients_.contains(client);
+}
+
+std::string HttpTransport::security_headers(const Conn& c) const {
   const std::string p = std::to_string(port_);
-  return "Content-Security-Policy: default-src 'self'; connect-src 'self' ws://127.0.0.1:" + p +
-         " ws://localhost:" + p +
+  const std::string connect = c.remote && c.request ? "ws://" + c.request->header("host")
+                                                    : "ws://127.0.0.1:" + p + " ws://localhost:" + p;
+  return "Content-Security-Policy: default-src 'self'; connect-src 'self' " + connect +
          "; frame-ancestors 'none'\r\n"
          "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\n";
 }
@@ -154,7 +230,7 @@ std::string HttpTransport::security_headers() const {
 void HttpTransport::respond(Conn& c, int status, std::string_view type, std::string_view body, bool close) {
   c.out += "HTTP/1.1 " + std::to_string(status) + " " + reason(status) +
            "\r\nContent-Type: " + std::string(type) + "\r\nContent-Length: " + std::to_string(body.size()) +
-           "\r\n" + security_headers() + (close ? "Connection: close\r\n" : "") + "\r\n";
+           "\r\n" + security_headers(c) + (close ? "Connection: close\r\n" : "") + "\r\n";
   c.out.append(body);
   if (close) c.state = State::kClosing;
 }
@@ -182,9 +258,110 @@ void HttpTransport::upgrade(Conn& c) {
   c.state = State::kWebSocket;
   c.client = next_client_++;
   by_client_[c.client] = c.fd.get();
+  if (c.remote) {
+    const std::lock_guard lock(remote_mutex_);
+    remote_clients_.insert(c.client);
+  }
+}
+
+void HttpTransport::pair(Conn& c) {
+  if (c.request->method != "POST") {
+    respond(c, 405, "text/plain", "POST only\n");
+    return;
+  }
+  const auto j = api::Json::parse(c.in.substr(0, c.body_needed), nullptr, false);
+  if (!j.is_object() || !j.contains("code") || !j["code"].is_string() ||
+      j["code"].get_ref<const std::string&>().size() > 32) {
+    respond(c, 400, "application/json", R"({"error":"a code is needed"})");
+    return;
+  }
+  const std::string name =
+      j.contains("name") && j["name"].is_string() ? j["name"].get<std::string>() : "phone";
+  auto token = config_.pair(j["code"].get<std::string>(), name.substr(0, 64));
+  if (!token) {
+    respond(c, 403, "application/json", api::dump(api::Json{{"error", token.error().message}}));
+    return;
+  }
+  respond(c, 200, "application/json", api::dump(api::Json{{"token", *token}}));
+}
+
+// The phone remote's requests: the same paths, but a Host and an Origin of this machine's network
+// address, and device tokens instead of the session token.
+void HttpTransport::handle_remote(Conn& c) {
+  const HttpRequest& r = *c.request;
+  const std::string host = r.header("host");
+  if (std::find(remote_hosts_.begin(), remote_hosts_.end(), host) == remote_hosts_.end()) {
+    respond(c, 403, "text/plain", "unexpected Host\n");
+    return;
+  }
+  if (r.path == "/api/pair") {
+    pair(c);
+    return;
+  }
+  if (r.path == "/api/ws" || r.path == "/api/rpc") {
+    const std::string origin = r.header("origin");
+    if ((r.path == "/api/ws" || !origin.empty()) && origin != "http://" + host) {
+      respond(c, 403, "text/plain", "cross-origin requests are not allowed\n");
+      return;
+    }
+    const std::string auth = r.header("authorization");
+    const auto q = query_param(r.query, "token");
+    const std::string token = auth.starts_with("Bearer ") ? auth.substr(7)
+                              : q                         ? std::string(*q)
+                                                          : std::string();
+    if (token.empty() || !config_.authorise_device(token)) {
+      respond(c, 401, "text/plain", "this device is not paired\n");
+      return;
+    }
+    if (r.path == "/api/ws") {
+      if (r.method != "GET") {
+        respond(c, 405, "text/plain", "GET only\n");
+        return;
+      }
+      upgrade(c);
+      return;
+    }
+    if (r.method != "POST") {
+      respond(c, 405, "text/plain", "POST only\n");
+      return;
+    }
+    c.state = State::kRpc;
+    c.client = next_client_++;
+    by_client_[c.client] = c.fd.get();
+    {
+      const std::lock_guard lock(remote_mutex_);
+      remote_clients_.insert(c.client);
+    }
+    return;
+  }
+  serve_static(c);
+}
+
+void HttpTransport::serve_static(Conn& c) {
+  const HttpRequest& r = *c.request;
+  if (r.method != "GET") {
+    respond(c, 405, "text/plain", "GET only\n");
+    return;
+  }
+  const auto it = static_files().find(r.path);
+  if (it == static_files().end()) {
+    respond(c, 404, "text/plain", "not found\n");
+    return;
+  }
+  std::ifstream f(config_.static_dir / it->second.file, std::ios::binary);
+  if (!f) {
+    respond(c, 404, "text/plain", "web UI files are not installed\n");
+    return;
+  }
+  std::string body((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+  respond(c, 200, it->second.type, body);
 }
 
 void HttpTransport::handle_request(Conn& c) {
+  if (c.remote) {
+    handle_remote(c);
+    return;
+  }
   const HttpRequest& r = *c.request;
   // The Host header must name this server: a page on another site resolving its name to 127.0.0.1
   // (DNS rebinding) cannot reach the API.
@@ -226,22 +403,7 @@ void HttpTransport::handle_request(Conn& c) {
     by_client_[c.client] = c.fd.get();
     return;
   }
-  if (r.method != "GET") {
-    respond(c, 405, "text/plain", "GET only\n");
-    return;
-  }
-  const auto it = static_files().find(r.path);
-  if (it == static_files().end()) {
-    respond(c, 404, "text/plain", "not found\n");
-    return;
-  }
-  std::ifstream f(config_.static_dir / it->second.file, std::ios::binary);
-  if (!f) {
-    respond(c, 404, "text/plain", "web UI files are not installed\n");
-    return;
-  }
-  std::string body((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-  respond(c, 200, it->second.type, body);
+  serve_static(c);
 }
 
 bool HttpTransport::on_readable(Conn& c) {
@@ -309,13 +471,19 @@ bool HttpTransport::on_readable(Conn& c) {
   return true;
 }
 
-void HttpTransport::accept_all() {
+void HttpTransport::accept_all(int listen_fd, bool remote) {
   for (;;) {
-    backends::posix::UniqueFd fd(::accept4(listen_.get(), nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
+    sockaddr_in peer{};
+    socklen_t len = sizeof(peer);
+    backends::posix::UniqueFd fd(
+        ::accept4(listen_fd, reinterpret_cast<sockaddr*>(&peer), &len, SOCK_CLOEXEC | SOCK_NONBLOCK));
     if (!fd.valid()) return;
     if (conns_.size() >= 64) continue;  // a hard cap on connections
+    // The phone remote serves this network only: a peer from anywhere else is closed at once.
+    if (remote && (peer.sin_family != AF_INET || !lan_peer(ntohl(peer.sin_addr.s_addr)))) continue;
     const int key = fd.get();
     conns_[key].fd = std::move(fd);
+    conns_[key].remote = remote;
   }
 }
 
@@ -368,6 +536,7 @@ void HttpTransport::loop(const std::stop_token& st) {
     fds.clear();
     fds.push_back({listen_.get(), POLLIN, 0});
     fds.push_back({wake_.get(), POLLIN, 0});
+    fds.push_back({remote_listen_.valid() ? remote_listen_.get() : -1, POLLIN, 0});  // -1: ignored by poll
     {
       const std::lock_guard lock(mutex_);
       for (auto& [fd, c] : conns_) {
@@ -385,8 +554,9 @@ void HttpTransport::loop(const std::stop_token& st) {
     std::vector<api::ClientId> closed;
     {
       const std::lock_guard lock(mutex_);
-      if ((fds[0].revents & POLLIN) != 0 && !st.stop_requested()) accept_all();
-      for (std::size_t i = 2; i < fds.size(); ++i) {
+      if ((fds[0].revents & POLLIN) != 0 && !st.stop_requested()) accept_all(listen_.get(), false);
+      if ((fds[2].revents & POLLIN) != 0 && !st.stop_requested()) accept_all(remote_listen_.get(), true);
+      for (std::size_t i = 3; i < fds.size(); ++i) {
         auto it = conns_.find(fds[i].fd);
         if (it == conns_.end()) continue;
         Conn& c = it->second;
@@ -405,6 +575,8 @@ void HttpTransport::loop(const std::stop_token& st) {
           if (c.client != 0) {
             by_client_.erase(c.client);
             closed.push_back(c.client);
+            const std::lock_guard remote_lock(remote_mutex_);
+            remote_clients_.erase(c.client);
           }
           conns_.erase(it);
         }

@@ -2,6 +2,7 @@
 // group's sync and its volume) floating over the theme's wallpaper; the screen below on solid material.
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { onThisComputer } from './api/client';
 import { useHuysync } from './api/HuysyncContext';
 import { Badge, Banner, StatusDot } from './ui/kit';
 import { Appearance } from './ui/Appearance';
@@ -15,6 +16,7 @@ import { Settings } from './views/Settings';
 import { Sound } from './views/Sound';
 import { Tune } from './views/Tune';
 import { ZoneSwitcher } from './views/Zones';
+import { PairForm } from './views/PairForm';
 
 export const TABS: { value: string; label: string; view: () => ReactNode }[] = [
   { value: 'overview', label: 'Overview', view: () => <Overview /> },
@@ -98,7 +100,9 @@ export function App() {
           ))}
         </div>
         <div className="g-side-foot">
-          <Appearance />
+          <div className="g-wide-only">
+            <Appearance />
+          </div>
           <span className="hs-row hs-muted" data-testid="connection" style={{ padding: '0 8px', gap: 8 }}>
             <StatusDot variant={c.variant} label={c.text} isPulsing={connection === 'connecting' || connection === 'closed'} />
             {c.text}
@@ -127,7 +131,8 @@ export function App() {
             </div>
           )}
         </header>
-        {(connection === 'refused' || connection === 'no-token') && (
+        {(connection === 'refused' || connection === 'no-token') && !onThisComputer() && <PairForm />}
+        {(connection === 'refused' || connection === 'no-token') && onThisComputer() && (
           <Banner
             status="error"
             title={connection === 'no-token' ? 'No session token' : 'Cannot reach the daemon'}

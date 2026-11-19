@@ -54,9 +54,24 @@ Result<device::StreamFormat> FakeMic::open(const device::StreamRequest&) {
 
 void FakeMic::close() { open_ = false; }
 
+TimePoint FakeMic::recordable_until() const {
+  TimePoint until = clock_.now();
+  if (!config_.wait_for_outputs) return until;
+  // heard() looks half a millisecond past the instant it returns; keep a whole one in hand.
+  constexpr Duration kMargin = std::chrono::milliseconds(1);
+  for (const auto& s : config_.sources) {
+    const TimePoint settled = s.output->settled_until();
+    if (settled == TimePoint::max() || s.paths.empty()) continue;
+    Duration shortest = s.paths.front().delay;
+    for (const auto& p : s.paths) shortest = std::min(shortest, p.delay);
+    until = std::min(until, settled + propagation(s.distance_m) + shortest - kMargin);
+  }
+  return until;
+}
+
 Result<device::CaptureChunk> FakeMic::read(std::span<float> out, Duration) {
   if (!open_) return Error{ErrorCode::kUnavailable, "microphone not open"};
-  const double now_s = to_seconds(clock_.now() - start_);
+  const double now_s = to_seconds(recordable_until() - start_);
   const auto available = static_cast<std::int64_t>(std::floor(now_s * config_.rate)) - produced_;
   const auto n =
       static_cast<std::size_t>(std::clamp<std::int64_t>(available, 0, static_cast<std::int64_t>(out.size())));

@@ -99,6 +99,13 @@ std::string get(std::uint16_t port, const std::string& path, const std::string& 
   return c.read_until("\r\n\r\n</never>", 2s);
 }
 
+webui::HttpConfig local_config() {
+  webui::HttpConfig c;
+  c.static_dir = std::string(HUYSYNC_TEST_WEBUI_DIR);
+  c.token = std::string(64, 'f');
+  return c;
+}
+
 int status_of(const std::string& response) {
   return response.size() > 12 ? std::stoi(response.substr(9, 3)) : 0;
 }
@@ -113,7 +120,9 @@ std::string ws_upgrade(std::uint16_t port, const std::string& query, const std::
 }  // namespace
 
 TEST_CASE("the web UI server refuses anything but localhost", "[webui][integration]") {
-  webui::HttpTransport t(webui::HttpConfig{"0.0.0.0", 0, {}, {}});
+  webui::HttpConfig any;
+  any.bind = "0.0.0.0";
+  webui::HttpTransport t(any);
   api::InProcessTransport dummy;
   struct NullSink : api::TransportSink {
     void on_open(api::ClientId) override {}
@@ -136,8 +145,7 @@ TEST_CASE("web UI: static files, tokens, origins and telemetry", "[webui][integr
   api::ApiServerConfig cfg;
   cfg.threaded = false;
   // The transport is declared first so it outlives the server.
-  webui::HttpTransport http(
-      webui::HttpConfig{"127.0.0.1", 0, std::string(HUYSYNC_TEST_WEBUI_DIR), std::string(64, 'f')});
+  webui::HttpTransport http(local_config());
   api::ApiServer server(rig.engine(), rig.clock(), s, cfg);
   server.add_transport(http);
   REQUIRE(server.start().ok());
@@ -264,5 +272,113 @@ TEST_CASE("web UI: static files, tokens, origins and telemetry", "[webui][integr
   const auto o = rig.engine().output(DeviceId{"spk0"});
   REQUIRE(frames.back()["devices"][0]["id"] == "spk0");
   REQUIRE(frames.back()["devices"][0]["state"] == std::string(engine::to_string(o->state)));
+  server.stop();
+}
+
+TEST_CASE("remote_04_the_phone_listener_pairs_and_restricts", "[webui][integration][remote]") {
+  REQUIRE(webui::lan_peer((192U << 24) | (168U << 16) | 1U));
+  REQUIRE(webui::lan_peer((10U << 24) | 5U));
+  REQUIRE(webui::lan_peer((172U << 24) | (20U << 16)));
+  REQUIRE_FALSE(webui::lan_peer((172U << 24) | (32U << 16)));
+  REQUIRE_FALSE(webui::lan_peer((8U << 24) | 8U));
+  REQUIRE(webui::lan_peer((127U << 24) | 1U));
+
+  test::SimRig rig;
+  backends::fake::FakeProvider provider(rig.clock());
+  provider.add(test::fake_config("spk0", 48000, 0, std::chrono::milliseconds(80)));
+  api::Services s;
+  s.providers.push_back(&provider);
+  util::FakeWallClock wall{1'800'000'000};
+  std::uint32_t n = 0;
+  api::RemoteAccess remote(rig.clock(), wall, nullptr, [&n](std::size_t bytes) {
+    std::string out;
+    for (std::size_t i = 0; i < bytes; ++i) out += static_cast<char>(++n * 53U);
+    return out;
+  });
+  webui::HttpConfig hc = local_config();
+  hc.remote_port = 0;
+  hc.remote_bind = "127.0.0.1";
+  hc.pair = [&remote](std::string_view code, std::string_view name) { return remote.pair(code, name); };
+  hc.authorise_device = [&remote](std::string_view t) { return remote.authorise(t).has_value(); };
+  webui::HttpTransport http(hc);
+  api::ApiServerConfig cfg;
+  cfg.threaded = false;
+  cfg.remote = &remote;
+  cfg.remote_endpoint = [&http] { return Json{{"enabled", true}, {"port", http.remote_port()}}; };
+  api::ApiServer server(rig.engine(), rig.clock(), s, cfg);
+  server.add_transport(http);
+  REQUIRE(server.start().ok());
+  rig.start();
+  const auto rp = http.remote_port();
+  REQUIRE(rp != 0);
+  REQUIRE(rp != http.port());
+  const std::string host = "127.0.0.1:" + std::to_string(rp);
+  auto request = [&](const std::string& head, const std::string& body = {}) {
+    Client c(rp);
+    c.send(head + (body.empty() ? "" : "Content-Length: " + std::to_string(body.size()) + "\r\n") + "\r\n" +
+           body);
+    for (int i = 0; i < 50 && c.buffer().find("\r\n\r\n") == std::string::npos; ++i) {
+      server.run_pending();
+      c.pump();
+    }
+    for (int i = 0; i < 10; ++i) {
+      server.run_pending();
+      c.pump(20ms);
+    }
+    return c.buffer();
+  };
+  // The page itself is served; the API is not, without a paired token.
+  REQUIRE(status_of(request("GET / HTTP/1.1\r\nHost: " + host + "\r\n")) == 200);
+  REQUIRE(request("GET / HTTP/1.1\r\nHost: " + host + "\r\n").find("connect-src 'self' ws://" + host) !=
+          std::string::npos);
+  REQUIRE(status_of(request("GET / HTTP/1.1\r\nHost: evil.example:" + std::to_string(rp) + "\r\n")) == 403);
+  const std::string rpc_head = "POST /api/rpc HTTP/1.1\r\nHost: " + host + "\r\n";
+  const std::string status = R"({"jsonrpc":"2.0","huysync":1,"id":1,"method":"engine.status"})";
+  REQUIRE(status_of(request(rpc_head, status)) == 401);
+  // The computer's session token does not open the phone listener.
+  REQUIRE(status_of(request(rpc_head + "Authorization: Bearer " + std::string(64, 'f') + "\r\n", status)) ==
+          401);
+
+  // Pairing: a wrong code is refused; the shown one gives a token, once.
+  const std::string pair_head = "POST /api/pair HTTP/1.1\r\nHost: " + host + "\r\n";
+  REQUIRE(status_of(request(pair_head, R"({"code":"ZZZZZZZZ","name":"phone"})")) == 403);
+  const auto code = remote.begin_pairing().code;
+  const auto paired = request(pair_head, R"({"code":")" + code + R"(","name":"Pixel"})");
+  REQUIRE(status_of(paired) == 200);
+  const auto token = Json::parse(paired.substr(paired.find("\r\n\r\n") + 4))["token"].get<std::string>();
+  REQUIRE(token.size() == 64);
+  REQUIRE(status_of(request(pair_head, R"({"code":")" + code + R"(","name":"Pixel"})")) == 403);
+
+  // With it: the API answers, but not what only this computer may do.
+  const std::string auth = rpc_head + "Authorization: Bearer " + token + "\r\n";
+  const auto ok = request(auth, status);
+  REQUIRE(status_of(ok) == 200);
+  REQUIRE(ok.find("\"running\":true") != std::string::npos);
+  const auto refused = request(auth, R"({"jsonrpc":"2.0","huysync":1,"id":2,"method":"engine.shutdown"})");
+  REQUIRE(refused.find("only from the computer itself") != std::string::npos);
+  const auto pair_again = request(auth, R"({"jsonrpc":"2.0","huysync":1,"id":3,"method":"remote.pair"})");
+  REQUIRE(pair_again.find("only from the computer itself") != std::string::npos);
+  // A WebSocket from a page on another origin is refused even with the token.
+  {
+    Client c(rp);
+    c.send("GET /api/ws?token=" + token + " HTTP/1.1\r\nHost: " + host +
+           "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+           "Sec-WebSocket-Version: 13\r\nOrigin: http://evil.example\r\n\r\n");
+    REQUIRE(status_of(c.read_until("\r\n\r\n")) == 403);
+  }
+  {
+    Client c(rp);
+    c.send("GET /api/ws?token=" + token + " HTTP/1.1\r\nHost: " + host +
+           "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+           "Sec-WebSocket-Version: 13\r\nOrigin: http://" +
+           host + "\r\n\r\n");
+    REQUIRE(status_of(c.read_until("\r\n\r\n")) == 101);
+  }
+  // The computer's own listener lists the device and revokes it.
+  const auto devices = remote.devices();
+  REQUIRE(devices.size() == 1);
+  REQUIRE(devices[0].name == "Pixel");
+  REQUIRE(remote.revoke(devices[0].id).ok());
+  REQUIRE(status_of(request(auth, status)) == 401);
   server.stop();
 }

@@ -5,14 +5,23 @@
 // Security: binds to 127.0.0.1 only (anything else is refused); the Host header must name it (DNS
 // rebinding); a per-session random token guards every API path; a WebSocket's Origin must be this server
 // (other web pages cannot drive the daemon); responses carry a strict Content-Security-Policy.
+// The phone remote (P10, off unless remote_port is set) is a second listener for the local network: it
+// accepts connections from private addresses only (10/8, 172.16/12, 192.168/16, 169.254/16, loopback),
+// a Host naming one of this machine's private addresses, an Origin of that same host, and device tokens
+// only (from pairing: POST /api/pair {"code","name"} -> {"token"}); the session token does not work
+// there, and its clients are restricted() (api::restricted_method).
 // Thread-safety: as Transport. One I/O thread polls all connections.
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <mutex>
+#include <optional>
+#include <set>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "huysync/api/transport.hpp"
 
@@ -26,7 +35,18 @@ struct HttpConfig {
   std::uint16_t port = 0;            // 0: pick a free port
   std::filesystem::path static_dir;  // empty: the built-in default location
   std::string token;                 // empty: generate a random one
+  // The phone remote's listener: absent, none. 0: pick a free port.
+  std::optional<std::uint16_t> remote_port;
+  std::string remote_bind = "0.0.0.0";  // tests bind 127.0.0.1
+  // A pairing code and a device name for a device token, and whether a token is a paired device's.
+  std::function<Result<std::string>(std::string_view code, std::string_view name)> pair;
+  std::function<bool(std::string_view token)> authorise_device;
 };
+
+// True for the addresses a phone on the same network may come from (host byte order).
+bool lan_peer(std::uint32_t ipv4) noexcept;
+// This machine's private IPv4 addresses, as dotted quads.
+std::vector<std::string> private_addresses();
 
 class HttpTransport final : public api::Transport {
  public:
@@ -43,6 +63,10 @@ class HttpTransport final : public api::Transport {
   [[nodiscard]] std::uint16_t port() const noexcept { return port_; }
   [[nodiscard]] const std::string& token() const noexcept { return config_.token; }
   [[nodiscard]] const std::filesystem::path& static_dir() const noexcept { return config_.static_dir; }
+  // The phone remote's port (0: not listening) and the addresses phones may use, as "ip:port".
+  [[nodiscard]] std::uint16_t remote_port() const noexcept { return remote_port_; }
+  [[nodiscard]] std::vector<std::string> remote_hosts() const;
+  [[nodiscard]] bool restricted(api::ClientId client) const override;
 
  private:
   enum class State { kHead, kBody, kWebSocket, kRpc, kClosing };
@@ -55,25 +79,36 @@ class HttpTransport final : public api::Transport {
     std::size_t body_needed = 0;
     api::ClientId client = 0;  // for kWebSocket / kRpc
     WsDecoder ws;
+    bool remote = false;  // came in on the phone remote's listener
   };
   void loop(const std::stop_token& st);
-  void accept_all();
+  void accept_all(int listen_fd, bool remote);
+  void handle_remote(Conn& c);
+  void pair(Conn& c);
+  void serve_static(Conn& c);
   bool on_readable(Conn& c);
   void handle_request(Conn& c);
   void respond(Conn& c, int status, std::string_view type, std::string_view body, bool close = true);
   void upgrade(Conn& c);
   [[nodiscard]] bool authorised(const HttpRequest& r) const;
-  [[nodiscard]] std::string security_headers() const;
+  [[nodiscard]] std::string security_headers(const Conn& c) const;
   void wake() const noexcept;
 
   HttpConfig config_;
   std::uint16_t port_ = 0;
   api::TransportSink* sink_ = nullptr;
   backends::posix::UniqueFd listen_;
+  backends::posix::UniqueFd remote_listen_;
+  std::uint16_t remote_port_ = 0;
+  std::vector<std::string> remote_hosts_;  // "ip:port" a phone may name
   backends::posix::UniqueFd wake_;
-  std::mutex mutex_;  // guards conns_ and by_client_ (send() comes from other threads)
+  mutable std::mutex mutex_;  // guards conns_ and by_client_ (send() comes from other threads)
   std::map<int, Conn> conns_;
   std::map<api::ClientId, int> by_client_;
+  // The clients that came in on the phone listener. Its own lock: restricted() is asked while the I/O
+  // thread holds mutex_ (a one-shot request is handed to the API from inside the loop).
+  mutable std::mutex remote_mutex_;
+  std::set<api::ClientId> remote_clients_;
   api::ClientId next_client_ = 1;
   std::jthread thread_;
 };

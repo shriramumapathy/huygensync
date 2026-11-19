@@ -98,6 +98,20 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE_FALSE(cmd({"source", "mix-gain", "1.5", "1"}).ok());
   REQUIRE(cmd({"doctor"})->method == "system.doctor");
   REQUIRE(cmd({"ui", "--theme", "sand"})->theme == "sand");
+  REQUIRE(cmd({"remote"})->method == "remote.status");
+  REQUIRE(cmd({"remote", "pair"})->method == "remote.pair");
+  REQUIRE(cmd({"remote", "revoke", "ab12cd34"})->params["id"] == "ab12cd34");
+  REQUIRE_FALSE(cmd({"remote", "frob"}).ok());
+  {
+    const std::string paired = ctl::render("remote.pair", api::Json{{"available", true},
+                                                                    {"code", "K7Q2MX9P"},
+                                                                    {"expires_in_s", 300},
+                                                                    {"urls", {"http://192.168.1.20:7480/"}}});
+    REQUIRE(paired.find("Pairing code: K7Q2MX9P") != std::string::npos);
+    REQUIRE(paired.find("http://192.168.1.20:7480/#pair=K7Q2MX9P") != std::string::npos);
+    REQUIRE(ctl::render("remote.status", api::Json{{"available", false}}).find("--remote") !=
+            std::string::npos);
+  }
   REQUIRE(cmd({"ui"})->theme.empty());
   REQUIRE_FALSE(cmd({"ui", "--theme", "plaid"}).ok());
   REQUIRE(cmd({"zone", "list"})->method == "zone.list");

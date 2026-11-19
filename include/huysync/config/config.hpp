@@ -12,6 +12,8 @@
 //   socket = ""                    # empty: $XDG_RUNTIME_DIR/huysync.sock
 //   http = false
 //   http_port = 0                  # 0: pick a free port
+//   remote = false                 # the phone remote: also listen on the local network (P10)
+//   remote_port = 7480             # where phones reach it; fixed, so a paired phone finds it again
 //   [controller]
 //   kp = 1.0
 //   ki = 0.05
@@ -44,6 +46,8 @@ struct Config {
   std::string socket_path;  // empty: default runtime path
   bool http_enabled = false;
   std::uint16_t http_port = 0;
+  bool remote_enabled = false;
+  std::uint16_t remote_port = 7480;
   double controller_kp = 1.0;
   double controller_ki = 0.05;
   std::string group_kind = "speakers";

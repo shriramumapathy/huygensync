@@ -29,13 +29,27 @@ const check = (ok, what) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
 };
 
+// A free TCP port on loopback, for the phone remote's listener (kept on 127.0.0.1 in tests).
+async function freePort() {
+  const { createServer } = await import('node:net');
+  return new Promise((ok) => {
+    const s = createServer();
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => ok(port));
+    });
+  });
+}
+const remotePort = await freePort();
+
 function startDaemon() {
   const env = { ...process.env };
   delete env.LD_LIBRARY_PATH; // some Nix profiles point it at a different glibc
   const child = spawn(
     daemonPath,
     ['--backend', 'fake', '--http', '0', '--no-realtime', '--fake-devices', '3', '--socket', join(tmp, 'sock'),
-      '--config-dir', join(tmp, 'config'), '--state-dir', join(tmp, 'state'), '--webui-dir', join(here, '../dist')],
+      '--config-dir', join(tmp, 'config'), '--state-dir', join(tmp, 'state'), '--webui-dir', join(here, '../dist'),
+      '--remote', String(remotePort), '--remote-bind', '127.0.0.1'],
     { env, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   return new Promise((ok, fail) => {
@@ -305,6 +319,54 @@ try {
     }
   }
   await page.click('[data-testid="theme-auto"]');
+
+  // The phone remote: pair a second page (a "phone") with the code the computer shows; it gets its own
+  // token, sees the group, may not stop the daemon, and is shut out when revoked.
+  await tab('settings');
+  await page.waitForSelector('[data-testid="pair-phone"]', { timeout: 5000 });
+  await page.$eval('[data-testid="pair-phone"]', (b) => b.click());
+  await page.waitForSelector('[data-testid="pairing-code"]', { timeout: 5000 });
+  check(!!(await page.$('[data-testid="pairing"] svg')), 'pairing shows a QR code');
+  await shot('10-pairing');
+  const code = (await page.$eval('[data-testid="pairing-code"]', (e) => e.textContent ?? '')).replace('-', '');
+  const remoteUrl = (await api.call('remote.status')).result.urls.find((u) => u.includes('127.0.0.1'));
+  check(!!remoteUrl && code.length === 8, `the computer offers a code and an address (${remoteUrl})`);
+  const phone = await browser.newPage();
+  phone.on('pageerror', (e) => problems.push(`phone: ${e.message}`));
+  await phone.goto(`${remoteUrl}#pair=${code}`);
+  await until('the phone pairs and connects', async () =>
+    /\bconnected\b/.test(await phone.$eval('[data-testid="connection"]', (e) => e.textContent ?? '').catch(() => '')));
+  await phone.waitForSelector('[data-testid="view-overview"]', { timeout: 5000 });
+  await phone.setViewport({ width: 390, height: 844 });
+  await sleep(800);
+  if (shots) await phone.screenshot({ path: join(shots, '11-phone-paired.png'), fullPage: false });
+  check(!phone.url().includes('pair='), 'the code leaves the phone\'s address bar');
+  const phoneToken = await phone.evaluate(() => localStorage.getItem('huysync-device-token'));
+  check(/^[0-9a-f]{64}$/.test(phoneToken ?? ''), 'the phone keeps its own device token');
+  check(phoneToken !== token, 'the phone\'s token is not the computer\'s session token');
+  await until('the computer lists the phone', async () => (await api.call('remote.status')).result.devices.length === 1);
+  await until('the pairing card closes when the phone is paired', async () => !(await page.$('[data-testid="pairing"]')));
+  const phoneCall = (method) =>
+    phone.evaluate(async (m) => {
+      const r = await fetch('/api/rpc', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${localStorage.getItem('huysync-device-token')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', huysync: 1, id: 1, method: m, params: {} }),
+      });
+      return { status: r.status, text: await r.text() };
+    }, method);
+  const shutdown = await phoneCall('engine.shutdown');
+  check(shutdown.text.includes('only from the computer itself'), 'a paired phone may not stop the daemon');
+  check((await phoneCall('engine.status')).text.includes('"running":true'), 'a paired phone reads the engine');
+  await phone.click('[data-testid="tab-settings"]');
+  await phone.waitForSelector('[data-testid="view-settings"]', { timeout: 5000 });
+  await sleep(600);
+  const phoneText = await phone.evaluate(() => document.body.innerText);
+  check(!/Stop the daemon|Take over|Pair a phone/.test(phoneText), `a phone is not offered what only the computer may do${(phoneText.match(/.*(Stop the daemon|Take over|Pair a phone).*/) ?? [''])[0] ? ': ' + (phoneText.match(/.*(Stop the daemon|Take over|Pair a phone).*/) ?? [''])[0] : ''}`);
+  const id = (await api.call('remote.status')).result.devices[0].id;
+  await api.call('remote.revoke', { id });
+  check((await phoneCall('engine.status')).status === 401, 'a revoked phone is shut out');
+  await phone.close();
 
   // Narrow screens: no horizontal scrolling.
   await page.setViewport({ width: 390, height: 844 });

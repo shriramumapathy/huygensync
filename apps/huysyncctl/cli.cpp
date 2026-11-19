@@ -85,6 +85,7 @@ std::string usage() {
          "  tune                            set each output's lag by ear, with the arrow keys\n"
          "  doctor                          what is wrong, if anything, and what to do about it\n"
          "  zone list | create NAME | remove NAME   groups with their own outputs and source\n"
+         "  remote | remote pair | remote revoke ID  the phone remote: where, pair a phone, revoke one\n"
          "  diagnose [--out FILE]           bundle status, devices, config and telemetry for a bug report\n"
          "  shutdown                        stop the daemon\n";
 }
@@ -146,6 +147,14 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
   };
   if (cmd == "status") return simple("engine.status");
   if (cmd == "doctor") return simple("system.doctor");
+  if (cmd == "remote" && args.empty()) return simple("remote.status");
+  if (cmd == "remote" && args.size() == 1 && args[0] == "pair") return c.method = "remote.pair", c;
+  if (cmd == "remote" && args.size() == 2 && args[0] == "revoke") {
+    c.method = "remote.revoke";
+    c.params["id"] = std::string(args[1]);
+    return c;
+  }
+  if (cmd == "remote") return usage_error("remote | remote pair | remote revoke ID");
   if (cmd == "zone" && args.size() == 1 && args[0] == "list") return c.method = "zone.list", c;
   if (cmd == "zone" && args.size() == 2 && (args[0] == "create" || args[0] == "remove")) {
     c.method = args[0] == "create" ? "zone.create" : "zone.remove";

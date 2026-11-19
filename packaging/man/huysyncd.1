@@ -48,6 +48,17 @@ Do not ask rtkit for real-time priority.
 .BR \-\-http " [" \fIport\fR ]
 Serve the web UI on 127.0.0.1. The address, with its session token, is written to the log.
 .TP
+.BR \-\-remote " [" \fIport\fR ]
+The phone remote: also serve the web UI to paired phones on the local network (port 7480 unless given;
+implies \fB\-\-http\fR). Off unless asked for, here or with \fBremote = true\fR under \fB[api]\fR. Only
+devices with a private address may connect, and only after pairing with a one-time code shown on this
+computer (\fBhuysyncctl remote pair\fR, or Settings in the web UI); each phone gets its own token, which
+can be revoked. A paired phone may not stop the daemon, take over or give back the outputs, change the
+configuration, remove a zone, or pair others. The traffic is not encrypted: use it on a network you trust.
+.TP
+.BI \-\-remote\-bind " address"
+Where the phone remote listens (default 0.0.0.0, every address of this computer).
+.TP
 .BR \-\-log\-level " " \fIdebug|info|warn|error\fR
 .SH FILES
 .TP

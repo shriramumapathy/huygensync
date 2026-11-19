@@ -11,6 +11,14 @@
 
 namespace huysync::api {
 
+bool restricted_method(std::string_view method) noexcept {
+  for (const char* m : {"engine.shutdown", "config.set", "ownership.takeover", "ownership.release",
+                        "remote.pair", "remote.revoke", "zone.remove"}) {
+    if (method == m) return true;
+  }
+  return false;
+}
+
 bool valid_zone_name(std::string_view name) noexcept {
   return !name.empty() && name.size() <= 32 && std::all_of(name.begin(), name.end(), [](char c) {
     return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
@@ -43,6 +51,7 @@ class ApiServer::Impl {
     void on_message(ClientId c, std::string m) override { impl_.message(base_ + c, std::move(m)); }
     void on_close(ClientId c) override { impl_.closed(base_ + c); }
     bool send(ClientId global, std::string m) { return transport_.send(global - base_, std::move(m)); }
+    [[nodiscard]] bool restricted(ClientId global) const { return transport_.restricted(global - base_); }
     Transport& transport() { return transport_; }
 
    private:
@@ -168,7 +177,52 @@ class ApiServer::Impl {
     return save_zones();
   }
 
+  Json remote_status() const {
+    Json devices = Json::array();
+    if (config_.remote) {
+      for (const auto& d : config_.remote->devices())
+        devices.push_back(Json{{"id", d.id}, {"name", d.name}, {"paired_at", d.paired_at}});
+    }
+    Json out = config_.remote_endpoint ? config_.remote_endpoint() : Json{{"enabled", false}};
+    out["available"] = config_.remote != nullptr;
+    out["devices"] = devices;
+    out["pairing_left_s"] = config_.remote ? config_.remote->pairing_left_s() : 0.0;
+    return out;
+  }
+
   void register_zone_commands(CommandExecutor& ex, detail::Zone& self) {
+    ex.register_method(
+        {"remote.status",
+         "The phone remote: whether this computer listens on the network, where, and the paired "
+         "devices.",
+         {}},
+        [this](const Args&, const CallContext& call) -> Result<Json> {
+          Json out = remote_status();
+          // Who asks: a page shows a paired phone only what it may use.
+          out["caller"] = is_restricted(call.client) ? "paired" : "computer";
+          return out;
+        });
+    ex.register_method(
+        {"remote.pair",
+         "A one-time code (5 minutes) a phone enters, or opens as a link, to pair. Only from this "
+         "computer.",
+         {}},
+        [this](const Args&, const CallContext&) -> Result<Json> {
+          if (!config_.remote) return Error{ErrorCode::kUnavailable, "the phone remote is not set up"};
+          const auto p = config_.remote->begin_pairing();
+          Json out = remote_status();
+          out["code"] = p.code;
+          out["expires_in_s"] = to_seconds(p.expires_in);
+          return out;
+        });
+    ex.register_method({"remote.revoke", "A paired device may no longer connect.", {param::string("id", 16)}},
+                       [this](const Args& a, const CallContext&) -> Result<Json> {
+                         if (!config_.remote)
+                           return Error{ErrorCode::kUnavailable, "the phone remote is not set up"};
+                         if (auto s = config_.remote->revoke(a.str("id")); !s) return s.error();
+                         broadcast(kMainZone, make_event("remote_changed", Json{{"revoked", a.str("id")}}));
+                         return Json{{"revoked", a.str("id")}};
+                       });
     ex.register_method({"zone.list", "The zones: each a group with its own outputs and source.", {}},
                        [this](const Args&, const CallContext&) -> Result<Json> {
                          Json list = Json::array();
@@ -216,6 +270,17 @@ class ApiServer::Impl {
   void message(ClientId c, std::string m) {
     std::string name = kMainZone;
     Json j = Json::parse(m, nullptr, false);
+    if (j.is_object() && is_restricted(c)) {
+      const auto method =
+          j.contains("method") && j["method"].is_string() ? j["method"].get<std::string>() : std::string();
+      if (restricted_method(method)) {
+        const Json id = j.contains("id") ? j["id"] : Json();
+        reply_later(c, dump(make_error(id, kInvalidRequest,
+                                       Error{ErrorCode::kPermission,
+                                             "only from the computer itself, not from a paired device"})));
+        return;
+      }
+    }
     if (j.is_object()) {
       if (const auto it = j.find("zone"); it != j.end()) {
         if (it->is_string()) name = it->get<std::string>();
@@ -226,7 +291,8 @@ class ApiServer::Impl {
     const ZonePtr z = zone(name);
     if (!z) {
       const Json id = j.is_object() && j.contains("id") ? j["id"] : Json();
-      send(c, dump(make_error(id, kInvalidParams, Error{ErrorCode::kNotFound, "no such zone: " + name})));
+      reply_later(c,
+                  dump(make_error(id, kInvalidParams, Error{ErrorCode::kNotFound, "no such zone: " + name})));
       return;
     }
     {
@@ -234,6 +300,18 @@ class ApiServer::Impl {
       if (const auto it = clients_.find(c); it != clients_.end()) it->second.zones.insert(name);
     }
     z->submit(c, std::move(m), [this, c](std::string reply) { send(c, std::move(reply)); });
+  }
+
+  // A reply made while a transport is delivering the request must not go straight back into it (it may
+  // hold its own lock while it delivers): it goes out from the main zone's executor.
+  void reply_later(ClientId c, std::string m) {
+    zone(kMainZone)->executor().post([this, c, m = std::move(m)]() mutable { send(c, std::move(m)); });
+  }
+
+  bool is_restricted(ClientId c) const {
+    const std::lock_guard lock(mutex_);
+    const auto it = clients_.find(c);
+    return it != clients_.end() && it->second.adapter->restricted(c);
   }
 
   void send(ClientId c, std::string m) {

@@ -463,6 +463,26 @@ Takes the outputs from the desktop. Returns a job.
 
 No parameters.
 
+### `remote.pair`
+
+A one-time code (5 minutes) a phone enters, or opens as a link, to pair. Only from this computer.
+
+No parameters.
+
+### `remote.revoke`
+
+A paired device may no longer connect.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | at most 16 bytes |  |
+
+### `remote.status`
+
+The phone remote: whether this computer listens on the network, where, and the paired devices.
+
+No parameters.
+
 ### `room.apply`
 
 Applies the proposal: each measured output gets the proposed equaliser (in place of its own) and gain. room.undo puts back what they had.
@@ -626,4 +646,5 @@ Sent to every client as `event` notifications; `type` says which.
 | `scene` | A scene began to crossfade ({name, crossfade_ms}) or reached its stored state ({name, done}). |
 | `room` | A room measurement finished ({measured}), or its proposal was applied ({applied: [ids]}) or undone ({undone: [ids]}). |
 | `zone_changed` | A zone was created ({created: name}) or removed ({removed: name}). |
+| `remote_changed` | A paired device was revoked ({revoked: id}). |
 | `sleep` | The sleep timer ran out: the volume faded and the source stopped ({ended: true}). |

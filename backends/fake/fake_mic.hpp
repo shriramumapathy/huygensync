@@ -39,6 +39,10 @@ struct FakeMicConfig {
   // slower; latency tests only need arrival times and leave it off.
   bool band_limited = false;
   std::uint32_t seed = 11;
+  // Record only what every source's log has settled (FakeOutput::settled_until), for outputs played by
+  // their own threads in real time: a late output thread then delays the recording instead of putting
+  // silence in it. Deterministic tests step the outputs before reading and leave it off.
+  bool wait_for_outputs = false;
   std::vector<RoomSource> sources;
 };
 
@@ -53,6 +57,8 @@ class FakeMic final : public device::CaptureDevice {
   [[nodiscard]] static Duration propagation(double metres) { return from_seconds(metres / 343.0); }
 
  private:
+  [[nodiscard]] TimePoint recordable_until() const;
+
   FakeMicConfig config_;
   util::Clock& clock_;
   bool open_ = false;

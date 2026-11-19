@@ -53,6 +53,11 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   matrix and crossover for you. `huysyncctl output crossover|role|preset|eq-bypass|copy-eq|response`,
   `huysyncctl group eq|layout`, `huysyncctl presets`, and an EQ screen (F4) in `huysyncctl ui` with the
   curve drawn. Tested against simulated outputs only.
+- Phone remote: `huysyncd --remote` (or `[api] remote = true`) serves the web UI to paired phones on the
+  local network. A phone pairs with a one-time code shown as a QR code in Settings (or `huysyncctl remote
+  pair`); it keeps its own token, which can be revoked (`huysyncctl remote revoke ID`). Private addresses
+  only; a paired phone cannot stop the daemon, take or give back outputs, change the configuration, remove
+  zones or pair others. Not encrypted: for a trusted network.
 - Glaze, a new look for the web UI and the terminal UI: glass sidebar and toolbar over a themed
   wallpaper, near-solid panels for everything you read, six themes (Dusk, Porcelain, Graphite, Moss,
   Ember, Sand; Auto follows the system's light or dark), glass full/reduced/off, compact tables, keys 1-8

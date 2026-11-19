@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product): P0-P9, P11, P12 and P13 done (tested against fakes); P10 blocked on the owner's approval to bind beyond localhost. All milestones wait for the owner's hardware test. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product): every milestone P0-P13 done (tested against fakes, never on a phone) All milestones wait for the owner's hardware test. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-20 (P13), debug asan tsan release clang + packaging + parity + web UI check, PASS 384/384 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-20 (P10), debug asan tsan release clang + packaging + parity + web UI check, PASS 390/390 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,7 +21,7 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P11, P12, P13.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
@@ -46,7 +46,7 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P
 - [x] P12 Parity: every feature in every interface (`feat/p12-parity`, started from P11; owner's request
       2026-11-18)
 - [x] P13 Glaze: the redesign the owner chose on the design canvas (`feat/p13-glaze`, from P12; 2026-11-19)
-- [ ] P10 Phone remote: approved by the owner 2026-11-19; not started (the redesign came first)
+- [x] P10 Phone remote (`feat/p10-remote`, from P13; approved by the owner 2026-11-19)
 
 Earlier, kept for the open items:
 Redesign: daemon-owned outputs. Plan approved by the owner 2026-11-13. Work is on branch `impl/phase-work`.
@@ -620,7 +620,49 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 2, P10: phone remote (approved by the owner 2026-11-19)
+Built: `api::RemoteAccess` (one-time 8-character codes from a 32-letter alphabet, 5 minutes, once,
+cancelled after 5 wrong tries; 256-bit device tokens; SHA-256 digests only stored; revoke; 32 devices at
+most), `util::sha256`, `config::TomlRemoteStore` (remotes.toml), `Transport::restricted` and
+`api::restricted_method` (a paired device may not stop the daemon, change the configuration, take or give
+back outputs, pair or revoke, remove a zone), `remote.status` (with `caller`), `remote.pair`,
+`remote.revoke`, event `remote_changed`; the web server's second listener (private peers only, Host and
+Origin of this machine's address, device tokens only, POST /api/pair); `huysyncd --remote [PORT]`,
+`--remote-bind`, `[api] remote / remote_port`; `huysyncctl remote | remote pair | remote revoke ID`; the
+web UI's Phone remote card (QR code with qrcode-generator, MIT; code, addresses, countdown, paired
+devices, revoke), pairing from `#pair=CODE` or a typed code, the device token kept in localStorage, the
+computer-only controls hidden on a phone, a phone layout (areas in one scrolling row, appearance in
+Settings).
+Found and fixed: replying to a refused request from inside a transport's delivery deadlocked (the HTTP
+server delivers one-shot requests while holding its lock); refusals and "no such zone" now reply from the
+main zone's executor. The same latent deadlock was in the "no such zone" path since P11.
+Found by the P10 gate under load: the daemon's fake room recorded silence while a fake output's thread ran
+late (an output's sound log only grows when its thread calls the device), so the scripted calibration
+failed once in 14 gates. `FakeOutput::settled_until()` now says how far the log is final, and the daemon's
+`FakeMic` (`wait_for_outputs`) records no further: a late thread delays the recording instead. Test
+`fake_room_01_...`; the daemon test passed 3 of 3 with every core busy (it had passed alone before).
+Tests: remote_access_test (pairing once, digest stored, restart, revoke; expiry, guessing ends pairing,
+replacing codes; the restricted methods), sha256 vectors, http integration remote_04 (listener on
+loopback: page served, API refused without a device token, session token refused, wrong code refused,
+right code once, token works, engine.shutdown and remote.pair refused, foreign Origin refused, revoked
+token refused), CLI parsing and rendering, web unit tests (code in the address, device name, pairing
+results), browser run (pair a second page from the QR card's code, its own persistent token, sees the
+group, cannot stop the daemon, is not shown computer-only controls, revoked is shut out). Tests keep the
+phone listener on 127.0.0.1 (--remote-bind), as CLAUDE.md asks.
+Not done: encryption (plain HTTP on the home network; a self-signed certificate would be refused by
+phones' browsers). Never run with a real phone.
+For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Phone remote, Pair a phone,
+scan the QR code with the phone (same Wi-Fi).
+
 ## Decisions
+- P10: the fake room waits for the fake outputs' logs (opt-in, the daemon only) rather than the outputs
+  logging ahead of their threads: deterministic tests step outputs before reading and stay unchanged.
+- P10: a separate listener for phones rather than opening the computer's: its rules (who, which Host and
+  Origin, which tokens, which methods) cannot loosen the computer's own.
+- P10: device tokens are stored as SHA-256 digests; the phone keeps its token in localStorage (it must
+  survive a browser restart), the computer's session token stays in sessionStorage.
+- P10: plain HTTP on the local network, said so in the man page and here; TLS with a self-signed
+  certificate would make every phone browser refuse or warn.
 - P13: HuygenSync's own small component kit replaces Astryx: heavy theming (wallpaper, glass, material,
   every state colour per theme) does not fit a design system with one neutral theme, and the kit is ten
   components on native elements.
@@ -1053,7 +1095,7 @@ updated after them.)
 
 ## Dependencies
 - P7 web UI (apps/webui, npm, lockfile committed, installed with --ignore-scripts): react and react-dom
-  19 (MIT); since P13 nothing else ships in the bundle (Astryx, its theme, StyleX, lucide-react and
+  19 (MIT), qrcode-generator 1.4.4 (MIT, P10); since P13 nothing else ships in the bundle (Astryx, its theme, StyleX, lucide-react and
   intl-messageformat removed); dev only: vite (MIT), @vitejs/plugin-react (MIT), typescript
   (Apache-2.0), vitest (MIT), eslint and typescript-eslint (MIT), eslint-plugin-react-hooks (MIT), globals
   (MIT), puppeteer-core (Apache-2.0, drives the installed Chrome, downloads nothing), @types/* (MIT).

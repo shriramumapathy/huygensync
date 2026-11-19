@@ -56,6 +56,9 @@ export interface Methods {
   "ownership.get": {  };
   "ownership.release": {  };
   "ownership.takeover": {  };
+  "remote.pair": {  };
+  "remote.revoke": { "id": string };
+  "remote.status": {  };
   "room.apply": {  };
   "room.measure": { "devices"?: unknown[] };
   "room.proposal": {  };
@@ -101,5 +104,5 @@ export const LIMITS = {
   "telemetry.subscribe": { rate_hz: { min: 0.1, max: 20 } },
 } as const;
 
-export const EVENT_TYPES = ["state", "group_changed", "source_changed", "device_state", "device_changed", "job", "calibration_applied", "ownership_changed", "scene", "room", "zone_changed", "sleep"] as const;
+export const EVENT_TYPES = ["state", "group_changed", "source_changed", "device_state", "device_changed", "job", "calibration_applied", "ownership_changed", "scene", "room", "zone_changed", "remote_changed", "sleep"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];

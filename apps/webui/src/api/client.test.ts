@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, HuysyncClient, readToken, type SocketLike } from './client';
+import { ApiError, deviceName, HuysyncClient, pairCode, pairDevice, readToken, type SocketLike } from './client';
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -117,5 +117,26 @@ describe('the session token', () => {
     expect(readToken(`#token=${t}`, storage)).toEqual({ token: t, fromHash: true });
     expect(readToken('', storage)).toEqual({ token: t, fromHash: false });
     expect(readToken('#token=short', null)).toEqual({ token: '', fromHash: false });
+  });
+});
+
+describe('pairing a phone', () => {
+  it('finds the code in the address', () => {
+    expect(pairCode('#pair=K7Q2MX9P')).toBe('K7Q2MX9P');
+    expect(pairCode('#token=' + 'a'.repeat(64))).toBeNull();
+    expect(pairCode('#pair=<script>')).toBeNull();
+  });
+  it('names the device from its browser', () => {
+    expect(deviceName('Mozilla/5.0 (Linux; Android 14; CPH2621 Build/UP1A) AppleWebKit')).toBe('CPH2621');
+    expect(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')).toBe('iPhone');
+    expect(deviceName('Mozilla/5.0 (X11; Linux x86_64)')).toBe('browser');
+  });
+  it('keeps a well-formed token and reports a refusal', async () => {
+    const ok = await pairDevice('K7Q2MX9P', 'p', async () => ({ status: 200, json: async () => ({ token: 'b'.repeat(64) }) }));
+    expect(ok).toEqual({ token: 'b'.repeat(64) });
+    const wrong = await pairDevice('K7Q2MX9P', 'p', async () => ({ status: 403, json: async () => ({ error: 'that code is not the one shown' }) }));
+    expect(wrong).toEqual({ error: 'that code is not the one shown' });
+    const odd = await pairDevice('K7Q2MX9P', 'p', async () => ({ status: 200, json: async () => ({ token: 'nope' }) }));
+    expect('error' in odd).toBe(true);
   });
 });

@@ -3,7 +3,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { BridgeSocket, webview } from './bridge';
-import { ApiError, HuysyncClient, readToken, type ConnectionState, type SocketLike } from './client';
+import {
+  ApiError,
+  deviceName,
+  HuysyncClient,
+  onThisComputer,
+  pairCode,
+  pairDevice,
+  readToken,
+  type ConnectionState,
+  type SocketLike,
+} from './client';
 import type { MethodName, Methods } from './methods.gen';
 import { appendHistory, applyStateEvent, type DaemonState, type Telemetry } from './store';
 
@@ -28,6 +38,10 @@ export interface Huysync {
   zone: string;
   /** Talk to another zone from now on: its state, its telemetry, its events. */
   setZone(zone: string): void;
+  /** On a phone: pairs with the code shown on the computer. Null when it worked, else why not. */
+  pair(code: string): Promise<string | null>;
+  /** This page is on the computer itself (the daemon says so), not a paired phone. */
+  computer: boolean;
 }
 
 const Ctx = createContext<Huysync | null>(null);
@@ -46,6 +60,16 @@ function storage(): Storage | null {
   }
 }
 
+// A paired phone's device token lasts across browser restarts (the computer's session token does not).
+const DEVICE_TOKEN = 'huysync-device-token';
+function deviceToken(): string {
+  try {
+    return window.localStorage.getItem(DEVICE_TOKEN) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function HuysyncProvider({ children }: { children: ReactNode }) {
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [state, setState] = useState<DaemonState | null>(null);
@@ -56,6 +80,8 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   const clientRef = useRef<HuysyncClient | null>(null);
   const stateRef = useRef<DaemonState | null>(null);
   const [zone, setZoneState] = useState('main');
+  // Until the daemon says, the page's own address decides (a phone never uses loopback).
+  const [computer, setComputer] = useState(onThisComputer);
   const zoneRef = useRef('main');
 
   const say = useCallback((text: string, tone: Notice['tone'] = 'info') => setNotice({ text, tone, at: Date.now() }), []);
@@ -66,6 +92,20 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
     const s = (await c.call('state.get', {})) as DaemonState;
     stateRef.current = s;
     setState(s);
+  }, []);
+
+  const pairWith = useCallback(async (code: string): Promise<string | null> => {
+    const r = await pairDevice(code.trim(), deviceName(navigator.userAgent), (body) =>
+      fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }),
+    );
+    if ('error' in r) return r.error;
+    try {
+      window.localStorage.setItem(DEVICE_TOKEN, r.token);
+    } catch {
+      /* a private window: this page keeps it in memory */
+    }
+    clientRef.current?.connect(r.token);
+    return null;
   }, []);
 
   useEffect(() => {
@@ -81,6 +121,10 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
               .call('telemetry.subscribe', { rate_hz: 12, spectrum: true })
               .then(() => reload())
               .catch((e: Error) => say(e.message, 'error'));
+            void client
+              .call('remote.status', {})
+              .then((r) => setComputer((r as { caller?: string }).caller !== 'paired'))
+              .catch(() => {});
           }
         },
         onTelemetry: (f) => {
@@ -110,9 +154,18 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
       client.connect('bridge');
       return () => client.close();
     }
+    // A phone opened the pairing address: trade the code for this device's own token first.
+    const code = pairCode(location.hash);
+    if (code) {
+      window.history.replaceState(null, '', location.pathname);
+      void pairWith(code).then((why) => {
+        if (why) say(why, 'error');
+      });
+      return () => client.close();
+    }
     const { token, fromHash } = readToken(location.hash, storage());
     if (fromHash) window.history.replaceState(null, '', location.pathname); // keep the token out of the address bar
-    client.connect(token);
+    client.connect(token || deviceToken());
     const onHash = () => {
       const t = readToken(location.hash, storage());
       if (t.fromHash) {
@@ -125,7 +178,7 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('hashchange', onHash);
       client.close();
     };
-  }, [reload, say]);
+  }, [reload, say, pairWith]);
 
   const call = useCallback(<M extends MethodName>(method: M, params: Methods[M]) => {
     const c = clientRef.current;
@@ -174,8 +227,8 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ connection, state, telemetry, history: syncHistory, notice, call, act, say, events, zone, setZone }),
-    [connection, state, telemetry, syncHistory, notice, call, act, say, events, zone, setZone],
+    () => ({ connection, state, telemetry, history: syncHistory, notice, call, act, say, events, zone, setZone, pair: pairWith, computer }),
+    [connection, state, telemetry, syncHistory, notice, call, act, say, events, zone, setZone, pairWith, computer],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

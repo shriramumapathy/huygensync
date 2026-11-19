@@ -1,9 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <vector>
 
 #include "huysync/util/fake_clock.hpp"
 
+#include "fake/fake_mic.hpp"
 #include "fake/fake_output.hpp"
 #include "fake/fake_provider.hpp"
 #include "fake/fake_source.hpp"
@@ -167,4 +169,55 @@ TEST_CASE("FakeBluetooth runs jobs asynchronously and validates addresses", "[fa
   REQUIRE(*bt.devices()[0].delay_report == 150ms);
   REQUIRE(device::is_valid_bluetooth_address("aa:bb:cc:dd:ee:ff"));
   REQUIRE_FALSE(device::is_valid_bluetooth_address("aa:bb:cc:dd:ee:f"));
+}
+
+namespace {
+
+// What the room's microphone hears at 100 ms when the output thread last ran at 0 ms and the microphone
+// is read at 200 ms, before and after the output thread catches up.
+float heard_at_100ms(bool wait_for_outputs) {
+  util::FakeClock clock;
+  FakeOutputConfig c;
+  c.info.id = DeviceId{"late"};
+  c.native_rate = 48000;
+  c.downstream_latency = 20ms;
+  c.buffer_size = Frames{96000};
+  FakeOutput out(c, clock);
+  REQUIRE(out.open(device::StreamRequest{}).ok());
+  std::vector<float> one_second(2 * 48000, 0.5F);
+  REQUIRE(*out.write(one_second) == 48000);
+
+  FakeMicConfig m;
+  m.noise_rms = 0.0;
+  m.wait_for_outputs = wait_for_outputs;
+  RoomSource src;
+  src.output = &out;
+  src.distance_m = 0.0;
+  m.sources.push_back(src);
+  FakeMic mic(m, clock);
+  REQUIRE(mic.open(device::StreamRequest{}).ok());
+
+  std::vector<float> recording;
+  std::vector<float> chunk(48000);
+  const auto take = [&] {
+    const auto r = mic.read(chunk, 0ms);
+    REQUIRE(r.ok());
+    recording.insert(recording.end(), chunk.begin(), chunk.begin() + static_cast<std::ptrdiff_t>(r->frames));
+  };
+  clock.advance(200ms);  // the output thread is late: nothing has called the device since the write
+  take();
+  if (wait_for_outputs) REQUIRE(recording.size() < 48000 * 20 / 1000);  // only what the log has settled
+  (void)out.timing();                                                   // the output thread runs
+  take();
+  REQUIRE(recording.size() == 48000 * 200 / 1000);
+  return recording[48000 * 100 / 1000];
+}
+
+}  // namespace
+
+TEST_CASE("fake_room_01_a_late_output_thread_delays_the_recording_instead_of_silencing_it", "[fake]") {
+  // Found under load: the daemon's fake room recorded silence while an output thread ran late, and the
+  // calibration that listened to it failed.
+  REQUIRE(heard_at_100ms(false) == 0.0F);  // the failure, kept visible
+  REQUIRE(std::abs(heard_at_100ms(true) - 0.5F) < 1e-4F);
 }

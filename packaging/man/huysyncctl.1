@@ -72,6 +72,10 @@ Choose a speaker's Bluetooth codec. No backend can do this yet; the daemon says 
 .BI "scan on|off, pair|trust|connect|disconnect|forget " address
 Bluetooth. Each waits for the operation and reports how it ended; \fB\-\-no\-wait\fR returns at once.
 .TP
+.BI "remote, remote pair, remote revoke " id
+The phone remote: whether this computer listens for phones and where, the paired devices; a one-time
+pairing code (five minutes) with the address to open on the phone; revoking a phone.
+.TP
 .BI "zone list, zone create " name ", zone remove " name
 Zones are groups with their own outputs and source. \fB\-\-zone\fR \fINAME\fR before any command sends it to
 that zone; without it, commands go to the main zone. An output plays in one zone at a time.

@@ -60,6 +60,7 @@ Result<device::StreamFormat> FakeOutput::open(const device::StreamRequest& reque
   format_.buffer_size = config_.buffer_size.count() > 0 ? config_.buffer_size : Frames{target * 4};
   format_.period_size = Frames{period};
   wake_threshold_ = std::max<std::int64_t>(0, target - period);
+  advanced_at_ = now;
   open_.store(true, std::memory_order_relaxed);
   probe_->closed.store(false);
   opens_.fetch_add(1, std::memory_order_relaxed);
@@ -89,6 +90,7 @@ void FakeOutput::stop_running(double /*at_s*/, std::int64_t consumed_lifetime) n
 void FakeOutput::advance(TimePoint now) noexcept {
   std::unique_lock<std::mutex> lock(log_mutex_, std::defer_lock);
   if (config_.shared_log) lock.lock();
+  advanced_at_ = now;
   double t = seconds(now);
   if (!running_) {
     const bool stalled_now =
@@ -227,6 +229,14 @@ Result<std::size_t> FakeOutput::write(std::span<const float> frames) {
     }
   }
   return static_cast<std::size_t>(n);
+}
+
+TimePoint FakeOutput::settled_until() const {
+  std::unique_lock<std::mutex> lock(log_mutex_, std::defer_lock);
+  if (config_.shared_log) lock.lock();
+  if (!open_.load(std::memory_order_relaxed) || disconnected_.load(std::memory_order_acquire))
+    return TimePoint::max();
+  return advanced_at_ + config_.downstream_latency + config_.graph_delay;
 }
 
 std::optional<std::array<float, 2>> FakeOutput::sounding(TimePoint t) const {

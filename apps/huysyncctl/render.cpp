@@ -220,6 +220,29 @@ std::string render(const std::string& method, const Json& r) {
     }
     return o.str();
   }
+  if (method == "remote.status" || method == "remote.pair") {
+    if (!r.value("available", false))
+      return "The phone remote is off: start huysyncd with --remote (or [api] remote = true).";
+    const auto urls = r.value("urls", Json::array());
+    if (method == "remote.pair") {
+      o << "Pairing code: " << str(r, "code") << "   (works once, for " << num(r, "expires_in_s", 0)
+        << " s)\n";
+      if (urls.empty()) o << "This computer has no address on a private network yet.\n";
+      for (const auto& u : urls) {
+        if (u.is_string())
+          o << "On the phone, open: " << u.get<std::string>() << "#pair=" << str(r, "code") << "\n";
+      }
+      return o.str();
+    }
+    o << "phone remote: " << (r.value("enabled", false) ? "listening" : "not listening") << "\n";
+    for (const auto& u : urls) {
+      if (u.is_string()) o << "  " << u.get<std::string>() << "\n";
+    }
+    const auto devices = r.value("devices", Json::array());
+    o << (devices.empty() ? "no paired devices" : "paired devices:") << "\n";
+    for (const auto& d : devices) o << "  " << pad(str(d, "id"), 10) << str(d, "name") << "\n";
+    return o.str();
+  }
   if (method == "source.list") {
     std::string kinds;
     for (const auto& k : r.value("kinds", Json::array()))

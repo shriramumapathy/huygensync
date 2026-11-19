@@ -46,7 +46,7 @@ export function ZoneSwitcher() {
 }
 
 export function ZonesCard() {
-  const { act, zone, setZone } = useHuysync();
+  const { act, zone, setZone, computer } = useHuysync();
   const { zones, canCreate, refresh } = useZones();
   const [name, setName] = useState('');
   return (
@@ -61,7 +61,7 @@ export function ZonesCard() {
           </div>
           <div className="hs-row">
             {z.name !== zone && <Button label="Show" size="sm" variant="secondary" onClick={() => setZone(z.name)} />}
-            {z.name !== 'main' && (
+            {z.name !== 'main' && computer && (
               <Button
                 label="Remove"
                 size="sm"

@@ -243,10 +243,24 @@ textarea {
     position: static;
     height: auto;
     min-height: 0;
+    padding: 12px 10px;
+    gap: 10px;
   }
+  /* The areas in one row that scrolls sideways, not a block of buttons above everything. */
   .g-nav {
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -10px;
+    padding: 0 10px;
+  }
+  .g-nav-item {
+    flex: none;
+    height: 36px;
+  }
+  .g-side-foot {
+    margin-top: 0;
   }
   .g-nav-item .g-kbd {
     display: none;
@@ -1095,4 +1109,17 @@ textarea {
 /* A lone action keeps its own width instead of stretching across its card. */
 .g-card > .g-btn {
   align-self: flex-start;
+}
+
+.g-narrow-only {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .g-wide-only {
+    display: none;
+  }
+  .g-narrow-only {
+    display: block;
+  }
 }
