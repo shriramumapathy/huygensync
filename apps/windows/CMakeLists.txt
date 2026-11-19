@@ -18,7 +18,7 @@ else()
 endif()
 add_executable(huysync-app WIN32 shell/main.cpp)
 target_include_directories(huysync-app PRIVATE ${webview2_SOURCE_DIR}/build/native/include)
-target_link_libraries(huysync-app PRIVATE huysync_backend_winpipe
+target_link_libraries(huysync-app PRIVATE dwmapi huysync_backend_winpipe
   ${webview2_SOURCE_DIR}/build/native/${_wv2_arch}/WebView2LoaderStatic.lib
   shell32 ole32 user32 version)
 # The page it shows: the same bundle the Linux daemon serves.

@@ -616,7 +616,9 @@ text colour, screenshots of four screens in Dusk and Porcelain; phone width: nam
 elements when it fails), apps tests (renderers, theme resolution incl. COLORFGBG, `ui --theme`,
 `:theme`). Seen by me: screenshots of every web screen in Porcelain and Dusk, and the terminal UI in Dusk
 and Porcelain captured from a pseudo-terminal against the simulated daemon.
-Not seen by a person yet; Room, Devices, Tune, Scenes kept their layouts with the new kit and themes.
+Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
+trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
+through DWM; written, not compiled). Not seen by a person yet.
 
 ## Decisions
 - P13: HuygenSync's own small component kit replaces Astryx: heavy theming (wallpaper, glass, material,
@@ -1010,6 +1012,8 @@ audio or Bluetooth):
   apps/windows/service/service_main.cpp, huysyncctl's Windows client path.
 - P9, never run: the PipeWire sink's latency report (`backends/pipewire/pipewire_backend.cpp`,
   `SinkLatency`), `addons/mpv/huysync-lipsync.lua`, `addons/vlc/huysync_lipsync.lua`.
+- P13: the Windows app's title bar following the theme (apply_theme in apps/windows/shell/main.cpp,
+  DWM attributes 20, 35, 36; linked with dwmapi): never compiled.
 - P8, never compiled anywhere yet (CI compiles it only after a push): apps/windows/shell/main.cpp
   (huysync-app), NamedPipeClient::try_receive, the WebView2 FetchContent in apps/windows/CMakeLists.txt.
 - Checks a human must run on Windows: (1) [done: CI compiles and runs the core tests]; (2) `huysync-service

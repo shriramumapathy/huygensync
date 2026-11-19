@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BridgeSocket, webview, type WebViewLike } from './bridge';
+import { BridgeSocket, themeMessage, webview, type WebViewLike } from './bridge';
 import { HuysyncClient } from './client';
 
 class FakeWebView implements WebViewLike {
@@ -53,5 +53,16 @@ describe('the Windows app bridge looks like a WebSocket to the client', () => {
     expect(states.at(-1)).toBe('closed');
     expect(wv.listeners).toHaveLength(0);
     client.close();
+  });
+});
+
+describe('themeMessage', () => {
+  it('names the scheme and the caption colours for the Windows title bar', () => {
+    expect(JSON.parse(themeMessage('dark', '#07080D', '#F2F3F8'))).toEqual({
+      huysync_bridge: 'theme',
+      scheme: 'dark',
+      caption: '#07080D',
+      text: '#F2F3F8',
+    });
   });
 });

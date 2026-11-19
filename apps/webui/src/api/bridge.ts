@@ -17,6 +17,12 @@ export function webview(w: unknown = typeof window === 'undefined' ? undefined :
   return wv && typeof wv.postMessage === 'function' ? wv : null;
 }
 
+/** What the page tells the Windows app about the theme, so its title bar matches: light or dark, and the
+ *  caption's colours (the wallpaper's ground and the text). */
+export function themeMessage(scheme: 'dark' | 'light', caption: string, text: string): string {
+  return JSON.stringify({ huysync_bridge: 'theme', scheme, caption, text });
+}
+
 const CONNECTING = 0;
 const OPEN = 1;
 const CLOSED = 3;

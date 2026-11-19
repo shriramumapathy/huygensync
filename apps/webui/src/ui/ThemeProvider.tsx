@@ -3,6 +3,7 @@
 // without it). 'auto' follows the system's light or dark setting as it changes.
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { themeMessage, webview } from '../api/bridge';
 import { THEMES, cssVar, resolveTheme, type Theme, type ThemeChoice } from './themes';
 
 export type Glass = 'full' | 'reduced' | 'off';
@@ -77,6 +78,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.dataset.scheme = theme.scheme;
     root.dataset.glass = glass;
     root.dataset.density = density;
+    // Inside the Windows app: its title bar follows the theme.
+    webview()?.postMessage(themeMessage(theme.scheme, theme.wallBase, theme.vars.text));
     try {
       localStorage.setItem(KEY, JSON.stringify({ choice, glass, density }));
     } catch {

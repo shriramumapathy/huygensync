@@ -4,6 +4,7 @@
 // from a local virtual host. Its API messages go through WebView2's message channel to this program, which
 // carries them to and from huysync-service over the named pipe (src/api/bridge.ts is the page's end).
 // Closing the window hides it; the tray menu shows it again or quits. No engine logic is here.
+#include <cctype>
 #include <deque>
 #include <filesystem>
 #include <mutex>
@@ -12,6 +13,7 @@
 #include <thread>
 
 #include <WebView2.h>
+#include <dwmapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <windows.h>
@@ -89,6 +91,30 @@ class Outbox {
   std::mutex mutex_;
   std::deque<std::string> queue_;
 };
+
+// The page's theme, for the title bar: {"huysync_bridge":"theme","scheme":"dark","caption":"#RRGGBB",
+// "text":"#RRGGBB"}. Dark mode for the frame, and the caption in the theme's colours (Windows 11; older
+// versions ignore the attributes they do not know).
+std::optional<COLORREF> hex_colour(const std::string& m, const std::string& key) {
+  const auto at = m.find("\"" + key + "\":\"#");
+  if (at == std::string::npos || at + key.size() + 11 > m.size()) return std::nullopt;
+  const std::string hex = m.substr(at + key.size() + 5, 6);
+  for (const char c : hex) {
+    if (!std::isxdigit(static_cast<unsigned char>(c))) return std::nullopt;
+  }
+  const auto v = std::stoul(hex, nullptr, 16);
+  return RGB((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
+}
+
+void apply_theme(HWND window, const std::string& m) {
+  if (!window) return;
+  const BOOL dark = m.find("\"scheme\":\"dark\"") != std::string::npos ? TRUE : FALSE;
+  DwmSetWindowAttribute(window, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+  if (const auto c = hex_colour(m, "caption"))
+    DwmSetWindowAttribute(window, 35 /* DWMWA_CAPTION_COLOR */, &*c, sizeof(*c));
+  if (const auto c = hex_colour(m, "text"))
+    DwmSetWindowAttribute(window, 36 /* DWMWA_TEXT_COLOR */, &*c, sizeof(*c));
+}
 
 struct App {
   HWND window = nullptr;
@@ -222,7 +248,9 @@ void create_webview(App& app) {
                                               return S_OK;
                                             std::string m = narrow(text);
                                             CoTaskMemFree(text);
-                                            if (m.find("\"huysync_bridge\"") != std::string::npos) {
+                                            if (m.find("\"huysync_bridge\":\"theme\"") != std::string::npos) {
+                                              apply_theme(app.window, m);
+                                            } else if (m.find("\"huysync_bridge\"") != std::string::npos) {
                                               app.page_ready =
                                                   true;  // a hello: tell this connection where things stand
                                               post_state(app, app.pipe_open);
