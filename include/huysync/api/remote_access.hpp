@@ -11,6 +11,7 @@
 // real-time safe.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <mutex>
@@ -82,6 +83,8 @@ class RemoteAccess {
   static constexpr Duration kMaxGuestLife = std::chrono::hours(48);
   [[nodiscard]] std::vector<RemoteDevice> devices() const;
   Status revoke(std::string_view id);
+  // Goes up on every revoke: a transport holding open connections checks their tokens again when it moves.
+  [[nodiscard]] std::uint64_t revision() const noexcept { return revision_.load(std::memory_order_acquire); }
   // Seconds the open code has left, 0 when none is open.
   [[nodiscard]] double pairing_left_s() const;
 
@@ -97,6 +100,7 @@ class RemoteAccess {
   RemoteStore* store_;
   Random random_;
   mutable std::mutex mutex_;
+  std::atomic<std::uint64_t> revision_{0};
   std::vector<RemoteDevice> devices_;
   std::string code_;
   TimePoint code_until_{};

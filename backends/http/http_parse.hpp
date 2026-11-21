@@ -17,6 +17,8 @@
 namespace huysync::webui {
 
 inline constexpr std::size_t kMaxHeadBytes = 16 * 1024;
+inline constexpr std::size_t kMaxStreamBacklog =
+    256 * 1024;  // a guest speaker's unsent audio, at most (about 1.3 s)
 inline constexpr std::size_t kMaxBodyBytes = 1 << 20;
 
 struct HttpRequest {

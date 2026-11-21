@@ -17,6 +17,8 @@ if(UNIX)
     set(HUYSYNC_HAVE_TLS ON CACHE INTERNAL "")
   endif()
 
+  add_subdirectory(webaudio)  # guest phones as speakers (P21): pure C++, no system library
+
   # Where huysyncd finds the web UI files by default: the source tree for a build, overridden at install.
   set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui/dist" CACHE PATH "Web UI static files (the built bundle)")
   add_subdirectory(http)

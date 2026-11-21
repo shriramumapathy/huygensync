@@ -49,6 +49,7 @@
 #endif
 #if defined(HUYSYNC_HAVE_WEBUI)
 #include "http/http_transport.hpp"
+#include "webaudio/webaudio.hpp"
 #endif
 #if defined(HUYSYNC_HAVE_TLS)
 #include "tls/tls.hpp"
@@ -95,6 +96,7 @@ struct Daemon::Parts {
 #if defined(HUYSYNC_HAVE_WEBUI)
   std::unique_ptr<webui::HttpTransport> http;
   std::string authority_sha256;  // the phone remote's HTTPS authority; empty: plain HTTP
+  backends::webaudio::GuestSpeakers* guests = nullptr;  // owned by providers
 #endif
   api::InProcessTransport internal;  // the daemon's own client: it logs every event
   std::shared_ptr<api::InProcessTransport::Client> event_log;
@@ -328,6 +330,14 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   (void)p.fs->create_directories(runtime_dir);
   p.runtime_store = std::make_unique<config::FileStore>(*p.fs, runtime_dir);
   p.lipsync = std::make_unique<config::LipsyncFile>(*p.runtime_store);
+#if defined(HUYSYNC_HAVE_WEBUI)
+  // Guest phones as speakers (P21) come in over the phone remote's listener.
+  if (o.remote || cfg.remote_enabled) {
+    auto guests = std::make_unique<backends::webaudio::GuestSpeakers>(p.clock);
+    p.guests = guests.get();
+    p.providers.push_back(std::move(guests));
+  }
+#endif
   api::Services services;
   for (auto& prov : p.providers) services.providers.push_back(prov.get());
   services.bluetooth = p.bluetooth.get();
@@ -414,11 +424,19 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
       hc.remote_bind = o.remote_bind;
       api::RemoteAccess* r = p.remote.get();
       hc.pair = [r](std::string_view code, std::string_view name) { return r->pair(code, name); };
-      hc.authorise_device = [r](std::string_view token) -> std::optional<std::string> {
+      hc.authorise_device = [r](std::string_view token) -> std::optional<webui::DeviceGrant> {
         const auto device = r->authorise(token);
         if (!device) return std::nullopt;
-        return device->scope;
+        return webui::DeviceGrant{device->id, device->name, device->scope};
       };
+      hc.device_revision = [r] { return r->revision(); };
+      if (p.guests) {
+        hc.stream_attach =
+            [g = p.guests](
+                const webui::DeviceGrant& guest) -> std::shared_ptr<backends::webaudio::StreamEndpoint> {
+          return g->attach(guest.id, guest.name);
+        };
+      }
 #if defined(HUYSYNC_HAVE_TLS)
       if (cfg.remote_tls)
         p.authority_sha256 = set_up_remote_tls(hc, config_dir / "tls", p.wall.unix_seconds(), log);

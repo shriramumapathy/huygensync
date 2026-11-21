@@ -70,7 +70,9 @@ TEST_CASE("remote_01_a_code_pairs_once_and_its_token_lets_in", "[api][remote]") 
   // It survives a restart, and revoking ends it.
   RemoteAccess again(clock, wall, &store, counter());
   REQUIRE(again.authorise(*token).has_value());
+  const auto before = again.revision();
   REQUIRE(again.revoke(who->id).ok());
+  REQUIRE(again.revision() == before + 1);  // open connections are checked again
   REQUIRE_FALSE(again.authorise(*token).has_value());
   REQUIRE(again.revoke(who->id).error().code == ErrorCode::kNotFound);
 }

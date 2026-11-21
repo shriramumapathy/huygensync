@@ -248,25 +248,57 @@ bool HttpTransport::authorised(const HttpRequest& r) const {
   return q && equal_ct(*q, config_.token);
 }
 
-void HttpTransport::upgrade(Conn& c) {
+void HttpTransport::recheck_devices() {
+  if (!config_.device_revision) return;
+  const std::uint64_t rev = config_.device_revision();
+  if (rev == seen_revision_) return;
+  seen_revision_ = rev;
+  std::vector<std::pair<int, std::string>> held;
+  {
+    const std::lock_guard lock(mutex_);
+    for (const auto& [fd, c] : conns_) {
+      if (!c.device_token.empty() && (c.state == State::kWebSocket || c.state == State::kStream))
+        held.emplace_back(fd, c.device_token);
+    }
+  }
+  // Outside the lock: authorising takes the device list's own lock.
+  std::vector<int> gone;
+  for (const auto& [fd, token] : held) {
+    if (!config_.authorise_device(token)) gone.push_back(fd);
+  }
+  const std::lock_guard lock(mutex_);
+  for (const int fd : gone) {
+    const auto it = conns_.find(fd);
+    if (it == conns_.end()) continue;
+    it->second.out += ws_frame(WsOpcode::kClose, {});
+    it->second.state = State::kClosing;
+  }
+}
+
+bool HttpTransport::accept_upgrade(Conn& c) {
   const HttpRequest& r = *c.request;
   const std::string key = r.header("sec-websocket-key");
   std::string upgrade = r.header("upgrade");
   for (auto& ch : upgrade) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
   if (upgrade != "websocket" || key.empty() || r.header("sec-websocket-version") != "13") {
     respond(c, 400, "text/plain", "WebSocket upgrade expected\n");
-    return;
+    return false;
   }
   c.out +=
       "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: "
       "Upgrade\r\nSec-WebSocket-Accept: " +
       websocket_accept(key) + "\r\n\r\n";
+  return true;
+}
+
+void HttpTransport::upgrade(Conn& c) {
+  if (!accept_upgrade(c)) return;
   c.state = State::kWebSocket;
   c.client = next_client_++;
   by_client_[c.client] = c.fd.get();
   if (c.remote) {
     const std::lock_guard lock(remote_mutex_);
-    remote_clients_[c.client] = c.scope;
+    remote_clients_[c.client] = c.grant.scope;
   }
 }
 
@@ -345,10 +377,10 @@ void HttpTransport::handle_remote(Conn& c) {
     pair(c);
     return;
   }
-  if (r.path == "/api/ws" || r.path == "/api/rpc") {
+  if (r.path == "/api/ws" || r.path == "/api/rpc" || r.path == "/api/stream") {
     const std::string origin = r.header("origin");
     const std::string scheme = c.tls ? "https://" : "http://";
-    if ((r.path == "/api/ws" || !origin.empty()) && origin != scheme + host) {
+    if ((r.path != "/api/rpc" || !origin.empty()) && origin != scheme + host) {
       respond(c, 403, "text/plain", "cross-origin requests are not allowed\n");
       return;
     }
@@ -357,12 +389,29 @@ void HttpTransport::handle_remote(Conn& c) {
     const std::string token = auth.starts_with("Bearer ") ? auth.substr(7)
                               : q                         ? std::string(*q)
                                                           : std::string();
-    const auto device_scope = token.empty() ? std::nullopt : config_.authorise_device(token);
-    if (!device_scope) {
+    const auto grant = token.empty() ? std::nullopt : config_.authorise_device(token);
+    if (!grant) {
       respond(c, 401, "text/plain", "this device is not paired\n");
       return;
     }
-    c.scope = *device_scope;
+    c.grant = *grant;
+    c.device_token = token;
+    if (r.path == "/api/stream") {
+      // A guest speaker's audio (P21): only for a guest invited as a speaker, and never an API client.
+      if (c.grant.scope != "speaker" || !config_.stream_attach) {
+        respond(c, 403, "text/plain", "only a guest speaker plays the group's sound\n");
+        return;
+      }
+      auto endpoint = config_.stream_attach(c.grant);
+      if (!endpoint) {
+        respond(c, 503, "text/plain", "too many guest speakers\n");
+        return;
+      }
+      if (!accept_upgrade(c)) return;
+      c.state = State::kStream;
+      c.stream = std::move(endpoint);
+      return;
+    }
     if (r.path == "/api/ws") {
       if (r.method != "GET") {
         respond(c, 405, "text/plain", "GET only\n");
@@ -380,7 +429,7 @@ void HttpTransport::handle_remote(Conn& c) {
     by_client_[c.client] = c.fd.get();
     {
       const std::lock_guard lock(remote_mutex_);
-      remote_clients_[c.client] = c.scope;
+      remote_clients_[c.client] = c.grant.scope;
     }
     return;
   }
@@ -525,11 +574,15 @@ bool HttpTransport::on_readable(Conn& c) {
     }
     return true;
   }
-  if (c.state == State::kWebSocket) {
+  if (c.state == State::kWebSocket || c.state == State::kStream) {
     auto msgs = c.ws.feed(c.in);
     if (!msgs) return false;
     for (auto& m : *msgs) {
-      if (m.opcode == WsOpcode::kText) {
+      if (m.opcode == WsOpcode::kText && c.stream) {
+        std::string reply;
+        c.stream->on_text(m.payload, reply);
+        if (!reply.empty()) c.out += ws_frame(WsOpcode::kText, reply);
+      } else if (m.opcode == WsOpcode::kText) {
         sink_->on_message(c.client, std::move(m.payload));
       } else if (m.opcode == WsOpcode::kPing) {
         c.out += ws_frame(WsOpcode::kPong, m.payload);
@@ -604,19 +657,31 @@ void HttpTransport::loop(const std::stop_token& st) {
       }
       if (!pending || ++drain_rounds > 20) break;
     }
+    recheck_devices();
     fds.clear();
     fds.push_back({listen_.get(), POLLIN, 0});
     fds.push_back({wake_.get(), POLLIN, 0});
     fds.push_back({remote_listen_.valid() ? remote_listen_.get() : -1, POLLIN, 0});  // -1: ignored by poll
+    bool streaming = false;
     {
       const std::lock_guard lock(mutex_);
       for (auto& [fd, c] : conns_) {
+        // A guest speaker's audio: as much as is ready, without letting one slow phone hoard memory.
+        if (c.state == State::kStream && c.stream) {
+          streaming = true;
+          std::string block;
+          while (c.out.size() < kMaxStreamBacklog && c.stream->next_block(block))
+            c.out += ws_frame(WsOpcode::kBinary, block);
+        }
         short ev = POLLIN;
         if (!c.out.empty() || (c.tls && c.tls->wants_write())) ev = static_cast<short>(ev | POLLOUT);
         fds.push_back({fd, ev, 0});
       }
     }
-    if (::poll(fds.data(), fds.size(), st.stop_requested() ? 50 : -1) < 0 && errno != EINTR) break;
+    // Audio for guest speakers arrives from the output threads without a wake-up (they may not make system
+    // calls): it is collected every 10 ms while any guest speaker is connected.
+    const int timeout_ms = st.stop_requested() ? 50 : streaming ? 10 : -1;
+    if (::poll(fds.data(), fds.size(), timeout_ms) < 0 && errno != EINTR) break;
     if ((fds[1].revents & POLLIN) != 0) {
       std::uint64_t v = 0;
       [[maybe_unused]] const auto n = ::read(wake_.get(), &v, sizeof(v));
@@ -657,6 +722,7 @@ void HttpTransport::loop(const std::stop_token& st) {
             const std::lock_guard remote_lock(remote_mutex_);
             remote_clients_.erase(c.client);
           }
+          if (c.stream) c.stream->closed();
           conns_.erase(it);
         }
       }

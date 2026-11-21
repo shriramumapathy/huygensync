@@ -187,6 +187,7 @@ Status RemoteAccess::revoke(std::string_view id) {
       std::find_if(devices_.begin(), devices_.end(), [&](const RemoteDevice& d) { return d.id == id; });
   if (it == devices_.end()) return Error{ErrorCode::kNotFound, "no paired device with that id"};
   devices_.erase(it);
+  revision_.fetch_add(1, std::memory_order_acq_rel);
   return save_locked();
 }
 

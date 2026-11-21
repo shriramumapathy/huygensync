@@ -90,6 +90,10 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - HTTPS for the phone remote: the daemon makes its own certificate authority once; phones trust it from a
   setup page on the same address (an iOS profile or an Android certificate, with a fingerprint to compare),
   then use HTTPS. Mbed TLS, fetched. Tested on 127.0.0.1 only, never with a phone.
+- Guests' phones as speakers: a guest scans a link, taps Join, and their phone becomes one of the group's
+  outputs, kept in time from what its browser reports (`huysyncctl remote invite speaker`). Revoking a
+  device now also closes its open connections. Tested against a simulated browser and in headless Chrome,
+  never on a phone.
 - Guests and silent disco: the computer makes a guest link (QR code) for one person's own headphones;
   their phone changes only those, for up to 48 hours or until revoked (`huysyncctl remote invite`). Tested
   on 127.0.0.1 only.

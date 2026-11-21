@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-21 (P20), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 436/436 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-21 (P21), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 444/444 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -59,7 +59,8 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
       run here (they would register on the owner's live desktop session)
 - [x] P19 HTTPS on the LAN (`feat/p19-https`, from P18); tested on 127.0.0.1, never with a phone
 - [x] P20 Guest scopes and silent disco (`feat/p20-guests`, from P19); tested on 127.0.0.1, never with phones
-- [ ] P21 Guests' phones as speakers
+- [x] P21 Guests' phones as speakers (`feat/p21-guest-speakers`, from P20); tested against a simulated
+      browser and in headless Chrome, never on a phone
 - [ ] P22 Measure from where you sit (phone microphone)
 - [ ] P23 Self-healing sync
 - [ ] P24 Lip-sync check with the phone
@@ -641,6 +642,34 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P21: guests' phones as speakers
+Built: `backends/webaudio` (pure C++): `StreamPeer` (one browser: the output thread pushes frames into a
+lock-free queue; the web server's thread sends them as numbered blocks, 20 ms of 16-bit 48 kHz stereo,
+answers clock pings with this computer's time and keeps the latest play report in a seqlock),
+`WebAudioOutput` (an `OutputDevice`: its buffer is the browser's 150 ms jitter buffer plus the engine's
+target; what has played comes from the reports, extrapolated at 48 kHz; the jitter buffer and the
+browser's output latency are fixed delay, so the engine's loop follows the phone's clock like any
+device's), `GuestSpeakers` (a `DeviceProvider`, `guest:<id>`, at most 8; a guest who reconnects takes
+over their output, which reopens on the new connection). HTTP transport: `/api/stream`, a WebSocket only
+for a `speaker` grant, same origin; audio is collected every 10 ms while a guest streams (the output
+threads may not make system calls), at most 256 KiB waiting per phone. `authorise_device` returns a
+`DeviceGrant` (id, name, scope). Revoking a device now closes its open connections too
+(`RemoteAccess::revision`), for phones and listeners as well as speakers. Daemon: guest speakers exist
+while the phone remote is on. Web UI: a speaker guest sees "Play here" (tap to join; an AudioContext at
+48 kHz; pings matched by the quickest round trips and their median; each block scheduled by its frame
+number from an anchor 150 ms after the first; a report every 250 ms from `getOutputTimestamp`); the
+computer's Phone remote card has "Guests' phones as speakers" (a link and a QR code). CLI: `remote invite
+speaker [HOURS]` (from P20).
+Tests: unit webaudio (block format and clipping, reports and pings checked, generations never mixed, the
+output's buffer and timing from reports, limit and reconnect), sim guest_speaker 01 and 02 (a simulated
+browser: clock 80 ppm fast with 20+15 ms network jitter: worst 0.53 ms from a wired output; 150 ppm slow
+with 30+60 ms jitter and pings 2 ms off: worst 2.48 ms; target 10 ms), integration remote_06 (a speaker
+over the listener: a listener's key refused, blocks arrive, pongs, a report reaches the timing, a revoke
+closes the stream), remote_access (revision), web unit (clock sync, block parsing, scheduling), browser
+run (a speaker link opens "Play here"; after the tap the daemon lists `guest:` as an output).
+Not verified: on any phone. The sim's skew is the clock-sync error by construction; what a phone's pings
+reach over real Wi-Fi is unknown.
+
 ### Part 3, P20: guest scopes and silent disco
 Built: `RemoteDevice::scope` ("" a paired phone, `listener:<output id>`, `speaker`) and `expires_at`, kept in
 remotes.toml (older files load as phones); `RemoteAccess::invite` (a guest token made on this computer,
@@ -825,6 +854,12 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- P21: 16-bit PCM over the existing WebSocket rather than Opus or WebRTC: no codec dependency, 1.5 Mbit/s
+  is nothing on a LAN, and the browser can schedule raw buffers exactly.
+- P21: the browser tells what has played (`getOutputTimestamp` on this computer's clock) rather than the
+  daemon guessing from what it sent: the engine's loop then treats a phone like any other device.
+- P21: the web server collects guest audio every 10 ms while a guest streams instead of being woken by the
+  output thread, which may not make system calls.
 - P19: Mbed TLS (Apache-2.0, fetched by FetchContent and pinned by hash) rather than OpenSSL as planned:
   OpenSSL's development files are not installed here, Mbed TLS needs nothing installed, so HTTPS is built
   and tested in the gate instead of being "written, not verified".
@@ -1156,6 +1191,10 @@ scan the QR code with the phone (same Wi-Fi).
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
+- P21: a guest phone adds about 150 ms (its jitter buffer) plus its output latency to the group's delay,
+  because every output waits for the slowest. A smaller buffer needs measurements on real Wi-Fi.
+- P21: the phone's acoustic delay (speaker to ear) is not measured; P22 (measure from the seat) or tuning
+  by ear sets it. AudioWorklet playback (smoother, HTTPS only) is not used.
 - P15: SBC-XQ (SBC at a high bitpool) is not offered. BlueALSA chooses it from its own start-up option
   (`--sbc-quality=xq`) or from a raw A2DP configuration blob in `SelectCodec`; neither can be checked here
   without a speaker. Needs: the owner's BlueALSA version and one speaker to try it on.
@@ -1208,6 +1247,10 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P21: `huysyncd --remote`; Settings, Phone remote, "Guests' phones as speakers", make the link, scan it
+  with a phone, tap Join, then add the phone to the group in Devices. Say how far it is off by ear (tune
+  it with `huysyncctl tune`), whether it stays in time over ten minutes, and whether it stops when the
+  screen locks.
 - P20: with two Bluetooth headphones in an earphones group: Settings, Phone remote, Silent disco, make a
   link for one, scan it with another phone: say whether that phone changes only those headphones.
 - P19: `huysyncd --remote --http`; on a phone, open the setup address `huysyncctl remote` prints, install the

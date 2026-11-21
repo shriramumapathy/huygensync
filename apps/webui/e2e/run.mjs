@@ -3,38 +3,40 @@
 // downloads nothing), and works every tab. Any console error, page error or blocked request fails it.
 // Only 127.0.0.1 is reachable from the page: the bundle must work with no network.
 //   node e2e/run.mjs [--daemon PATH] [--chrome PATH] [--shots DIR]
-import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { spawn } from "node:child_process";
+import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import puppeteer from 'puppeteer-core';
+import puppeteer from "puppeteer-core";
 
-import { crossoverDb, eqDb } from '../src/dsp/eq.ts';
+import { crossoverDb, eqDb } from "../src/dsp/eq.ts";
 
-const here = fileURLToPath(new URL('.', import.meta.url));
+const here = fileURLToPath(new URL(".", import.meta.url));
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : fallback;
 };
-const daemonPath = resolve(arg('--daemon', join(here, '../../../build/debug/apps/huysyncd/huysyncd')));
-const chromePath = arg('--chrome', '/usr/bin/google-chrome');
-const shots = arg('--shots', '');
+const daemonPath = resolve(
+  arg("--daemon", join(here, "../../../build/debug/apps/huysyncd/huysyncd")),
+);
+const chromePath = arg("--chrome", "/usr/bin/google-chrome");
+const shots = arg("--shots", "");
 
-const tmp = mkdtempSync(join(tmpdir(), 'huysync-e2e-'));
+const tmp = mkdtempSync(join(tmpdir(), "huysync-e2e-"));
 const failures = [];
 const check = (ok, what) => {
   if (!ok) failures.push(what);
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
 };
 
 // A free TCP port on loopback, for the phone remote's listener (kept on 127.0.0.1 in tests).
 async function freePort() {
-  const { createServer } = await import('node:net');
+  const { createServer } = await import("node:net");
   return new Promise((ok) => {
     const s = createServer();
-    s.listen(0, '127.0.0.1', () => {
+    s.listen(0, "127.0.0.1", () => {
       const { port } = s.address();
       s.close(() => ok(port));
     });
@@ -47,14 +49,35 @@ function startDaemon() {
   delete env.LD_LIBRARY_PATH; // some Nix profiles point it at a different glibc
   const child = spawn(
     daemonPath,
-    ['--backend', 'fake', '--http', '0', '--no-realtime', '--fake-devices', '3', '--socket', join(tmp, 'sock'),
-      '--config-dir', join(tmp, 'config'), '--state-dir', join(tmp, 'state'), '--webui-dir', join(here, '../dist'),
-      '--remote', String(remotePort), '--remote-bind', '127.0.0.1'],
-    { env, stdio: ['ignore', 'pipe', 'pipe'] },
+    [
+      "--backend",
+      "fake",
+      "--http",
+      "0",
+      "--no-realtime",
+      "--fake-devices",
+      "3",
+      "--socket",
+      join(tmp, "sock"),
+      "--config-dir",
+      join(tmp, "config"),
+      "--state-dir",
+      join(tmp, "state"),
+      "--webui-dir",
+      join(here, "../dist"),
+      "--remote",
+      String(remotePort),
+      "--remote-bind",
+      "127.0.0.1",
+    ],
+    { env, stdio: ["ignore", "pipe", "pipe"] },
   );
   return new Promise((ok, fail) => {
-    let text = '';
-    const timer = setTimeout(() => fail(new Error(`no address from huysyncd:\n${text}`)), 15000);
+    let text = "";
+    const timer = setTimeout(
+      () => fail(new Error(`no address from huysyncd:\n${text}`)),
+      15000,
+    );
     const read = (b) => {
       text += b.toString();
       const m = /http:\/\/127\.0\.0\.1:(\d+)\/#token=([0-9a-f]{64})/.exec(text);
@@ -63,9 +86,11 @@ function startDaemon() {
         ok({ child, port: Number(m[1]), token: m[2] });
       }
     };
-    child.stdout.on('data', read);
-    child.stderr.on('data', read);
-    child.on('exit', (code) => fail(new Error(`huysyncd exited (${code}):\n${text}`)));
+    child.stdout.on("data", read);
+    child.stderr.on("data", read);
+    child.on("exit", (code) =>
+      fail(new Error(`huysyncd exited (${code}):\n${text}`)),
+    );
   });
 }
 
@@ -75,9 +100,18 @@ function rpc(port, token) {
   return {
     call: async (method, params = {}) => {
       const r = await fetch(`http://127.0.0.1:${port}/api/rpc`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', huysync: 1, id: id++, method, params }),
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          huysync: 1,
+          id: id++,
+          method,
+          params,
+        }),
       });
       return r.json();
     },
@@ -114,8 +148,12 @@ try {
     executablePath: chromePath,
     env: chromeEnv,
     headless: true,
-    userDataDir: join(tmp, 'chrome'),
-    args: ['--no-first-run', '--no-default-browser-check', '--disable-extensions'],
+    userDataDir: join(tmp, "chrome"),
+    args: [
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-extensions",
+    ],
     // The phone listener is HTTPS with this test daemon's own, fresh authority, which this browser has
     // never been told to trust; the certificate chain itself is checked by tests/integration (remote_05).
     acceptInsecureCerts: true,
@@ -123,23 +161,26 @@ try {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 900 });
   const problems = [];
-  page.on('console', (m) => {
-    if (m.type() === 'error' || m.type() === 'warning') problems.push(`console ${m.type()}: ${m.text()}`);
+  page.on("console", (m) => {
+    if (m.type() === "error" || m.type() === "warning")
+      problems.push(`console ${m.type()}: ${m.text()}`);
   });
-  page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
-  page.on('response', (r) => {
+  page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
+  page.on("response", (r) => {
     if (r.status() >= 400) problems.push(`HTTP ${r.status()} for ${r.url()}`);
   });
   // Where a blocked style or script came from, not only that it was blocked.
   await page.evaluateOnNewDocument(() => {
-    document.addEventListener('securitypolicyviolation', (e) =>
-      console.error(`CSP ${e.violatedDirective} blocked ${e.blockedURI} at ${e.sourceFile}:${e.lineNumber}:${e.columnNumber} sample ${e.sample}`),
+    document.addEventListener("securitypolicyviolation", (e) =>
+      console.error(
+        `CSP ${e.violatedDirective} blocked ${e.blockedURI} at ${e.sourceFile}:${e.lineNumber}:${e.columnNumber} sample ${e.sample}`,
+      ),
     );
   });
   await page.setRequestInterception(true);
-  page.on('request', (r) => {
+  page.on("request", (r) => {
     const u = new URL(r.url());
-    if (u.hostname === '127.0.0.1') r.continue();
+    if (u.hostname === "127.0.0.1") r.continue();
     else {
       problems.push(`request outside the machine: ${r.url()}`);
       r.abort();
@@ -152,169 +193,294 @@ try {
   };
   const tab = async (name) => {
     await page.click(`[data-testid="tab-${name}"]`);
-    await page.waitForSelector(`[data-testid="view-${name}"]`, { timeout: 5000 });
+    await page.waitForSelector(`[data-testid="view-${name}"]`, {
+      timeout: 5000,
+    });
     await sleep(400);
   };
   const text = () => page.evaluate(() => document.body.innerText);
 
   await page.goto(`http://127.0.0.1:${port}/#token=${token}`);
-  await until('the page connects', async () => /\bconnected\b/.test(await page.$eval('[data-testid="connection"]', (e) => e.textContent ?? '')));
-  check(!page.url().includes('token='), 'the token leaves the address bar');
+  await until("the page connects", async () =>
+    /\bconnected\b/.test(
+      await page.$eval(
+        '[data-testid="connection"]',
+        (e) => e.textContent ?? "",
+      ),
+    ),
+  );
+  check(!page.url().includes("token="), "the token leaves the address bar");
 
   // First run: the wizard, then three outputs.
   await page.waitForSelector('[data-testid="wizard"]', { timeout: 5000 });
-  check(true, 'an empty group shows the set-up wizard');
-  await shot('0-wizard');
-  const outputs = (await api.call('device.list')).result.outputs.map((o) => o.id);
+  check(true, "an empty group shows the set-up wizard");
+  await shot("0-wizard");
+  const outputs = (await api.call("device.list")).result.outputs.map(
+    (o) => o.id,
+  );
   for (const id of outputs) {
     await page.click(`[data-testid="wizard-add-${id}"]`);
     await sleep(200);
   }
-  await until('the outputs joined the group', async () => (await api.call('state.get')).result.group.members.length === 3);
-  await shot('0-wizard-filled');
+  await until(
+    "the outputs joined the group",
+    async () => (await api.call("state.get")).result.group.members.length === 3,
+  );
+  await shot("0-wizard-filled");
   await page.click('[data-testid="wizard-done"]');
   await page.waitForSelector('[data-testid="sync-hero"]', { timeout: 5000 });
   await page.waitForSelector('[data-testid="source-tone"]', { timeout: 5000 });
   await page.click('[data-testid="source-tone"]');
-  await until('the tone plays', async () => (await api.call('engine.status')).result.source_active === true);
-  await until('the sync figure shows', async () => /\d+\.\d{2}\s*ms/.test(await page.$eval('[data-testid="sync-hero"]', (e) => e.innerText)), 15000);
-  const told = (await api.call('engine.status')).result.lipsync_ms;
-  await until('the lip-sync figure shows', async () => (await text()).includes(`video players are told ${told.toFixed(0)} ms`));
+  await until(
+    "the tone plays",
+    async () => (await api.call("engine.status")).result.source_active === true,
+  );
+  await until(
+    "the sync figure shows",
+    async () =>
+      /\d+\.\d{2}\s*ms/.test(
+        await page.$eval('[data-testid="sync-hero"]', (e) => e.innerText),
+      ),
+    15000,
+  );
+  const told = (await api.call("engine.status")).result.lipsync_ms;
+  await until("the lip-sync figure shows", async () =>
+    (await text()).includes(`video players are told ${told.toFixed(0)} ms`),
+  );
   await sleep(1500);
-  await shot('1-overview');
+  await shot("1-overview");
 
   // Mixer: the first output's volume, with the keyboard on its slider.
-  await tab('mixer');
+  await tab("mixer");
   const first = outputs[0];
-  const before = (await api.call('state.get')).result.outputs[first].gain;
+  const before = (await api.call("state.get")).result.outputs[first].gain;
   await page.focus(`[data-testid="gain-${first}"]`);
-  for (let i = 0; i < 6; ++i) await page.keyboard.press('ArrowLeft');
-  await until('the volume key reached the daemon', async () => (await api.call('state.get')).result.outputs[first].gain < before);
-  await shot('2-mixer');
+  for (let i = 0; i < 6; ++i) await page.keyboard.press("ArrowLeft");
+  await until(
+    "the volume key reached the daemon",
+    async () =>
+      (await api.call("state.get")).result.outputs[first].gain < before,
+  );
+  await shot("2-mixer");
 
   // Equalizer: a band added to the first output; the drawn curve is the daemon's response.
-  await tab('eq');
-  const name = (await api.call('state.get')).result.outputs[first].name;
+  await tab("eq");
+  const name = (await api.call("state.get")).result.outputs[first].name;
   const target = await page.$$('[role="radio"]');
   for (const t of target) {
     if ((await t.evaluate((e) => e.textContent)) === name) await t.click();
   }
   await sleep(300);
   await page.click('[data-testid="add-band"]');
-  await until('the band reached the daemon', async () => (await api.call('state.get')).result.outputs[first].eq.length === 1);
-  await api.call('output.set_eq', { id: first, bands: [{ type: 'peaking', frequency_hz: 1000, q: 1.4, gain_db: 6 }] });
-  await api.call('output.set_crossover', { id: first, high_pass_hz: 80 });
-  const resp = (await api.call('output.response', { id: first, points: 31 })).result;
-  const st = (await api.call('state.get')).result;
+  await until(
+    "the band reached the daemon",
+    async () =>
+      (await api.call("state.get")).result.outputs[first].eq.length === 1,
+  );
+  await api.call("output.set_eq", {
+    id: first,
+    bands: [{ type: "peaking", frequency_hz: 1000, q: 1.4, gain_db: 6 }],
+  });
+  await api.call("output.set_crossover", { id: first, high_pass_hz: 80 });
+  const resp = (await api.call("output.response", { id: first, points: 31 }))
+    .result;
+  const st = (await api.call("state.get")).result;
   let worst = 0;
   resp.hz.forEach((hz, i) => {
-    const mine = eqDb(st.outputs[first].eq, hz) + crossoverDb(st.outputs[first].crossover, hz) + eqDb(st.group.eq.bands, hz);
+    const mine =
+      eqDb(st.outputs[first].eq, hz) +
+      crossoverDb(st.outputs[first].crossover, hz) +
+      eqDb(st.group.eq.bands, hz);
     worst = Math.max(worst, Math.abs(mine - resp.db[i]));
   });
-  check(worst < 0.01, `the web curve equals the daemon's response (worst ${worst.toExponential(2)} dB)`);
+  check(
+    worst < 0.01,
+    `the web curve equals the daemon's response (worst ${worst.toExponential(2)} dB)`,
+  );
   // Copy that equaliser to the second output with its button.
   const second = outputs[1];
-  await page.waitForSelector('[data-testid="copy-eq"] button', { timeout: 5000 });
+  await page.waitForSelector('[data-testid="copy-eq"] button', {
+    timeout: 5000,
+  });
   await page.$eval('[data-testid="copy-eq"] button', (b) => b.click()); // a toast may sit over it
-  await until('the copy reached the daemon', async () => (await api.call('state.get')).result.outputs[second].eq.length === 1);
+  await until(
+    "the copy reached the daemon",
+    async () =>
+      (await api.call("state.get")).result.outputs[second].eq.length === 1,
+  );
   await sleep(500);
-  await shot('3-equalizer');
+  await shot("3-equalizer");
   // The whole group: a layout sets every output at once (party: everything mono).
   for (const t of await page.$$('[role="radio"]')) {
-    if ((await t.evaluate((e) => e.textContent)) === 'Whole group') await t.click();
+    if ((await t.evaluate((e) => e.textContent)) === "Whole group")
+      await t.click();
   }
   await page.waitForSelector('[data-testid="layout"]', { timeout: 5000 });
   for (const t of await page.$$('[data-testid="layout"] [role="radio"]')) {
-    if ((await t.evaluate((e) => e.textContent)) === 'Party') await t.click();
+    if ((await t.evaluate((e) => e.textContent)) === "Party") await t.click();
   }
   await page.click('[data-testid="apply-layout"]');
-  await until('the layout reached the daemon', async () => (await api.call('state.get')).result.group.layout === 'party');
-  await shot('3b-layout');
+  await until(
+    "the layout reached the daemon",
+    async () => (await api.call("state.get")).result.group.layout === "party",
+  );
+  await shot("3b-layout");
 
   // Scenes and sound: save a scene, night mode on, apply it again.
-  await tab('sound');
-  await page.type('input[placeholder="Movie, Party, Night…"]', 'Evening');
+  await tab("sound");
+  await page.type('input[placeholder="Movie, Party, Night…"]', "Evening");
   await page.click('[data-testid="save-scene"]');
-  await until('the scene was saved', async () => (await api.call('scene.list')).result.scenes.some((s) => s.name === 'Evening'));
-  await page.$eval('[data-testid="night"]', (e) => (e.matches('[role="switch"]') ? e : e.querySelector('[role="switch"]'))?.click());
-  await until('night mode reached the daemon', async () => (await api.call('state.get')).result.group.night === true);
-  await page.waitForSelector('[data-testid="scene-Evening"]', { timeout: 5000 });
+  await until("the scene was saved", async () =>
+    (await api.call("scene.list")).result.scenes.some(
+      (s) => s.name === "Evening",
+    ),
+  );
+  await page.$eval('[data-testid="night"]', (e) =>
+    (e.matches('[role="switch"]')
+      ? e
+      : e.querySelector('[role="switch"]')
+    )?.click(),
+  );
+  await until(
+    "night mode reached the daemon",
+    async () => (await api.call("state.get")).result.group.night === true,
+  );
+  await page.waitForSelector('[data-testid="scene-Evening"]', {
+    timeout: 5000,
+  });
   await page.click('[data-testid="scene-Evening"]');
-  await until('the scene was applied', async () => (await api.call('state.get')).result.group.scene.current === 'Evening');
-  await shot('4-sound');
+  await until(
+    "the scene was applied",
+    async () =>
+      (await api.call("state.get")).result.group.scene.current === "Evening",
+  );
+  await shot("4-sound");
 
   // Room: measuring needs a microphone; the simulated daemon has none, and says so.
-  await tab('room');
+  await tab("room");
   await page.waitForSelector('[data-testid="calibration"]', { timeout: 5000 });
-  check((await text()).includes('Latency calibration'), 'the room tab has latency calibration with a row per output');
+  check(
+    (await text()).includes("Latency calibration"),
+    "the room tab has latency calibration with a row per output",
+  );
   await page.click('[data-testid="room-measure"]');
   await sleep(1000);
-  check((await text()).length > 0, 'the room tab renders');
-  await shot('5-room');
+  check((await text()).length > 0, "the room tab renders");
+  await shot("5-room");
 
-  await tab('devices');
-  for (const id of outputs) check(!!(await page.$(`[data-testid="device-${id}"]`)), `devices lists ${id}`);
-  await shot('6-devices');
-  await tab('tune');
-  check(!!(await page.$(`[data-testid="tune-${first}"]`)), 'tune shows each output');
+  await tab("devices");
+  for (const id of outputs)
+    check(
+      !!(await page.$(`[data-testid="device-${id}"]`)),
+      `devices lists ${id}`,
+    );
+  await shot("6-devices");
+  await tab("tune");
+  check(
+    !!(await page.$(`[data-testid="tune-${first}"]`)),
+    "tune shows each output",
+  );
   await page.focus(`[data-testid="trim-${first}"]`);
-  for (let i = 0; i < 4; ++i) await page.keyboard.press('ArrowRight');
-  await until('the trim reached the daemon', async () => (await api.call('state.get')).result.outputs[first].trim_ms > 0);
-  await shot('7-tune');
-  await tab('settings');
-  check((await text()).includes('Profiles'), 'settings render');
+  for (let i = 0; i < 4; ++i) await page.keyboard.press("ArrowRight");
+  await until(
+    "the trim reached the daemon",
+    async () => (await api.call("state.get")).result.outputs[first].trim_ms > 0,
+  );
+  await shot("7-tune");
+  await tab("settings");
+  check((await text()).includes("Profiles"), "settings render");
   await page.waitForSelector('[data-testid="config"] input', { timeout: 5000 });
-  check((await page.$$('[data-testid="config"] input')).length > 3, 'the configuration is shown, a field per setting');
-  await until('the engine card reads the engine', async () => (await text()).includes('in the group'));
+  check(
+    (await page.$$('[data-testid="config"] input')).length > 3,
+    "the configuration is shown, a field per setting",
+  );
+  await until("the engine card reads the engine", async () =>
+    (await text()).includes("in the group"),
+  );
   await page.waitForSelector('[data-testid="doctor"]', { timeout: 5000 });
   // What the page lists is what the daemon's doctor says. The trim just changed moves the sync, so the
   // findings may change between the page's check and this one: check again until both agree.
   let expected = [];
   let shown = [];
-  await until('the health check lists the doctor\'s findings', async () => {
+  await until("the health check lists the doctor's findings", async () => {
     await page.click('[data-testid="doctor"] button');
     await sleep(400);
-    expected = (await api.call('system.doctor')).result.findings.map((f) => f.code);
-    shown = await page.$$eval('[data-testid^="finding-"]', (els) => els.map((e) => e.getAttribute('data-testid').slice(8)));
+    expected = (await api.call("system.doctor")).result.findings.map(
+      (f) => f.code,
+    );
+    shown = await page.$$eval('[data-testid^="finding-"]', (els) =>
+      els.map((e) => e.getAttribute("data-testid").slice(8)),
+    );
     return JSON.stringify(shown) === JSON.stringify(expected);
   });
-  check(true, `the health check lists the doctor's findings (${expected.join(', ') || 'none'})`);
-  await shot('8-settings');
+  check(
+    true,
+    `the health check lists the doctor's findings (${expected.join(", ") || "none"})`,
+  );
+  await shot("8-settings");
   // Zones: create one, switch to it (an empty group: the wizard), back to main.
-  await page.type('[data-testid="zones"] input', 'patio');
+  await page.type('[data-testid="zones"] input', "patio");
   await page.click('[data-testid="create-zone"]');
-  await until('the zone exists', async () => (await api.call('zone.list')).result.zones.some((z) => z.name === 'patio'));
-  await page.waitForSelector('[data-testid="zone-switcher"]', { timeout: 5000 });
-  await page.evaluate(() => [...document.querySelectorAll('[data-testid="zone-switcher"] [role="radio"]')].find((b) => b.textContent === 'patio')?.click());
-  await tab('overview');
-  await page.waitForSelector('[data-testid="wizard"]', { timeout: 5000 });
-  check(true, 'a new zone starts empty: its overview is the set-up wizard');
-  await shot('8b-zone');
-  const clicked = await page.evaluate(() => {
-    const b = [...document.querySelectorAll('[data-testid="zone-switcher"] [role="radio"]')].find((x) => x.textContent === 'main');
-    b?.click();
-    return [...document.querySelectorAll('[data-testid="zone-switcher"] [role="radio"]')].map((x) => x.textContent).join(',');
+  await until("the zone exists", async () =>
+    (await api.call("zone.list")).result.zones.some((z) => z.name === "patio"),
+  );
+  await page.waitForSelector('[data-testid="zone-switcher"]', {
+    timeout: 5000,
   });
-  check(clicked === 'main,patio', 'the switcher lists both zones');
+  await page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        '[data-testid="zone-switcher"] [role="radio"]',
+      ),
+    ]
+      .find((b) => b.textContent === "patio")
+      ?.click(),
+  );
+  await tab("overview");
+  await page.waitForSelector('[data-testid="wizard"]', { timeout: 5000 });
+  check(true, "a new zone starts empty: its overview is the set-up wizard");
+  await shot("8b-zone");
+  const clicked = await page.evaluate(() => {
+    const b = [
+      ...document.querySelectorAll(
+        '[data-testid="zone-switcher"] [role="radio"]',
+      ),
+    ].find((x) => x.textContent === "main");
+    b?.click();
+    return [
+      ...document.querySelectorAll(
+        '[data-testid="zone-switcher"] [role="radio"]',
+      ),
+    ]
+      .map((x) => x.textContent)
+      .join(",");
+  });
+  check(clicked === "main,patio", "the switcher lists both zones");
   await page.waitForSelector('[data-testid="sync-hero"]', { timeout: 5000 });
-  check(true, 'back in main, its group is there');
+  check(true, "back in main, its group is there");
   await sleep(500);
 
   // Themes: every one applies (its scheme on <html>, its text colour on the page), dark and light; and
   // the screens are photographed in one of each.
-  for (const id of ['dusk', 'porcelain', 'graphite', 'moss', 'ember', 'sand']) {
+  for (const id of ["dusk", "porcelain", "graphite", "moss", "ember", "sand"]) {
     await page.click(`[data-testid="theme-${id}"]`);
     const applied = await page.evaluate(() => ({
       theme: document.documentElement.dataset.theme,
       scheme: document.documentElement.dataset.scheme,
       text: getComputedStyle(document.body).color,
     }));
-    const light = id === 'porcelain' || id === 'sand';
-    check(applied.theme === id && applied.scheme === (light ? 'light' : 'dark'), `theme ${id} applies (${applied.scheme})`);
+    const light = id === "porcelain" || id === "sand";
+    check(
+      applied.theme === id && applied.scheme === (light ? "light" : "dark"),
+      `theme ${id} applies (${applied.scheme})`,
+    );
     const [r, g, b] = (applied.text.match(/\d+/g) ?? []).map(Number);
-    check(light ? r + g + b < 200 : r + g + b > 600, `theme ${id}: the text is ${light ? 'dark on light' : 'light on dark'} (${applied.text})`);
-    if (id === 'dusk' || id === 'porcelain') {
-      for (const t of ['overview', 'mixer', 'eq', 'settings']) {
+    check(
+      light ? r + g + b < 200 : r + g + b > 600,
+      `theme ${id}: the text is ${light ? "dark on light" : "light on dark"} (${applied.text})`,
+    );
+    if (id === "dusk" || id === "porcelain") {
+      for (const t of ["overview", "mixer", "eq", "settings"]) {
         await tab(t);
         await sleep(400);
         await shot(`theme-${id}-${t}`);
@@ -325,104 +491,243 @@ try {
 
   // The phone remote: pair a second page (a "phone") with the code the computer shows; it gets its own
   // token, sees the group, may not stop the daemon, and is shut out when revoked.
-  await tab('settings');
+  await tab("settings");
   await page.waitForSelector('[data-testid="pair-phone"]', { timeout: 5000 });
   await page.$eval('[data-testid="pair-phone"]', (b) => b.click());
   await page.waitForSelector('[data-testid="pairing-code"]', { timeout: 5000 });
-  check(!!(await page.$('[data-testid="pairing"] svg')), 'pairing shows a QR code');
-  await shot('10-pairing');
-  const code = (await page.$eval('[data-testid="pairing-code"]', (e) => e.textContent ?? '')).replace('-', '');
-  const remoteUrl = (await api.call('remote.status')).result.urls.find((u) => u.includes('127.0.0.1'));
-  check(!!remoteUrl && code.length === 8, `the computer offers a code and an address (${remoteUrl})`);
+  check(
+    !!(await page.$('[data-testid="pairing"] svg')),
+    "pairing shows a QR code",
+  );
+  await shot("10-pairing");
+  const code = (
+    await page.$eval('[data-testid="pairing-code"]', (e) => e.textContent ?? "")
+  ).replace("-", "");
+  const remoteUrl = (await api.call("remote.status")).result.urls.find((u) =>
+    u.includes("127.0.0.1"),
+  );
+  check(
+    !!remoteUrl && code.length === 8,
+    `the computer offers a code and an address (${remoteUrl})`,
+  );
   // P19: the phone listener speaks HTTPS; plain HTTP on the same port gives only the setup page.
-  const remote = (await api.call('remote.status')).result;
-  check(remote.https === true && remoteUrl.startsWith('https://'), 'phones get an HTTPS address');
-  const setupUrl = remote.setup_urls.find((u) => u.includes('127.0.0.1'));
+  const remote = (await api.call("remote.status")).result;
+  check(
+    remote.https === true && remoteUrl.startsWith("https://"),
+    "phones get an HTTPS address",
+  );
+  const setupUrl = remote.setup_urls.find((u) => u.includes("127.0.0.1"));
   const setupPage = await (await fetch(setupUrl)).text();
-  check(setupPage.includes(remote.fingerprint), 'the setup page shows the fingerprint the computer shows');
+  check(
+    setupPage.includes(remote.fingerprint),
+    "the setup page shows the fingerprint the computer shows",
+  );
   const phone = await browser.newPage();
-  phone.on('pageerror', (e) => problems.push(`phone: ${e.message}`));
+  phone.on("pageerror", (e) => problems.push(`phone: ${e.message}`));
   await phone.goto(`${remoteUrl}#pair=${code}`);
-  await until('the phone pairs and connects', async () =>
-    /\bconnected\b/.test(await phone.$eval('[data-testid="connection"]', (e) => e.textContent ?? '').catch(() => '')));
-  await phone.waitForSelector('[data-testid="view-overview"]', { timeout: 5000 });
+  await until("the phone pairs and connects", async () =>
+    /\bconnected\b/.test(
+      await phone
+        .$eval('[data-testid="connection"]', (e) => e.textContent ?? "")
+        .catch(() => ""),
+    ),
+  );
+  await phone.waitForSelector('[data-testid="view-overview"]', {
+    timeout: 5000,
+  });
   await phone.setViewport({ width: 390, height: 844 });
   await sleep(800);
-  if (shots) await phone.screenshot({ path: join(shots, '11-phone-paired.png'), fullPage: false });
-  check(!phone.url().includes('pair='), 'the code leaves the phone\'s address bar');
-  const phoneToken = await phone.evaluate(() => localStorage.getItem('huysync-device-token'));
-  check(/^[0-9a-f]{64}$/.test(phoneToken ?? ''), 'the phone keeps its own device token');
-  check(phoneToken !== token, 'the phone\'s token is not the computer\'s session token');
-  await until('the computer lists the phone', async () => (await api.call('remote.status')).result.devices.length === 1);
-  await until('the pairing card closes when the phone is paired', async () => !(await page.$('[data-testid="pairing"]')));
+  if (shots)
+    await phone.screenshot({
+      path: join(shots, "11-phone-paired.png"),
+      fullPage: false,
+    });
+  check(
+    !phone.url().includes("pair="),
+    "the code leaves the phone's address bar",
+  );
+  const phoneToken = await phone.evaluate(() =>
+    localStorage.getItem("huysync-device-token"),
+  );
+  check(
+    /^[0-9a-f]{64}$/.test(phoneToken ?? ""),
+    "the phone keeps its own device token",
+  );
+  check(
+    phoneToken !== token,
+    "the phone's token is not the computer's session token",
+  );
+  await until(
+    "the computer lists the phone",
+    async () => (await api.call("remote.status")).result.devices.length === 1,
+  );
+  await until(
+    "the pairing card closes when the phone is paired",
+    async () => !(await page.$('[data-testid="pairing"]')),
+  );
   const phoneCall = (method) =>
     phone.evaluate(async (m) => {
-      const r = await fetch('/api/rpc', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${localStorage.getItem('huysync-device-token')}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', huysync: 1, id: 1, method: m, params: {} }),
+      const r = await fetch("/api/rpc", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("huysync-device-token")}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          huysync: 1,
+          id: 1,
+          method: m,
+          params: {},
+        }),
       });
       return { status: r.status, text: await r.text() };
     }, method);
-  const shutdown = await phoneCall('engine.shutdown');
-  check(shutdown.text.includes('only from the computer itself'), 'a paired phone may not stop the daemon');
-  check((await phoneCall('engine.status')).text.includes('"running":true'), 'a paired phone reads the engine');
+  const shutdown = await phoneCall("engine.shutdown");
+  check(
+    shutdown.text.includes("only from the computer itself"),
+    "a paired phone may not stop the daemon",
+  );
+  check(
+    (await phoneCall("engine.status")).text.includes('"running":true'),
+    "a paired phone reads the engine",
+  );
   await phone.click('[data-testid="tab-settings"]');
-  await phone.waitForSelector('[data-testid="view-settings"]', { timeout: 5000 });
+  await phone.waitForSelector('[data-testid="view-settings"]', {
+    timeout: 5000,
+  });
   await sleep(600);
   const phoneText = await phone.evaluate(() => document.body.innerText);
-  check(!/Stop the daemon|Take over|Pair a phone/.test(phoneText), `a phone is not offered what only the computer may do${(phoneText.match(/.*(Stop the daemon|Take over|Pair a phone).*/) ?? [''])[0] ? ': ' + (phoneText.match(/.*(Stop the daemon|Take over|Pair a phone).*/) ?? [''])[0] : ''}`);
+  check(
+    !/Stop the daemon|Take over|Pair a phone/.test(phoneText),
+    `a phone is not offered what only the computer may do${(phoneText.match(/.*(Stop the daemon|Take over|Pair a phone).*/) ?? [""])[0] ? ": " + (phoneText.match(/.*(Stop the daemon|Take over|Pair a phone).*/) ?? [""])[0] : ""}`,
+  );
   // P20: a guest link for one output opens the listener page, and only that.
-  const invited = (await api.call('remote.invite', { kind: 'listener', output: outputs[0], hours: 1 })).result;
-  const guestLink = invited.links.find((u) => u.includes('127.0.0.1'));
+  const invited = (
+    await api.call("remote.invite", {
+      kind: "listener",
+      output: outputs[0],
+      hours: 1,
+    })
+  ).result;
+  const guestLink = invited.links.find((u) => u.includes("127.0.0.1"));
   const guestPage = await browser.newPage();
-  guestPage.on('pageerror', (e) => problems.push(`guest: ${e.message}`));
+  guestPage.on("pageerror", (e) => problems.push(`guest: ${e.message}`));
   await guestPage.goto(guestLink);
-  await guestPage.waitForSelector('[data-testid="listener"]', { timeout: 8000 }).catch(() => {});
-  check(!!(await guestPage.$('[data-testid="my-volume"]')), 'a guest listener sees their own volume');
-  check(!(await guestPage.$('[data-testid="master-volume"]')), 'a guest listener does not get the group volume');
-  check(!(guestPage.url().includes('guest=')), 'the guest key leaves the address bar');
+  await guestPage
+    .waitForSelector('[data-testid="listener"]', { timeout: 8000 })
+    .catch(() => {});
+  check(
+    !!(await guestPage.$('[data-testid="my-volume"]')),
+    "a guest listener sees their own volume",
+  );
+  check(
+    !(await guestPage.$('[data-testid="master-volume"]')),
+    "a guest listener does not get the group volume",
+  );
+  check(
+    !guestPage.url().includes("guest="),
+    "the guest key leaves the address bar",
+  );
   await guestPage.close();
-  await api.call('remote.revoke', { id: invited.id });
-const id = (await api.call('remote.status')).result.devices[0].id;
-  await api.call('remote.revoke', { id });
-  check((await phoneCall('engine.status')).status === 401, 'a revoked phone is shut out');
+  await api.call("remote.revoke", { id: invited.id });
+
+  // P21: a guest speaker link opens the "play here" page; after a tap the phone is one of the outputs.
+  const spk = (await api.call("remote.invite", { kind: "speaker", hours: 1 }))
+    .result;
+  const spkPage = await browser.newPage();
+  spkPage.on("pageerror", (e) => problems.push(`speaker: ${e.message}`));
+  await spkPage.goto(spk.links.find((u) => u.includes("127.0.0.1")));
+  await spkPage
+    .waitForSelector('[data-testid="speaker-join"]', { timeout: 8000 })
+    .catch(() => {});
+  check(
+    !!(await spkPage.$('[data-testid="speaker"]')),
+    "a guest speaker sees the play-here page",
+  );
+  check(
+    !(await spkPage.$('[data-testid="master-volume"]')),
+    "a guest speaker gets no controls",
+  );
+  await spkPage.click('[data-testid="speaker-join"]').catch(() => {});
+  let listed = false;
+  for (let i = 0; i < 40 && !listed; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    listed = (await api.call("device.list")).result.outputs.some((o) =>
+      String(o.id).startsWith("guest:"),
+    );
+  }
+  check(listed, "a joined guest phone is listed as an output");
+  await spkPage.close();
+  await api.call("remote.revoke", { id: spk.id });
+  const id = (await api.call("remote.status")).result.devices[0].id;
+  await api.call("remote.revoke", { id });
+  check(
+    (await phoneCall("engine.status")).status === 401,
+    "a revoked phone is shut out",
+  );
   await phone.close();
 
   // Narrow screens: no horizontal scrolling.
   await page.setViewport({ width: 390, height: 844 });
   await sleep(500);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
   // On failure, name the widest elements, which is where to look.
-  const wide = overflow > 1
-    ? await page.evaluate(() =>
-        [...document.querySelectorAll('body *')]
-          .filter((e) => {
-            if (e.getBoundingClientRect().right <= window.innerWidth + 1) return false;
-            // Content inside a box that scrolls on its own does not widen the page.
-            for (let n = e.parentElement; n && n !== document.body; n = n.parentElement) {
-              if (['auto', 'scroll', 'hidden'].includes(getComputedStyle(n).overflowX)) return false;
-            }
-            return true;
-          })
-          .slice(0, 6)
-          .map((e) => `${e.tagName.toLowerCase()}.${e.className} ${Math.round(e.getBoundingClientRect().width)}px`)
-          .join('; '))
-    : '';
-  check(overflow <= 1, `a phone-width screen does not scroll sideways (${overflow} px)${wide ? `: ${wide}` : ''}`);
-  await shot('9-phone');
+  const wide =
+    overflow > 1
+      ? await page.evaluate(() =>
+          [...document.querySelectorAll("body *")]
+            .filter((e) => {
+              if (e.getBoundingClientRect().right <= window.innerWidth + 1)
+                return false;
+              // Content inside a box that scrolls on its own does not widen the page.
+              for (
+                let n = e.parentElement;
+                n && n !== document.body;
+                n = n.parentElement
+              ) {
+                if (
+                  ["auto", "scroll", "hidden"].includes(
+                    getComputedStyle(n).overflowX,
+                  )
+                )
+                  return false;
+              }
+              return true;
+            })
+            .slice(0, 6)
+            .map(
+              (e) =>
+                `${e.tagName.toLowerCase()}.${e.className} ${Math.round(e.getBoundingClientRect().width)}px`,
+            )
+            .join("; "),
+        )
+      : "";
+  check(
+    overflow <= 1,
+    `a phone-width screen does not scroll sideways (${overflow} px)${wide ? `: ${wide}` : ""}`,
+  );
+  await shot("9-phone");
 
-  const real = problems.filter((p) => !/the room|microphone|calibration is not available|room.measure/i.test(p));
+  const real = problems.filter(
+    (p) =>
+      !/the room|microphone|calibration is not available|room.measure/i.test(p),
+  );
   for (const p of real) check(false, p);
-  check(real.length === 0, 'no console errors, page errors or outside requests');
+  check(
+    real.length === 0,
+    "no console errors, page errors or outside requests",
+  );
   api.close();
 } catch (e) {
   check(false, `run: ${e instanceof Error ? e.stack : String(e)}`);
 } finally {
   await browser?.close();
-  daemon?.child.kill('SIGTERM');
+  daemon?.child.kill("SIGTERM");
   await sleep(300);
   rmSync(tmp, { recursive: true, force: true });
 }
-console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');
+console.log(failures.length ? `\n${failures.length} failed` : "\nall passed");
 process.exit(failures.length ? 1 : 0);

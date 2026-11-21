@@ -6,9 +6,12 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "huysync/util/system_clock.hpp"
+
 #include "http/http_transport.hpp"
 #include "posix/unique_fd.hpp"
 #include "support/api_harness.hpp"
+#include "webaudio/webaudio.hpp"
 
 using namespace huysync;
 using namespace std::chrono_literals;
@@ -299,10 +302,10 @@ TEST_CASE("remote_04_the_phone_listener_pairs_and_restricts", "[webui][integrati
   hc.remote_port = 0;
   hc.remote_bind = "127.0.0.1";
   hc.pair = [&remote](std::string_view code, std::string_view name) { return remote.pair(code, name); };
-  hc.authorise_device = [&remote](std::string_view t) -> std::optional<std::string> {
+  hc.authorise_device = [&remote](std::string_view t) -> std::optional<webui::DeviceGrant> {
     const auto d = remote.authorise(t);
     if (!d) return std::nullopt;
-    return d->scope;
+    return webui::DeviceGrant{d->id, d->name, d->scope};
   };
   webui::HttpTransport http(hc);
   api::ApiServerConfig cfg;
@@ -406,4 +409,107 @@ TEST_CASE("remote_04_the_phone_listener_pairs_and_restricts", "[webui][integrati
   REQUIRE(remote.revoke(devices[0].id).ok());
   REQUIRE(status_of(request(auth, status)) == 401);
   server.stop();
+}
+
+namespace {
+struct NoClients final : api::TransportSink {
+  void on_open(api::ClientId) override {}
+  void on_message(api::ClientId, std::string) override {}
+  void on_close(api::ClientId) override {}
+};
+}  // namespace
+
+TEST_CASE("remote_06_a_guest_speaker_gets_the_groups_sound_and_reports_back",
+          "[webui][integration][remote][guest]") {
+  util::SystemClock clock;
+  util::FakeWallClock wall{1'800'000'000};
+  std::uint32_t n = 0;
+  api::RemoteAccess remote(clock, wall, nullptr, [&n](std::size_t bytes) {
+    std::string out;
+    for (std::size_t i = 0; i < bytes; ++i) out += static_cast<char>(++n * 53U);
+    return out;
+  });
+  backends::webaudio::GuestSpeakers guests(clock);
+  webui::HttpConfig hc = local_config();
+  hc.remote_port = 0;
+  hc.remote_bind = "127.0.0.1";
+  hc.pair = [](std::string_view, std::string_view) -> Result<std::string> {
+    return Error{ErrorCode::kPermission, "no"};
+  };
+  hc.authorise_device = [&remote](std::string_view t) -> std::optional<webui::DeviceGrant> {
+    const auto d = remote.authorise(t);
+    if (!d) return std::nullopt;
+    return webui::DeviceGrant{d->id, d->name, d->scope};
+  };
+  hc.stream_attach =
+      [&guests](const webui::DeviceGrant& g) -> std::shared_ptr<backends::webaudio::StreamEndpoint> {
+    return guests.attach(g.id, g.name);
+  };
+  hc.device_revision = [&remote] { return remote.revision(); };
+  webui::HttpTransport http(hc);
+  NoClients sink;
+  REQUIRE(http.start(sink).ok());
+  const auto rp = http.remote_port();
+  const std::string host = "127.0.0.1:" + std::to_string(rp);
+  const auto upgrade = [&](const std::string& token) {
+    return "GET /api/stream?token=" + token + " HTTP/1.1\r\nHost: " + host +
+           "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+           "Sec-WebSocket-Version: 13\r\nOrigin: http://" +
+           host + "\r\n\r\n";
+  };
+  // A listener's key does not open the stream; a speaker's does.
+  const auto listener = remote.invite("listener:spk0", "Anna", std::chrono::hours(1));
+  {
+    Client c(rp);
+    c.send(upgrade(listener->first));
+    REQUIRE(status_of(c.read_until("\r\n\r\n")) == 403);
+  }
+  const auto speaker = remote.invite("speaker", "Kitchen phone", std::chrono::hours(1));
+  Client c(rp);
+  c.send(upgrade(speaker->first));
+  REQUIRE(status_of(c.read_until("\r\n\r\n")) == 101);
+  c.buffer().erase(0, c.buffer().find("\r\n\r\n") + 4);
+  // The guest is an output now; what the engine writes to it reaches the phone as numbered blocks.
+  REQUIRE(guests.enumerate().size() == 1);
+  auto dev = guests.create(DeviceId{backends::webaudio::GuestSpeakers::device_id(speaker->second.id)});
+  REQUIRE(dev);
+  REQUIRE(dev->open(device::StreamRequest{}).ok());
+  std::vector<float> frames(2 * 960, 0.5F);
+  REQUIRE(*dev->write(frames) == 960);
+  std::optional<std::string> block;
+  for (int i = 0; i < 50 && !block; ++i) {
+    c.pump(20ms);
+    block = c.ws_pop();
+  }
+  REQUIRE(block);
+  REQUIRE(block->substr(0, 4) == "HSPK");
+  REQUIRE(block->size() == backends::webaudio::kHeaderBytes + 960 * 4);
+  // Clock pings are answered with this computer's time; play reports reach the output's timing.
+  c.ws_send(R"({"t":"ping","c":5})");
+  std::optional<std::string> pong;
+  for (int i = 0; i < 50 && !pong; ++i) {
+    c.pump(20ms);
+    pong = c.ws_pop();
+  }
+  REQUIRE(pong);
+  REQUIRE(pong->find(R"("t":"pong")") != std::string::npos);
+  c.ws_send(R"({"t":"report","gen":1,"played":480,"at":)" +
+            std::to_string(clock.now().time_since_epoch().count()) + R"(,"lat":0.0,"under":3})");
+  bool reported = false;
+  for (int i = 0; i < 50 && !reported; ++i) {
+    c.pump(10ms);  // waits on the socket, bounded, while the transport's thread takes the report in
+    reported = dev->timing().xruns == 3;
+  }
+  REQUIRE(reported);
+  // Revoked: the stream is closed and the phone is no longer an output. (The reply to the ping wakes the
+  // transport; it also checks every 10 ms while a guest streams.)
+  REQUIRE(remote.revoke(speaker->second.id).ok());
+  bool gone = false;
+  for (int i = 0; i < 100 && !gone; ++i) {
+    c.pump(10ms);
+    gone = guests.enumerate().empty();
+  }
+  REQUIRE(gone);
+  REQUIRE_FALSE(dev->write(frames).ok());
+  http.stop();
 }

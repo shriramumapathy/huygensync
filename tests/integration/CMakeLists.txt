@@ -37,7 +37,7 @@ endif()
 if(TARGET huysync_webui)
   huysync_test(integration_webui LABEL integration
     SOURCES http_test.cpp
-    LINKS huysync_webui huysync_backend_fake huysync_engine)
+    LINKS huysync_webui huysync_backend_fake huysync_engine huysync_backend_webaudio)
   target_compile_definitions(integration_webui PRIVATE HUYSYNC_TEST_WEBUI_DIR="${PROJECT_SOURCE_DIR}/apps/webui/dist")
 endif()
 if(TARGET huysync_webui AND HUYSYNC_HAVE_TLS)

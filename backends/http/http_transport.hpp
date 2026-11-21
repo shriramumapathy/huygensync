@@ -31,8 +31,16 @@
 #include "http_parse.hpp"
 #include "posix/unique_fd.hpp"
 #include "tls/tls.hpp"
+#include "webaudio/stream_endpoint.hpp"
 
 namespace huysync::webui {
+
+// Who a device token belongs to (api::RemoteDevice): its id, name and scope.
+struct DeviceGrant {
+  std::string id;
+  std::string name;
+  std::string scope;  // "" a paired phone, "listener:<output id>", "speaker"
+};
 
 struct HttpConfig {
   std::string bind = "127.0.0.1";
@@ -44,8 +52,13 @@ struct HttpConfig {
   std::string remote_bind = "0.0.0.0";  // tests bind 127.0.0.1
   // A pairing code and a device name for a device token, and whether a token is a paired device's.
   std::function<Result<std::string>(std::string_view code, std::string_view name)> pair;
-  // The scope of the device a token belongs to ("" a paired phone; see api::RemoteDevice), or nothing.
-  std::function<std::optional<std::string>(std::string_view token)> authorise_device;
+  // The device a token belongs to, or nothing.
+  std::function<std::optional<DeviceGrant>(std::string_view token)> authorise_device;
+  // Changes when a device is revoked; open connections are then checked again (absent: never).
+  std::function<std::uint64_t()> device_revision;
+  // A guest speaker's browser connected to /api/stream (P21): where its audio comes from; nothing when no
+  // more guests may play. Absent: no guest speakers.
+  std::function<std::shared_ptr<backends::webaudio::StreamEndpoint>(const DeviceGrant&)> stream_attach;
   // HTTPS on the phone listener; absent: plain HTTP as before.
   std::shared_ptr<backends::tls::TlsServer> remote_tls;
   std::string authority_pem;      // served on the setup page for phones to trust
@@ -80,7 +93,7 @@ class HttpTransport final : public api::Transport {
   [[nodiscard]] std::string scope(api::ClientId client) const override;
 
  private:
-  enum class State { kHead, kBody, kWebSocket, kRpc, kClosing };
+  enum class State { kHead, kBody, kWebSocket, kRpc, kStream, kClosing };
   struct Conn {
     backends::posix::UniqueFd fd;
     State state = State::kHead;
@@ -90,9 +103,11 @@ class HttpTransport final : public api::Transport {
     std::size_t body_needed = 0;
     api::ClientId client = 0;  // for kWebSocket / kRpc
     WsDecoder ws;
-    bool remote = false;   // came in on the phone remote's listener
-    bool sniffed = false;  // the first byte told TLS from plain HTTP (phone listener with TLS only)
-    std::string scope;     // the device's, once its token was accepted
+    bool remote = false;       // came in on the phone remote's listener
+    bool sniffed = false;      // the first byte told TLS from plain HTTP (phone listener with TLS only)
+    DeviceGrant grant;         // the device's, once its token was accepted
+    std::string device_token;  // kept on a remote WebSocket or stream, to check it again after a revoke
+    std::shared_ptr<backends::webaudio::StreamEndpoint> stream;  // kStream: a guest speaker's audio
     std::unique_ptr<backends::tls::TlsSession> tls;
   };
   void loop(const std::stop_token& st);
@@ -105,6 +120,8 @@ class HttpTransport final : public api::Transport {
   void handle_request(Conn& c);
   void respond(Conn& c, int status, std::string_view type, std::string_view body, bool close = true);
   void upgrade(Conn& c);
+  void recheck_devices();                      // closes remote connections whose device was revoked
+  [[nodiscard]] bool accept_upgrade(Conn& c);  // writes the 101 reply; false (and a 400) when it is not one
   [[nodiscard]] bool authorised(const HttpRequest& r) const;
   [[nodiscard]] std::string security_headers(const Conn& c) const;
   void wake() const noexcept;
@@ -117,7 +134,8 @@ class HttpTransport final : public api::Transport {
   std::uint16_t remote_port_ = 0;
   std::vector<std::string> remote_hosts_;  // "ip:port" a phone may name
   backends::posix::UniqueFd wake_;
-  mutable std::mutex mutex_;  // guards conns_ and by_client_ (send() comes from other threads)
+  std::uint64_t seen_revision_ = 0;  // I/O thread only
+  mutable std::mutex mutex_;         // guards conns_ and by_client_ (send() comes from other threads)
   std::map<int, Conn> conns_;
   std::map<api::ClientId, int> by_client_;
   // The clients that came in on the phone listener. Its own lock: restricted() is asked while the I/O
