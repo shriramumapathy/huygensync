@@ -9,6 +9,14 @@ if(WIN32)
 endif()
 if(UNIX)
   add_subdirectory(posix)
+  # HTTPS for the phone remote: Mbed TLS is fetched (cmake/HuysyncDependencies.cmake), so this needs nothing
+  # installed; HUYSYNC_TLS=OFF leaves it out and the phone remote stays plain HTTP.
+  set(HUYSYNC_HAVE_TLS OFF CACHE INTERNAL "")
+  if(TARGET mbedtls AND UNIX AND NOT APPLE)
+    add_subdirectory(tls)
+    set(HUYSYNC_HAVE_TLS ON CACHE INTERNAL "")
+  endif()
+
   # Where huysyncd finds the web UI files by default: the source tree for a build, overridden at install.
   set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui/dist" CACHE PATH "Web UI static files (the built bundle)")
   add_subdirectory(http)

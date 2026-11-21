@@ -141,7 +141,9 @@ Result<Config> parse_config(std::string_view text) {
       }
     }
     if (const auto* a = root.get_as<toml::table>("api")) {
-      if (auto s = only_keys(*a, {"socket", "http", "http_port", "remote", "remote_port"}, "[api]"); !s)
+      if (auto s =
+              only_keys(*a, {"socket", "http", "http_port", "remote", "remote_port", "remote_tls"}, "[api]");
+          !s)
         return s.error();
       auto remote = get<bool>(*a, "remote", "[api]");
       if (!remote) return remote.error();
@@ -151,6 +153,9 @@ Result<Config> parse_config(std::string_view text) {
       if (rport->value_or(7480) < 1 || rport->value_or(7480) > 65535)
         return Error{ErrorCode::kOutOfRange, "remote_port must be 1..65535"};
       c.remote_port = static_cast<std::uint16_t>(rport->value_or(7480));
+      auto rtls = get<bool>(*a, "remote_tls", "[api]");
+      if (!rtls) return rtls.error();
+      c.remote_tls = rtls->value_or(c.remote_tls);
       auto sock = get<std::string>(*a, "socket", "[api]");
       if (!sock) return sock.error();
       c.socket_path = sock->value_or("");
@@ -220,7 +225,8 @@ std::string serialize_config(const Config& c) {
                                        {"http", c.http_enabled},
                                        {"http_port", static_cast<int64_t>(c.http_port)},
                                        {"remote", c.remote_enabled},
-                                       {"remote_port", static_cast<int64_t>(c.remote_port)}}},
+                                       {"remote_port", static_cast<int64_t>(c.remote_port)},
+                                       {"remote_tls", c.remote_tls}}},
                    {"controller", toml::table{{"kp", c.controller_kp}, {"ki", c.controller_ki}}},
                    {"group", toml::table{{"kind", c.group_kind},
                                          {"auto_calibrate", c.auto_calibrate},

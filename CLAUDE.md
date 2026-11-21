@@ -225,6 +225,12 @@ Development happens on a Linux laptop. Assume no root and assume the laptop is s
   script download a browser or a binary: use the browser already on the machine for headless checks.
   `node_modules/` is never committed; the built bundle the daemon serves is.
 - The daemon binds to localhost only, and only inside tests that pick a free port or a socket in a temp directory.
+- Network behaviour the owner approved for part 3 (2026-11-21), each off by default and LAN only: the
+  phone remote over HTTPS with the daemon's own certificate authority (P19), guest links on the remote
+  listener (P20, P21), an outbound connection to an MQTT broker the owner configures (P27), and AirPlay and
+  Spotify Connect receivers that the owner installs as separate system packages and that play into the
+  HuygenSync sink (P25; the daemon never starts them). Tests still use 127.0.0.1 only, with free ports and
+  certificates made in temp directories.
 
 ## Windows
 

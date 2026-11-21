@@ -116,6 +116,9 @@ try {
     headless: true,
     userDataDir: join(tmp, 'chrome'),
     args: ['--no-first-run', '--no-default-browser-check', '--disable-extensions'],
+    // The phone listener is HTTPS with this test daemon's own, fresh authority, which this browser has
+    // never been told to trust; the certificate chain itself is checked by tests/integration (remote_05).
+    acceptInsecureCerts: true,
   });
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 900 });
@@ -331,6 +334,12 @@ try {
   const code = (await page.$eval('[data-testid="pairing-code"]', (e) => e.textContent ?? '')).replace('-', '');
   const remoteUrl = (await api.call('remote.status')).result.urls.find((u) => u.includes('127.0.0.1'));
   check(!!remoteUrl && code.length === 8, `the computer offers a code and an address (${remoteUrl})`);
+  // P19: the phone listener speaks HTTPS; plain HTTP on the same port gives only the setup page.
+  const remote = (await api.call('remote.status')).result;
+  check(remote.https === true && remoteUrl.startsWith('https://'), 'phones get an HTTPS address');
+  const setupUrl = remote.setup_urls.find((u) => u.includes('127.0.0.1'));
+  const setupPage = await (await fetch(setupUrl)).text();
+  check(setupPage.includes(remote.fingerprint), 'the setup page shows the fingerprint the computer shows');
   const phone = await browser.newPage();
   phone.on('pageerror', (e) => problems.push(`phone: ${e.message}`));
   await phone.goto(`${remoteUrl}#pair=${code}`);

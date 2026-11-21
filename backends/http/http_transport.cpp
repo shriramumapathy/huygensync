@@ -220,7 +220,7 @@ bool HttpTransport::restricted(api::ClientId client) const {
 
 std::string HttpTransport::security_headers(const Conn& c) const {
   const std::string p = std::to_string(port_);
-  const std::string connect = c.remote && c.request ? "ws://" + c.request->header("host")
+  const std::string connect = c.remote && c.request ? (c.tls ? "wss://" : "ws://") + c.request->header("host")
                                                     : "ws://127.0.0.1:" + p + " ws://localhost:" + p;
   return "Content-Security-Policy: default-src 'self'; connect-src 'self' " + connect +
          "; frame-ancestors 'none'\r\n"
@@ -287,11 +287,52 @@ void HttpTransport::pair(Conn& c) {
 
 // The phone remote's requests: the same paths, but a Host and an Origin of this machine's network
 // address, and device tokens instead of the session token.
+// What a phone needs before it can trust HTTPS here: the authority's certificate (Android), the same as an
+// iOS profile, and its fingerprint to compare with the one the computer shows. `host` was checked against
+// this machine's addresses before this is called, so it is safe to write into the page.
+void HttpTransport::serve_setup(Conn& c, const std::string& host) {
+  const std::string& path = c.request->path;
+  if (path == "/authority.crt") {
+    respond(c, 200, "application/x-x509-ca-cert", config_.authority_pem);
+    return;
+  }
+  if (path == "/huysync.mobileconfig") {
+    respond(c, 200, "application/x-apple-aspen-config", config_.authority_profile);
+    return;
+  }
+  const std::string page =
+      "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" "
+      "content=\"width=device-width,initial-scale=1\"><title>HuygenSync: set up this phone</title>"
+      "<style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem}"
+      "code{word-break:break-all}a.b{display:inline-block;margin:.25rem 0;padding:.6rem "
+      "1rem;border-radius:.6rem;"
+      "background:#86652E;color:#fff;text-decoration:none}</style></head><body>"
+      "<h1>Set up this phone</h1><p>HuygenSync talks to phones over HTTPS. This phone needs to trust this "
+      "computer once.</p><h2>1. Get the certificate</h2>"
+      "<p><a class=\"b\" href=\"/huysync.mobileconfig\">iPhone or iPad: download the profile</a><br>"
+      "Then Settings, Profile Downloaded, Install; then General, About, Certificate Trust Settings, and "
+      "turn on HuygenSync.</p><p><a class=\"b\" href=\"/authority.crt\">Android: download the "
+      "certificate</a><br>Then Settings, Security, Encryption and credentials, Install a certificate, CA "
+      "certificate.</p><h2>2. Check it is this computer's</h2><p>The fingerprint the phone shows must be:"
+      "</p><p><code>" +
+      config_.authority_sha256 +
+      "</code></p><p>The computer shows the same one in "
+      "Settings, Phone remote. If they differ, do not install it.</p><h2>3. Open HuygenSync</h2>"
+      "<p><a class=\"b\" href=\"https://" +
+      host + "/\">Open https://" + host + "/</a></p></body></html>";
+  respond(c, 200, "text/html; charset=utf-8", page);
+}
+
 void HttpTransport::handle_remote(Conn& c) {
   const HttpRequest& r = *c.request;
   const std::string host = r.header("host");
   if (std::find(remote_hosts_.begin(), remote_hosts_.end(), host) == remote_hosts_.end()) {
     respond(c, 403, "text/plain", "unexpected Host\n");
+    return;
+  }
+  // Plain HTTP on the HTTPS listener: the setup page and the authority, nothing else (no token, no API).
+  if (config_.remote_tls && !c.tls) {
+    serve_setup(c, host);
     return;
   }
   if (r.path == "/api/pair") {
@@ -300,7 +341,8 @@ void HttpTransport::handle_remote(Conn& c) {
   }
   if (r.path == "/api/ws" || r.path == "/api/rpc") {
     const std::string origin = r.header("origin");
-    if ((r.path == "/api/ws" || !origin.empty()) && origin != "http://" + host) {
+    const std::string scheme = c.tls ? "https://" : "http://";
+    if ((r.path == "/api/ws" || !origin.empty()) && origin != scheme + host) {
       respond(c, 403, "text/plain", "cross-origin requests are not allowed\n");
       return;
     }
@@ -408,7 +450,28 @@ void HttpTransport::handle_request(Conn& c) {
 
 bool HttpTransport::on_readable(Conn& c) {
   char buf[8192];
+  if (c.remote && config_.remote_tls && !c.sniffed) {
+    // A TLS connection opens with a handshake record (0x16); anything else is plain HTTP.
+    unsigned char first = 0;
+    const ssize_t n = ::recv(c.fd.get(), &first, 1, MSG_PEEK);
+    if (n == 0) return false;
+    if (n < 0) return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+    c.sniffed = true;
+    if (first == 0x16) {
+      auto s = config_.remote_tls->accept(c.fd.get());
+      if (!s) return false;
+      c.tls = std::move(*s);
+    }
+  }
   for (;;) {
+    if (c.tls) {
+      const long n = c.tls->read(buf, sizeof(buf));
+      if (n == 0 || n == backends::tls::TlsSession::kFail) return false;
+      if (n == backends::tls::TlsSession::kWant) break;
+      c.in.append(buf, static_cast<std::size_t>(n));
+      if (c.in.size() > kMaxHeadBytes + kMaxBodyBytes) return false;
+      continue;
+    }
     const ssize_t n = ::recv(c.fd.get(), buf, sizeof(buf), 0);
     if (n == 0) return false;
     if (n < 0) {
@@ -541,7 +604,7 @@ void HttpTransport::loop(const std::stop_token& st) {
       const std::lock_guard lock(mutex_);
       for (auto& [fd, c] : conns_) {
         short ev = POLLIN;
-        if (!c.out.empty()) ev = static_cast<short>(ev | POLLOUT);
+        if (!c.out.empty() || (c.tls && c.tls->wants_write())) ev = static_cast<short>(ev | POLLOUT);
         fds.push_back({fd, ev, 0});
       }
     }
@@ -564,10 +627,18 @@ void HttpTransport::loop(const std::stop_token& st) {
         const bool was_ws = c.state == State::kWebSocket;
         if ((fds[i].revents & POLLIN) != 0) alive = on_readable(c);
         if (!was_ws && c.state == State::kWebSocket) opened.push_back(c.client);
+        if (alive && c.tls && c.out.empty() && c.tls->wants_write() && (fds[i].revents & POLLOUT) != 0)
+          alive = on_readable(c);  // the handshake waits to write: driving it reads whatever comes too
         if (alive && !c.out.empty() && (fds[i].revents & POLLOUT) != 0) {
-          const ssize_t n = ::send(c.fd.get(), c.out.data(), c.out.size(), MSG_NOSIGNAL);
-          if (n > 0) c.out.erase(0, static_cast<std::size_t>(n));
-          if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) alive = false;
+          if (c.tls) {
+            const long n = c.tls->write(c.out.data(), c.out.size());
+            if (n > 0) c.out.erase(0, static_cast<std::size_t>(n));
+            if (n == backends::tls::TlsSession::kFail) alive = false;
+          } else {
+            const ssize_t n = ::send(c.fd.get(), c.out.data(), c.out.size(), MSG_NOSIGNAL);
+            if (n > 0) c.out.erase(0, static_cast<std::size_t>(n));
+            if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) alive = false;
+          }
         }
         if ((fds[i].revents & (POLLERR | POLLHUP)) != 0 && (fds[i].revents & POLLIN) == 0) alive = false;
         if (c.state == State::kClosing && c.out.empty()) alive = false;

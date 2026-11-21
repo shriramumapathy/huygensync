@@ -136,6 +136,16 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"doctor"})->method == "system.doctor");
   REQUIRE(cmd({"ui", "--theme", "sand"})->theme == "sand");
   REQUIRE(cmd({"remote"})->method == "remote.status");
+  const auto https =
+      ctl::render("remote.status", api::Json{{"available", true},
+                                             {"enabled", true},
+                                             {"https", true},
+                                             {"urls", {"https://192.168.1.20:7480/"}},
+                                             {"setup_urls", {"http://192.168.1.20:7480/setup"}},
+                                             {"fingerprint", "AB:CD"}});
+  REQUIRE(https.find("listening (HTTPS)") != std::string::npos);
+  REQUIRE(https.find("http://192.168.1.20:7480/setup") != std::string::npos);
+  REQUIRE(https.find("AB:CD") != std::string::npos);
   REQUIRE(cmd({"remote", "pair"})->method == "remote.pair");
   REQUIRE(cmd({"remote", "revoke", "ab12cd34"})->params["id"] == "ab12cd34");
   REQUIRE_FALSE(cmd({"remote", "frob"}).ok());

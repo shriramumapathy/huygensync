@@ -1,5 +1,7 @@
 #include "daemon.hpp"
 
+#include <array>
+#include <cctype>
 #include <random>
 
 #include <poll.h>
@@ -48,6 +50,9 @@
 #if defined(HUYSYNC_HAVE_WEBUI)
 #include "http/http_transport.hpp"
 #endif
+#if defined(HUYSYNC_HAVE_TLS)
+#include "tls/tls.hpp"
+#endif
 
 namespace huysync::daemon {
 
@@ -89,6 +94,7 @@ struct Daemon::Parts {
   std::unique_ptr<backends::posix::UnixSocketTransport> socket;
 #if defined(HUYSYNC_HAVE_WEBUI)
   std::unique_ptr<webui::HttpTransport> http;
+  std::string authority_sha256;  // the phone remote's HTTPS authority; empty: plain HTTP
 #endif
   api::InProcessTransport internal;  // the daemon's own client: it logs every event
   std::shared_ptr<api::InProcessTransport::Client> event_log;
@@ -143,6 +149,39 @@ void block_signals() {
   sigaddset(&mask, SIGPIPE);
   pthread_sigmask(SIG_BLOCK, &mask, nullptr);
 }
+
+#if defined(HUYSYNC_HAVE_WEBUI) && defined(HUYSYNC_HAVE_TLS)
+// HTTPS for the phone remote: this computer's own authority (made once) and a certificate for its LAN
+// addresses and name. When it cannot be set up, the remote stays plain HTTP and the log says why.
+// Returns the authority's fingerprint, or nothing when it stays plain HTTP.
+std::string set_up_remote_tls(webui::HttpConfig& hc, const std::filesystem::path& dir, std::int64_t now,
+                              Logger& log) {
+  std::array<char, 256> host{};
+  std::string computer =
+      ::gethostname(host.data(), host.size() - 1) == 0 ? std::string(host.data()) : "huysync";
+  std::erase_if(computer,
+                [](char c) { return !(std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-'); });
+  if (computer.empty()) computer = "huysync";
+  const std::vector<std::string> ips = webui::private_addresses();
+  const std::vector<std::string> names{computer + ".local"};
+  backends::tls::LocalAuthority authority(dir);
+  auto b = authority.ensure(ips, names, computer, now);
+  if (!b) {
+    log.log(Level::kWarn, "phone remote stays on plain HTTP", {{"error", b.error().describe()}});
+    return {};
+  }
+  auto server = backends::tls::TlsServer::create(b->server, b->authority.cert_pem);
+  if (!server) {
+    log.log(Level::kWarn, "phone remote stays on plain HTTP", {{"error", server.error().describe()}});
+    return {};
+  }
+  hc.remote_tls = *server;
+  hc.authority_pem = b->authority.cert_pem;
+  hc.authority_profile = backends::tls::mobileconfig(b->authority.cert_pem, computer);
+  hc.authority_sha256 = b->authority_info.sha256;
+  return b->authority_info.sha256;
+}
+#endif
 
 Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   std::unique_ptr<Daemon> d(new Daemon());
@@ -333,12 +372,23 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   }
   server_config.remote_endpoint = [&p, remote_on]() {
     api::Json urls = api::Json::array();
+    api::Json setup = api::Json::array();
+    const bool https = !p.authority_sha256.empty();
     if (p.http && p.http->remote_port() != 0) {
-      for (const auto& h : p.http->remote_hosts()) urls.push_back("http://" + h + "/");
+      for (const auto& h : p.http->remote_hosts()) {
+        urls.push_back((https ? "https://" : "http://") + h + "/");
+        if (https) setup.push_back("http://" + h + "/setup");  // where a phone gets the authority first
+      }
     }
-    return api::Json{{"enabled", remote_on && p.http && p.http->remote_port() != 0},
-                     {"port", p.http ? p.http->remote_port() : 0},
-                     {"urls", urls}};
+    api::Json out{{"enabled", remote_on && p.http && p.http->remote_port() != 0},
+                  {"port", p.http ? p.http->remote_port() : 0},
+                  {"urls", urls},
+                  {"https", https}};
+    if (https) {
+      out["setup_urls"] = setup;
+      out["fingerprint"] = p.authority_sha256;
+    }
+    return out;
   };
 #endif
   // Each zone besides main gets an engine of its own, set up as the first one.
@@ -365,6 +415,10 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
       api::RemoteAccess* r = p.remote.get();
       hc.pair = [r](std::string_view code, std::string_view name) { return r->pair(code, name); };
       hc.authorise_device = [r](std::string_view token) { return r->authorise(token).has_value(); };
+#if defined(HUYSYNC_HAVE_TLS)
+      if (cfg.remote_tls)
+        p.authority_sha256 = set_up_remote_tls(hc, config_dir / "tls", p.wall.unix_seconds(), log);
+#endif
     }
     p.http = std::make_unique<webui::HttpTransport>(hc);
     p.server->add_transport(*p.http);

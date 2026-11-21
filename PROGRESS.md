@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-21 (P18), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 427/427 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-21 (P19), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 433/433 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -57,7 +57,7 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
 - [x] P17 Hearing and dialogue (`feat/p17-hearing`, from P16); tested against fakes
 - [x] P18 Shortcuts and quick controls (`feat/p18-shortcuts`, from P17); MPRIS and the tray compiled, never
       run here (they would register on the owner's live desktop session)
-- [ ] P19 HTTPS on the LAN
+- [x] P19 HTTPS on the LAN (`feat/p19-https`, from P18); tested on 127.0.0.1, never with a phone
 - [ ] P20 Guest scopes and silent disco
 - [ ] P21 Guests' phones as speakers
 - [ ] P22 Measure from where you sit (phone microphone)
@@ -641,6 +641,30 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P19: HTTPS on the LAN
+Built: `backends/tls` (Mbed TLS): `make_authority` (EC P-256, ten years), `issue_server` (397 days, the
+computer's private IPv4 addresses and `<hostname>.local`, serverAuth), `inspect` (dates, names, SHA-256
+fingerprint), `needs_reissue` (30 days before the end, or other addresses), `mobileconfig` (an iOS profile
+installing the authority as a root), `LocalAuthority` (files in the config directory's `tls/`, keys 0600,
+written whole and renamed; the authority is kept, the server certificate issued again when needed), and
+`TlsServer`/`TlsSession` on the transport's non-blocking sockets (TLS 1.2 and 1.3). The phone listener
+tells TLS from plain HTTP by the first byte on one port: TLS gets the page, the API and pairing (Origin
+`https://`, CSP `wss://`); plain HTTP gets only the setup page (steps for iPhone and Android, the
+fingerprint, a link to the HTTPS address), `/authority.crt` and `/huysync.mobileconfig`. `[api]
+remote_tls = true` by default; when the authority cannot be set up the remote stays plain HTTP and the log
+says why. `remote.status` gives `https`, `setup_urls` and `fingerprint`; the web UI's Phone remote card
+shows a QR code of the setup page and the fingerprint; `huysyncctl remote` prints them. CLAUDE.md lists
+the network behaviour the owner approved for part 3.
+Tests: tls_test (the authority, the server certificate and its names, reissue rules, files and key
+modes, a full TLS handshake and data both ways with a client trusting the authority, a wrong name
+refused, the profile), integration remote_05 (on 127.0.0.1: plain HTTP gets the setup page, certificate
+and profile and not the pairing endpoint; HTTPS gets the page with a wss CSP; a client trusting another
+authority is refused), CLI rendering. The test clients ignore only certificate dates (the real clock is
+not a test's).
+Not verified: with a phone (Android's and iOS's own steps to trust an authority). The certificate is made
+at the daemon's start: if the computer's address changes while it runs, phones see a warning until a
+restart.
+
 ### Part 3, P18: shortcuts and quick controls
 Built: `api::ShortcutTable` (`include/huysync/api/shortcuts.hpp`): named actions (night, loudness, sleep,
 dialogue, mono; in the web UI also volume up and down and next and previous scene) with a key per
@@ -779,6 +803,14 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- P19: Mbed TLS (Apache-2.0, fetched by FetchContent and pinned by hash) rather than OpenSSL as planned:
+  OpenSSL's development files are not installed here, Mbed TLS needs nothing installed, so HTTPS is built
+  and tested in the gate instead of being "written, not verified".
+- P19: Mbed TLS is built with its self tests off and its own locking on (cmake/mbedtls_user_config.h):
+  ThreadSanitizer found the self tests' global counters raced between two TLS threads, and the PSA key
+  store is shared by every session.
+- P19: TLS and plain HTTP on one port, told apart by the first byte, so a phone that does not trust the
+  authority yet still reaches the setup page at the same address.
 - P15: a manual codec choice while the policy is auto stands for the governor's 10 minutes and may then be
   changed when the group changes, rather than switching the policy off behind the user's back.
 - P15: the governor acts on the zone's tick from the control thread and asks the same switch a client
@@ -1154,6 +1186,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P19: `huysyncd --remote --http`; on a phone, open the setup address `huysyncctl remote` prints, install the
+  certificate as it says, compare the fingerprint, then open the HTTPS address and pair. Say which steps
+  your phone actually showed.
 - P18: install, log in again (or run `huysync-tray`): the media controls of the desktop show HuygenSync and
   play/pause mutes the group; on KDE (or GNOME with AppIndicator) the tray icon's menu works; Settings,
   Keyboard shortcuts: change night mode to another key and press it in the web UI and in `huysyncctl ui`.
@@ -1255,6 +1290,9 @@ updated after them.)
   (MIT), puppeteer-core (Apache-2.0, drives the installed Chrome, downloads nothing), @types/* (MIT).
   All 251 packages in the lockfile carry permissive licences (checked by script on install).
 - FTXUI v6.1.9 (MIT), FetchContent, linked statically into huysyncctl only (`huysyncctl ui`).
+- Mbed TLS 3.6.2 (dual Apache-2.0 or GPL-2.0-or-later; used under Apache-2.0), FetchContent (URL + SHA256),
+  linked statically into huysync_backend_tls (HTTPS for the phone remote, P19). `HUYSYNC_TLS=OFF` leaves it
+  out.
 - Catch2 v3.7.1 (BSL-1.0), tests only, FetchContent.
 - nlohmann/json v3.11.3 (MIT), header-only, FetchContent (URL + SHA256), used by huysync_api.
 - toml++ v3.4.0 (MIT), header-only, FetchContent, used by huysync_config.

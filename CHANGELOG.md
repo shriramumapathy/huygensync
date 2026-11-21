@@ -87,6 +87,9 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - Shortcuts and quick controls: keyboard shortcuts the same in every window, changeable (web UI Settings,
   `huysyncctl shortcuts`); `huysync-tray` puts HuygenSync in the desktop's media controls (MPRIS) and adds a
   tray icon with a menu; the Windows tray menu gets the same items. The tray has never run here.
+- HTTPS for the phone remote: the daemon makes its own certificate authority once; phones trust it from a
+  setup page on the same address (an iOS profile or an Android certificate, with a fingerprint to compare),
+  then use HTTPS. Mbed TLS, fetched. Tested on 127.0.0.1 only, never with a phone.
 - Zones: several groups at once, each with its own outputs, source and settings (`zone.list`,
   `zone.create`, `zone.remove`; a `"zone"` member on any request; `huysyncctl --zone NAME`, `huysyncctl
   zone ...`; a zone switcher and a Zones card in the web UI). An output plays in one zone at a time. Zones

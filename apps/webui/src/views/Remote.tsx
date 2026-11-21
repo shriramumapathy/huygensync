@@ -12,6 +12,9 @@ interface RemoteStatus {
   enabled?: boolean;
   port?: number;
   urls?: string[];
+  https?: boolean; // P19: phones use HTTPS, after trusting this computer's authority once
+  setup_urls?: string[];
+  fingerprint?: string;
   devices?: { id: string; name: string; paired_at: number }[];
   pairing_left_s?: number;
   code?: string;
@@ -103,6 +106,25 @@ export function RemoteCard() {
             </div>
           ))}
           {!status.devices?.length && <Text color="secondary" size="sm">No phone paired yet.</Text>}
+          {onComputer && status.https && status.setup_urls?.[0] && (
+            <details data-testid="phone-setup">
+              <summary className="g-label" style={{ cursor: 'pointer' }}>First time on a phone: trust this computer</summary>
+              <div className="hs-row" style={{ alignItems: 'flex-start', gap: 20, marginTop: 10 }}>
+                <Qr text={status.setup_urls[0]} />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+                  <Text color="secondary" size="sm">
+                    Scan this with the phone and follow the steps there: it installs this computer&apos;s certificate, so the phone
+                    can open HuygenSync over HTTPS. Once per phone.
+                  </Text>
+                  <span className="g-label">The phone must show this fingerprint:</span>
+                  <span className="g-num" style={{ fontSize: 12, wordBreak: 'break-all' }} data-testid="fingerprint">
+                    {status.fingerprint}
+                  </span>
+                  <span className="g-num g-c-secondary" style={{ fontSize: 12.5 }}>{status.setup_urls[0]}</span>
+                </div>
+              </div>
+            </details>
+          )}
           {onComputer && !pairing && (
             <Button
               label="Pair a phone"

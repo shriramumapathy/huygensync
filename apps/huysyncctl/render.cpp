@@ -286,7 +286,14 @@ std::string render(const std::string& method, const Json& r) {
       }
       return o.str();
     }
-    o << "phone remote: " << (r.value("enabled", false) ? "listening" : "not listening") << "\n";
+    o << "phone remote: " << (r.value("enabled", false) ? "listening" : "not listening")
+      << (r.value("https", false) ? " (HTTPS)" : "") << "\n";
+    if (r.value("https", false)) {
+      for (const auto& u : r.value("setup_urls", Json::array())) {
+        if (u.is_string()) o << "  first time on a phone, open: " << u.get<std::string>() << "\n";
+      }
+      o << "  the phone must show this fingerprint: " << str(r, "fingerprint") << "\n";
+    }
     for (const auto& u : urls) {
       if (u.is_string()) o << "  " << u.get<std::string>() << "\n";
     }

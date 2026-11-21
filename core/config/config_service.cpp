@@ -16,7 +16,8 @@ Json config_to_json(const Config& c) {
                 {"http", c.http_enabled},
                 {"http_port", c.http_port},
                 {"remote", c.remote_enabled},
-                {"remote_port", c.remote_port}}},
+                {"remote_port", c.remote_port},
+                {"remote_tls", c.remote_tls}}},
               {"controller", {{"kp", c.controller_kp}, {"ki", c.controller_ki}}},
               {"group",
                {{"kind", c.group_kind},
@@ -50,6 +51,7 @@ Result<Config> config_from_json(const Json& j) {
   const auto port = a.integer("http_port", 0, 65535);
   const auto remote = a.boolean("remote");
   const auto rport = a.integer("remote_port", 1, 65535);
+  const auto rtls = a.boolean("remote_tls", false);
   if (auto s = a.finish(); !s) return s.error();
   api::ParamReader k(*controller);
   const auto kp = k.number("kp", 0.0, 10.0);
@@ -87,6 +89,7 @@ Result<Config> config_from_json(const Json& j) {
   c.http_port = static_cast<std::uint16_t>(*port);
   c.remote_enabled = *remote;
   c.remote_port = static_cast<std::uint16_t>(*rport);
+  if (rtls) c.remote_tls = *rtls;
   c.controller_kp = *kp;
   c.controller_ki = *ki;
   if (auto s = validate(c); !s) return s.error();

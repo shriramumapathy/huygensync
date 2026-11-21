@@ -10,6 +10,9 @@
 // a Host naming one of this machine's private addresses, an Origin of that same host, and device tokens
 // only (from pairing: POST /api/pair {"code","name"} -> {"token"}); the session token does not work
 // there, and its clients are restricted() (api::restricted_method).
+// With remote_tls set (P19) the phone listener speaks HTTPS: a connection that opens with a TLS handshake
+// gets everything above; one that opens with plain HTTP gets only the setup page (the authority's
+// certificate, an iOS profile and its fingerprint), never the API, the page or pairing.
 // Thread-safety: as Transport. One I/O thread polls all connections.
 #pragma once
 
@@ -27,6 +30,7 @@
 
 #include "http_parse.hpp"
 #include "posix/unique_fd.hpp"
+#include "tls/tls.hpp"
 
 namespace huysync::webui {
 
@@ -41,6 +45,11 @@ struct HttpConfig {
   // A pairing code and a device name for a device token, and whether a token is a paired device's.
   std::function<Result<std::string>(std::string_view code, std::string_view name)> pair;
   std::function<bool(std::string_view token)> authorise_device;
+  // HTTPS on the phone listener; absent: plain HTTP as before.
+  std::shared_ptr<backends::tls::TlsServer> remote_tls;
+  std::string authority_pem;      // served on the setup page for phones to trust
+  std::string authority_profile;  // the same, as an iOS configuration profile
+  std::string authority_sha256;   // shown on the setup page, to compare with the computer's
 };
 
 // True for the addresses a phone on the same network may come from (host byte order).
@@ -79,11 +88,14 @@ class HttpTransport final : public api::Transport {
     std::size_t body_needed = 0;
     api::ClientId client = 0;  // for kWebSocket / kRpc
     WsDecoder ws;
-    bool remote = false;  // came in on the phone remote's listener
+    bool remote = false;   // came in on the phone remote's listener
+    bool sniffed = false;  // the first byte told TLS from plain HTTP (phone listener with TLS only)
+    std::unique_ptr<backends::tls::TlsSession> tls;
   };
   void loop(const std::stop_token& st);
   void accept_all(int listen_fd, bool remote);
   void handle_remote(Conn& c);
+  void serve_setup(Conn& c, const std::string& host);
   void pair(Conn& c);
   void serve_static(Conn& c);
   bool on_readable(Conn& c);

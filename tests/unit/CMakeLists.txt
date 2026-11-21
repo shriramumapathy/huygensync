@@ -91,3 +91,6 @@ huysync_test(unit_backend_windows_logic LABEL unit
 if(TARGET huysync_tray_model)
   huysync_test(unit_tray LABEL unit SOURCES tray_model_test.cpp LINKS huysync_tray_model)
 endif()
+if(HUYSYNC_HAVE_TLS)
+  huysync_test(unit_backend_tls LABEL unit SOURCES backends/tls_test.cpp LINKS huysync_backend_tls mbedtls mbedx509 mbedcrypto)
+endif()
