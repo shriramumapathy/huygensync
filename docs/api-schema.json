@@ -25,7 +25,7 @@
       "type": "job"
     },
     {
-      "summary": "A Bluetooth speaker now plays another codec ({id, codec}). In the group, it is measured again ({job}) or, when the group does not measure by itself, the event says it should be ({measure}).",
+      "summary": "A Bluetooth speaker now plays another codec ({id, codec}). In the group, it takes the delay measured before with that codec ({latency_ms}), or is measured again ({job}), or, when the group does not measure by itself, the event says it should be ({measure}).",
       "type": "codec_changed"
     },
     {
@@ -362,9 +362,18 @@
           "name": "auto_join",
           "required": false,
           "type": "boolean"
+        },
+        {
+          "choices": [
+            "fixed",
+            "auto"
+          ],
+          "name": "codec_policy",
+          "required": false,
+          "type": "choice"
         }
       ],
-      "summary": "What the group is made of, whether joining it starts a measurement, and whether outputs it had before join again by themselves."
+      "summary": "What the group is made of, whether joining it starts a measurement, whether outputs it had before join again by themselves, and whether Bluetooth codecs are chosen automatically so the group fits the radio."
     },
     {
       "feature": "group",

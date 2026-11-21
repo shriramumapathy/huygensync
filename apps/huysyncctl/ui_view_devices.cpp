@@ -71,9 +71,14 @@ Element devices_screen(const UiModel& m, const Palette& p, UiHits& hits) {
             label(d.auto_join() ? "  outputs the group had join again when they appear"
                                 : "  outputs that appear are only announced",
                   p)});
+  Element codecs =
+      hbox({label(" codecs ", p), d.codecs_auto() ? text("auto") | color(p.good) : text("fixed"),
+            label(d.codecs_auto() ? "  chosen so the group fits the radio" : "  as you set them (v)", p)});
+  if (d.codecs_auto() && d.selected() < d.rows().size() && !d.rows()[d.selected()].codec_reason.empty())
+    codecs = hbox({std::move(codecs), label("; this one: " + d.rows()[d.selected()].codec_reason, p)});
   const Element scan =
       d.scanning() ? text(" ● looking for devices") | color(p.accent) : label(" not looking", p);
-  return vbox({text(""), panel("Outputs", vbox(std::move(outputs)), p), join, text(""),
+  return vbox({text(""), panel("Outputs", vbox(std::move(outputs)), p), join, codecs, text(""),
                panel("Bluetooth", vbox(std::move(bluetooth)), p), scan});
 }
 

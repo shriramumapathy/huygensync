@@ -105,12 +105,16 @@ std::optional<LatencyRecord> DeviceDatabase::best(const DeviceId& id, std::strin
     if (s == "database") return 1;
     return 0;  // imported
   };
+  // A record for the asked codec beats one stored without a codec, whatever their sources.
+  const auto exact = [&](const LatencyRecord& r) { return !codec.empty() && r.codec == codec; };
   const LatencyRecord* best = nullptr;
   for (const auto& r : it->second) {
     if (!codec.empty() && r.codec != codec && r.codec != "unknown") continue;
     if (rate != 0 && r.rate != rate && r.rate != 0) continue;
-    if (best == nullptr || rank(r.source) > rank(best->source) ||
-        (rank(r.source) == rank(best->source) && r.measured_at > best->measured_at)) {
+    if (best == nullptr || (exact(r) && !exact(*best)) ||
+        (exact(r) == exact(*best) &&
+         (rank(r.source) > rank(best->source) ||
+          (rank(r.source) == rank(best->source) && r.measured_at > best->measured_at)))) {
       best = &r;
     }
   }
@@ -124,8 +128,8 @@ std::vector<LatencyRecord> DeviceDatabase::records(const DeviceId& id) const {
   return it == devices_.end() ? std::vector<LatencyRecord>{} : it->second;
 }
 
-std::optional<api::StoredLatency> DeviceDatabase::lookup(const DeviceId& id) {
-  const auto r = best(id);
+std::optional<api::StoredLatency> DeviceDatabase::lookup(const DeviceId& id, std::string_view codec) {
+  const auto r = best(id, codec);
   if (!r) return std::nullopt;
   return api::StoredLatency{from_ms(r->latency_ms), from_ms(r->stddev_ms), r->source};
 }
@@ -136,8 +140,10 @@ std::optional<Duration> DeviceDatabase::latency(const DeviceId& id) {
   return from_ms(r->latency_ms);
 }
 
-void DeviceDatabase::record(const DeviceId& id, Duration latency, Duration stddev, std::string_view source) {
+void DeviceDatabase::record(const DeviceId& id, std::string_view codec, Duration latency, Duration stddev,
+                            std::string_view source) {
   LatencyRecord r;
+  if (!codec.empty()) r.codec = std::string(codec.substr(0, 16));
   r.latency_ms = to_ms(latency);
   r.stddev_ms = to_ms(stddev);
   r.source = std::string(source);

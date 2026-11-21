@@ -22,6 +22,7 @@ TEST_CASE("config round-trips through TOML", "[config]") {
   c.group_kind = "earphones";
   c.auto_calibrate = false;
   c.auto_join = false;
+  c.codec_policy = "auto";
   const auto text = serialize_config(c);
   const auto back = parse_config(text);
   REQUIRE(back.ok());
@@ -65,6 +66,9 @@ TEST_CASE("corrupt, truncated and invalid configs are rejected with a clear erro
   REQUIRE(p3.ok());
   REQUIRE(p3->auto_join);
   REQUIRE(parse_config("schema = 2\n[group]\nauto_join = 1\n").error().code == ErrorCode::kCorrupt);
+  // Written before codec_policy existed: codecs stay as they are.
+  REQUIRE(p3->codec_policy == "fixed");
+  REQUIRE_FALSE(parse_config("schema = 2\n[group]\ncodec_policy = \"best\"\n").ok());
 }
 
 TEST_CASE("config service never overwrites a corrupt file and saves atomically", "[config]") {

@@ -25,7 +25,7 @@ TEST_CASE("device database round-trips and prefers better sources", "[config]") 
   {
     DeviceDatabase db(store, wall);
     REQUIRE(db.load().ok());  // missing file: empty
-    db.record(a, 150ms, 5ms, "delay_report");
+    db.record(a, "", 150ms, 5ms, "delay_report");
     REQUIRE(db.put(a, LatencyRecord{"sbc", 48000, 182.5, 0.4, "acoustic", 1'800'000'100, 0}).ok());
     REQUIRE(db.put(a, LatencyRecord{"aac", 44100, 230.0, 0.6, "acoustic", 1'800'000'200, 0}).ok());
     db.note_reconnect(a);
@@ -41,6 +41,13 @@ TEST_CASE("device database round-trips and prefers better sources", "[config]") 
   REQUIRE(db.best(a)->source == "acoustic");                     // acoustic beats the delay report
   REQUIRE(db.best(a, "ldac", 96000)->source == "delay_report");  // codec-specific misses fall back
   REQUIRE(*db.latency(a) == from_ms(db.best(a)->latency_ms));
+  // Each codec keeps its own figure: a manual one for this codec beats an acoustic one stored without a
+  // codec, and a lookup for a codec never takes another codec's.
+  db.record(a, "aptx", 205ms, 0ms, "manual");
+  REQUIRE(db.lookup(a, "aptx")->value == 205ms);
+  REQUIRE(db.lookup(a, "aptx")->source == "manual");
+  REQUIRE(db.lookup(a, "sbc")->value == from_ms(182.5));
+  REQUIRE(db.lookup(a, "ldac")->source == "delay_report");  // nothing for ldac: the one without a codec
   REQUIRE_FALSE(db.latency(DeviceId{"none"}).has_value());
 }
 
@@ -62,7 +69,7 @@ TEST_CASE("a corrupt device database is rejected and can be quarantined", "[conf
   DeviceDatabase db(store, wall);
   REQUIRE_FALSE(db.load().ok());
   REQUIRE(db.quarantine_and_reset().ok());
-  db.record(DeviceId{"x"}, 10ms, 1ms, "manual");
+  db.record(DeviceId{"x"}, "", 10ms, 1ms, "manual");
   REQUIRE(db.last_write_status().ok());
   DeviceDatabase again(store, wall);
   REQUIRE(again.load().ok());
@@ -92,7 +99,7 @@ TEST_CASE("legacy offsets cache is imported as uncertain latencies", "[config]")
   util::FakeWallClock wall;
   DeviceDatabase db(store, wall);
   REQUIRE(db.load().ok());
-  db.record(DeviceId{"AA:BB:CC:DD:EE:03"}, 200ms, 1ms, "acoustic");  // a real measurement exists
+  db.record(DeviceId{"AA:BB:CC:DD:EE:03"}, "", 200ms, 1ms, "acoustic");  // a real measurement exists
   REQUIRE(*import_legacy_offsets(cache, db) == 2);
   REQUIRE(db.best(DeviceId{"AA:BB:CC:DD:EE:02"})->source == "imported");
   REQUIRE(db.best(DeviceId{"AA:BB:CC:DD:EE:02"})->stddev_ms == kImportedStddevMs);

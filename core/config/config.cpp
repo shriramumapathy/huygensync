@@ -49,6 +49,8 @@ Status validate(const Config& c) {
     return Error{ErrorCode::kOutOfRange, "ki must be within 0..1"};
   if (c.group_kind != "speakers" && c.group_kind != "earphones")
     return Error{ErrorCode::kInvalidArgument, "group kind must be \"speakers\" or \"earphones\""};
+  if (c.codec_policy != "fixed" && c.codec_policy != "auto")
+    return Error{ErrorCode::kInvalidArgument, "codec policy must be \"fixed\" or \"auto\""};
   return ok_status();
 }
 
@@ -150,7 +152,8 @@ Result<Config> parse_config(std::string_view text) {
       c.controller_ki = ki->value_or(c.controller_ki);
     }
     if (const auto* g = root.get_as<toml::table>("group")) {
-      if (auto s = only_keys(*g, {"kind", "auto_calibrate", "auto_join"}, "[group]"); !s) return s.error();
+      if (auto s = only_keys(*g, {"kind", "auto_calibrate", "auto_join", "codec_policy"}, "[group]"); !s)
+        return s.error();
       auto kind = get<std::string>(*g, "kind", "[group]");
       if (!kind) return kind.error();
       c.group_kind = kind->value_or(c.group_kind);
@@ -160,6 +163,9 @@ Result<Config> parse_config(std::string_view text) {
       auto aj = get<bool>(*g, "auto_join", "[group]");
       if (!aj) return aj.error();
       c.auto_join = aj->value_or(c.auto_join);
+      auto cp = get<std::string>(*g, "codec_policy", "[group]");
+      if (!cp) return cp.error();
+      c.codec_policy = cp->value_or(c.codec_policy);
     }
   } else {
     return Error{ErrorCode::kUnsupported, "config schema " + std::to_string(v) + " is newer than this build"};
@@ -182,7 +188,8 @@ std::string serialize_config(const Config& c) {
                    {"controller", toml::table{{"kp", c.controller_kp}, {"ki", c.controller_ki}}},
                    {"group", toml::table{{"kind", c.group_kind},
                                          {"auto_calibrate", c.auto_calibrate},
-                                         {"auto_join", c.auto_join}}}};
+                                         {"auto_join", c.auto_join},
+                                         {"codec_policy", c.codec_policy}}}};
   std::ostringstream out;
   out << "# HuygenSync configuration\n" << root << "\n";
   return out.str();

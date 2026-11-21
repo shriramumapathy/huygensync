@@ -167,13 +167,14 @@ Adds an output to the group. A speakers group then measures itself unless told n
 
 ### `group.configure`
 
-What the group is made of, whether joining it starts a measurement, and whether outputs it had before join again by themselves.
+What the group is made of, whether joining it starts a measurement, whether outputs it had before join again by themselves, and whether Bluetooth codecs are chosen automatically so the group fits the radio.
 
 | Parameter | Type | Required | Allowed | Notes |
 | --- | --- | --- | --- | --- |
 | `kind` | choice | no | `speakers`, `earphones` |  |
 | `auto_calibrate` | boolean | no |  |  |
 | `auto_join` | boolean | no |  |  |
+| `codec_policy` | choice | no | `fixed`, `auto` |  |
 
 ### `group.list`
 
@@ -641,7 +642,7 @@ Sent to every client as `event` notifications; `type` says which.
 | `device_state` | One output changed state (starting, locked, degraded, ...). |
 | `device_changed` | A device appeared, went away or changed: {change, id, name, kind, known, in_group}. Known devices were in the group before and join again by themselves; unknown ones are only announced. |
 | `job` | A job was queued, made progress, or ended; its result is in the last one. |
-| `codec_changed` | A Bluetooth speaker now plays another codec ({id, codec}). In the group, it is measured again ({job}) or, when the group does not measure by itself, the event says it should be ({measure}). |
+| `codec_changed` | A Bluetooth speaker now plays another codec ({id, codec}). In the group, it takes the delay measured before with that codec ({latency_ms}), or is measured again ({job}), or, when the group does not measure by itself, the event says it should be ({measure}). |
 | `calibration_applied` | The results of a calibration were taken over as the outputs' delays. |
 | `ownership_changed` | The outputs were taken from the desktop or given back. |
 | `scene` | A scene began to crossfade ({name, crossfade_ms}) or reached its stored state ({name, done}). |

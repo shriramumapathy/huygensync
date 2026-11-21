@@ -110,6 +110,28 @@ std::optional<device::BluetoothDevice> bluetooth_of(const ServerContext& ctx, co
   return std::nullopt;
 }
 
+std::string codec_of(const ServerContext& ctx, const DeviceId& id) {
+  const auto d = bluetooth_of(ctx, id);
+  if (!d || !d->codec) return {};
+  if (*d->codec != device::Codec::kOther) return std::string(device::to_string(*d->codec));
+  std::string name;
+  for (const char c : d->codec_name) {
+    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')
+      name += static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+  }
+  return name;
+}
+
+void seed_from_database(ServerContext& ctx, const DeviceId& id) {
+  if (!ctx.services.latencies) return;
+  const auto s = ctx.services.latencies->lookup(id, codec_of(ctx, id));
+  if (!s) return;
+  const auto src = (s->source == "acoustic" || s->source == "manual") ? sync::LatencySource::kCached
+                   : s->source == "delay_report"                      ? sync::LatencySource::kDelayReport
+                                                                      : sync::LatencySource::kDatabase;
+  ctx.estimator.set(id, src, s->value, s->stddev);
+}
+
 std::optional<int> battery_of(const ServerContext& ctx, const DeviceId& id) {
   const auto d = bluetooth_of(ctx, id);
   if (!d || !d->battery) return std::nullopt;

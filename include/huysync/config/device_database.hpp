@@ -43,9 +43,10 @@ class DeviceDatabase final : public api::LatencyDatabase {
   Status load();
   Status quarantine_and_reset();
 
-  std::optional<api::StoredLatency> lookup(const DeviceId& id) override;
+  std::optional<api::StoredLatency> lookup(const DeviceId& id, std::string_view codec) override;
   std::optional<Duration> latency(const DeviceId& id);
-  void record(const DeviceId& id, Duration latency, Duration stddev, std::string_view source) override;
+  void record(const DeviceId& id, std::string_view codec, Duration latency, Duration stddev,
+              std::string_view source) override;
 
   Status put(const DeviceId& id, const LatencyRecord& r);
   [[nodiscard]] std::optional<LatencyRecord> best(const DeviceId& id, std::string_view codec = {},

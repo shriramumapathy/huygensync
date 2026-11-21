@@ -48,6 +48,7 @@ export interface DaemonState {
     kind: string;
     auto_calibrate: boolean;
     auto_join: boolean;
+    codec_policy?: 'fixed' | 'auto'; // absent from a daemon before P15
     compressor: Compressor;
     night: boolean;
     scene: { current: string; crossfading: boolean };

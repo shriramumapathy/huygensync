@@ -22,9 +22,9 @@ const std::vector<EventSpec>& event_catalogue() {
        "were in the group before and join again by themselves; unknown ones are only announced."},
       {"job", "A job was queued, made progress, or ended; its result is in the last one."},
       {"codec_changed",
-       "A Bluetooth speaker now plays another codec ({id, codec}). In the group, it is measured again "
-       "({job}) "
-       "or, when the group does not measure by itself, the event says it should be ({measure})."},
+       "A Bluetooth speaker now plays another codec ({id, codec}). In the group, it takes the delay measured "
+       "before with that codec ({latency_ms}), or is measured again ({job}), or, when the group does not "
+       "measure by itself, the event says it should be ({measure})."},
       {"calibration_applied", "The results of a calibration were taken over as the outputs' delays."},
       {"ownership_changed", "The outputs were taken from the desktop or given back."},
       {"scene",
@@ -81,6 +81,7 @@ Json ServerContext::build_state() const {
        {{"kind", std::string(to_string(group_kind))},
         {"auto_calibrate", auto_calibrate},
         {"auto_join", auto_join},
+        {"codec_policy", codec_auto ? "auto" : "fixed"},
         {"compressor", compressor_to_json(engine.compressor())},
         {"night", engine.compressor() == dsp::night_mode()},
         {"scene", {{"current", scene}, {"crossfading", transition.has_value()}}},

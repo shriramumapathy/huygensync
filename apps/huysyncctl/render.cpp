@@ -97,6 +97,11 @@ std::string sync_line(const Json& group) {
       << (group.value("auto_join", false) ? "on: outputs the group had join again when they appear"
                                           : "off: outputs that appear are only announced");
   }
+  if (group.contains("codec_policy")) {
+    o << "\ncodecs:         "
+      << (str(group, "codec_policy") == "auto" ? "auto: chosen so the group fits the radio"
+                                               : "fixed: as you set them");
+  }
   return o.str();
 }
 

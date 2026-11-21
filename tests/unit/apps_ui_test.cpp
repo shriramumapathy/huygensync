@@ -1078,6 +1078,19 @@ TEST_CASE("ui_devices_v_switches_to_the_next_codec_the_speaker_offers", "[apps][
   m.on_input("v");
   REQUIRE(m.take_requests(300).empty());
   REQUIRE(m.message().starts_with("no codec choice"));
+  // C switches the codec policy; a refusal puts back what the daemon has.
+  REQUIRE_FALSE(m.devices().codecs_auto());
+  m.on_input("C");
+  reqs = m.take_requests(400);
+  REQUIRE(reqs[0].method == "group.configure");
+  REQUIRE(reqs[0].params["codec_policy"] == "auto");
+  m.on_reply(reqs[0], "", 400);
+  REQUIRE(m.devices().codecs_auto());
+  REQUIRE(m.message().starts_with("codecs auto"));
+  m.on_input("C");
+  reqs = m.take_requests(500);
+  m.on_reply(reqs[0], "no", 500);
+  REQUIRE(m.devices().codecs_auto());
 }
 
 TEST_CASE("ui_devices_screen_draws_rows_battery_and_hostile_names", "[apps][ui][view][devices]") {

@@ -23,7 +23,7 @@ export interface Methods {
   "engine.status": {  };
   "eq.presets": {  };
   "group.add": { "id": string; "latency_ms"?: number; "calibrate"?: boolean };
-  "group.configure": { "kind"?: "speakers" | "earphones"; "auto_calibrate"?: boolean; "auto_join"?: boolean };
+  "group.configure": { "kind"?: "speakers" | "earphones"; "auto_calibrate"?: boolean; "auto_join"?: boolean; "codec_policy"?: "fixed" | "auto" };
   "group.list": {  };
   "group.list_profiles": {  };
   "group.load_profile": { "name": string };

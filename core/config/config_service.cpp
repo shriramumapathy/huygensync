@@ -10,16 +10,19 @@ Json config_to_json(const Config& c) {
   Json engine{{"latency_mode", std::string(sync::to_string(c.latency_mode))},
               {"resampler_quality", std::string(dsp::to_string(c.resampler_quality))}};
   engine["latency_ms"] = c.latency_ms ? Json(*c.latency_ms) : Json(nullptr);
-  return Json{
-      {"engine", engine},
-      {"api",
-       {{"socket", c.socket_path},
-        {"http", c.http_enabled},
-        {"http_port", c.http_port},
-        {"remote", c.remote_enabled},
-        {"remote_port", c.remote_port}}},
-      {"controller", {{"kp", c.controller_kp}, {"ki", c.controller_ki}}},
-      {"group", {{"kind", c.group_kind}, {"auto_calibrate", c.auto_calibrate}, {"auto_join", c.auto_join}}}};
+  return Json{{"engine", engine},
+              {"api",
+               {{"socket", c.socket_path},
+                {"http", c.http_enabled},
+                {"http_port", c.http_port},
+                {"remote", c.remote_enabled},
+                {"remote_port", c.remote_port}}},
+              {"controller", {{"kp", c.controller_kp}, {"ki", c.controller_ki}}},
+              {"group",
+               {{"kind", c.group_kind},
+                {"auto_calibrate", c.auto_calibrate},
+                {"auto_join", c.auto_join},
+                {"codec_policy", c.codec_policy}}}};
 }
 
 Result<Config> config_from_json(const Json& j) {
@@ -50,10 +53,12 @@ Result<Config> config_from_json(const Json& j) {
   const auto gkind = g.choice("kind", {"speakers", "earphones"});
   const auto gauto = g.boolean("auto_calibrate");
   const auto gjoin = g.boolean("auto_join");
+  const auto gcodec = g.choice("codec_policy", {"fixed", "auto"}, false);
   if (auto s = g.finish(); !s) return s.error();
   c.group_kind = *gkind;
   c.auto_calibrate = *gauto;
   c.auto_join = *gjoin;
+  if (gcodec) c.codec_policy = *gcodec;
   c.latency_mode = *sync::latency_mode_from_string(*mode);
   c.latency_ms = ms;
   c.resampler_quality = *dsp::resampler_quality_from_string(*q);

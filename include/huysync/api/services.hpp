@@ -78,11 +78,15 @@ struct StoredLatency {
   std::string source;  // acoustic | manual | delay_report | database | imported
 };
 
+// `codec` is what a Bluetooth device plays ("sbc", "aac", ...), empty for a wired output or when unknown:
+// a codec changes the delay by tens of milliseconds, so each codec keeps its own figure. A lookup for a codec
+// prefers that codec's record and falls back to one stored without a codec; one without a codec takes any.
 class LatencyDatabase {
  public:
   virtual ~LatencyDatabase() = default;
-  virtual std::optional<StoredLatency> lookup(const DeviceId& id) = 0;
-  virtual void record(const DeviceId& id, Duration latency, Duration stddev, std::string_view source) = 0;
+  virtual std::optional<StoredLatency> lookup(const DeviceId& id, std::string_view codec) = 0;
+  virtual void record(const DeviceId& id, std::string_view codec, Duration latency, Duration stddev,
+                      std::string_view source) = 0;
 };
 
 // Acoustic calibration (Phase 7). Runs inside a job.

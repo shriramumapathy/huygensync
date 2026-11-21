@@ -56,6 +56,7 @@ Json ServerContext::group_summary() const {
   return Json{{"kind", std::string(to_string(group_kind))},
               {"auto_calibrate", auto_calibrate},
               {"auto_join", auto_join},
+              {"codec_policy", codec_auto ? "auto" : "fixed"},
               {"sleep_remaining_s", sleep ? std::max(0.0, to_seconds(sleep->at - clock.now())) : 0.0},
               {"sync",
                {{"verdict", std::string(to_string(level.verdict))},
@@ -75,6 +76,10 @@ void ServerContext::adopt_group_config(const Json& group) {
     auto_calibrate = a->get<bool>();
   }
   if (const auto j = group.find("auto_join"); j != group.end() && j->is_boolean()) auto_join = j->get<bool>();
+  if (const auto c = group.find("codec_policy"); c != group.end() && c->is_string()) {
+    codec_auto = c->get<std::string>() == "auto";
+    codec_members.clear();  // switched on: the governor looks at the group afresh on its next tick
+  }
 }
 
 Json ServerContext::calibrate_after_add(const DeviceId& added, bool explicit_latency) {

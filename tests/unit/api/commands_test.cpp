@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "huysync/config/device_database.hpp"
 #include "huysync/ownership/ownership_coordinator.hpp"
 
 #include "fake/fake_takeover.hpp"
@@ -211,6 +212,61 @@ TEST_CASE("device.set_codec measures the speaker again when the group measures b
   // Without a calibration service the event says so rather than starting a job that cannot run.
   REQUIRE(codec_events(h, "measure") == 1);
   REQUIRE(codec_events(h, "job") == 0);
+}
+
+TEST_CASE("codec policy auto picks each speaker's codec when the group changes", "[api][codec]") {
+  ApiHarness h;
+  h.bluetooth().set_immediate(true);
+  add_codec_speaker(h, {device::Codec::kSbc, device::Codec::kAac, device::Codec::kLdac});
+  const auto r = h.call("group.configure", {{"codec_policy", "auto"}});
+  REQUIRE(r["result"]["codec_policy"] == "auto");
+  REQUIRE(kind(h.call("group.add", {{"id", kSpeakerOutput}, {"latency_ms", 180}})) == "ok");
+  h.run(std::chrono::seconds(1));  // a tick: the speaker joined, so the governor acts
+  h.call("state.get");
+  const auto l = h.call("device.list")["result"];
+  REQUIRE(l["bluetooth"][0]["codec"] == "ldac");
+  bool reason = false;
+  for (const auto& o : l["outputs"]) {
+    if (o["id"] == kSpeakerOutput) reason = o.value("codec_reason", "") == "the best it offers";
+  }
+  REQUIRE(reason);
+  REQUIRE(codec_events(h, "reason") == 1);
+  // Nothing changes after that while the group stays the same.
+  h.run(std::chrono::seconds(5));
+  REQUIRE(codec_events(h, "codec") == 1);
+  // Back to fixed: the governor leaves codecs alone.
+  REQUIRE(h.call("group.configure", {{"codec_policy", "fixed"}})["result"]["codec_policy"] == "fixed");
+}
+
+TEST_CASE("a codec measured before keeps its delay when the speaker switches back to it", "[api][codec]") {
+  backends::fake::MemoryStore store;
+  util::FakeWallClock wall{1'790'000'000};
+  config::DeviceDatabase db(store, wall);
+  api::Services extra;
+  extra.latencies = &db;
+  ApiHarness h(extra);
+  add_codec_speaker(h, {device::Codec::kSbc, device::Codec::kAac});
+  REQUIRE(kind(h.call("group.add", {{"id", "spk0"}, {"latency_ms", 60}})) == "ok");
+  REQUIRE(kind(h.call("group.add", {{"id", kSpeakerOutput}, {"latency_ms", 180}})) == "ok");
+  // Measured by hand while it plays aac; then it goes to sbc and back.
+  REQUIRE(kind(h.call("device.set_codec", {{"id", kSpeakerOutput}, {"codec", "aac"}})) == "ok");
+  h.bluetooth().run_pending();
+  h.call("state.get");
+  REQUIRE(kind(h.call("output.set_latency", {{"id", kSpeakerOutput}, {"latency_ms", 231}})) == "ok");
+  REQUIRE(kind(h.call("device.set_codec", {{"id", kSpeakerOutput}, {"codec", "sbc"}})) == "ok");
+  h.bluetooth().run_pending();
+  h.call("state.get");
+  REQUIRE(kind(h.call("device.set_codec", {{"id", kSpeakerOutput}, {"codec", "aac"}})) == "ok");
+  h.bluetooth().run_pending();
+  h.call("state.get");
+  int remembered = 0;
+  for (const auto& e : h.events()) {
+    if (e["method"] == "event" && e["params"]["type"] == "codec_changed" && e["params"]["codec"] == "aac" &&
+        e["params"].contains("latency_ms"))
+      remembered += e["params"]["latency_ms"] == 231.0 ? 1 : 0;
+  }
+  REQUIRE(remembered == 1);
+  REQUIRE(h.engine().output(DeviceId{kSpeakerOutput})->downstream_latency == 231ms);
 }
 
 TEST_CASE("finding_01_no_shell", "[api][regression]") {

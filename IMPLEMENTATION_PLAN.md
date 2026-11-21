@@ -536,3 +536,250 @@ Rules for every milestone, in addition to "Ground rules for every phase":
 | P11 Zones | Several groups, each with its own source | Two zones hold their skew targets independently in simulation |
 
 Not in part 2: the Windows virtual audio driver, earphone microphones over HFP, accounts, cloud, payments.
+
+## Part 3: from great to amazing (approved 2026-11-21)
+
+The owner chose features 1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 13, 14 and 15 of the list in `PROGRESS.md` and
+approved this plan on 2026-11-21. Phone microphone and camera: HTTPS on the LAN first (any browser), the
+Android app later ("Both"). New network behaviour (outbound MQTT, guest links on the remote listener,
+AirPlay and Spotify receivers as separate system packages) is approved, each off by default. Rules as in
+part 2: one branch `feat/pNN-<name>` per milestone, gate green, owner tests on hardware before a merge.
+
+### What already exists (reuse, do not rebuild)
+
+- **Codecs:** codec choice through BlueALSA, from P14:
+  - `BluetoothManager::select_codec` and `BluetoothDevice::codecs`;
+  - `core/api/handlers_device.cpp` (`after_codec_change`).
+- **Latency:** the device database already stores records per codec and rate
+  (`include/huysync/config/device_database.hpp`). The `LatencyDatabase` service interface does not
+  (`include/huysync/api/services.hpp`).
+- **Layouts and routing:** layouts `pair`, `stereo_sub` and `pair_sub`, roles and the crossover
+  (`include/huysync/dsp/layout.hpp`); route mode mono (`dsp/processors.hpp`); the mix matrix; and the
+  biquad EQ, compressor and loudness processors.
+- **Calibration:**
+  - staggered sweeps and reference-whitened correlation (`calibration/`);
+  - `calibration.verify` for one device;
+  - `CalibrationService`;
+  - a `FakeMic` with a simulated room.
+- **Remote access (P10):** `api::RemoteAccess` (pairing codes, device tokens, `restricted_method`), and
+  a second HTTP listener (`backends/http/http_transport.*`, with WebSocket).
+- **Network sources:** the network source protocol (`sources/network_protocol.hpp`) and the "HuygenSync"
+  PipeWire sink as an input.
+- **Battery and health:** battery from BlueZ `Battery1`, and health ratings (`core/api/health.cpp`).
+- **Windows tray:** the Windows notification-area icon (`apps/windows/shell/main.cpp`).
+- **Group kinds:** `speakers` and `earphones`.
+- **Gate checks:** the parity check (`scripts/check_parity.py`) and the browser e2e harness
+  (`apps/webui/e2e/run.mjs`).
+
+### Track A: milestones, in order
+
+**P15 Automatic codec choice (feature 4)**
+- `LatencyDatabase` keyed by codec, so switching back reuses that codec's measurement. This closes the
+  item P14 deferred.
+- Codec policy `fixed | auto` in the config, plus a codec governor in core (pure, tested):
+  - **inputs:** the speakers per adapter, RSSI, underruns and health from the engine, and each codec's
+    known latency;
+  - **output:** a codec per speaker.
+- Switches happen only when a speaker joins or leaves, or when health stays poor for over 60 s, with
+  hysteresis and at most one switch per speaker per 10 minutes. A switch never happens during
+  calibration.
+- SBC-XQ: SBC at a high bitpool, through `SelectCodec` with a `Configuration` property.
+- Every UI shows "auto" and why it chose that codec.
+
+**P16 Battery-aware groups (feature 12)**
+- A discharge-rate estimate per speaker gives the time left.
+- Warnings at 20% and 10%: an event and a notice in every UI.
+- At 5% the speaker fades out over 3 s and leaves the group, so it never cuts out.
+- It rejoins by itself once it is charged above 30%.
+- Thresholds are in the config.
+- Tests use a fake battery curve.
+
+**P17 Hearing and dialogue (feature 14)**
+- New real-time processors, each with a `HUYSYNC_RT` tag and no allocation:
+  - **dialogue enhancer:** mid/side; the mid channel gets a 1–4 kHz presence lift and gentle compression,
+    and the side channel is lowered;
+  - **group mono downmix:** a toggle over the existing route;
+  - **personal hearing EQ:** per output, or per listener on earphones.
+- A hearing check in the web UI and the phone remote:
+  - tones at 250 Hz to 8 kHz and the quietest level heard, one ear at a time on headphones;
+  - the result is an audiogram, turned into a capped EQ (at most +12 dB);
+  - stored as a "hearing profile" that can be applied to an output.
+- It is not a medical test, and the UI says so.
+
+**P18 Shortcuts and quick controls (feature 15)**
+- A shortcuts screen in the web UI. Actions are named; keys can be rebound, with conflicts detected and
+  a reset. Stored in the daemon's config, so the web UI, the Windows app and the phone share them.
+- Terminal UI keys can be rebound from the same table, under `[shortcuts.tui]`.
+- **Linux, MPRIS2 on the session bus:** the desktop's own media controls show HuygenSync, with
+  volume, play or pause of the source, and the scene as the track title. It uses sd-bus, which is already
+  a dependency.
+- **Linux tray:** a small `huysync-tray` app (StatusNotifierItem plus dbusmenu over sd-bus). It shows
+  volume, mute, scene, zone, sleep, Open and Quit. KDE shows it as is; GNOME needs its AppIndicator
+  extension, which the README says.
+- **Windows:** the existing tray menu gets the same items. Written, not verified.
+
+**P19 HTTPS on the LAN (enables 3 and 8 in any browser)**
+- **Certificates:** the daemon creates a local certificate authority once.
+  - The private key is 0600 in the config directory and never leaves the machine.
+  - It signs a server certificate for this machine's LAN addresses and `hostname.local`, renewed before it
+    expires.
+  - The phone listener serves TLS.
+- **Installing on phones:** a QR code leads to the authority's certificate.
+  - Android gets a `.crt` with steps; iOS gets a `.mobileconfig` and the "trust" steps.
+  - A health check tells whether a phone trusts it.
+- **TLS library:** OpenSSL 3, a system library under Apache-2.0, linked dynamically. The owner installs
+  `libssl-dev`. Without it, HTTPS switches itself off and plain HTTP works as now.
+- **CLAUDE.md:** gets the network allowances the owner approved, and the new dependencies.
+
+**P20 Guest scopes and silent disco (feature 10)**
+- `RemoteAccess` gains scoped tokens:
+  - **`listener`:** one output, its own volume, EQ and mute, nothing else;
+  - **`guest-speaker`:** for P21.
+- A host makes a guest link from a QR code, valid until revoked or for a set time.
+- Silent disco is the existing `earphones` group kind, plus each listener's own phone controlling only
+  their own headphones' volume and EQ, plus a host view listing every listener.
+- Tests check that a listener token cannot reach other outputs or any restricted method.
+
+**P21 Guests' phones as speakers (feature 1)**
+- **Daemon:** a new backend, `backends/webaudio`, an `OutputDevice` for one browser connection.
+  - Audio is PCM 16-bit, 48 kHz, stereo, about 1.5 Mbit/s, in timestamped blocks over the WebSocket.
+  - The browser's clock is matched to the daemon's by repeated four-timestamp exchanges with a median
+    filter.
+  - `timing()` comes from what the browser reports: `getOutputTimestamp` and `outputLatency`, as fixed
+    delay (`frames_fixed`).
+- **Phone:** a `/listen` page schedules `AudioBufferSourceNode`s at exact `AudioContext` times. This works
+  on plain HTTP; AudioWorklet and WebCodecs need HTTPS, so they are optional. The page has a "tap to
+  join" button, because browsers only play sound after a tap.
+- **Limits:** at most 8 guests. The guest-speaker scope from P20 applies.
+- **Sync:** host-side sync works as for any output. The phone's own speaker delay is found by calibration
+  (P22) or by tuning by ear.
+- **Tests:**
+  - a fake browser client in C++ with simulated Wi-Fi jitter and clock drift;
+  - a sim test that the group locks within the architecture's numbers;
+  - an e2e check in headless Chrome, where the page plays to a fake audio device.
+
+**P22 Measure from where you sit (feature 3)**
+- On an HTTPS page, the phone records the staggered sweeps with `getUserMedia`, with echo cancellation,
+  noise suppression and automatic gain switched off.
+- The recording is uploaded to the daemon as a `CaptureDevice` recording.
+- Sync needs only each speaker's offset relative to the others, and one recording holding every speaker's
+  sweep gives that directly. The phone's own microphone delay cancels out.
+- The absolute latency (for lip-sync) is anchored to an output with a known latency, a wired output or
+  the last laptop measurement. Without one, the UI says lip-sync keeps its previous figure.
+- The same recording feeds room correction (P6) at the listening seat.
+- Tests: the simulated room with a "phone at the sofa" position and a capture clock that has an offset and
+  drifts.
+
+**P23 Self-healing sync (feature 2)**
+- Opt-in, because the microphone listens during playback. A microphone indicator shows in every UI
+  while it does.
+- **Triggers:** a codec change, a reconnect, a burst of underruns, a change in the speaker's reported
+  delay, and a slow round-robin every 20 minutes.
+- **Check:** a quiet verify, with a short sweep played 25–30 dB under the programme on one speaker.
+  - It is correlated over several seconds, so the length of the correlation lifts the sweep out of the
+    music.
+  - It uses the existing verify path and analyzer gates.
+  - A result is only accepted when its confidence passes the gate. A correction is applied slowly through
+    the existing trim, with no jump.
+- **Tests:** the simulated room with music masking, step changes in a speaker's delay, and false triggers.
+  It must never correct on a low-confidence reading, and that is asserted.
+
+**P24 Lip-sync check with the phone (feature 8)**
+- A test page shown on the screen being played to (a TV browser, the HuygenSync player, or the mpv/VLC
+  add-on) shows a white flash with a click every 1.5 s.
+- The phone, on HTTPS or the Android app, films and records it. Flash rises are found from brightness,
+  with sub-frame interpolation, and clicks from sound onsets.
+- The median over 10 or more events gives the offset. The aim is ±5 ms at 60 fps, and the UI shows the
+  spread it actually got.
+- The result is set as the lip-sync trim and written to the add-ons' file.
+- Tests use synthetic video and audio with known offsets and dropped frames.
+
+**P25 AirPlay and Spotify Connect (feature 5)**
+- Nothing new in the audio path. `shairport-sync` (AirPlay 2, with `nqptp`) and `librespot` or `spotifyd`
+  run as the owner's own system packages and play into the "HuygenSync" PipeWire sink, which the daemon
+  already captures.
+- What the plan adds:
+  - example systemd user units and config in `packaging/`;
+  - doctor checks that they are installed, running and pointed at the sink;
+  - "now playing" read from their MPRIS (artist and title, shown as the source);
+  - a Receivers card in Settings.
+- The daemon never starts them, so the "no subprocess" rule holds.
+- Chromecast: explained as impossible. Snapcast and DLNA renderers are described as alternatives.
+
+**P26 Surround from stereo (feature 6)**
+- An upmix processor (pure and real-time safe): centre extraction (correlated content) and decorrelated
+  surround ambience.
+- New roles `centre`, `rear_left` and `rear_right`. Rears get the delay and level from the room
+  measurement.
+- New layouts `3.0`, `3.1`, `5.0 from stereo` and `5.1 from stereo` (the sub role exists).
+- A layout picker, with the speaker positions drawn in the web UI and the terminal UI.
+- True 5.1 input is deferred: it needs a six-channel timeline and the owner's approval.
+
+**P27 Home Assistant over MQTT (feature 13)**
+- A minimal MQTT 3.1.1 client of our own: CONNECT, PUBLISH QoS 0 and 1, SUBSCRIBE, keepalive and
+  last-will. It is about 400 lines with a pure parser, so there is no new dependency.
+- TLS goes through the OpenSSL from P19. The broker address, user and password are in the config; the
+  password is 0600 and never logged.
+- **Home Assistant discovery:**
+  - volume as a number, mute as a switch, scene and zone as selects;
+  - sync spread and per-speaker battery and health as sensors;
+  - night mode and sleep as switches.
+- Commands become API calls under a restricted scope.
+- Off by default.
+- Tests use a fake broker in the test on 127.0.0.1 with a free port.
+
+**P28 Auracast broadcast (feature 9)**
+- **Spike first, which the owner runs** (labelled hardware): does this adapter and kernel support LE Audio
+  ISO, BlueZ experimental BAP broadcast, and does BlueALSA coexist with it? If not, the milestone stops
+  with that finding.
+- **If yes:**
+  - an `OutputDevice` "auracast" that encodes LC3 (liblc3, Apache-2.0, through FetchContent);
+  - it broadcasts through BlueZ's BAP broadcast-source endpoint;
+  - its fixed delay is the presentation delay;
+  - any number of LE Audio earbuds can listen, and an optional broadcast code is the password.
+- This is the highest-risk item and depends on the platform.
+
+### Track B: the Android app (the "Both" half, after P24)
+
+- **A0, groundwork:**
+  - an `android-arm64` CMake preset;
+  - `apps/android/` (Gradle, Kotlin, AndroidX, Apache-2.0);
+  - Gradle allowed only inside `apps/android/` (CLAUDE.md);
+  - a CI job.
+- **A1:** the phone as a sender, using AudioPlaybackCapture into the existing network source protocol.
+- **A2:** the phone as a remote. The WebView loads the web UI bundle from the app's assets, paired by the
+  P10 QR code.
+- **A3:** native microphone and camera for P22 and P24, with no certificate needed, background capture,
+  and a calibrated microphone delay from the phone's audio APIs.
+
+  The on-phone engine and the phone's own player (old A3 to A5) stay deferred until the owner asks.
+
+### What the owner provides
+
+- **Installs:**
+  - `libssl-dev` (P19);
+  - optionally `shairport-sync`, `nqptp`, `librespot` or `spotifyd` (P25);
+  - optionally a broker such as Mosquitto (P27);
+  - the Android command-line tools, SDK, NDK and JDK 17 (track B).
+- **On hardware**, about 10 minutes per milestone:
+  - a speaker for P15 and P16;
+  - phones for P20 to P22 and P24;
+  - a TV for P24;
+  - an LE Audio adapter and earbuds for P28.
+
+### Verification
+
+- **Every milestone:**
+  - `./scripts/gate.sh`: the five presets, layering, forbidden, format, parity, packaging, sanitizers,
+    and the web UI with its headless-Chrome e2e;
+  - `./scripts/check_format.sh --fix`;
+  - new API methods regenerated with `scripts/update_api_docs.sh` and `npm run gen`;
+  - parity kept: every new method reachable from the CLI, the terminal UI and the web UI.
+- **Simulation tests assert numbers:**
+  - P21: a guest speaker locks within the spread `docs/ARCHITECTURE.md` allows under simulated Wi-Fi
+    jitter;
+  - P23: no correction below the confidence gate;
+  - P22 and P24: recovered offsets within ±1 ms and ±5 ms of the truth.
+- **Network tests:** only on 127.0.0.1 with free ports, and certificates made in temp directories.
+- **Reporting:** everything is reported as "tested against fakes" until the owner runs it. Hardware tests
+  are labelled `hardware` and never run in the gate.

@@ -50,16 +50,19 @@ void register_group_commands(CommandExecutor& ex, ServerContext& ctx) {
   // What the group is made of, and whether joining it starts a measurement. Saved when there is a config
   // service; otherwise it lasts until the daemon stops.
   ex.register_method({"group.configure",
-                      "What the group is made of, whether joining it starts a measurement, and whether "
-                      "outputs it had before join again by themselves.",
+                      "What the group is made of, whether joining it starts a measurement, whether "
+                      "outputs it had before join again by themselves, and whether Bluetooth codecs are "
+                      "chosen automatically so the group fits the radio.",
                       {param::choice("kind", {"speakers", "earphones"}).optional(),
-                       param::boolean("auto_calibrate").optional(), param::boolean("auto_join").optional()}},
+                       param::boolean("auto_calibrate").optional(), param::boolean("auto_join").optional(),
+                       param::choice("codec_policy", {"fixed", "auto"}).optional()}},
                      [&ctx](const Args& a, const CallContext&) -> Result<Json> {
                        Json group = Json::object();
                        if (const auto kind = a.opt_str("kind")) group["kind"] = *kind;
                        if (const auto calibrate = a.opt_flag("auto_calibrate"))
                          group["auto_calibrate"] = *calibrate;
                        if (const auto join = a.opt_flag("auto_join")) group["auto_join"] = *join;
+                       if (const auto policy = a.opt_str("codec_policy")) group["codec_policy"] = *policy;
                        if (ctx.services.config && !group.empty()) {
                          auto saved = ctx.services.config->set(Json{{"group", group}});
                          if (!saved) return saved.error();

@@ -19,18 +19,6 @@ device::BluetoothOp bt_op(std::string_view op) {
   return device::BluetoothOp::kRemove;
 }
 
-Json bt_event(const device::BluetoothEvent& e) {
-  const char* phase = e.phase == device::BluetoothEvent::Phase::kDone      ? "done"
-                      : e.phase == device::BluetoothEvent::Phase::kFailed  ? "failed"
-                      : e.phase == device::BluetoothEvent::Phase::kStarted ? "started"
-                                                                           : "progress";
-  return Json{{"job", "bt-" + std::to_string(e.job)},
-              {"op", std::string(device::to_string(e.op))},
-              {"address", e.address.str()},
-              {"state", phase},
-              {"message", e.message}};
-}
-
 // "codec": what the speaker plays now, "codecs": what it can be switched to. Absent when not known.
 void put_codecs(Json& j, const device::BluetoothDevice& d) {
   if (d.codec) {
@@ -41,22 +29,6 @@ void put_codecs(Json& j, const device::BluetoothDevice& d) {
     for (const auto c : d.codecs) list.push_back(std::string(device::to_string(c)));
     j["codecs"] = std::move(list);
   }
-}
-
-// After a switch: the output reopens with the new codec now rather than after its backoff, and since the
-// codec changes the delay, it is measured again when the group measures by itself. Control thread.
-void after_codec_change(ServerContext& ctx, const DeviceId& id, const std::string& codec) {
-  Json ev{{"id", id.str()}, {"codec", codec}};
-  if (ctx.engine.output(id)) {
-    (void)ctx.engine.retry_output(id);
-    if (ctx.auto_calibrate && ctx.services.calibration && ctx.engine.outputs().size() >= 2 &&
-        ctx.group_kind != GroupKind::kEarphones) {
-      ev["job"] = submit_calibration(ctx, {id});
-    } else {
-      ev["measure"] = "the delay changes with the codec: measure this speaker again";
-    }
-  }
-  ctx.broadcast(make_event("codec_changed", ev));
 }
 
 }  // namespace
@@ -73,14 +45,7 @@ Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Durati
       if (info.id == id) {
         dev = p->create(id);
         // Feed every source we have; the estimator ranks them.
-        if (ctx.services.latencies) {
-          if (const auto s = ctx.services.latencies->lookup(id)) {
-            const auto src = (s->source == "acoustic" || s->source == "manual") ? sync::LatencySource::kCached
-                             : s->source == "delay_report" ? sync::LatencySource::kDelayReport
-                                                           : sync::LatencySource::kDatabase;
-            ctx.estimator.set(id, src, s->value, s->stddev);
-          }
-        }
+        seed_from_database(ctx, id);
         if (info.reported_latency) {
           ctx.estimator.set(id, sync::LatencySource::kDelayReport, *info.reported_latency,
                             std::chrono::milliseconds(5));
@@ -133,6 +98,8 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
             if (const auto bt = bluetooth_of(ctx, d.id)) {
               if (bt->battery) j["battery"] = static_cast<int>(*bt->battery);
               put_codecs(j, *bt);
+              if (const auto why = ctx.codec_why.find(d.id); ctx.codec_auto && why != ctx.codec_why.end())
+                j["codec_reason"] = why->second;  // the governor's: "weak signal: a lighter codec", ...
             }
             if (d.reported_latency) j["reported_latency_ms"] = to_ms(*d.reported_latency);
             out.push_back(std::move(j));
@@ -163,30 +130,32 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
                                                                        : device::BluetoothOp::kScanStop;
                        auto job = ctx.services.bluetooth->request(
                            op, DeviceId{}, [b = ctx.broadcast](const device::BluetoothEvent& e) {
-                             b(make_event("job", bt_event(e)));
+                             b(make_event("job", bluetooth_job_json(e)));
                            });
                        if (!job) return job.error();
                        return Json{{"job", "bt-" + std::to_string(*job)}};
                      });
 
   for (auto op : kBtOps) {
-    ex.register_method(
-        {"device." + std::string(op),
-         "Bluetooth: " + std::string(op) + " the device with this address. Returns a job.",
-         {param::string("address", 17).note("AA:BB:CC:DD:EE:FF")}},
-        [&ctx, op](const Args& a, const CallContext&) -> Result<Json> {
-          const std::string& addr = a.str("address");
-          // Validated here, before any backend sees it (finding 1).
-          if (!device::is_valid_bluetooth_address(addr)) {
-            return Error{ErrorCode::kInvalidArgument, "address must look like AA:BB:CC:DD:EE:FF"};
-          }
-          if (!ctx.services.bluetooth) return Error{ErrorCode::kUnavailable, "Bluetooth is not available"};
-          auto job = ctx.services.bluetooth->request(
-              bt_op(op), DeviceId{addr},
-              [b = ctx.broadcast](const device::BluetoothEvent& e) { b(make_event("job", bt_event(e))); });
-          if (!job) return job.error();
-          return Json{{"job", "bt-" + std::to_string(*job)}};
-        });
+    ex.register_method({"device." + std::string(op),
+                        "Bluetooth: " + std::string(op) + " the device with this address. Returns a job.",
+                        {param::string("address", 17).note("AA:BB:CC:DD:EE:FF")}},
+                       [&ctx, op](const Args& a, const CallContext&) -> Result<Json> {
+                         const std::string& addr = a.str("address");
+                         // Validated here, before any backend sees it (finding 1).
+                         if (!device::is_valid_bluetooth_address(addr)) {
+                           return Error{ErrorCode::kInvalidArgument,
+                                        "address must look like AA:BB:CC:DD:EE:FF"};
+                         }
+                         if (!ctx.services.bluetooth)
+                           return Error{ErrorCode::kUnavailable, "Bluetooth is not available"};
+                         auto job = ctx.services.bluetooth->request(
+                             bt_op(op), DeviceId{addr}, [b = ctx.broadcast](const device::BluetoothEvent& e) {
+                               b(make_event("job", bluetooth_job_json(e)));
+                             });
+                         if (!job) return job.error();
+                         return Json{{"job", "bt-" + std::to_string(*job)}};
+                       });
   }
 
   ex.register_method(
@@ -213,14 +182,15 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
             offered += (offered.empty() ? "" : ", ") + std::string(device::to_string(c));
           return Error{ErrorCode::kInvalidArgument, "this speaker offers " + offered};
         }
-        auto job = ctx.services.bluetooth->select_codec(
-            d->address, *codec, [c = &ctx, id, name, b = ctx.broadcast](const device::BluetoothEvent& e) {
-              b(make_event("job", bt_event(e)));
-              if (e.phase == device::BluetoothEvent::Phase::kDone)
-                c->executor->post([c, id, name] { after_codec_change(*c, id, name); });
-            });
+        auto job = start_codec_switch(ctx, id, *d, *codec);
         if (!job) return job.error();
-        return Json{{"job", "bt-" + std::to_string(*job)}, {"codec", name}, {"changed", true}};
+        Json out{{"job", "bt-" + std::to_string(*job)}, {"codec", name}, {"changed", true}};
+        if (ctx.codec_auto) {
+          // The choice stands for a while; the governor may change it again when the group changes.
+          ctx.codecs.switched(id, ctx.clock.now());
+          out["policy"] = "auto";
+        }
+        return out;
       });
 }
 

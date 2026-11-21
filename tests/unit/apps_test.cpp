@@ -61,6 +61,8 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"group", "auto-calibrate", "off"})->params["auto_calibrate"] == false);
   REQUIRE_FALSE(cmd({"group", "auto-calibrate", "maybe"}).ok());
   REQUIRE(cmd({"group", "auto-join", "off"})->params["auto_join"] == false);
+  REQUIRE(cmd({"group", "codecs", "auto"})->params["codec_policy"] == "auto");
+  REQUIRE_FALSE(cmd({"group", "codecs", "best"}).ok());
   REQUIRE(cmd({"group", "auto-join", "on"})->method == "group.configure");
   REQUIRE_FALSE(cmd({"group", "auto-join"}).ok());
   // Scenes and dynamics (P5).
@@ -236,10 +238,12 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(frame.find("12.50 ms apart, OUT OF SYNC (target 10 ms; 2 of 2 playing)") != std::string::npos);
   REQUIRE(frame.find("assumed for at least one output") != std::string::npos);
   REQUIRE(frame.find("auto-join") == std::string::npos);  // an older daemon says nothing about it
-  const auto joined =
-      ctl::render("group.configure",
-                  api::Json{{"kind", "speakers"}, {"auto_join", false}, {"sync", {{"verdict", "idle"}}}});
+  const auto joined = ctl::render("group.configure", api::Json{{"kind", "speakers"},
+                                                               {"auto_join", false},
+                                                               {"codec_policy", "auto"},
+                                                               {"sync", {{"verdict", "idle"}}}});
   REQUIRE(joined.find("off: outputs that appear are only announced") != std::string::npos);
+  REQUIRE(joined.find("auto: chosen so the group fits the radio") != std::string::npos);
   const auto devices =
       ctl::render("device.list", api::Json{{"outputs",
                                             {api::Json{{"id", "bluealsa:AA:BB:CC:DD:EE:07"},

@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-21 (P14), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 399/399 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-21 (P15), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 405/405 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -49,6 +49,24 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P
 - [x] P10 Phone remote (`feat/p10-remote`, from P13; approved by the owner 2026-11-19)
 - [x] P14 Bluetooth codec choice from every interface (`feat/p14-codec`, from P10; owner's request
       2026-11-21); tested against fakes and recorded BlueALSA replies, never on a speaker
+
+Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md` "Part 3").
+- [x] P15 Automatic codec choice and per-codec latency memory (`feat/p15-codec-auto`, from P14); tested
+      against fakes. SBC-XQ deferred (below)
+- [ ] P16 Battery-aware groups
+- [ ] P17 Hearing and dialogue
+- [ ] P18 Shortcuts and quick controls (MPRIS, Linux tray, Windows tray)
+- [ ] P19 HTTPS on the LAN
+- [ ] P20 Guest scopes and silent disco
+- [ ] P21 Guests' phones as speakers
+- [ ] P22 Measure from where you sit (phone microphone)
+- [ ] P23 Self-healing sync
+- [ ] P24 Lip-sync check with the phone
+- [ ] P25 AirPlay and Spotify Connect receivers
+- [ ] P26 Surround from stereo
+- [ ] P27 Home Assistant over MQTT
+- [ ] P28 Auracast (spike first, owner runs it)
+- [ ] Track B: Android app A0 to A3 (after P24)
 
 Earlier, kept for the open items:
 Redesign: daemon-owned outputs. Plan approved by the owner 2026-11-13. Work is on branch `impl/phase-work`.
@@ -622,6 +640,28 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P15: automatic codec choice (plan approved 2026-11-21)
+Built: `LatencyDatabase` keyed by codec (`lookup(id, codec)`, `record(id, codec, ...)`; a record for the
+asked codec beats one stored without a codec); `codec_of` and `seed_from_database` in the API; after a
+switch the old codec's measured delay is dropped and the new codec's is used when it was measured before
+(event `codec_changed` with `latency_ms`), otherwise measured again or asked for, as in P14.
+`api::plan_codecs` and `api::CodecGovernor` (`include/huysync/api/codec_governor.hpp`): best codec each
+speaker offers; a weak (under -75 dBm) or struggling link held to AAC or SBC; the group fitted into an
+airtime budget (1200 kbit/s) by stepping the costliest speaker down; switches only when the group's
+Bluetooth members change, or when one has been poor for 60 s (then only to a cheaper codec), never during
+a calibration, at most once per speaker per 10 minutes. `[group] codec_policy = "fixed" | "auto"`,
+`group.configure codec_policy`, in `state.get` and the group summary; `device.list` gives the governor's
+`codec_reason`. Switching moved to `core/api/codecs.cpp` (`start_codec_switch`, `tick_codecs` on the
+zone's tick). CLI `group codecs auto|fixed`; terminal UI Devices `C` and a codecs line with the reason;
+web UI Devices "Choose codecs automatically" and the reason under each codec.
+Tests: codec_governor_test (best offered, budget fitting, weak and struggling links, nothing to choose;
+governor: no change no switch, calibration blocks, rate limit, struggle timing, switched clears it), API
+(policy auto switches on join with a reason event and then stays still; a codec measured before keeps its
+delay after switching away and back), config round trip and an invalid policy, CLI parsing and
+rendering, terminal `C` with a refusal put back.
+Not verified: the bitrates and the 1200 kbit/s budget are typical A2DP figures, not measurements; the
+owner's speakers will say whether the budget is right.
+
 ### Part 2, P14: Bluetooth codec choice (owner's request 2026-11-21)
 Built: `BluetoothDevice::codec / codec_name / codecs` and `BluetoothManager::select_codec` (default:
 unsupported, so Windows, where the system chooses, says so), `BluetoothOp::kSelectCodec`,
@@ -681,6 +721,10 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- P15: a manual codec choice while the policy is auto stands for the governor's 10 minutes and may then be
+  changed when the group changes, rather than switching the policy off behind the user's back.
+- P15: the governor acts on the zone's tick from the control thread and asks the same switch a client
+  does; a refused switch waits out the same 10 minutes instead of being retried at once.
 - P14: codec choice lives in `BluetoothManager` (as the architecture's interface sketch had it) and the
   BlueZ manager talks to BlueALSA itself, on its bus thread, rather than a second D-Bus connection in the
   BlueALSA backend: one event loop, one parser.
@@ -1000,9 +1044,9 @@ scan the QR code with the phone (same Wi-Fi).
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
-- P14: the stored latency is per device, not per codec (`LatencyDatabase`), so a switch back to a codec
-  measured before is measured again instead of reusing that figure. The device database file already keys
-  by codec; the service interface does not yet.
+- P15: SBC-XQ (SBC at a high bitpool) is not offered. BlueALSA chooses it from its own start-up option
+  (`--sbc-quality=xq`) or from a raw A2DP configuration blob in `SelectCodec`; neither can be checked here
+  without a speaker. Needs: the owner's BlueALSA version and one speaker to try it on.
 - P14: SBC-XQ (SBC at a high bitpool) and codecs we have no name for (FastStream, LC3plus, Opus) are shown
   but cannot be chosen.
 - P3: the compressor of the planned chain order is P5's; the chain has no slot for it yet.
@@ -1052,6 +1096,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P15, with two or more Bluetooth speakers: `huysyncctl group codecs auto`, then add a speaker to the
+  group: `huysyncctl devices` shows the codecs it chose and why; say whether the group plays without
+  dropouts, and whether a lighter budget than 1200 kbit/s would be needed.
 - P14, on a real speaker with BlueALSA 4+: `huysyncctl devices` shows the CODEC column; `huysyncctl codec
   bluealsa:AA:.. aac` (a codec the list offers) switches it, the speaker drops out for a moment and comes
   back in sync after the re-measurement. Say whether the speaker kept playing.

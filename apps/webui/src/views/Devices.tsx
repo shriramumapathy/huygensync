@@ -16,6 +16,7 @@ interface OutputRow {
   zone?: string; // another zone plays it
   codec?: string; // Bluetooth: the codec it plays now
   codecs?: string[]; // and the ones it can be switched to
+  codec_reason?: string; // codec policy auto: why the daemon chose it
 }
 interface BtRow {
   address: string;
@@ -91,7 +92,8 @@ export function Devices() {
     if (last?.type === 'codec_changed') {
       const name = outputs.find((o) => o.id === last.id)?.name ?? String(last.id);
       const title = `${name} now plays ${codecLabel(String(last.codec))}`;
-      if (last.job !== undefined) setCodecNote({ title, text: 'Its delay changes with the codec, so it is being measured again.' });
+      if (last.reason !== undefined && last.latency_ms !== undefined) setCodecNote({ title, text: `${String(last.reason)}; its delay was measured before with this codec.` });
+      else if (last.job !== undefined) setCodecNote({ title, text: 'Its delay changes with the codec, so it is being measured again.' });
       else if (last.measure !== undefined) setCodecNote({ title, text: 'Its delay changes with the codec: measure it again from Room.' });
       else setCodecNote(null);
     }
@@ -108,11 +110,19 @@ export function Devices() {
       <Card padding={0} data-testid="outputs">
         <div className="hs-panel-title" style={{ padding: '16px 18px 4px' }}>
           <Heading level={3}>Outputs</Heading>
-          <Switch
-            label="Known outputs rejoin by themselves"
-            value={state?.group.auto_join ?? true}
-            onChange={(v) => void act('group.configure', { auto_join: v })}
-          />
+          <div className="hs-row" style={{ gap: 16 }}>
+            <Switch
+              label="Choose codecs automatically"
+              value={state?.group.codec_policy === 'auto'}
+              onChange={(v) => void act('group.configure', { codec_policy: v ? 'auto' : 'fixed' }, v ? 'Codecs are now chosen so the group fits the radio' : 'Codecs stay as you set them')}
+              data-testid="codec-policy"
+            />
+            <Switch
+              label="Known outputs rejoin by themselves"
+              value={state?.group.auto_join ?? true}
+              onChange={(v) => void act('group.configure', { auto_join: v })}
+            />
+          </div>
         </div>
         {outputs.length === 0 ? (
           <div style={{ padding: '4px 18px 18px' }}>
@@ -153,7 +163,10 @@ export function Devices() {
                       )}
                     </td>
                     <td>
-                      <CodecChoice row={o} onPick={(c) => void setCodec(o, c)} />
+                      <span style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                        <CodecChoice row={o} onPick={(c) => void setCodec(o, c)} />
+                        {state?.group.codec_policy === 'auto' && o.codec_reason && <span className="g-label">{o.codec_reason}</span>}
+                      </span>
                     </td>
                     <td className="g-right g-num" style={{ color: o.battery !== undefined && o.battery <= 15 ? 'var(--g-bad)' : undefined }}>
                       {o.battery !== undefined ? `${o.battery} %` : '–'}

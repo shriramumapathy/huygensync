@@ -6,7 +6,9 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <set>
 
+#include "huysync/api/codec_governor.hpp"
 #include "huysync/api/command_executor.hpp"
 #include "huysync/api/group_sync.hpp"
 #include "huysync/api/health.hpp"
@@ -67,6 +69,11 @@ struct ServerContext {
   bool auto_calibrate = true;     // measure the group when an unmeasured output joins it
   std::optional<JobId> auto_job;  // the last calibration started that way
   bool auto_join = true;          // an output the group had before joins again when it appears
+  bool codec_auto = false;        // codec policy "auto": the governor picks Bluetooth codecs
+  CodecGovernor codecs;
+  std::set<DeviceId> codec_members;           // the Bluetooth speakers the governor saw last
+  std::map<DeviceId, std::string> codec_why;  // why the governor chose what a speaker plays
+  std::optional<JobId> last_calibration;      // the latest calibration job, to keep codecs still during it
   // The outputs the group has had, by id, as profile members: what auto-join joins them with.
   std::map<std::string, Json> remembered;
   bool remembered_dirty = false;  // differs from what the member store holds
@@ -180,6 +187,14 @@ Result<dsp::LoudnessSettings> loudness_from_json(const Json& j, dsp::LoudnessSet
 float blend_gain(float from, float to, double t);
 void stop_source(ServerContext& ctx);
 void tick_sleep(ServerContext& ctx, TimePoint now);
+// Codec policy "auto": watches the Bluetooth speakers' health and membership and switches codecs.
+void tick_codecs(ServerContext& ctx, TimePoint now);
+// Asks the backend to switch one speaker's codec; what follows (reopen, delay, measurement, the
+// codec_changed event) happens on the control thread when the backend is done.
+Result<std::uint64_t> start_codec_switch(ServerContext& ctx, const DeviceId& id,
+                                         const device::BluetoothDevice& d, device::Codec codec);
+// A Bluetooth job's event payload.
+Json bluetooth_job_json(const device::BluetoothEvent& e);
 // Scenes (scenes.cpp): crossfades in progress and the schedule, once per API tick.
 void tick_scenes(ServerContext& ctx, TimePoint now);
 void load_scene_times(ServerContext& ctx);
@@ -199,6 +214,11 @@ void forget_member(ServerContext& ctx, const DeviceId& id);
 // The Bluetooth device behind an output id ("bluealsa:AA:..", or the bare address), when there is one.
 [[nodiscard]] std::optional<device::BluetoothDevice> bluetooth_of(const ServerContext& ctx,
                                                                   const DeviceId& id);
+// The codec an output plays, as the latency database keys it ("sbc", or BlueALSA's name in lower case for
+// one we have no name for); empty for a wired output or when unknown.
+[[nodiscard]] std::string codec_of(const ServerContext& ctx, const DeviceId& id);
+// Gives the estimator what the latency database stores for this output and its current codec.
+void seed_from_database(ServerContext& ctx, const DeviceId& id);
 
 void apply_calibration(ServerContext& ctx, const Json& report);
 // Queues a calibration of `ids` (empty: the whole group); its result is applied on the control thread.

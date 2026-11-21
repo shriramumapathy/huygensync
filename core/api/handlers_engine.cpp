@@ -152,7 +152,8 @@ void apply_calibration(ServerContext& ctx, const Json& report) {
     const Duration stddev = from_ms(d.value("spread_ms", 0.0) / 2.0);
     if (base < Duration{0} || base > sync::kMaxDownstreamLatency) continue;
     ctx.estimator.set(id, sync::LatencySource::kAcoustic, base, stddev);
-    if (ctx.services.latencies) ctx.services.latencies->record(id, base, stddev, "acoustic");
+    if (ctx.services.latencies)
+      ctx.services.latencies->record(id, codec_of(ctx, id), base, stddev, "acoustic");
     (void)ctx.adopt_estimate(id);
   }
   ctx.broadcast(make_event("calibration_applied", Json{{"ok", report.value("ok", false)}}));
@@ -161,12 +162,15 @@ void apply_calibration(ServerContext& ctx, const Json& report) {
 JobId submit_calibration(ServerContext& ctx, std::vector<DeviceId> ids) {
   auto* cal = ctx.services.calibration;
   auto* c = &ctx;
-  return ctx.jobs->submit("calibration", [cal, ids = std::move(ids), c](JobContext& job) -> Result<Json> {
-    auto report = cal->calibrate(job, ids);
-    // Results are applied on the control thread, never from the job.
-    if (report) c->executor->post([c, r = *report] { apply_calibration(*c, r); });
-    return report;
-  });
+  const JobId id =
+      ctx.jobs->submit("calibration", [cal, ids = std::move(ids), c](JobContext& job) -> Result<Json> {
+        auto report = cal->calibrate(job, ids);
+        // Results are applied on the control thread, never from the job.
+        if (report) c->executor->post([c, r = *report] { apply_calibration(*c, r); });
+        return report;
+      });
+  ctx.last_calibration = id;
+  return id;
 }
 
 void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx) {

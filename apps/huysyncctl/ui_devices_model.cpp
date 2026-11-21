@@ -31,6 +31,9 @@ void read_codecs(const Json& d, DeviceRow& r) {
       if (c.is_string() && known_codec(c.get<std::string>())) r.codecs.push_back(c.get<std::string>());
     }
   }
+  for (const char ch : json_text(d, "codec_reason")) {
+    if (ch >= 0x20 && ch < 0x7f && r.codec_reason.size() < 60) r.codec_reason += ch;
+  }
 }
 
 }  // namespace
@@ -114,7 +117,10 @@ void DevicesModel::on_event(const Json& event) {
   }
 }
 
-void DevicesModel::on_group(const Json& group) { auto_join_ = flag(group, "auto_join", auto_join_); }
+void DevicesModel::on_group(const Json& group) {
+  auto_join_ = flag(group, "auto_join", auto_join_);
+  if (group.contains("codec_policy")) codecs_auto_ = json_text(group, "codec_policy") == "auto";
+}
 
 void DevicesModel::select(std::size_t row) {
   if (row < rows_.size()) selected_ = row;
@@ -132,6 +138,9 @@ void DevicesModel::on_key(std::string_view t) {
   } else if (t == "A") {
     auto_join_ = !auto_join_;
     immediate_.push_back({"group.configure", Json{{"auto_join", auto_join_}}});
+  } else if (t == "C") {
+    codecs_auto_ = !codecs_auto_;
+    immediate_.push_back({"group.configure", Json{{"codec_policy", codecs_auto_ ? "auto" : "fixed"}}});
   } else if (t == "g") {
     stale_ = true;
   } else if (t == "v") {
@@ -198,18 +207,26 @@ std::vector<TuneRequest> DevicesModel::take_requests(std::int64_t now_ms) {
 void DevicesModel::on_reply(const TuneRequest& request, const std::string& error) {
   const bool ours = request.method.starts_with("device.") || request.method == "group.add" ||
                     request.method == "group.remove" ||
-                    (request.method == "group.configure" && request.params.contains("auto_join"));
+                    (request.method == "group.configure" &&
+                     (request.params.contains("auto_join") || request.params.contains("codec_policy")));
   if (!ours) return;
   if (!error.empty()) {
     message_ = error;
     if (request.method == "device.scan") scanning_ = false;
-    if (request.method == "group.configure") auto_join_ = !auto_join_;  // put back what the daemon has
+    if (request.method == "group.configure") {  // put back what the daemon has
+      if (request.params.contains("auto_join")) auto_join_ = !auto_join_;
+      if (request.params.contains("codec_policy")) codecs_auto_ = !codecs_auto_;
+    }
     return;
   }
   if (request.method != "device.list") stale_ = true;
-  if (request.method == "group.configure") {
+  if (request.method == "group.configure" && request.params.contains("auto_join")) {
     message_ = auto_join_ ? "auto-join on: outputs the group had join again when they appear"
                           : "auto-join off: outputs that appear are only announced";
+  }
+  if (request.method == "group.configure" && request.params.contains("codec_policy")) {
+    message_ =
+        codecs_auto_ ? "codecs auto: chosen so the group fits the radio" : "codecs fixed: as you set them";
   }
 }
 

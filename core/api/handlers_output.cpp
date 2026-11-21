@@ -166,7 +166,8 @@ void register_output_commands(CommandExecutor& ex, ServerContext& ctx) {
         const Duration latency = from_ms(a.num("latency_ms"));
         if (auto s = in_group(id); !s) return s.error();
         ctx.estimator.set(id, sync::LatencySource::kCached, latency, Duration{0});
-        if (ctx.services.latencies) ctx.services.latencies->record(id, latency, Duration{0}, "manual");
+        if (ctx.services.latencies)
+          ctx.services.latencies->record(id, codec_of(ctx, id), latency, Duration{0}, "manual");
         if (auto s = ctx.adopt_estimate(id); !s) return s.error();
         return ctx.describe(*ctx.engine.output(id));
       });
