@@ -136,6 +136,20 @@ std::string render(const std::string& method, const Json& r) {
     if (const auto line = sync_line(r.value("group", Json::object())); !line.empty()) o << "\n" << line;
     return o.str();
   }
+  if (method == "hearing.list") {
+    o << pad("PROFILE", 24) << pad("POINTS", 8) << "BOOSTS\n";
+    for (const auto& p : r.value("profiles", Json::array())) {
+      std::string boosts;
+      for (const auto& b : p.value("bands", Json::array())) {
+        if (!b.value("enabled", true)) continue;
+        boosts +=
+            (boosts.empty() ? "" : ", ") + num(b, "frequency_hz", 0) + " Hz +" + num(b, "gain_db", 1) + " dB";
+      }
+      o << pad(str(p, "name"), 24) << pad(std::to_string(p.value("points", Json::array()).size()), 8)
+        << (boosts.empty() ? "none" : boosts) << "\n";
+    }
+    return o.str();
+  }
   if (method == "device.list") {
     o << pad("OUTPUT", 34) << pad("KIND", 11) << pad("BACKEND", 10) << pad("GROUP", 9) << pad("BATTERY", 9)
       << pad("CODEC", 22) << "NAME\n";

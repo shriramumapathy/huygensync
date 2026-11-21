@@ -34,6 +34,8 @@ Result<Command> parse_command(std::span<const std::string_view> words);
 std::optional<Result<Command>> parse_frequency_command(std::span<const std::string_view> words);
 // Scenes, night mode, compressor, loudness, sleep timer, source stop; nullopt when none of them.
 std::optional<Result<Command>> parse_dynamics_command(std::span<const std::string_view> words);
+// Clearer dialogue and mono (voice), the hearing check, output hearing; nullopt when none of them.
+std::optional<Result<Command>> parse_hearing_command(std::span<const std::string_view> words);
 std::string usage();
 // The terminal UI's themes (the web UI's, by name), and auto.
 bool valid_ui_theme(std::string_view name);

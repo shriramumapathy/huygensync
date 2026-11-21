@@ -22,6 +22,7 @@
 #include "huysync/device/output_device.hpp"
 #include "huysync/dsp/loudness.hpp"
 #include "huysync/dsp/output_chain.hpp"
+#include "huysync/dsp/voice.hpp"
 #include "huysync/source/audio_source.hpp"
 #include "huysync/sync/delay_locked_loop.hpp"
 #include "huysync/sync/schedule.hpp"
@@ -143,14 +144,18 @@ class Engine {
   [[nodiscard]] dsp::CompressorSettings compressor() const;
   // Source loudness normalisation, on everything the source plays.
   Status set_loudness(const dsp::LoudnessSettings& l);
+  // Clearer dialogue and a mono downmix, on everything the source plays.
+  Status set_voice(const dsp::VoiceSettings& v);
+  [[nodiscard]] dsp::VoiceSettings voice() const;
   // Applies to outputs added from now on.
   void set_resampler_quality(dsp::ResamplerQuality q);
 
   // Calibration: mixes `signal` (timeline rate, mono) into one output after its DSP chain, starting at
   // timeline position `position`, so it sounds at schedule().sound_time(position) plus that output's
-  // latency error. The engine keeps the signal alive until the output has played it.
+  // latency error. The engine keeps the signal alive until the output has played it. `channels`: bit 0
+  // left, bit 1 right (a hearing check plays one ear at a time).
   Status schedule_probe(const DeviceId& id, std::shared_ptr<const std::vector<float>> signal, double position,
-                        float gain);
+                        float gain, std::uint8_t channels = 3);
   // True once the output has finished the last probe scheduled on it.
   [[nodiscard]] bool probe_finished(const DeviceId& id) const;
   [[nodiscard]] float master_gain() const;

@@ -41,6 +41,7 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
   register_telemetry_commands(executor_, ctx_);
   register_ownership_commands(executor_, ctx_);
   register_dynamics_commands(executor_, ctx_);
+  register_hearing_commands(executor_, ctx_);
   register_scene_commands(executor_, ctx_);
   register_room_commands(executor_, ctx_);
   if (extra) extra(executor_, *this);

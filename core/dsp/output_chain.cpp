@@ -13,6 +13,7 @@ OutputChain::OutputChain(const ChainConfig& config)
       mix_(config.timeline_rate),
       crossover_(config.timeline_rate),
       eq_(config.timeline_rate),
+      hearing_(config.timeline_rate),
       group_eq_(config.timeline_rate),
       compressor_(config.timeline_rate),
       gain_(config.timeline_rate),
@@ -29,6 +30,7 @@ void OutputChain::set_params(const ChainParams& p) noexcept {
   mix_.set(p.mix);
   crossover_.set(p.crossover);
   eq_.set(p.eq_bypass ? EqSettings{} : p.eq);
+  hearing_.set(p.hearing);
   group_eq_.set(p.group_eq_bypass ? EqSettings{} : p.group_eq);
   compressor_.set(p.compressor);
   gain_.set_target(p.silent() ? 0.0F : p.gain * p.master_gain);
@@ -60,6 +62,7 @@ void OutputChain::render(std::span<float> out, InputFetcher& in) noexcept {
       mix_.process(block);
       crossover_.process(block);
       eq_.process(block);
+      hearing_.process(block);
       group_eq_.process(block);
       const float reduction = compressor_.process(block);
       gain_.process(block);

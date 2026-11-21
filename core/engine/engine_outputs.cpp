@@ -167,14 +167,28 @@ Status Engine::Impl::set_loudness(const dsp::LoudnessSettings& l) {
   return ok_status();
 }
 
+Status Engine::Impl::set_voice(const dsp::VoiceSettings& v) {
+  if (auto s = dsp::validate(v); !s) return s;
+  const std::lock_guard lock(mutex_);
+  voice_ = v;
+  ingest_.set_voice(v);
+  return ok_status();
+}
+
+dsp::VoiceSettings Engine::Impl::voice() const {
+  const std::lock_guard lock(mutex_);
+  return voice_;
+}
+
 dsp::CompressorSettings Engine::Impl::compressor() const {
   const std::lock_guard lock(mutex_);
   return compressor_;
 }
 
 Status Engine::Impl::schedule_probe(const DeviceId& id, std::shared_ptr<const std::vector<float>> signal,
-                                    double position, float gain) {
+                                    double position, float gain, std::uint8_t channels) {
   if (!signal || signal->size() < 2) return Error{ErrorCode::kInvalidArgument, "empty probe"};
+  if (channels == 0 || channels > 3) return Error{ErrorCode::kInvalidArgument, "probe channels must be 1..3"};
   if (!(gain >= 0.0F && gain <= 1.0F)) return Error{ErrorCode::kOutOfRange, "probe gain must be 0..1"};
   const std::lock_guard lock(mutex_);
   const auto it = outputs_.find(id);
@@ -182,7 +196,7 @@ Status Engine::Impl::schedule_probe(const DeviceId& id, std::shared_ptr<const st
   Output& o = *it->second;
   const std::uint64_t done = o.channel->timing.load().probe_done;
   std::erase_if(o.probes, [&](const auto& p) { return p.first <= done; });
-  detail::ProbeCommand cmd{signal->data(), signal->size(), position, gain, ++o.probe_seq};
+  detail::ProbeCommand cmd{signal->data(), signal->size(), position, gain, ++o.probe_seq, channels};
   o.probes.emplace_back(cmd.seq, std::move(signal));
   o.channel->probe.publish(cmd);
   return ok_status();

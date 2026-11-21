@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-21 (P16), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 411/411 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-21 (P17), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 419/419 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -54,7 +54,7 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
 - [x] P15 Automatic codec choice and per-codec latency memory (`feat/p15-codec-auto`, from P14); tested
       against fakes. SBC-XQ deferred (below)
 - [x] P16 Battery-aware groups (`feat/p16-battery`, from P15); tested against fakes
-- [ ] P17 Hearing and dialogue
+- [x] P17 Hearing and dialogue (`feat/p17-hearing`, from P16); tested against fakes
 - [ ] P18 Shortcuts and quick controls (MPRIS, Linux tray, Windows tray)
 - [ ] P19 HTTPS on the LAN
 - [ ] P20 Guest scopes and silent disco
@@ -640,6 +640,25 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P17: hearing and dialogue
+Built: `dsp::VoiceProcessor` (`include/huysync/dsp/voice.hpp`) on the ingest thread after the loudness
+normaliser: clearer dialogue (mid/side; a presence lift at 2.5 kHz on the mid, up to +6 dB, and the side
+lowered up to -6 dB, by `amount`) and a mono downmix; it glides, allocates nothing and is bit-exact when
+off. `Engine::set_voice/voice`. `dsp::hearing_eq`: 3 to 8 frequencies with the quietest level heard become
+an EQ relative to the best one, half the difference, 12 dB at most (peaking an octave wide, a high shelf
+at 6 kHz and above). A per-output hearing EQ stage in the output chain after the output's own EQ
+(`ChainParams::hearing`), remembered with the output. Probes take an ear mask (left, right, both), so test
+tones play one ear at a time. API: `group.set_voice`, `hearing.tone`, `hearing.save`, `hearing.list`,
+`output.set_hearing`; `state.get` and telemetry carry `group.voice`, outputs carry `hearing`; profiles in
+the state store's `hearing` directory. CLI: `voice ...`, `hearing tone|save|list`, `output hearing`;
+terminal UI: `D` dialogue and `M` mono on the dashboard, the rest from `:`; web UI: a Dialogue card and a
+step-by-step hearing check (louder by 5 dB until heard, six frequencies, save, use on an output) in Sound.
+Tests: voice (bit-exact off, presence +6 dB, sides -6 dB, low centre untouched, mono), no allocation (voice
+and the chain with a hearing EQ), hearing_eq (relative boosts, cap, shelf, rejects), API (voice in state;
+save, list, apply, kept with the member, off, unknown profile, tones in one ear that finish), CLI, terminal.
+Not verified: by ear. The presence and side amounts are reasonable starting points, not tuned on real mixes.
+Not done: removing a hearing profile (the store has no remove; saving under the same name replaces it).
+
 ### Part 3, P16: battery-aware groups
 Built: `api::BatteryWatch` (`include/huysync/api/battery_watch.hpp`): levels warn 20 %, low 10 %, leave 5 %,
 charged at 30 %, each reported once, with 3 % hysteresis on the way back; time left from the whole current
@@ -1112,6 +1131,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P17: Sound, Dialogue, on with a film or a podcast: say whether voices come forward without sounding
+  thin, and what amount sounds right. Sound, Hearing check on headphones: say whether the tones are
+  comfortable to start from (-70 dBFS) and whether the result sounds better.
 - P16, with a speaker running on battery: watch `huysyncctl group list` for "N% (M min)"; let it run down
   (or set `[group] battery_leave` near its charge) and say whether it fades out smoothly and comes back
   when charged.

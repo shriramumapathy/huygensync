@@ -1,5 +1,5 @@
 // OutputChain: the fixed per-output processing order
-//   matrix -> crossover -> EQ -> group EQ -> compressor -> gain -> fade -> limiter -> meter
+//   matrix -> crossover -> EQ -> hearing EQ -> group EQ -> compressor -> gain -> fade -> limiter -> meter
 //                                    (at the timeline rate, on frames as they are pulled)
 //   -> resampler                     (drift correction and rate conversion to the device)
 //   -> dither                        (to the device's bit depth)
@@ -55,6 +55,7 @@ struct ChainParams {
   CrossoverSettings crossover{};
   EqSettings eq{};
   bool eq_bypass = false;           // the output's own equaliser is skipped (for comparing with and without)
+  EqSettings hearing{};             // a listener's hearing profile, kept apart from the output's own EQ
   EqSettings group_eq{};            // the whole group's equaliser; set by the engine
   bool group_eq_bypass = false;     // set by the engine
   CompressorSettings compressor{};  // the group's dynamics (night mode); set by the engine
@@ -95,6 +96,7 @@ class OutputChain {
   MixMatrix mix_;
   Crossover crossover_;
   BiquadEq eq_;
+  BiquadEq hearing_;
   BiquadEq group_eq_;
   Compressor compressor_;
   GainRamp gain_;

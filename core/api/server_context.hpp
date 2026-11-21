@@ -245,6 +245,7 @@ void register_frequency_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_dynamics_commands(CommandExecutor& ex, ServerContext& ctx);
+void register_hearing_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_scene_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_room_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx);

@@ -258,6 +258,16 @@ Gives every output a role: stereo (all full), party (all centre), pair (left, ri
 | `crossover_hz` | number | no | 20 to 20000 | where the sub takes over; absent: 100 |
 | `sub` | device_id | no | 1 to 128 printable characters | the output that is the sub; absent: the last one |
 
+### `group.set_voice`
+
+Clearer dialogue (a presence lift on the centre, the sides lowered, by `amount` 0..1) and a mono downmix, on everything the source plays. Absent fields keep their value.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `dialogue` | boolean | no |  |  |
+| `amount` | number | no | 0 to 1 |  |
+| `mono` | boolean | no |  |  |
+
 ### `group.set_volume`
 
 The volume of the whole group, as a linear gain.
@@ -274,6 +284,33 @@ Sleep timer: after this many minutes the volume fades out and the source stops. 
 | --- | --- | --- | --- | --- |
 | `minutes` | number | yes | 0 to 720 |  |
 | `fade_s` | number | no | 0 to 300 | absent: 30, or the whole time if shorter |
+
+### `hearing.list`
+
+The saved hearing profiles, with their points and equalisers.
+
+No parameters.
+
+### `hearing.save`
+
+Saves a hearing check under a name: for 3 to 8 frequencies, the quietest level heard. Returns the equaliser made from it. Not a medical test.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `name` | string | yes | at most 64 bytes |  |
+| `points` | array | yes | at most 8 items |  |
+
+### `hearing.tone`
+
+Plays a test tone on one output, for a hearing check: one ear or both, at a level in dBFS.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `hz` | number | yes | 125 to 8000 |  |
+| `level_db` | number | yes | -100 to -6 |  |
+| `ear` | choice | no | `left`, `right`, `both` |  |
+| `ms` | number | no | 200 to 3000 |  |
 
 ### `job.cancel`
 
@@ -377,6 +414,16 @@ One output's volume, as a linear gain.
 | --- | --- | --- | --- | --- |
 | `id` | device_id | yes | 1 to 128 printable characters |  |
 | `gain` | number | yes | 0 to 4 |  |
+
+### `output.set_hearing`
+
+Plays one output through a saved hearing profile, or (`off`) through none. It is kept apart from the output's own equaliser.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `profile` | string | no | at most 64 bytes |  |
+| `off` | boolean | no |  |  |
 
 ### `output.set_latency`
 

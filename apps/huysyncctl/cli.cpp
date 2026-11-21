@@ -59,6 +59,9 @@ std::string usage() {
          "  night on|off                    night mode: quiet parts up, loud parts down\n"
          "  compressor on|off | threshold=DB ratio=R knee=DB attack=MS release=MS makeup=DB\n"
          "  loudness on [TARGET_LUFS] | off  even out the loudness of what plays\n"
+         "  voice dialogue on [AMOUNT] | off | voice mono on|off   clearer dialogue; mono\n"
+         "  hearing tone ID HZ LEVEL_DB [left|right|both] [MS] | save NAME HZ:LEVEL_DB ... | list\n"
+         "  output hearing ID NAME|off      play an output through a hearing profile\n"
          "  sleep MINUTES | off             fade out and stop after this long\n"
          "  room [--wait] | show | apply | undo   measure the room; flatten each speaker, even out levels\n"
          "  output gain ID G | mute ID on|off | solo ID on|off | route ID stereo|left|right|mono\n"
@@ -134,6 +137,7 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
   }
   if (auto frequency = parse_frequency_command(w)) return *frequency;
   if (auto dynamics = parse_dynamics_command(w)) return *dynamics;
+  if (auto hearing = parse_hearing_command(w)) return *hearing;
   const auto cmd = w[0];
   const auto args = w.subspan(1);
   auto need = [&](std::size_t n) -> Status {

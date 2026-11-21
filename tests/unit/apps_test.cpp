@@ -62,6 +62,28 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE_FALSE(cmd({"group", "auto-calibrate", "maybe"}).ok());
   REQUIRE(cmd({"group", "auto-join", "off"})->params["auto_join"] == false);
   REQUIRE(cmd({"group", "codecs", "auto"})->params["codec_policy"] == "auto");
+  // Hearing and dialogue (part 3, P17).
+  REQUIRE(cmd({"voice", "dialogue", "on", "0.7"})->params["amount"] == 0.7);
+  REQUIRE(cmd({"voice", "mono", "off"})->params["mono"] == false);
+  REQUIRE_FALSE(cmd({"voice", "dialogue", "off", "0.7"}).ok());
+  const auto tone = cmd({"hearing", "tone", "spk0", "1000", "-50", "left", "400"});
+  REQUIRE(tone->method == "hearing.tone");
+  REQUIRE(tone->params["ear"] == "left");
+  REQUIRE(tone->params["ms"] == 400.0);
+  REQUIRE_FALSE(cmd({"hearing", "tone", "spk0", "1000", "-50", "middle"}).ok());
+  const auto save = cmd({"hearing", "save", "dad", "500:-70", "2000:-60", "4000:-50"});
+  REQUIRE(save->params["points"].size() == 3);
+  REQUIRE(save->params["points"][2]["level_db"] == -50.0);
+  REQUIRE_FALSE(cmd({"hearing", "save", "dad", "500-70"}).ok());
+  REQUIRE(cmd({"output", "hearing", "spk0", "off"})->params["off"] == true);
+  REQUIRE(cmd({"output", "hearing", "spk0", "dad"})->params["profile"] == "dad");
+  const auto profiles =
+      ctl::render("hearing.list",
+                  api::Json{{"profiles",
+                             {api::Json{{"name", "dad"},
+                                        {"points", {1, 2, 3}},
+                                        {"bands", {api::Json{{"frequency_hz", 4000}, {"gain_db", 10}}}}}}}});
+  REQUIRE(profiles.find("4000 Hz +10.0 dB") != std::string::npos);
   REQUIRE_FALSE(cmd({"group", "codecs", "best"}).ok());
   REQUIRE(cmd({"group", "auto-join", "on"})->method == "group.configure");
   REQUIRE_FALSE(cmd({"group", "auto-join"}).ok());

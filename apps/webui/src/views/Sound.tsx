@@ -4,6 +4,7 @@ import { Badge, Button, Card, Heading, Switch, Text, TextInput } from '../ui/kit
 
 import { useHuysync } from '../api/HuysyncContext';
 import { LiveSlider } from './controls';
+import { HearingCheck } from './Hearing';
 
 interface SceneRow {
   name: string;
@@ -111,6 +112,26 @@ export function Sound() {
         )}
       </Card>
       <Card padding={5}>
+        <Heading level={3}>Dialogue</Heading>
+        <Text color="secondary">Voices come forward, the music around them steps back. Mono plays the same on both sides.</Text>
+        <div style={{ margin: '12px 0' }}>
+          <Switch label="Clearer dialogue" value={state.group.voice?.dialogue ?? false} onChange={(v) => void act('group.set_voice', { dialogue: v })} data-testid="dialogue" />
+        </div>
+        <LiveSlider
+          label="Amount"
+          value={state.group.voice?.amount ?? 0.5}
+          min={0}
+          max={1}
+          step={0.05}
+          format={(v) => `${Math.round(v * 100)} %`}
+          onSend={(v) => void act('group.set_voice', { amount: v })}
+          isDisabled={!state.group.voice?.dialogue}
+        />
+        <div style={{ marginTop: 12 }}>
+          <Switch label="Mono" value={state.group.voice?.mono ?? false} onChange={(v) => void act('group.set_voice', { mono: v })} />
+        </div>
+      </Card>
+      <Card padding={5}>
         <Heading level={3}>Sleep timer</Heading>
         <Text color="secondary">{left > 0 ? `The music stops in ${Math.ceil(left / 60)} min.` : 'Off'}</Text>
         <div className="hs-row" style={{ marginTop: 12 }}>
@@ -125,6 +146,7 @@ export function Sound() {
           ))}
         </div>
       </Card>
+      <HearingCheck />
     </div>
   );
 }

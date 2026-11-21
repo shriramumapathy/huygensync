@@ -155,8 +155,8 @@ void OutputWorker::mix_probe(std::span<float> block, double p0, double ratio) no
       v += w * at(i + a);
     }
     const auto out = static_cast<float>(probe_.gain * v);
-    block[2 * j] += out;
-    block[2 * j + 1] += out;
+    if ((probe_.channels & 1U) != 0) block[2 * j] += out;
+    if ((probe_.channels & 2U) != 0) block[2 * j + 1] += out;
   }
   if (p0 + static_cast<double>(frames) * ratio - probe_.start_position >= len) probe_done_ = probe_.seq;
 }

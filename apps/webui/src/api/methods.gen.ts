@@ -33,8 +33,12 @@ export interface Methods {
   "group.set_compressor": { "enabled"?: boolean; "threshold_db"?: number; "ratio"?: number; "knee_db"?: number; "attack_ms"?: number; "release_ms"?: number; "makeup_db"?: number };
   "group.set_eq": { "bands"?: Array<{ "type": "peaking" | "low_shelf" | "high_shelf" | "low_pass" | "high_pass"; "frequency_hz": number; "q": number; "gain_db"?: number }>; "preset"?: "flat" | "bass_boost" | "bass_cut" | "treble_boost" | "warm" | "bright" | "vocal" | "loudness" | "small_speaker"; "bypass"?: boolean };
   "group.set_layout": { "layout": "stereo" | "party" | "pair" | "stereo_sub" | "pair_sub"; "crossover_hz"?: number; "sub"?: string };
+  "group.set_voice": { "dialogue"?: boolean; "amount"?: number; "mono"?: boolean };
   "group.set_volume": { "gain": number };
   "group.sleep": { "minutes": number; "fade_s"?: number };
+  "hearing.list": {  };
+  "hearing.save": { "name": string; "points": unknown[] };
+  "hearing.tone": { "id": string; "hz": number; "level_db": number; "ear"?: "left" | "right" | "both"; "ms"?: number };
   "job.cancel": { "job": number };
   "job.status": { "job": number };
   "output.bypass_eq": { "id": string; "bypass": boolean };
@@ -46,6 +50,7 @@ export interface Methods {
   "output.set_eq": { "id": string; "bands": Array<{ "type": "peaking" | "low_shelf" | "high_shelf" | "low_pass" | "high_pass"; "frequency_hz": number; "q": number; "gain_db"?: number }> };
   "output.set_eq_preset": { "id": string; "preset": "flat" | "bass_boost" | "bass_cut" | "treble_boost" | "warm" | "bright" | "vocal" | "loudness" | "small_speaker" };
   "output.set_gain": { "id": string; "gain": number };
+  "output.set_hearing": { "id": string; "profile"?: string; "off"?: boolean };
   "output.set_latency": { "id": string; "latency_ms": number };
   "output.set_matrix": { "id": string; "ll": number; "lr": number; "rl": number; "rr": number };
   "output.set_polarity": { "id": string; "inverted": boolean };
@@ -89,8 +94,10 @@ export const LIMITS = {
   "group.add": { latency_ms: { min: 0, max: 2000 } },
   "group.set_compressor": { threshold_db: { min: -60, max: 0 }, ratio: { min: 1, max: 20 }, knee_db: { min: 0, max: 24 }, attack_ms: { min: 0.1, max: 200 }, release_ms: { min: 5, max: 3000 }, makeup_db: { min: 0, max: 24 } },
   "group.set_layout": { crossover_hz: { min: 20, max: 20000 } },
+  "group.set_voice": { amount: { min: 0, max: 1 } },
   "group.set_volume": { gain: { min: 0, max: 4 } },
   "group.sleep": { minutes: { min: 0, max: 720 }, fade_s: { min: 0, max: 300 } },
+  "hearing.tone": { hz: { min: 125, max: 8000 }, level_db: { min: -100, max: -6 }, ms: { min: 200, max: 3000 } },
   "output.set_balance": { balance: { min: -1, max: 1 } },
   "output.set_crossover": { high_pass_hz: { min: 0, max: 20000 }, low_pass_hz: { min: 0, max: 20000 } },
   "output.set_gain": { gain: { min: 0, max: 4 } },

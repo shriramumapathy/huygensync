@@ -1,4 +1,4 @@
-add_library(huysyncctl_lib STATIC cli.cpp cli_frequency.cpp cli_dynamics.cpp render.cpp tune_model.cpp tune_view.cpp ui_model.cpp
+add_library(huysyncctl_lib STATIC cli.cpp cli_frequency.cpp cli_dynamics.cpp cli_hearing.cpp render.cpp tune_model.cpp tune_view.cpp ui_model.cpp
   ui_model_mixer.cpp ui_model_screens.cpp ui_eq_model.cpp ui_devices_model.cpp ui_sound_model.cpp ui_command_model.cpp ui_panels_model.cpp)
 target_link_libraries(huysyncctl_lib PUBLIC huysync_api PRIVATE huysync_warnings)
 target_include_directories(huysyncctl_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

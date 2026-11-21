@@ -24,7 +24,8 @@ IngestWorker::IngestWorker(timeline::TimelineRing& ring, const util::SeqLock<Sch
       bytes_(kBlockFrames * kMaxBytesPerFrame + kMaxBytesPerFrame),
       samples_(kBlockFrames * timeline::kMaxChannels),
       stereo_(kBlockFrames * 2),
-      out_(kBlockFrames * 2 * 4) {}
+      out_(kBlockFrames * 2 * 4),
+      voice_(kInternalRate.as_double(), kBlockFrames * 4) {}
 
 Status IngestWorker::offer(std::unique_ptr<source::AudioSource> src) {
   if (src) {
@@ -141,6 +142,7 @@ std::size_t IngestWorker::pump(std::size_t max_frames, Duration timeout) noexcep
     const auto res = current_.resampler->process(in, out_);
     const std::size_t keep = apply_fades(res.produced);
     normalizer_.process(std::span<float>(out_.data(), keep * 2));
+    voice_.process(std::span<float>(out_.data(), keep * 2));
     if (keep > 0) ring_.write(std::span<const float>(out_.data(), keep * 2));
     in = in.subspan(res.consumed * 2);
     if (res.consumed == 0 && res.produced == 0) break;
@@ -151,6 +153,7 @@ std::size_t IngestWorker::pump(std::size_t max_frames, Duration timeout) noexcep
 void IngestWorker::tick(Duration read_timeout) {
   adopt();
   if (const auto l = loudness_.load(); !(l == normalizer_.settings())) normalizer_.set(l);
+  if (const auto v = voice_settings_.load(); !(v == voice_.settings())) voice_.set(v);
   const ScheduleState sched = schedule_.load();
   const TimePoint now = clock_.now();
   const Duration dt = last_tick_ == TimePoint{} ? Duration{0} : now - last_tick_;

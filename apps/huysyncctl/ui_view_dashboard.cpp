@@ -49,6 +49,9 @@ Element group_panel(const UiModel& m, const Palette& p) {
                  label("   loudness ", p),
                  on_off(s.loudness())};
   if (s.loudness()) third.push_back(label(" " + signed_fixed(s.loudness_gain_db(), 1) + " dB", p));
+  // Shown only while on: the line is full enough on an 80-column terminal.
+  if (s.dialogue()) third.push_back(text("   dialogue") | color(p.good));
+  if (s.mono()) third.push_back(text("   mono") | color(p.good));
   if (m.engine().contains("lipsync_ms"))
     third.push_back(label("   lip-sync " + fixed(json_number(m.engine(), "lipsync_ms"), 0) + " ms", p));
   third.push_back(label("   sleep ", p));

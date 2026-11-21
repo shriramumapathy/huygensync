@@ -127,6 +127,8 @@ struct Services {
   std::vector<source::LatencyReporter*> latency_reporters;
   ZoneStore* zones = nullptr;      // absent: zones last until the daemon stops
   ProfileStore* scenes = nullptr;  // scenes: the same documents as profiles, plus dynamics and a time
+  // Hearing profiles by name: {"points": [{hz, level_db}], "bands": [...]}. Absent: none can be saved.
+  ProfileStore* hearing = nullptr;
   // Local time of day, for scenes applied at a time. Absent: scenes cannot be scheduled.
   const util::WallClock* wall = nullptr;
   MemberStore* members = nullptr;  // absent: known outputs are remembered until the daemon stops

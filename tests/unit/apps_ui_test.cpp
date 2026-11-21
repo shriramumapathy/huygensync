@@ -1052,6 +1052,21 @@ TEST_CASE("ui_devices_scan_and_auto_join_toggle_and_put_back_a_refusal", "[apps]
   REQUIRE(m.devices().auto_join());
 }
 
+TEST_CASE("ui_dashboard_D_and_M_switch_dialogue_and_mono", "[apps][ui]") {
+  UiModel m = two_outputs();
+  m.on_input("D");
+  auto reqs = m.take_requests(100);
+  REQUIRE(reqs.back().method == "group.set_voice");
+  REQUIRE(reqs.back().params["dialogue"] == true);
+  REQUIRE(m.sound().dialogue());
+  m.on_input("M");
+  reqs = m.take_requests(200);
+  REQUIRE(reqs.back().params["mono"] == true);
+  Drawn d;
+  draw(m, 160, 40, d);
+  REQUIRE(d.has("dialogue"));
+}
+
 TEST_CASE("ui_battery_events_say_what_the_daemon_says_on_any_screen", "[apps][ui]") {
   UiModel m = two_outputs();
   m.on_event(Json{

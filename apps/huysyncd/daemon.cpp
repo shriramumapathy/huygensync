@@ -64,6 +64,7 @@ struct Daemon::Parts {
   std::unique_ptr<config::FileConfigService> config;
   std::unique_ptr<config::TomlProfileStore> profiles;
   std::unique_ptr<config::TomlProfileStore> scenes;
+  std::unique_ptr<config::TomlProfileStore> hearing;
   std::unique_ptr<config::TomlZoneStore> zones;
   std::unique_ptr<config::TomlRemoteStore> remotes;
   std::unique_ptr<api::RemoteAccess> remote;         // the phone remote, when it is on
@@ -177,6 +178,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     log.log(Level::kWarn, "config ignored, using defaults", {{"error", s.error().describe()}});
   p.profiles = std::make_unique<config::TomlProfileStore>(*p.state_store);
   p.scenes = std::make_unique<config::TomlProfileStore>(*p.state_store, "scenes");
+  p.hearing = std::make_unique<config::TomlProfileStore>(*p.state_store, "hearing");
   p.members = std::make_unique<config::TomlMemberStore>(*p.state_store);
   p.zones = std::make_unique<config::TomlZoneStore>(*p.state_store);
   p.remotes = std::make_unique<config::TomlRemoteStore>(*p.state_store);
@@ -295,6 +297,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   services.profiles = p.profiles.get();
   services.members = p.members.get();
   services.scenes = p.scenes.get();
+  services.hearing = p.hearing.get();
   services.zones = p.zones.get();
   services.latency_reporters.push_back(p.lipsync.get());
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)

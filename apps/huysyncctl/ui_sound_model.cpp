@@ -19,6 +19,9 @@ void SoundModel::update(const Json& t) {
   loudness_ = json_object(engine, "loudness").value("enabled", false);
   loudness_gain_db_ = json_number(engine, "loudness_gain_db");
   sleep_remaining_s_ = json_number(group, "sleep_remaining_s");
+  const Json voice = json_object(group, "voice");
+  dialogue_ = voice.value("dialogue", false);
+  mono_ = voice.value("mono", false);
 }
 
 bool SoundModel::on_key(std::string_view t) {
@@ -28,6 +31,14 @@ bool SoundModel::on_key(std::string_view t) {
   } else if (t == "n") {
     immediate_.push_back({"group.night_mode", Json{{"on", !night_}}});
     night_ = !night_;
+  } else if (t == "D") {
+    immediate_.push_back({"group.set_voice", Json{{"dialogue", !dialogue_}}});
+    dialogue_ = !dialogue_;
+    message_ = dialogue_ ? "clearer dialogue on" : "clearer dialogue off";
+  } else if (t == "M") {
+    immediate_.push_back({"group.set_voice", Json{{"mono", !mono_}}});
+    mono_ = !mono_;
+    message_ = mono_ ? "mono on: both sides play the same" : "mono off";
   } else if (t == "u") {
     immediate_.push_back({"source.set_loudness", Json{{"enabled", !loudness_}}});
     loudness_ = !loudness_;

@@ -44,6 +44,7 @@ struct ProbeCommand {
   double start_position = 0.0;
   float gain = 1.0F;
   std::uint64_t seq = 0;
+  std::uint8_t channels = 3;  // bit 0 left, bit 1 right
 };
 
 // Sync thread -> status readers.

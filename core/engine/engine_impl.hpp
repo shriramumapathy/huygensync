@@ -65,8 +65,10 @@ class Engine::Impl {
   Status set_compressor(const dsp::CompressorSettings& c);
   [[nodiscard]] dsp::CompressorSettings compressor() const;
   Status set_loudness(const dsp::LoudnessSettings& l);
+  Status set_voice(const dsp::VoiceSettings& v);
+  dsp::VoiceSettings voice() const;
   Status schedule_probe(const DeviceId& id, std::shared_ptr<const std::vector<float>> signal, double position,
-                        float gain);
+                        float gain, std::uint8_t channels);
   [[nodiscard]] bool probe_finished(const DeviceId& id) const;
   [[nodiscard]] float master_gain() const;
   [[nodiscard]] std::optional<dsp::ScopeBlock> scope(const DeviceId& id) const;
@@ -121,6 +123,7 @@ class Engine::Impl {
   GroupEq group_eq_{};
   dsp::CompressorSettings compressor_{};
   dsp::LoudnessSettings loudness_{};
+  dsp::VoiceSettings voice_{};
   std::string source_name_;
   std::jthread ingest_thread_;
   std::jthread sync_thread_;

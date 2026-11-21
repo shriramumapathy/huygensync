@@ -1,8 +1,8 @@
 // 'huysyncctl ui', the sound controls on the Dashboard: scenes (1 to 9, the saved ones in name order;
 // the list is asked for when a number is pressed), night mode (n), loudness
-// normalisation (u) and the sleep timer (z). Telemetry, keys and replies in, API requests out. Pure and
-// unit-tested; ui_view_dashboard.cpp draws it.
-// Thread-safety: none; one thread. Not real-time safe.
+// normalisation (u), the sleep timer (z), clearer dialogue (D) and mono (M). Telemetry, keys and replies in,
+// API requests out. Pure and unit-tested; ui_view_dashboard.cpp draws it. Thread-safety: none; one thread.
+// Not real-time safe.
 #pragma once
 
 #include <cstdint>
@@ -30,6 +30,8 @@ class SoundModel {
   [[nodiscard]] bool crossfading() const { return crossfading_; }
   [[nodiscard]] bool night() const { return night_; }
   [[nodiscard]] bool loudness() const { return loudness_; }
+  [[nodiscard]] bool dialogue() const { return dialogue_; }
+  [[nodiscard]] bool mono() const { return mono_; }
   [[nodiscard]] double loudness_gain_db() const { return loudness_gain_db_; }
   [[nodiscard]] double sleep_remaining_s() const { return sleep_remaining_s_; }
   [[nodiscard]] const std::string& message() const { return message_; }
@@ -40,6 +42,8 @@ class SoundModel {
   bool crossfading_ = false;
   bool night_ = false;
   bool loudness_ = false;
+  bool dialogue_ = false;
+  bool mono_ = false;
   double loudness_gain_db_ = 0.0;
   double sleep_remaining_s_ = 0.0;
   std::vector<TuneRequest> immediate_;

@@ -330,6 +330,56 @@ TEST_CASE("a speaker alone in the group is warned about but never faded out", "[
   REQUIRE(m["battery_level"] == "leave");
 }
 
+TEST_CASE("clearer dialogue and mono are set for the group and shown in its state", "[api][hearing]") {
+  ApiHarness h;
+  const auto r = h.call("group.set_voice", {{"dialogue", true}, {"amount", 0.7}});
+  REQUIRE(r["result"]["dialogue"] == true);
+  REQUIRE(r["result"]["mono"] == false);
+  REQUIRE(kind(h.call("group.set_voice", {{"mono", true}})) == "ok");
+  const auto v = h.call("state.get")["result"]["group"]["voice"];
+  REQUIRE(v["dialogue"] == true);
+  REQUIRE(v["amount"] == 0.7);
+  REQUIRE(v["mono"] == true);
+  REQUIRE(kind(h.call("group.set_voice", {{"amount", 2}})) == "out_of_range");
+}
+
+TEST_CASE("a hearing check is saved, applied to an output, kept with it, and played as tones",
+          "[api][hearing]") {
+  test::MemoryProfiles hearing;
+  api::Services extra;
+  extra.hearing = &hearing;
+  ApiHarness h(extra);
+  REQUIRE(kind(h.call("group.add", {{"id", "spk0"}, {"latency_ms", 60}})) == "ok");
+  const Json points =
+      Json::array({Json{{"hz", 500}, {"level_db", -70}}, Json{{"hz", 2000}, {"level_db", -60}},
+                   Json{{"hz", 4000}, {"level_db", -50}}});
+  const auto saved = h.call("hearing.save", {{"name", "dad"}, {"points", points}});
+  REQUIRE(saved["result"]["bands"].size() == 2);
+  REQUIRE(h.call("hearing.list")["result"]["profiles"][0]["name"] == "dad");
+  REQUIRE(kind(h.call("output.set_hearing", {{"id", "spk0"}, {"profile", "dad"}})) == "ok");
+  REQUIRE(h.engine().output(DeviceId{"spk0"})->params.hearing.bands[0].enabled);
+  REQUIRE(h.engine().output(DeviceId{"spk0"})->params.eq == dsp::EqSettings{});  // its own EQ is untouched
+  // Kept with the output: what is remembered for its return has the bands.
+  h.run(2s);
+  bool kept = false;
+  for (const auto& m : h.members().stored) kept = kept || (m["id"] == "spk0" && m["hearing"].size() == 2);
+  REQUIRE(kept);
+  REQUIRE(kind(h.call("output.set_hearing", {{"id", "spk0"}, {"off", true}})) == "ok");
+  REQUIRE_FALSE(h.engine().output(DeviceId{"spk0"})->params.hearing.bands[0].enabled);
+  REQUIRE(kind(h.call("output.set_hearing", {{"id", "spk0"}, {"profile", "nobody"}})) == "not_found");
+  REQUIRE(kind(h.call("hearing.save", {{"name", "x"}, {"points", Json::array({Json{{"hz", 500}}})}})) ==
+          "invalid_argument");
+  // A test tone in the left ear plays on the output and finishes.
+  const auto t =
+      h.call("hearing.tone", {{"id", "spk0"}, {"hz", 1000}, {"level_db", -40}, {"ear", "left"}, {"ms", 300}});
+  REQUIRE(t["result"]["ear"] == "left");
+  REQUIRE_FALSE(h.engine().probe_finished(DeviceId{"spk0"}));
+  h.run(2s);
+  REQUIRE(h.engine().probe_finished(DeviceId{"spk0"}));
+  REQUIRE(kind(h.call("hearing.tone", {{"id", "spk1"}, {"hz", 1000}, {"level_db", -40}})) == "not_found");
+  REQUIRE(kind(h.call("hearing.tone", {{"id", "spk0"}, {"hz", 1000}, {"level_db", 0}})) == "out_of_range");
+}
+
 TEST_CASE("finding_01_no_shell", "[api][regression]") {
   // v12 pasted the argument of ADD into system("bluetoothctl pair %s") as root. Here a hostile address is
   // rejected by the API before any backend sees it, and no backend shells out (check_forbidden.sh).

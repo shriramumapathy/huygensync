@@ -29,6 +29,7 @@ Json member_to_json(const ServerContext& ctx, const engine::OutputStatus& o) {
          {"muted", o.params.muted},
          {"trim_ms", to_ms(ctx.offsets.trim(o.id))},
          {"eq", eq_to_json(o.params.eq)},
+         {"hearing", eq_to_json(o.params.hearing)},
          {"crossover", crossover_to_json(o.params.crossover)}};
   add_mix(m, o.params.mix);  // solo and the equaliser bypass are for the moment and are not saved
   return m;
@@ -48,6 +49,7 @@ Result<MemberSettings> member_from_json(const Json& member) {
   const auto trim = mr.number("trim_ms", -to_ms(sync::kMaxTrim), to_ms(sync::kMaxTrim));
   const auto eq = mr.array("eq", dsp::kMaxEqBands);
   const auto crossover = mr.object("crossover", false);
+  const auto hearing = mr.array("hearing", dsp::kMaxEqBands, false);  // members saved before P17 have none
   if (auto s = mr.finish(); !s) return Error{ErrorCode::kCorrupt, "member is invalid: " + s.error().message};
   auto eqs = eq_from_json(*eq);
   if (!eqs) return invalid("EQ", eqs.error());
@@ -71,6 +73,11 @@ Result<MemberSettings> member_from_json(const Json& member) {
   p.mix.inverted = inverted.value_or(false);
   if (auto s = dsp::validate(p.mix); !s) return invalid("matrix", s.error());
   p.eq = *eqs;
+  if (hearing) {
+    auto h = eq_from_json(*hearing);
+    if (!h) return invalid("hearing EQ", h.error());
+    p.hearing = *h;
+  }
   if (crossover) {
     const auto fields = check(crossover_fields(), *crossover);
     if (!fields) return invalid("crossover", fields.error());

@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "huysync/dsp/output_chain.hpp"
+#include "huysync/dsp/voice.hpp"
 
 #include "support/alloc_counter.hpp"
 #include "support/sine_fetcher.hpp"
@@ -36,6 +37,7 @@ TEST_CASE("OutputChain render performs no allocation", "[dsp]") {
     p.crossover = CrossoverSettings{80.0F, 8000.0F, 48};
     p.group_eq.bands[3] = EqBand{true, BandType::kPeaking, 1000.0F, 2.0F, -3.0F};
     p.compressor = night_mode();  // P5: the compressor in the chain allocates nothing either
+    p.hearing.bands[0] = EqBand{true, BandType::kHighShelf, 6000.0F, 0.7F, 9.0F};  // P17
     ChainParams bypassed = p;
     bypassed.eq_bypass = true;
     bypassed.group_eq_bypass = true;
@@ -51,4 +53,16 @@ TEST_CASE("OutputChain render performs no allocation", "[dsp]") {
     const std::size_t allocs = test::disarm_alloc_counter();
     REQUIRE(allocs == 0);
   }
+}
+
+TEST_CASE("VoiceProcessor allocates nothing while it plays", "[dsp][voice]") {
+  VoiceProcessor v(48000.0, 512);
+  std::vector<float> block(2 * 512, 0.25F);
+  test::arm_alloc_counter();
+  for (int i = 0; i < 50; ++i) {
+    if (i == 10) v.set(VoiceSettings{true, 0.8, false});
+    if (i == 30) v.set(VoiceSettings{true, 0.3, true});
+    v.process(block);
+  }
+  REQUIRE(test::disarm_alloc_counter() == 0);
 }

@@ -217,6 +217,8 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"n", "night"},
                  {"u", "loudness"},
                  {"z", "sleep"},
+                 {"D", "dialogue"},
+                 {"M", "mono"},
                  {"Tab F1-F7", "screen"},
                  {":", "command"},
                  {"q", "quit"}},

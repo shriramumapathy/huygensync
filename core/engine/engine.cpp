@@ -243,8 +243,8 @@ Status Engine::set_latency_mode(sync::LatencyMode m, std::optional<Duration> c) 
 Status Engine::set_master_gain(float g) { return impl_->set_master_gain(g); }
 void Engine::set_resampler_quality(dsp::ResamplerQuality q) { impl_->set_resampler_quality(q); }
 Status Engine::schedule_probe(const DeviceId& id, std::shared_ptr<const std::vector<float>> s, double pos,
-                              float g) {
-  return impl_->schedule_probe(id, std::move(s), pos, g);
+                              float g, std::uint8_t channels) {
+  return impl_->schedule_probe(id, std::move(s), pos, g, channels);
 }
 bool Engine::probe_finished(const DeviceId& id) const { return impl_->probe_finished(id); }
 float Engine::master_gain() const { return impl_->master_gain(); }
@@ -253,6 +253,8 @@ GroupEq Engine::group_eq() const { return impl_->group_eq(); }
 Status Engine::set_compressor(const dsp::CompressorSettings& c) { return impl_->set_compressor(c); }
 dsp::CompressorSettings Engine::compressor() const { return impl_->compressor(); }
 Status Engine::set_loudness(const dsp::LoudnessSettings& l) { return impl_->set_loudness(l); }
+Status Engine::set_voice(const dsp::VoiceSettings& v) { return impl_->set_voice(v); }
+dsp::VoiceSettings Engine::voice() const { return impl_->voice(); }
 std::optional<dsp::ScopeBlock> Engine::scope(const DeviceId& id) const { return impl_->scope(id); }
 EngineStatus Engine::status() const { return impl_->status(); }
 std::vector<OutputStatus> Engine::outputs() const { return impl_->outputs(); }
