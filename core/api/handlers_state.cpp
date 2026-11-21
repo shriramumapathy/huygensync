@@ -25,6 +25,10 @@ const std::vector<EventSpec>& event_catalogue() {
        "A Bluetooth speaker now plays another codec ({id, codec}). In the group, it takes the delay measured "
        "before with that codec ({latency_ms}), or is measured again ({job}), or, when the group does not "
        "measure by itself, the event says it should be ({measure})."},
+      {"battery",
+       "A speaker's battery crossed a threshold ({id, percent, change: warn | low | leave | charged, level, "
+       "minutes_left, text}). At leave it fades out of the group when another output keeps playing; at "
+       "charged it joins again."},
       {"calibration_applied", "The results of a calibration were taken over as the outputs' delays."},
       {"ownership_changed", "The outputs were taken from the desktop or given back."},
       {"scene",

@@ -75,6 +75,7 @@ void join_all_known(ServerContext& ctx) {
 
 void forget_member(ServerContext& ctx, const DeviceId& id) {
   if (ctx.remembered.erase(id.str()) > 0) ctx.remembered_dirty = true;
+  ctx.battery_left.erase(id);  // taken out on purpose: it does not come back when it is charged either
   ctx.health.forget(id);
 }
 

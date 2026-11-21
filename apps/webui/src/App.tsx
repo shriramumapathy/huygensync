@@ -56,7 +56,7 @@ export function App() {
   useEffect(() => {
     setShownNotice(notice);
     if (!notice) return;
-    const t = setTimeout(() => setShownNotice(null), notice.tone === 'error' ? 8000 : 3000);
+    const t = setTimeout(() => setShownNotice(null), notice.tone === 'error' || notice.tone === 'warning' ? 8000 : 3000);
     return () => clearTimeout(t);
   }, [notice]);
   useEffect(() => {
@@ -149,7 +149,7 @@ export function App() {
       {shownNotice && (
         <div className="g-notices">
           <Banner
-            status={shownNotice.tone === 'error' ? 'error' : shownNotice.tone === 'success' ? 'success' : 'info'}
+            status={shownNotice.tone === 'error' ? 'error' : shownNotice.tone === 'warning' ? 'warning' : shownNotice.tone === 'success' ? 'success' : 'info'}
             title={shownNotice.text}
             isDismissable
             onDismiss={() => setShownNotice(null)}

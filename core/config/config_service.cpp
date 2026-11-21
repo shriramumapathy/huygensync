@@ -22,7 +22,11 @@ Json config_to_json(const Config& c) {
                {{"kind", c.group_kind},
                 {"auto_calibrate", c.auto_calibrate},
                 {"auto_join", c.auto_join},
-                {"codec_policy", c.codec_policy}}}};
+                {"codec_policy", c.codec_policy},
+                {"battery_warn", c.battery_warn},
+                {"battery_low", c.battery_low},
+                {"battery_leave", c.battery_leave},
+                {"battery_rejoin", c.battery_rejoin}}}};
 }
 
 Result<Config> config_from_json(const Json& j) {
@@ -54,11 +58,19 @@ Result<Config> config_from_json(const Json& j) {
   const auto gauto = g.boolean("auto_calibrate");
   const auto gjoin = g.boolean("auto_join");
   const auto gcodec = g.choice("codec_policy", {"fixed", "auto"}, false);
+  const auto bwarn = g.integer("battery_warn", 0, 100, false);
+  const auto blow = g.integer("battery_low", 0, 100, false);
+  const auto bleave = g.integer("battery_leave", 0, 100, false);
+  const auto brejoin = g.integer("battery_rejoin", 0, 100, false);
   if (auto s = g.finish(); !s) return s.error();
   c.group_kind = *gkind;
   c.auto_calibrate = *gauto;
   c.auto_join = *gjoin;
   if (gcodec) c.codec_policy = *gcodec;
+  if (bwarn) c.battery_warn = static_cast<int>(*bwarn);
+  if (blow) c.battery_low = static_cast<int>(*blow);
+  if (bleave) c.battery_leave = static_cast<int>(*bleave);
+  if (brejoin) c.battery_rejoin = static_cast<int>(*brejoin);
   c.latency_mode = *sync::latency_mode_from_string(*mode);
   c.latency_ms = ms;
   c.resampler_quality = *dsp::resampler_quality_from_string(*q);

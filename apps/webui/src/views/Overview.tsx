@@ -146,7 +146,7 @@ function OutputRow({ d, index, selected, onSelect }: { d: TelemetryDevice; index
   const { state, act } = useHuysync();
   const o = state?.outputs[d.id];
   const peaks = d.meter.peak_db ?? [-120, -120];
-  const kind = [d.latency_source, d.battery !== undefined ? `battery ${d.battery} %` : null].filter(Boolean).join(' · ');
+  const kind = [d.latency_source, d.battery !== undefined ? `battery ${d.battery} %${d.battery_minutes_left !== undefined ? `, about ${d.battery_minutes_left} min` : ''}` : null].filter(Boolean).join(' · ');
   const err = d.sync_error_ms;
   return (
     <tr data-testid={`output-${d.id}`} data-selected={selected} onClick={onSelect}>

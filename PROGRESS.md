@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-21 (P15), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 405/405 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-21 (P16), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 411/411 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -53,7 +53,7 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P
 Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md` "Part 3").
 - [x] P15 Automatic codec choice and per-codec latency memory (`feat/p15-codec-auto`, from P14); tested
       against fakes. SBC-XQ deferred (below)
-- [ ] P16 Battery-aware groups
+- [x] P16 Battery-aware groups (`feat/p16-battery`, from P15); tested against fakes
 - [ ] P17 Hearing and dialogue
 - [ ] P18 Shortcuts and quick controls (MPRIS, Linux tray, Windows tray)
 - [ ] P19 HTTPS on the LAN
@@ -640,6 +640,22 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P16: battery-aware groups
+Built: `api::BatteryWatch` (`include/huysync/api/battery_watch.hpp`): levels warn 20 %, low 10 %, leave 5 %,
+charged at 30 %, each reported once, with 3 % hysteresis on the way back; time left from the whole current
+discharge once it spans five minutes and two values (Bluetooth speakers report coarsely), reset by
+charging. `[group] battery_warn / battery_low / battery_leave / battery_rejoin` (leave 0: never),
+validated in order. `tick_battery` on the zone's tick: event `battery` with the daemon's own words
+(`text`); at leave the speaker fades over 3 s (even steps in dB) and leaves the group, only when another
+output keeps playing; what is remembered for its return keeps its own volume; at charged it joins again
+(when auto-join is on). Taking it out by hand cancels the return. Members and telemetry carry
+`battery_level` and `battery_minutes_left`. Terminal UI: the event's words on any screen; web UI: a warning
+notice (a new tone) and "about N min" next to the battery; CLI: "12% (41 min)" in group lists.
+Tests: battery_watch_test (levels and hysteresis, leave and charged once, ignored readings, time left and
+charging, thresholds), API (warn, low, leave, fade, removal, rejoin with its own volume; alone it is never
+faded), config, CLI and terminal UI.
+Not verified: speakers' real battery reporting (some report only 4 levels; the time left then waits).
+
 ### Part 3, P15: automatic codec choice (plan approved 2026-11-21)
 Built: `LatencyDatabase` keyed by codec (`lookup(id, codec)`, `record(id, codec, ...)`; a record for the
 asked codec beats one stored without a codec); `codec_of` and `seed_from_database` in the API; after a
@@ -1096,6 +1112,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P16, with a speaker running on battery: watch `huysyncctl group list` for "N% (M min)"; let it run down
+  (or set `[group] battery_leave` near its charge) and say whether it fades out smoothly and comes back
+  when charged.
 - P15, with two or more Bluetooth speakers: `huysyncctl group codecs auto`, then add a speaker to the
   group: `huysyncctl devices` shows the codecs it chose and why; say whether the group plays without
   dropouts, and whether a lighter budget than 1200 kbit/s would be needed.

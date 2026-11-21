@@ -1052,6 +1052,13 @@ TEST_CASE("ui_devices_scan_and_auto_join_toggle_and_put_back_a_refusal", "[apps]
   REQUIRE(m.devices().auto_join());
 }
 
+TEST_CASE("ui_battery_events_say_what_the_daemon_says_on_any_screen", "[apps][ui]") {
+  UiModel m = two_outputs();
+  m.on_event(Json{
+      {"type", "battery"}, {"change", "warn"}, {"text", "Kitchen is at 18 %, about 40 minutes left\x1b[2J"}});
+  REQUIRE(m.message() == "Kitchen is at 18 %, about 40 minutes left[2J");
+}
+
 TEST_CASE("ui_devices_v_switches_to_the_next_codec_the_speaker_offers", "[apps][ui][devices]") {
   UiModel m = two_outputs();
   m.on_input("\x1b[15~");

@@ -23,6 +23,8 @@ TEST_CASE("config round-trips through TOML", "[config]") {
   c.auto_calibrate = false;
   c.auto_join = false;
   c.codec_policy = "auto";
+  c.battery_warn = 25;
+  c.battery_leave = 0;
   const auto text = serialize_config(c);
   const auto back = parse_config(text);
   REQUIRE(back.ok());
@@ -69,6 +71,9 @@ TEST_CASE("corrupt, truncated and invalid configs are rejected with a clear erro
   // Written before codec_policy existed: codecs stay as they are.
   REQUIRE(p3->codec_policy == "fixed");
   REQUIRE_FALSE(parse_config("schema = 2\n[group]\ncodec_policy = \"best\"\n").ok());
+  REQUIRE(p3->battery_leave == 5);
+  REQUIRE_FALSE(parse_config("schema = 2\n[group]\nbattery_low = 30\n").ok());  // above warn
+  REQUIRE_FALSE(parse_config("schema = 2\n[group]\nbattery_warn = 101\n").ok());
 }
 
 TEST_CASE("config service never overwrites a corrupt file and saves atomically", "[config]") {

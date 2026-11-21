@@ -22,6 +22,10 @@
 //   auto_calibrate = true          # measure the group when an unmeasured output joins it
 //   auto_join = true               # an output the group had before joins again when it appears
 //   codec_policy = "fixed"         # fixed | auto (Bluetooth codecs chosen so the group fits the radio)
+//   battery_warn = 20              # percent: say so
+//   battery_low = 10               # percent: say so again
+//   battery_leave = 5              # percent: fade the speaker out of the group (0: never)
+//   battery_rejoin = 30            # percent: one that left comes back, charged
 //
 // Schema 1 (the first draft) had [audio] latency / quality and no [controller]; it is migrated.
 // Thread-safety: value type. Not real-time safe.
@@ -55,6 +59,10 @@ struct Config {
   bool auto_calibrate = true;
   bool auto_join = true;
   std::string codec_policy = "fixed";
+  int battery_warn = 20;
+  int battery_low = 10;
+  int battery_leave = 5;
+  int battery_rejoin = 30;
   bool operator==(const Config&) const = default;
 };
 

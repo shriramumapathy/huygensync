@@ -28,6 +28,8 @@ std::string health(const Json& m) {
   const Json h = m.value("health", Json::object());
   std::string s = str(h, "rating");
   if (const auto b = m.find("battery"); b != m.end() && b->is_number()) s += "  " + b->dump() + "%";
+  if (const auto left = m.find("battery_minutes_left"); left != m.end() && left->is_number())
+    s += " (" + std::to_string(left->get<int>()) + " min)";
   return s;
 }
 

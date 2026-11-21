@@ -367,6 +367,14 @@ void UiModel::on_result(const TuneRequest& request, const Json& result) {
 }
 
 void UiModel::on_event(const Json& event) {
+  if (json_text(event, "type") == "battery") {
+    // "Kitchen radio is at 18 %, about 40 minutes left": the daemon's words, printable ASCII only.
+    std::string text;
+    for (const char ch : json_text(event, "text")) {
+      if (static_cast<unsigned char>(ch) >= 0x20 && ch != 0x7f && text.size() < 160) text += ch;
+    }
+    if (!text.empty()) message_ = text;
+  }
   devices_.on_event(event);
   room_.on_event(event);
   system_.on_event(event);

@@ -29,6 +29,10 @@
       "type": "codec_changed"
     },
     {
+      "summary": "A speaker's battery crossed a threshold ({id, percent, change: warn | low | leave | charged, level, minutes_left, text}). At leave it fades out of the group when another output keeps playing; at charged it joins again.",
+      "type": "battery"
+    },
+    {
       "summary": "The results of a calibration were taken over as the outputs' delays.",
       "type": "calibration_applied"
     },

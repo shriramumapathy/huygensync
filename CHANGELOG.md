@@ -79,6 +79,8 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - Automatic codec choice (`group codecs auto`): each Bluetooth speaker gets the best codec it offers that
   still lets the whole group fit the radio, a lighter one when its signal is weak or it keeps dropping
   out; switching back to a codec measured before reuses that measurement. Tested against fakes only.
+- Battery-aware groups: warnings at 20 % and 10 % with the time left, a speaker at 5 % fades out of the
+  group instead of cutting out, and joins again at 30 %. Thresholds in `[group]`. Tested against fakes only.
 - Zones: several groups at once, each with its own outputs, source and settings (`zone.list`,
   `zone.create`, `zone.remove`; a `"zone"` member on any request; `huysyncctl --zone NAME`, `huysyncctl
   zone ...`; a zone switcher and a Zones card in the web UI). An output plays in one zone at a time. Zones

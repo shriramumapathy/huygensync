@@ -8,6 +8,7 @@
 #include <optional>
 #include <set>
 
+#include "huysync/api/battery_watch.hpp"
 #include "huysync/api/codec_governor.hpp"
 #include "huysync/api/command_executor.hpp"
 #include "huysync/api/group_sync.hpp"
@@ -74,6 +75,13 @@ struct ServerContext {
   std::set<DeviceId> codec_members;           // the Bluetooth speakers the governor saw last
   std::map<DeviceId, std::string> codec_why;  // why the governor chose what a speaker plays
   std::optional<JobId> last_calibration;      // the latest calibration job, to keep codecs still during it
+  BatteryWatch battery;                       // thresholds from [group] battery_*
+  struct BatteryFade {
+    TimePoint from{};
+    double gain = 1.0;  // what it played at, put back in what is remembered for its return
+  };
+  std::map<DeviceId, BatteryFade> battery_fades;  // fading out of the group, nearly empty
+  std::set<DeviceId> battery_left;                // left the group to charge; rejoins once charged
   // The outputs the group has had, by id, as profile members: what auto-join joins them with.
   std::map<std::string, Json> remembered;
   bool remembered_dirty = false;  // differs from what the member store holds
@@ -187,6 +195,9 @@ Result<dsp::LoudnessSettings> loudness_from_json(const Json& j, dsp::LoudnessSet
 float blend_gain(float from, float to, double t);
 void stop_source(ServerContext& ctx);
 void tick_sleep(ServerContext& ctx, TimePoint now);
+// Battery: warns as speakers run down, fades one out of the group before it cuts out, and lets it back in
+// when it is charged.
+void tick_battery(ServerContext& ctx, TimePoint now);
 // Codec policy "auto": watches the Bluetooth speakers' health and membership and switches codecs.
 void tick_codecs(ServerContext& ctx, TimePoint now);
 // Asks the backend to switch one speaker's codec; what follows (reopen, delay, measurement, the

@@ -128,6 +128,7 @@ void Zone::tick(TimePoint now) {
   tick_sleep(ctx_, now);
   tick_lipsync(ctx_);
   tick_codecs(ctx_, now);
+  tick_battery(ctx_, now);
   // Device state changes become events.
   for (const auto& o : ctx_.engine.outputs()) {
     auto& last = last_state_[o.id];

@@ -19,7 +19,7 @@ import { appendHistory, applyStateEvent, type DaemonState, type Telemetry } from
 
 export interface Notice {
   text: string;
-  tone: 'info' | 'error' | 'success';
+  tone: 'info' | 'warning' | 'error' | 'success';
   at: number;
 }
 
@@ -136,6 +136,8 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
         onEvent: (e) => {
           if (typeof e.zone === 'string' && e.zone !== zoneRef.current) return; // another zone's
           setEvents((list) => [e, ...list].slice(0, 50));
+          // A speaker running down, leaving to charge, or back: the daemon says it in words.
+          if (e.type === 'battery' && typeof e.text === 'string') say(e.text, e.change === 'charged' ? 'success' : 'warning');
           if (e.type === 'state') {
             const r = applyStateEvent(stateRef.current, e as unknown as { revision: number; patch: unknown });
             if (r.stale) {

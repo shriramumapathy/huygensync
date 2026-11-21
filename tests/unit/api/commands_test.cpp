@@ -269,6 +269,67 @@ TEST_CASE("a codec measured before keeps its delay when the speaker switches bac
   REQUIRE(h.engine().output(DeviceId{kSpeakerOutput})->downstream_latency == 231ms);
 }
 
+TEST_CASE("a speaker running down is warned about, fades out, and rejoins once charged", "[api][battery]") {
+  ApiHarness h;
+  add_codec_speaker(h, {});
+  auto charge = [&](int percent) {
+    device::BluetoothDevice d{DeviceId{kSpeaker}, "Speaker", true, true, true, {}, {}};
+    d.battery = static_cast<std::uint8_t>(percent);
+    h.bluetooth().add_known(d);
+  };
+  charge(60);
+  REQUIRE(kind(h.call("group.add", {{"id", "spk0"}, {"latency_ms", 60}})) == "ok");
+  REQUIRE(kind(h.call("group.add", {{"id", kSpeakerOutput}, {"latency_ms", 180}})) == "ok");
+  REQUIRE(kind(h.call("output.set_gain", {{"id", kSpeakerOutput}, {"gain", 0.8}})) == "ok");
+  h.run(1s);
+  auto changes = [&](const char* change) {
+    int n = 0;
+    for (const auto& e : h.events()) {
+      if (e["method"] == "event" && e["params"]["type"] == "battery" && e["params"]["change"] == change) ++n;
+    }
+    return n;
+  };
+  charge(18);
+  h.run(1s);
+  REQUIRE(changes("warn") == 1);
+  charge(9);
+  h.run(1s);
+  REQUIRE(changes("low") == 1);
+  // Nearly empty: it fades over three seconds, then leaves the group, while the other output plays on.
+  charge(4);
+  h.run(1s);
+  REQUIRE(changes("leave") == 1);
+  REQUIRE(h.engine().output(DeviceId{kSpeakerOutput}).has_value());
+  REQUIRE(h.engine().output(DeviceId{kSpeakerOutput})->params.gain < 0.8F);
+  h.run(3s);
+  REQUIRE_FALSE(h.engine().output(DeviceId{kSpeakerOutput}).has_value());
+  REQUIRE(h.engine().output(DeviceId{"spk0"}).has_value());
+  // Charged: it comes back with its own volume, not the faded one.
+  charge(25);
+  h.run(1s);
+  REQUIRE_FALSE(h.engine().output(DeviceId{kSpeakerOutput}).has_value());
+  charge(35);
+  h.run(1s);
+  REQUIRE(changes("charged") == 1);
+  REQUIRE(h.engine().output(DeviceId{kSpeakerOutput}).has_value());
+  REQUIRE(h.engine().output(DeviceId{kSpeakerOutput})->params.gain == 0.8F);
+  REQUIRE(h.call("group.list")["result"]["members"].size() == 2);
+}
+
+TEST_CASE("a speaker alone in the group is warned about but never faded out", "[api][battery]") {
+  ApiHarness h;
+  add_codec_speaker(h, {});
+  device::BluetoothDevice d{DeviceId{kSpeaker}, "Speaker", true, true, true, {}, {}};
+  d.battery = 3;
+  h.bluetooth().add_known(d);
+  REQUIRE(kind(h.call("group.add", {{"id", kSpeakerOutput}, {"latency_ms", 180}})) == "ok");
+  h.run(5s);
+  REQUIRE(h.engine().output(DeviceId{kSpeakerOutput}).has_value());
+  const auto m = h.call("group.list")["result"]["members"][0];
+  REQUIRE(m["battery"] == 3);
+  REQUIRE(m["battery_level"] == "leave");
+}
+
 TEST_CASE("finding_01_no_shell", "[api][regression]") {
   // v12 pasted the argument of ADD into system("bluetoothctl pair %s") as root. Here a hostile address is
   // rejected by the API before any backend sees it, and no backend shells out (check_forbidden.sh).

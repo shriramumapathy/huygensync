@@ -1,6 +1,7 @@
 #include "server_context.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "huysync/api/params.hpp"
 
@@ -38,7 +39,12 @@ Json ServerContext::describe(const engine::OutputStatus& o) const {
                      {"xruns", w.xruns},
                      {"resyncs", w.resyncs},
                      {"reconnects", w.reconnects}};
-  if (const auto b = battery_of(*this, o.id)) j["battery"] = *b;
+  if (const auto b = battery_of(*this, o.id)) {
+    j["battery"] = *b;
+    j["battery_level"] = std::string(to_string(battery.level(o.id)));
+    if (const auto left = battery.time_left(o.id))
+      j["battery_minutes_left"] = std::floor(to_seconds(*left) / 60.0);
+  }
   return j;
 }
 
@@ -76,6 +82,12 @@ void ServerContext::adopt_group_config(const Json& group) {
     auto_calibrate = a->get<bool>();
   }
   if (const auto j = group.find("auto_join"); j != group.end() && j->is_boolean()) auto_join = j->get<bool>();
+  BatteryThresholds t = battery.thresholds();
+  for (auto [key, field] : {std::pair{"battery_warn", &t.warn}, std::pair{"battery_low", &t.low},
+                            std::pair{"battery_leave", &t.leave}, std::pair{"battery_rejoin", &t.rejoin}}) {
+    if (const auto v = group.find(key); v != group.end() && v->is_number_integer()) *field = v->get<int>();
+  }
+  if (validate(t)) battery.set_thresholds(t);  // the config service validated them; an odd patch is ignored
   if (const auto c = group.find("codec_policy"); c != group.end() && c->is_string()) {
     codec_auto = c->get<std::string>() == "auto";
     codec_members.clear();  // switched on: the governor looks at the group afresh on its next tick

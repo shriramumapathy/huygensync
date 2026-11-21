@@ -272,8 +272,9 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
                                                                       {"state", "lost"},
                                                                       {"xruns", 2},
                                                                       {"battery", 12},
+                                                                      {"battery_minutes_left", 41},
                                                                       {"health", {{"rating", "poor"}}}}}}});
-  REQUIRE(listed.find("poor  12%") != std::string::npos);
+  REQUIRE(listed.find("poor  12% (41 min)") != std::string::npos);
   const auto added = ctl::render(
       "group.add", api::Json{{"id", "spk0"}, {"state", "priming"}, {"calibration", {{"job", 3}}}});
   REQUIRE(added.find("calibration: started as job 3") != std::string::npos);

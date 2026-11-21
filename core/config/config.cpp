@@ -49,6 +49,10 @@ Status validate(const Config& c) {
     return Error{ErrorCode::kOutOfRange, "ki must be within 0..1"};
   if (c.group_kind != "speakers" && c.group_kind != "earphones")
     return Error{ErrorCode::kInvalidArgument, "group kind must be \"speakers\" or \"earphones\""};
+  if (!(c.battery_leave >= 0 && c.battery_leave < c.battery_low && c.battery_low < c.battery_warn &&
+        c.battery_warn <= 100 && c.battery_rejoin > c.battery_leave && c.battery_rejoin <= 100))
+    return Error{ErrorCode::kOutOfRange,
+                 "battery thresholds must be 0 <= leave < low < warn <= 100 and leave < rejoin <= 100"};
   if (c.codec_policy != "fixed" && c.codec_policy != "auto")
     return Error{ErrorCode::kInvalidArgument, "codec policy must be \"fixed\" or \"auto\""};
   return ok_status();
@@ -152,7 +156,11 @@ Result<Config> parse_config(std::string_view text) {
       c.controller_ki = ki->value_or(c.controller_ki);
     }
     if (const auto* g = root.get_as<toml::table>("group")) {
-      if (auto s = only_keys(*g, {"kind", "auto_calibrate", "auto_join", "codec_policy"}, "[group]"); !s)
+      if (auto s = only_keys(*g,
+                             {"kind", "auto_calibrate", "auto_join", "codec_policy", "battery_warn",
+                              "battery_low", "battery_leave", "battery_rejoin"},
+                             "[group]");
+          !s)
         return s.error();
       auto kind = get<std::string>(*g, "kind", "[group]");
       if (!kind) return kind.error();
@@ -166,6 +174,17 @@ Result<Config> parse_config(std::string_view text) {
       auto cp = get<std::string>(*g, "codec_policy", "[group]");
       if (!cp) return cp.error();
       c.codec_policy = cp->value_or(c.codec_policy);
+      for (auto [key, field] :
+           {std::pair{"battery_warn", &c.battery_warn}, std::pair{"battery_low", &c.battery_low},
+            std::pair{"battery_leave", &c.battery_leave}, std::pair{"battery_rejoin", &c.battery_rejoin}}) {
+        auto pct = get<std::int64_t>(*g, key, "[group]");
+        if (!pct) return pct.error();
+        if (*pct) {
+          if (**pct < 0 || **pct > 100)
+            return Error{ErrorCode::kOutOfRange, std::string(key) + " must be 0..100"};
+          *field = static_cast<int>(**pct);
+        }
+      }
     }
   } else {
     return Error{ErrorCode::kUnsupported, "config schema " + std::to_string(v) + " is newer than this build"};
@@ -189,7 +208,11 @@ std::string serialize_config(const Config& c) {
                    {"group", toml::table{{"kind", c.group_kind},
                                          {"auto_calibrate", c.auto_calibrate},
                                          {"auto_join", c.auto_join},
-                                         {"codec_policy", c.codec_policy}}}};
+                                         {"codec_policy", c.codec_policy},
+                                         {"battery_warn", static_cast<int64_t>(c.battery_warn)},
+                                         {"battery_low", static_cast<int64_t>(c.battery_low)},
+                                         {"battery_leave", static_cast<int64_t>(c.battery_leave)},
+                                         {"battery_rejoin", static_cast<int64_t>(c.battery_rejoin)}}}};
   std::ostringstream out;
   out << "# HuygenSync configuration\n" << root << "\n";
   return out.str();

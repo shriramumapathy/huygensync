@@ -93,6 +93,8 @@ export interface TelemetryDevice {
   spectrum_db?: number[];
   health?: { rating: 'good' | 'fair' | 'poor'; xruns: number; resyncs: number; reconnects: number };
   battery?: number;
+  battery_minutes_left?: number; // while it discharges, once the rate is known
+  battery_level?: 'ok' | 'warn' | 'low' | 'leave';
 }
 
 export interface Telemetry {
