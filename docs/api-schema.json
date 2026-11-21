@@ -25,6 +25,10 @@
       "type": "job"
     },
     {
+      "summary": "A Bluetooth speaker now plays another codec ({id, codec}). In the group, it is measured again ({job}) or, when the group does not measure by itself, the event says it should be ({measure}).",
+      "type": "codec_changed"
+    },
+    {
       "summary": "The results of a calibration were taken over as the outputs' delays.",
       "type": "calibration_applied"
     },
@@ -233,7 +237,7 @@
           "type": "choice"
         }
       ],
-      "summary": "Chooses a Bluetooth codec for one device. No backend supports it yet."
+      "summary": "Switches a Bluetooth speaker to another codec, one of the \"codecs\" device.list shows for it. The speaker drops out for a moment while it switches. Returns a job."
     },
     {
       "feature": "device",

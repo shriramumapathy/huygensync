@@ -240,23 +240,28 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
       ctl::render("group.configure",
                   api::Json{{"kind", "speakers"}, {"auto_join", false}, {"sync", {{"verdict", "idle"}}}});
   REQUIRE(joined.find("off: outputs that appear are only announced") != std::string::npos);
-  const auto devices = ctl::render("device.list", api::Json{{"outputs",
-                                                             {api::Json{{"id", "bluealsa:AA:BB:CC:DD:EE:07"},
-                                                                        {"kind", "bluetooth"},
-                                                                        {"backend", "bluealsa"},
-                                                                        {"name", "Patio"},
-                                                                        {"in_group", false},
-                                                                        {"known", true},
-                                                                        {"battery", 35}}}},
-                                                            {"bluetooth",
-                                                             {api::Json{{"address", "AA:BB:CC:DD:EE:08"},
-                                                                        {"name", "Mouse"},
-                                                                        {"paired", true},
-                                                                        {"connected", true},
-                                                                        {"rssi", -61},
-                                                                        {"audio_sink", false}}}}});
+  const auto devices =
+      ctl::render("device.list", api::Json{{"outputs",
+                                            {api::Json{{"id", "bluealsa:AA:BB:CC:DD:EE:07"},
+                                                       {"kind", "bluetooth"},
+                                                       {"backend", "bluealsa"},
+                                                       {"name", "Patio"},
+                                                       {"in_group", false},
+                                                       {"known", true},
+                                                       {"battery", 35},
+                                                       {"codec", "aac\x1b[2J"},
+                                                       {"codecs", {"sbc", "aac\x1b[2J", "ldac"}}}}},
+                                           {"bluetooth",
+                                            {api::Json{{"address", "AA:BB:CC:DD:EE:08"},
+                                                       {"name", "Mouse"},
+                                                       {"paired", true},
+                                                       {"connected", true},
+                                                       {"rssi", -61},
+                                                       {"audio_sink", false}}}}});
   REQUIRE(devices.find("known    35%") != std::string::npos);
   REQUIRE(devices.find("-61 dBm") != std::string::npos);
+  REQUIRE(devices.find("aac[2J (sbc ldac)") != std::string::npos);  // the codec now, then the choices
+  REQUIRE(devices.find('\x1b') == std::string::npos);
   REQUIRE(devices.find("(not a speaker)") != std::string::npos);
   const auto listed = ctl::render("group.list", api::Json{{"members",
                                                            {api::Json{{"id", "spk0"},

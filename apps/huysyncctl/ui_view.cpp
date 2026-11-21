@@ -163,6 +163,7 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"d", "disconnect"},
                  {"t", "trust"},
                  {"f", "forget"},
+                 {"v", "codec"},
                  {"A", "auto-join"},
                  {"g", "refresh"},
                  {"q", "quit"}},

@@ -78,7 +78,8 @@ TEST_CASE("device and group commands", "[api]") {
   REQUIRE_FALSE(h.engine().output(DeviceId{"spk0"}).has_value());
   REQUIRE(kind(h.call("group.remove", {{"id", "spk0"}})) == "not_found");
 
-  REQUIRE(kind(h.call("device.set_codec", {{"id", "spk2"}, {"codec", "ldac"}})) == "unsupported");
+  REQUIRE(kind(h.call("device.set_codec", {{"id", "spk2"}, {"codec", "ldac"}})) ==
+          "not_found");  // not Bluetooth
   REQUIRE(kind(h.call("device.set_codec", {{"id", "spk2"}, {"codec", "mp3"}})) == "out_of_range");
 }
 
@@ -101,6 +102,115 @@ TEST_CASE("Bluetooth commands return jobs and report through events", "[api]") {
     }
   }
   REQUIRE(saw_done);
+}
+
+namespace {
+
+// A Bluetooth speaker playing in the group: its output id carries its address, as BlueALSA's do.
+constexpr const char* kSpeaker = "AA:BB:CC:DD:EE:02";
+constexpr const char* kSpeakerOutput = "fake:AA:BB:CC:DD:EE:02";
+
+void add_codec_speaker(ApiHarness& h, std::vector<device::Codec> codecs) {
+  device::BluetoothDevice d{DeviceId{kSpeaker}, "Speaker", true, true, true, {}, {}};
+  d.codec = device::Codec::kSbc;
+  d.codec_name = "SBC";
+  d.codecs = std::move(codecs);
+  h.bluetooth().add_known(d);
+  auto c = fake_config(kSpeakerOutput, 48000, 20.0, std::chrono::milliseconds(180), 9);
+  c.info.kind = device::DeviceKind::kBluetooth;
+  h.provider().add(c);
+}
+
+int codec_events(ApiHarness& h, const char* key) {
+  int n = 0;
+  for (const auto& e : h.events()) {
+    if (e["method"] == "event" && e["params"]["type"] == "codec_changed" && e["params"].contains(key)) ++n;
+  }
+  return n;
+}
+
+}  // namespace
+
+TEST_CASE("device.list shows each speaker's codec and the ones it can switch to", "[api]") {
+  ApiHarness h;
+  add_codec_speaker(h, {device::Codec::kSbc, device::Codec::kAac, device::Codec::kLdac});
+  const auto l = h.call("device.list")["result"];
+  REQUIRE(l["bluetooth"][0]["codec"] == "sbc");
+  REQUIRE(l["bluetooth"][0]["codecs"] == api::Json::array({"sbc", "aac", "ldac"}));
+  bool found = false;
+  for (const auto& o : l["outputs"]) {
+    if (o["id"] == kSpeakerOutput) {
+      found = true;
+      REQUIRE(o["codec"] == "sbc");
+      REQUIRE(o["codecs"].size() == 3);
+    } else {
+      REQUIRE_FALSE(o.contains("codec"));  // not a Bluetooth speaker: nothing to show
+    }
+  }
+  REQUIRE(found);
+}
+
+TEST_CASE("device.set_codec switches a speaker and says when it must be measured again", "[api]") {
+  ApiHarness h;
+  add_codec_speaker(h, {device::Codec::kSbc, device::Codec::kAac});
+  REQUIRE(kind(h.call("group.add", {{"id", kSpeakerOutput}, {"latency_ms", 180}})) == "ok");
+  const auto r = h.call("device.set_codec", {{"id", kSpeakerOutput}, {"codec", "aac"}});
+  REQUIRE(r["result"]["changed"] == true);
+  REQUIRE(r["result"]["job"].get<std::string>().starts_with("bt-"));
+  REQUIRE(h.bluetooth().run_pending() == 1);
+  h.call("state.get");  // runs what the job's completion posted to the control thread
+  REQUIRE(h.call("device.list")["result"]["bluetooth"][0]["codec"] == "aac");
+  // A single output has nothing to be measured against: the event asks for a measurement instead.
+  REQUIRE(codec_events(h, "measure") == 1);
+  // The same codec again changes nothing and starts no job.
+  const auto same = h.call("device.set_codec", {{"id", kSpeakerOutput}, {"codec", "aac"}});
+  REQUIRE(same["result"]["changed"] == false);
+  REQUIRE(h.bluetooth().run_pending() == 0);
+}
+
+TEST_CASE("device.set_codec refuses what the speaker or the backend cannot do", "[api]") {
+  ApiHarness h;
+  add_codec_speaker(h, {device::Codec::kSbc, device::Codec::kAac});
+  const auto ldac = h.call("device.set_codec", {{"id", kSpeakerOutput}, {"codec", "ldac"}});
+  REQUIRE(kind(ldac) == "invalid_argument");
+  REQUIRE(ldac["error"]["message"].get<std::string>().find("sbc, aac") != std::string::npos);
+  REQUIRE(kind(h.call("device.set_codec", {{"id", "fake:AA:BB:CC:DD:EE:09"}, {"codec", "aac"}})) ==
+          "not_found");
+  // The bare address works too.
+  REQUIRE(kind(h.call("device.set_codec", {{"id", kSpeaker}, {"codec", "aac"}})) == "ok");
+  REQUIRE(h.bluetooth().run_pending() == 1);
+
+  // A backend that lists no codecs (an older BlueALSA, or Windows) offers no choice.
+  add_codec_speaker(h, {});
+  REQUIRE(kind(h.call("device.set_codec", {{"id", kSpeakerOutput}, {"codec", "aac"}})) == "unsupported");
+
+  // A switch the speaker turns down is reported as a failed job and changes nothing.
+  add_codec_speaker(h, {device::Codec::kSbc, device::Codec::kAac});
+  const int before = codec_events(h, "codec");
+  h.bluetooth().fail_next(device::BluetoothOp::kSelectCodec, "Operation not permitted");
+  REQUIRE(kind(h.call("device.set_codec", {{"id", kSpeakerOutput}, {"codec", "aac"}})) == "ok");
+  h.bluetooth().run_pending();
+  h.call("state.get");
+  REQUIRE(h.call("device.list")["result"]["bluetooth"][0]["codec"] == "sbc");
+  REQUIRE(codec_events(h, "codec") == before);
+
+  device::BluetoothDevice off{DeviceId{kSpeaker}, "Speaker", true, true, false, {}, {}};
+  off.codecs = {device::Codec::kSbc, device::Codec::kAac};
+  h.bluetooth().add_known(off);
+  REQUIRE(kind(h.call("device.set_codec", {{"id", kSpeakerOutput}, {"codec", "aac"}})) == "unavailable");
+}
+
+TEST_CASE("device.set_codec measures the speaker again when the group measures by itself", "[api]") {
+  ApiHarness h;
+  add_codec_speaker(h, {device::Codec::kSbc, device::Codec::kAac});
+  REQUIRE(kind(h.call("group.add", {{"id", "spk0"}, {"latency_ms", 60}})) == "ok");
+  REQUIRE(kind(h.call("group.add", {{"id", kSpeakerOutput}, {"latency_ms", 180}})) == "ok");
+  REQUIRE(kind(h.call("device.set_codec", {{"id", kSpeakerOutput}, {"codec", "aac"}})) == "ok");
+  h.bluetooth().run_pending();
+  h.call("state.get");
+  // Without a calibration service the event says so rather than starting a job that cannot run.
+  REQUIRE(codec_events(h, "measure") == 1);
+  REQUIRE(codec_events(h, "job") == 0);
 }
 
 TEST_CASE("finding_01_no_shell", "[api][regression]") {

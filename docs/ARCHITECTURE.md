@@ -692,7 +692,7 @@ It counts a method as reached when its full name is written in that interface's 
 put together from pieces there). The terminal UI reaches the CLI's commands through its `:` command line,
 which runs the CLI's own parser; its screens cover the rest by keys. Exceptions are listed in the script
 with their reasons: plumbing every client uses (`state.get`, `telemetry.*`, `api.schema`), the EQ curve the
-web UI computes itself, and `device.set_codec`, which no backend implements yet.
+web UI computes itself.
 
 ### Zones
 

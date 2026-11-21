@@ -29,6 +29,8 @@ struct DeviceRow {
   bool audio_sink = true;
   std::optional<int> battery;
   std::optional<int> rssi;
+  std::string codec;                // Bluetooth: the codec it plays now ("sbc", "aac", ...), when known
+  std::vector<std::string> codecs;  // and the ones it can be switched to
 };
 
 class DevicesModel {
@@ -59,6 +61,8 @@ class DevicesModel {
  private:
   void act(std::string_view action);
   void bluetooth(const DeviceRow& r, const char* op);
+  // Asks for the next codec the selected speaker offers, after the one it plays.
+  void next_codec(const DeviceRow& r);
 
   std::vector<DeviceRow> rows_;
   std::size_t selected_ = 0;

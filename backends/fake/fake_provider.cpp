@@ -1,5 +1,7 @@
 #include "fake/fake_provider.hpp"
 
+#include <algorithm>
+
 namespace huysync::backends::fake {
 
 std::vector<device::DeviceInfo> FakeProvider::enumerate() {
@@ -73,12 +75,25 @@ Result<std::uint64_t> FakeBluetooth::request(device::BluetoothOp op, const Devic
   if (!scan && !device::is_valid_bluetooth_address(address.str())) {
     return Error{ErrorCode::kInvalidArgument, "malformed Bluetooth address"};
   }
+  return enqueue(Job{0, op, address, std::move(cb)});
+}
+
+Result<std::uint64_t> FakeBluetooth::select_codec(const DeviceId& address, device::Codec codec,
+                                                  device::BluetoothCallback cb) {
+  if (!device::is_valid_bluetooth_address(address.str())) {
+    return Error{ErrorCode::kInvalidArgument, "malformed Bluetooth address"};
+  }
+  return enqueue(Job{0, device::BluetoothOp::kSelectCodec, address, std::move(cb), codec});
+}
+
+Result<std::uint64_t> FakeBluetooth::enqueue(Job job) {
   std::uint64_t id = 0;
   bool now = false;
   {
     const std::lock_guard lock(mutex_);
     id = next_job_++;
-    jobs_.push_back(Job{id, op, address, std::move(cb)});
+    job.id = id;
+    jobs_.push_back(std::move(job));
     now = immediate_;
   }
   if (now) run_pending();
@@ -169,6 +184,20 @@ std::size_t FakeBluetooth::run_pending() {
             case Op::kRemove:
               known_.erase(it);
               break;
+            case Op::kSelectCodec: {
+              auto& d = it->second;
+              if (!d.connected) {
+                ev.phase = device::BluetoothEvent::Phase::kFailed;
+                ev.message = "not connected";
+              } else if (std::find(d.codecs.begin(), d.codecs.end(), j.codec) == d.codecs.end()) {
+                ev.phase = device::BluetoothEvent::Phase::kFailed;
+                ev.message = "the speaker does not offer that codec";
+              } else {
+                d.codec = j.codec;
+                d.codec_name = std::string(device::to_string(j.codec));
+              }
+              break;
+            }
           }
         }
       }

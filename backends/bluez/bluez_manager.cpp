@@ -138,7 +138,23 @@ class BluezManager final : public device::BluetoothManager {
                             "PropertiesChanged", &BluezManager::on_signal, this) >= 0) {
       slots_.emplace_back(s);
     }
+    // BlueALSA: its speakers' PCMs and codecs. It may start after us (the takeover starts it), so its name
+    // appearing is watched too. None of this is required: without BlueALSA there is just no codec choice.
+    for (const char* member : {"PCMAdded", "PCMRemoved"}) {
+      if (sd_bus_match_signal(bus_.get(), &s, kBlueAlsa, nullptr, "org.bluealsa.Manager1", member,
+                              &BluezManager::on_alsa_signal, this) >= 0)
+        slots_.emplace_back(s);
+    }
+    if (sd_bus_match_signal(bus_.get(), &s, kBlueAlsa, nullptr, "org.freedesktop.DBus.Properties",
+                            "PropertiesChanged", &BluezManager::on_alsa_props, this) >= 0)
+      slots_.emplace_back(s);
+    if (sd_bus_add_match(bus_.get(), &s,
+                         "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
+                         "member='NameOwnerChanged',arg0='org.bluealsa'",
+                         &BluezManager::on_alsa_signal, this) >= 0)
+      slots_.emplace_back(s);
     if (auto st = refresh_sync(); !st) return st;
+    refresh_alsa();
     thread_ = std::jthread([this](const std::stop_token& st) { loop(st); });
     return ok_status();
   }
@@ -173,6 +189,28 @@ class BluezManager final : public device::BluetoothManager {
     return id;
   }
 
+  Result<std::uint64_t> select_codec(const DeviceId& address, device::Codec codec,
+                                     device::BluetoothCallback cb) override {
+    if (!device::is_valid_bluetooth_address(address.str())) {
+      return Error{ErrorCode::kInvalidArgument, "malformed Bluetooth address"};
+    }
+    std::uint64_t id = 0;
+    {
+      const std::lock_guard lock(mutex_);
+      const auto pcm = pcms_.find(address.str());
+      if (pcm == pcms_.end())
+        return Error{ErrorCode::kUnavailable, "this speaker is not playing through BlueALSA"};
+      const auto names = codec_names_.find(address.str());
+      const auto name = names == codec_names_.end() ? std::nullopt : bluealsa_name_for(codec, names->second);
+      if (!name) return Error{ErrorCode::kInvalidArgument, "this speaker does not offer that codec"};
+      id = next_job_++;
+      queue_.push_back(
+          Job{id, device::BluetoothOp::kSelectCodec, address, std::move(cb), *name, pcm->second.path});
+    }
+    wake();
+    return id;
+  }
+
   device::Subscription on_change(std::function<void()> cb) override {
     const std::lock_guard lock(mutex_);
     const int key = next_cb_++;
@@ -189,7 +227,11 @@ class BluezManager final : public device::BluetoothManager {
     device::BluetoothOp op;
     DeviceId address;
     device::BluetoothCallback cb;
+    std::string codec{};   // kSelectCodec: BlueALSA's name for it
+    std::string target{};  // kSelectCodec: the PCM object
   };
+
+  static constexpr const char* kBlueAlsa = "org.bluealsa";
 
   void wake() noexcept {
     const std::uint64_t one = 1;
@@ -216,11 +258,93 @@ class BluezManager final : public device::BluetoothManager {
     std::vector<std::function<void()>> cbs;
     {
       const std::lock_guard lock(mutex_);
-      devices_ = std::move(list);
+      bluez_devices_ = std::move(list);
       adapter_ = adapter.value_or("");
+      merge_locked();
       for (const auto& [k, cb] : callbacks_) cbs.push_back(cb);
     }
     for (auto& cb : cbs) cb();
+  }
+
+  void merge_locked() {
+    devices_ = bluez_devices_;
+    apply_codecs(devices_, pcms_, codec_names_);
+  }
+
+  void notify() {
+    std::vector<std::function<void()>> cbs;
+    {
+      const std::lock_guard lock(mutex_);
+      merge_locked();
+      for (const auto& [k, cb] : callbacks_) cbs.push_back(cb);
+    }
+    for (auto& cb : cbs) cb();
+  }
+
+  // Asks BlueALSA for its PCMs; each playback PCM's codecs follow in a second call. Event thread, or
+  // start() before it runs.
+  void refresh_alsa() {
+    sd_bus_call_method_async(bus_.get(), nullptr, kBlueAlsa, "/org/bluealsa", "org.bluealsa.Manager1",
+                             "GetPCMs", &BluezManager::on_pcms, this, "");
+  }
+
+  static int on_alsa_signal(sd_bus_message*, void* self, sd_bus_error*) {
+    static_cast<BluezManager*>(self)->refresh_alsa();
+    return 0;
+  }
+
+  // BlueALSA changes Delay and Volume often; only a codec change is worth asking again.
+  static int on_alsa_props(sd_bus_message* m, void* self, sd_bus_error*) {
+    DbusValue iface;
+    DbusValue changed;
+    if (read_value(m, iface) < 0 || read_value(m, changed) < 0 || !changed.dict()) return 0;
+    if (changed.dict()->contains("Codec")) static_cast<BluezManager*>(self)->refresh_alsa();
+    return 0;
+  }
+
+  static int on_pcms(sd_bus_message* reply, void* self, sd_bus_error*) {
+    auto* me = static_cast<BluezManager*>(self);
+    std::map<std::string, BlueAlsaPcm> pcms;
+    if (!sd_bus_message_is_method_error(reply, nullptr)) {
+      DbusValue tree;
+      if (read_value(reply, tree) >= 0 && tree.dict()) pcms = parse_bluealsa_pcms(*tree.dict());
+    }  // an error: BlueALSA is not running, so no speaker has a codec to choose
+    std::uint64_t generation = 0;
+    {
+      const std::lock_guard lock(me->mutex_);
+      generation = ++me->alsa_generation_;
+      me->pcms_ = pcms;
+      std::erase_if(me->codec_names_, [&](const auto& kv) { return !pcms.contains(kv.first); });
+    }
+    for (const auto& [address, pcm] : pcms) {
+      auto q = std::make_unique<CodecQuery>(CodecQuery{me, address, generation});
+      if (sd_bus_call_method_async(me->bus_.get(), nullptr, kBlueAlsa, pcm.path.c_str(), "org.bluealsa.PCM1",
+                                   "GetCodecs", &BluezManager::on_codecs, q.get(), "") >= 0)
+        (void)q.release();  // owned by the pending call now
+    }
+    me->notify();
+    return 0;
+  }
+
+  struct CodecQuery {
+    BluezManager* self;
+    std::string address;
+    std::uint64_t generation;
+  };
+
+  static int on_codecs(sd_bus_message* reply, void* user, sd_bus_error*) {
+    std::unique_ptr<CodecQuery> q(static_cast<CodecQuery*>(user));
+    if (sd_bus_message_is_method_error(reply, nullptr)) return 0;  // an older BlueALSA: no choice offered
+    DbusValue tree;
+    if (read_value(reply, tree) < 0) return 0;
+    auto names = parse_bluealsa_codecs(tree);
+    {
+      const std::lock_guard lock(q->self->mutex_);
+      if (q->generation != q->self->alsa_generation_ || !q->self->pcms_.contains(q->address)) return 0;
+      q->self->codec_names_[q->address] = std::move(names);
+    }
+    q->self->notify();
+    return 0;
   }
 
   static int on_signal(sd_bus_message*, void* self, sd_bus_error*) {
@@ -249,6 +373,7 @@ class BluezManager final : public device::BluetoothManager {
       const sd_bus_error* e = sd_bus_message_get_error(reply);
       ev.message = e && e->message ? e->message : "BlueZ refused the request";
     }
+    if (p->job.op == device::BluetoothOp::kSelectCodec) p->self->refresh_alsa();
     if (p->job.cb) p->job.cb(ev);
     return 0;
   }
@@ -298,6 +423,11 @@ class BluezManager final : public device::BluetoothManager {
                                        dev->c_str());
         }
         break;
+      case Op::kSelectCodec:
+        // No properties: BlueALSA picks the best configuration both sides support for that codec.
+        r = sd_bus_call_method_async(bus_.get(), nullptr, kBlueAlsa, j.target.c_str(), "org.bluealsa.PCM1",
+                                     "SelectCodec", &on_reply, pending, "sa{sv}", j.codec.c_str(), 0);
+        break;
     }
     if (r < 0) {
       job = std::move(owned->job);
@@ -331,7 +461,11 @@ class BluezManager final : public device::BluetoothManager {
   posix::UniqueFd wake_;
   std::vector<std::unique_ptr<sd_bus_slot, SlotUnref>> slots_;
   std::mutex mutex_;
-  std::vector<device::BluetoothDevice> devices_;
+  std::vector<device::BluetoothDevice> bluez_devices_;  // as BlueZ reports them
+  std::vector<device::BluetoothDevice> devices_;        // the same, with BlueALSA's codec state
+  std::map<std::string, BlueAlsaPcm> pcms_;             // by address
+  std::map<std::string, std::vector<std::string>> codec_names_;
+  std::uint64_t alsa_generation_ = 0;
   std::string adapter_;
   std::deque<Job> queue_;
   std::map<int, std::function<void()>> callbacks_;

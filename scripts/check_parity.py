@@ -25,9 +25,6 @@ ELSEWHERE = {
     "web": {
         "output.response": "the curve is computed in the browser (src/dsp/eq.ts) and checked equal to it "
                            "within 1e-9 dB by src/dsp/eq.test.ts",
-        # Not a button that always fails: shown once a backend can do it (PROGRESS.md, Deferred).
-        "device.set_codec": "no backend can choose a Bluetooth codec yet; the daemon answers 'unsupported' "
-                            "(huysyncctl codec says so)",
     },
     "cli": {},
     "tui": {},

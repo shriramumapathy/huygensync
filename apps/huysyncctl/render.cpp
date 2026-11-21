@@ -31,6 +31,21 @@ std::string health(const Json& m) {
   return s;
 }
 
+// "sbc (aac ldac)": the codec now, then the others it can switch to with 'huysyncctl codec'.
+std::string codec(const Json& d) {
+  const auto c = d.find("codec");
+  if (c == d.end() || !c->is_string()) return "";
+  std::string s = c->get<std::string>();
+  std::string others;
+  for (const auto& x : d.value("codecs", Json::array())) {
+    if (x.is_string() && x.get<std::string>() != s)
+      others += (others.empty() ? "" : " ") + x.get<std::string>();
+  }
+  std::string out = others.empty() ? s : s + " (" + others + ")";
+  std::erase_if(out, [](char ch) { return ch < 0x20 || ch == 0x7f; });  // shown on a terminal: no escapes
+  return out;
+}
+
 std::string battery(const Json& d) {
   const auto b = d.find("battery");
   return b != d.end() && b->is_number() ? b->dump() + "%" : "";
@@ -116,14 +131,14 @@ std::string render(const std::string& method, const Json& r) {
   }
   if (method == "device.list") {
     o << pad("OUTPUT", 34) << pad("KIND", 11) << pad("BACKEND", 10) << pad("GROUP", 9) << pad("BATTERY", 9)
-      << "NAME\n";
+      << pad("CODEC", 22) << "NAME\n";
     for (const auto& d : r.value("outputs", Json::array())) {
       // "known": the group had it before, and it joins by itself unless automatic joining is off.
       const std::string group = d.value("in_group", false) ? "member"
                                 : d.value("known", false)  ? "known"
                                                            : "";
       o << pad(str(d, "id"), 34) << pad(str(d, "kind"), 11) << pad(str(d, "backend"), 10) << pad(group, 9)
-        << pad(battery(d), 9) << str(d, "name") << "\n";
+        << pad(battery(d), 9) << pad(codec(d), 22) << str(d, "name") << "\n";
     }
     const auto bt = r.value("bluetooth", Json::array());
     if (!bt.empty()) {

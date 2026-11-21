@@ -13,6 +13,13 @@ Element battery_cell(const std::optional<int>& b, const Palette& p) {
   return cell(text("▮ " + std::to_string(*b) + "%") | color(c), 7);
 }
 
+// "sbc" now, and "+2" when two more can be chosen with v.
+Element codec_cell(const DeviceRow& r, const Palette& p) {
+  if (r.codec.empty()) return cell(text(""), 12);
+  std::string more = r.codecs.size() > 1 ? " +" + std::to_string(r.codecs.size() - 1) : "";
+  return cell(hbox({text(r.codec), label(more, p)}), 12);
+}
+
 Element output_row(const DeviceRow& r, bool selected, const Palette& p) {
   const char* where = r.in_group ? "in group" : r.known ? "known" : "";
   const Color wc = r.in_group ? p.good : p.accent;
@@ -20,7 +27,7 @@ Element output_row(const DeviceRow& r, bool selected, const Palette& p) {
   if (selected) name = std::move(name) | bold;
   return hbox({marker(selected, p), cell(std::move(name), 28), cell(label(clip(clean(r.id), 30), p), 32),
                cell(label(clip(clean(r.type), 10), p), 11), cell(text(where) | color(wc), 10),
-               battery_cell(r.battery, p)});
+               battery_cell(r.battery, p), codec_cell(r, p)});
 }
 
 Element bluetooth_row(const DeviceRow& r, bool selected, const Palette& p) {
@@ -34,7 +41,8 @@ Element bluetooth_row(const DeviceRow& r, bool selected, const Palette& p) {
                on(r.trusted, "trusted"),
                on(r.connected, "connected") | color(r.connected ? p.good : Color(Color::Default)),
                battery_cell(r.battery, p),
-               cell(label(r.rssi ? std::to_string(*r.rssi) + " dBm" : "", p), 9)};
+               cell(label(r.rssi ? std::to_string(*r.rssi) + " dBm" : "", p), 9),
+               codec_cell(r, p)};
   if (!r.audio_sink) row.push_back(label("not a speaker", p));
   return hbox(std::move(row));
 }

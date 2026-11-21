@@ -196,6 +196,9 @@ void join_all_known(ServerContext& ctx);
 void forget_member(ServerContext& ctx, const DeviceId& id);
 // The id of a Bluetooth output is its address, alone or after a backend's prefix; nullopt for others.
 [[nodiscard]] std::optional<int> battery_of(const ServerContext& ctx, const DeviceId& id);
+// The Bluetooth device behind an output id ("bluealsa:AA:..", or the bare address), when there is one.
+[[nodiscard]] std::optional<device::BluetoothDevice> bluetooth_of(const ServerContext& ctx,
+                                                                  const DeviceId& id);
 
 void apply_calibration(ServerContext& ctx, const Json& report);
 // Queues a calibration of `ids` (empty: the whole group); its result is applied on the control thread.

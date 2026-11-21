@@ -42,6 +42,13 @@ std::string_view to_string(Codec c) noexcept {
   return "other";
 }
 
+std::optional<Codec> codec_from_string(std::string_view name) noexcept {
+  for (const auto c : {Codec::kSbc, Codec::kAac, Codec::kAptx, Codec::kAptxHd, Codec::kLdac}) {
+    if (to_string(c) == name) return c;
+  }
+  return std::nullopt;
+}
+
 std::string_view to_string(BluetoothOp op) noexcept {
   switch (op) {
     case BluetoothOp::kScanStart:
@@ -58,6 +65,8 @@ std::string_view to_string(BluetoothOp op) noexcept {
       return "disconnect";
     case BluetoothOp::kRemove:
       return "remove";
+    case BluetoothOp::kSelectCodec:
+      return "select_codec";
   }
   return "unknown";
 }

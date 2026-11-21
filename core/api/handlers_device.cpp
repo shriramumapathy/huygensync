@@ -31,6 +31,34 @@ Json bt_event(const device::BluetoothEvent& e) {
               {"message", e.message}};
 }
 
+// "codec": what the speaker plays now, "codecs": what it can be switched to. Absent when not known.
+void put_codecs(Json& j, const device::BluetoothDevice& d) {
+  if (d.codec) {
+    j["codec"] = *d.codec == device::Codec::kOther ? d.codec_name : std::string(device::to_string(*d.codec));
+  }
+  if (!d.codecs.empty()) {
+    Json list = Json::array();
+    for (const auto c : d.codecs) list.push_back(std::string(device::to_string(c)));
+    j["codecs"] = std::move(list);
+  }
+}
+
+// After a switch: the output reopens with the new codec now rather than after its backoff, and since the
+// codec changes the delay, it is measured again when the group measures by itself. Control thread.
+void after_codec_change(ServerContext& ctx, const DeviceId& id, const std::string& codec) {
+  Json ev{{"id", id.str()}, {"codec", codec}};
+  if (ctx.engine.output(id)) {
+    (void)ctx.engine.retry_output(id);
+    if (ctx.auto_calibrate && ctx.services.calibration && ctx.engine.outputs().size() >= 2 &&
+        ctx.group_kind != GroupKind::kEarphones) {
+      ev["job"] = submit_calibration(ctx, {id});
+    } else {
+      ev["measure"] = "the delay changes with the codec: measure this speaker again";
+    }
+  }
+  ctx.broadcast(make_event("codec_changed", ev));
+}
+
 }  // namespace
 
 Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency,
@@ -102,7 +130,10 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
             if (ctx.held_elsewhere) {
               if (const auto zone = ctx.held_elsewhere(d.id)) j["zone"] = *zone;
             }
-            if (const auto b = battery_of(ctx, d.id)) j["battery"] = *b;
+            if (const auto bt = bluetooth_of(ctx, d.id)) {
+              if (bt->battery) j["battery"] = static_cast<int>(*bt->battery);
+              put_codecs(j, *bt);
+            }
             if (d.reported_latency) j["reported_latency_ms"] = to_ms(*d.reported_latency);
             out.push_back(std::move(j));
           }
@@ -115,6 +146,7 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
             if (d.rssi) j["rssi"] = *d.rssi;
             if (d.battery) j["battery"] = *d.battery;
             if (d.delay_report) j["delay_report_ms"] = to_ms(*d.delay_report);
+            put_codecs(j, d);
             bt.push_back(std::move(j));
           }
         }
@@ -159,10 +191,36 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
 
   ex.register_method(
       {"device.set_codec",
-       "Chooses a Bluetooth codec for one device. No backend supports it yet.",
+       "Switches a Bluetooth speaker to another codec, one of the \"codecs\" device.list shows for it. The "
+       "speaker drops out for a moment while it switches. Returns a job.",
        {param::device_id(), param::choice("codec", {"sbc", "aac", "aptx", "aptx_hd", "ldac"})}},
-      [](const Args&, const CallContext&) -> Result<Json> {
-        return Error{ErrorCode::kUnsupported, "codec selection needs a Bluetooth backend that supports it"};
+      [&ctx](const Args& a, const CallContext&) -> Result<Json> {
+        if (!ctx.services.bluetooth) return Error{ErrorCode::kUnavailable, "Bluetooth is not available"};
+        const DeviceId id = a.id();
+        const auto codec = device::codec_from_string(a.str("codec"));
+        if (!codec) return Error{ErrorCode::kInvalidArgument, "unknown codec"};
+        const auto d = bluetooth_of(ctx, id);
+        if (!d) return Error{ErrorCode::kNotFound, "not a Bluetooth speaker"};
+        if (!d->connected) return Error{ErrorCode::kUnavailable, "the speaker is not connected"};
+        const std::string name(device::to_string(*codec));
+        if (d->codec == codec) return Json{{"codec", name}, {"changed", false}};
+        if (d->codecs.empty()) {
+          return Error{ErrorCode::kUnsupported, "the audio backend offers no codec choice for this speaker"};
+        }
+        if (std::find(d->codecs.begin(), d->codecs.end(), *codec) == d->codecs.end()) {
+          std::string offered;
+          for (const auto c : d->codecs)
+            offered += (offered.empty() ? "" : ", ") + std::string(device::to_string(c));
+          return Error{ErrorCode::kInvalidArgument, "this speaker offers " + offered};
+        }
+        auto job = ctx.services.bluetooth->select_codec(
+            d->address, *codec, [c = &ctx, id, name, b = ctx.broadcast](const device::BluetoothEvent& e) {
+              b(make_event("job", bt_event(e)));
+              if (e.phase == device::BluetoothEvent::Phase::kDone)
+                c->executor->post([c, id, name] { after_codec_change(*c, id, name); });
+            });
+        if (!job) return job.error();
+        return Json{{"job", "bt-" + std::to_string(*job)}, {"codec", name}, {"changed", true}};
       });
 }
 

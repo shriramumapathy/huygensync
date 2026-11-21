@@ -913,7 +913,9 @@ Json device_list() {
                                             {"kind", "bluetooth"},
                                             {"in_group", true},
                                             {"known", true},
-                                            {"battery", 80}},
+                                            {"battery", 80},
+                                            {"codec", "sbc"},
+                                            {"codecs", Json::array({"sbc", "aac", "mp3\x1b[2J", "ldac"})}},
                                        Json{{"id", "alsa:hw:0,3"},
                                             {"name", "HDMI \x1b[2J"},
                                             {"kind", "hdmi"},
@@ -1050,6 +1052,34 @@ TEST_CASE("ui_devices_scan_and_auto_join_toggle_and_put_back_a_refusal", "[apps]
   REQUIRE(m.devices().auto_join());
 }
 
+TEST_CASE("ui_devices_v_switches_to_the_next_codec_the_speaker_offers", "[apps][ui][devices]") {
+  UiModel m = two_outputs();
+  m.on_input("\x1b[15~");
+  serve(m, 0, device_list());
+  const auto& rows = m.devices().rows();
+  REQUIRE(rows[0].codec == "sbc");
+  REQUIRE(rows[0].codecs ==
+          std::vector<std::string>{"sbc", "aac", "ldac"});  // a name we do not know is dropped
+  m.on_input("v");
+  auto reqs = m.take_requests(100);
+  REQUIRE(reqs.size() == 1);
+  REQUIRE(reqs[0].method == "device.set_codec");
+  REQUIRE(reqs[0].params["id"] == "bluealsa:AA:BB:CC:DD:EE:01");
+  REQUIRE(reqs[0].params["codec"] == "aac");
+  REQUIRE(m.message().starts_with("switching Kitchen to aac"));
+  // The daemon says it is done; the list is asked for again and the message says what comes next.
+  m.on_event(Json{
+      {"type", "codec_changed"}, {"id", "bluealsa:AA:BB:CC:DD:EE:01"}, {"codec", "aac"}, {"job", "j-3"}});
+  REQUIRE(m.message() == "Kitchen now plays aac: measuring it again");
+  reqs = m.take_requests(200);
+  REQUIRE(reqs.back().method == "device.list");
+  // The HDMI output has no codecs: nothing is sent.
+  m.on_input("j");
+  m.on_input("v");
+  REQUIRE(m.take_requests(300).empty());
+  REQUIRE(m.message().starts_with("no codec choice"));
+}
+
 TEST_CASE("ui_devices_screen_draws_rows_battery_and_hostile_names", "[apps][ui][view][devices]") {
   UiModel m = two_outputs();
   m.on_input("\x1b[15~");
@@ -1067,6 +1097,7 @@ TEST_CASE("ui_devices_screen_draws_rows_battery_and_hostile_names", "[apps][ui][
   REQUIRE(d.has("▮ 80%"));
   REQUIRE(d.has("▮ 12%"));
   REQUIRE(d.has("-55 dBm"));
+  REQUIRE(d.has("sbc +2"));
   REQUIRE(d.has("HDMI ?[2J"));
   REQUIRE(d.has("auto-join on"));
   REQUIRE(d.has("scan"));

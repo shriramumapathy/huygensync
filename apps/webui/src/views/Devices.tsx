@@ -1,7 +1,7 @@
 // Every output the daemon can play on, and the Bluetooth devices it knows: add, remove, scan, pair,
-// connect. Refreshed when the daemon announces a device or a Bluetooth job ends, and every few seconds.
+// connect, and the codec a Bluetooth speaker plays. Refreshed when the daemon announces a device or a Bluetooth job ends, and every few seconds.
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Card, Heading, Switch, Text } from '../ui/kit';
+import { Badge, Banner, Button, Card, Heading, Switch, Text } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
 
@@ -14,6 +14,8 @@ interface OutputRow {
   known?: boolean;
   battery?: number;
   zone?: string; // another zone plays it
+  codec?: string; // Bluetooth: the codec it plays now
+  codecs?: string[]; // and the ones it can be switched to
 }
 interface BtRow {
   address: string;
@@ -24,6 +26,33 @@ interface BtRow {
   audio_sink?: boolean;
   battery?: number;
   rssi?: number;
+}
+
+const CODEC_LABELS = { sbc: 'SBC', aac: 'AAC', aptx: 'aptX', aptx_hd: 'aptX HD', ldac: 'LDAC' } as const;
+type Codec = keyof typeof CODEC_LABELS;
+const isCodec = (c: string): c is Codec => c in CODEC_LABELS;
+const codecLabel = (c: string) => (isCodec(c) ? CODEC_LABELS[c] : c);
+
+// The codec a speaker plays, as a small choice when it offers more than one. Switching drops the sound
+// for a moment, so the choice says so before it is made.
+function CodecChoice({ row, onPick }: { row: OutputRow; onPick: (codec: Codec) => void }) {
+  const offered = (row.codecs ?? []).filter(isCodec);
+  if (!row.codec) return <span className="g-label">–</span>;
+  if (offered.length < 2) return <span className="g-num">{codecLabel(row.codec)}</span>;
+  return (
+    <div
+      className="g-seg g-seg-sm"
+      role="radiogroup"
+      aria-label={`Codec of ${row.name || row.id}; switching drops the sound for a moment`}
+      data-testid={`codec-${row.id}`}
+    >
+      {offered.map((c) => (
+        <button key={c} type="button" role="radio" aria-checked={c === row.codec} className={c === row.codec ? 'g-seg-item g-on' : 'g-seg-item'} onClick={() => c !== row.codec && onPick(c)}>
+          {codecLabel(c)}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 // Spelled out, so every method this interface sends is written in it whole (scripts/check_parity.py).
@@ -40,6 +69,8 @@ export function Devices() {
   const [outputs, setOutputs] = useState<OutputRow[]>([]);
   const [bt, setBt] = useState<BtRow[]>([]);
   const [scanning, setScanning] = useState(false);
+  // After a codec switch: what happens to the speaker's timing (measured again, or should be).
+  const [codecNote, setCodecNote] = useState<{ title: string; text: string } | null>(null);
   const refresh = useCallback(async () => {
     try {
       const r = (await call('device.list', {})) as { outputs: OutputRow[]; bluetooth: BtRow[] };
@@ -56,10 +87,21 @@ export function Devices() {
   }, [refresh]);
   const last = events[0];
   useEffect(() => {
-    if (last && (last.type === 'device_changed' || last.type === 'group_changed' || last.type === 'job')) void refresh();
+    if (last && (last.type === 'device_changed' || last.type === 'group_changed' || last.type === 'job' || last.type === 'codec_changed')) void refresh();
+    if (last?.type === 'codec_changed') {
+      const name = outputs.find((o) => o.id === last.id)?.name ?? String(last.id);
+      const title = `${name} now plays ${codecLabel(String(last.codec))}`;
+      if (last.job !== undefined) setCodecNote({ title, text: 'Its delay changes with the codec, so it is being measured again.' });
+      else if (last.measure !== undefined) setCodecNote({ title, text: 'Its delay changes with the codec: measure it again from Room.' });
+      else setCodecNote(null);
+    }
+    // outputs is read for the name only; a new list must not show the note again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [last, refresh]);
   const op = (verb: keyof typeof BT_OPS, address: string) =>
     act(BT_OPS[verb], { address }, `${verb} ${address}: started`).then(() => refresh());
+  const setCodec = (o: OutputRow, codec: Codec) =>
+    act('device.set_codec', { id: o.id, codec }, `${o.name || o.id}: switching to ${codecLabel(codec)}; it drops out for a moment`).then(() => refresh());
 
   return (
     <>
@@ -78,12 +120,13 @@ export function Devices() {
           </div>
         ) : (
           <div className="g-scroll">
-            <table className="g-table" style={{ minWidth: 760 }}>
+            <table className="g-table" style={{ minWidth: 860 }}>
               <thead>
                 <tr>
                   <th>Output</th>
                   <th>Kind</th>
                   <th>Where</th>
+                  <th>Codec</th>
                   <th className="g-right">Battery</th>
                   <th className="g-right" />
                 </tr>
@@ -109,6 +152,9 @@ export function Devices() {
                         <span className="g-label">available</span>
                       )}
                     </td>
+                    <td>
+                      <CodecChoice row={o} onPick={(c) => void setCodec(o, c)} />
+                    </td>
                     <td className="g-right g-num" style={{ color: o.battery !== undefined && o.battery <= 15 ? 'var(--g-bad)' : undefined }}>
                       {o.battery !== undefined ? `${o.battery} %` : '–'}
                     </td>
@@ -123,6 +169,11 @@ export function Devices() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {codecNote && (
+          <div style={{ padding: '0 18px 16px' }}>
+            <Banner status="info" title={codecNote.title} description={codecNote.text} isDismissable onDismiss={() => setCodecNote(null)} data-testid="codec-note" />
           </div>
         )}
         {(state?.group.waiting ?? []).length > 0 && (

@@ -72,6 +72,10 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
   progress, report, verify), speaker layouts, EQ copy, fine trim, the configuration file, engine status,
   what the takeover holds, and stopping the daemon; the CLI gets `calibrate cancel` and `codec`.
   `scripts/check_parity.py` in the gate keeps it so.
+- Bluetooth codec choice: `device.list` shows each speaker's codec and the ones it can switch to, and
+  `device.set_codec` switches it through BlueALSA (4 or later); the speaker is measured again afterwards
+  when the group measures by itself. In the CLI (`devices`, `codec`), the terminal UI (Devices, `v`) and the
+  web UI (Devices). Tested against fakes only.
 - Zones: several groups at once, each with its own outputs, source and settings (`zone.list`,
   `zone.create`, `zone.remove`; a `"zone"` member on any request; `huysyncctl --zone NAME`, `huysyncctl
   zone ...`; a zone switcher and a Zones card in the web UI). An output plays in one zone at a time. Zones

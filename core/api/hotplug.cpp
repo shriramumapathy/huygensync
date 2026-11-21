@@ -95,7 +95,7 @@ void on_device_change(ServerContext& ctx, device::DeviceChange change, const dev
                                                   {"in_group", ctx.engine.output(info.id).has_value()}}));
 }
 
-std::optional<int> battery_of(const ServerContext& ctx, const DeviceId& id) {
+std::optional<device::BluetoothDevice> bluetooth_of(const ServerContext& ctx, const DeviceId& id) {
   if (!ctx.services.bluetooth) return std::nullopt;
   // Bluetooth outputs are named by their address, alone or after a backend's prefix.
   const std::string& s = id.str();
@@ -103,10 +103,17 @@ std::optional<int> battery_of(const ServerContext& ctx, const DeviceId& id) {
   if (s.size() < kAddressLength) return std::nullopt;
   const std::string_view address = std::string_view(s).substr(s.size() - kAddressLength);
   if (!device::is_valid_bluetooth_address(address)) return std::nullopt;
-  for (const auto& d : ctx.services.bluetooth->devices()) {
-    if (d.address.str() == address && d.battery) return static_cast<int>(*d.battery);
+  if (s.size() > kAddressLength && s[s.size() - kAddressLength - 1] != ':') return std::nullopt;
+  for (auto& d : ctx.services.bluetooth->devices()) {
+    if (d.address.str() == address) return std::move(d);
   }
   return std::nullopt;
+}
+
+std::optional<int> battery_of(const ServerContext& ctx, const DeviceId& id) {
+  const auto d = bluetooth_of(ctx, id);
+  if (!d || !d->battery) return std::nullopt;
+  return static_cast<int>(*d->battery);
 }
 
 }  // namespace huysync::api::detail

@@ -76,3 +76,89 @@ TEST_CASE("BlueZ managed objects become devices with delay reports", "[backends]
   REQUIRE_FALSE(devs[2].rssi.has_value());
   REQUIRE(delay_from_dbus(10) == 1ms);
 }
+
+namespace {
+// A recorded org.bluealsa.Manager1.GetPCMs reply (a{oa{sv}}), trimmed: one speaker's playback PCM, its
+// microphone PCM (HFP), and entries that must be ignored.
+DbusDict recorded_pcms() {
+  DbusDict pcms;
+  pcms["/org/bluealsa/hci0/dev_AA_BB_CC_DD_EE_01/a2dpsrc/sink"] =
+      DbusDict{{"Device", ObjectPath{"/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01"}},
+               {"Transport", "A2DP-source"},
+               {"Mode", "sink"},
+               {"Codec", "AAC"},
+               {"Delay", std::uint64_t{1520}}};
+  pcms["/org/bluealsa/hci0/dev_AA_BB_CC_DD_EE_01/hfpag/source"] =
+      DbusDict{{"Device", ObjectPath{"/org/bluez/hci0/dev_AA_BB_CC_DD_EE_01"}},
+               {"Transport", "HFP-AG"},
+               {"Mode", "source"},
+               {"Codec", "mSBC"}};
+  pcms["/org/bluealsa/hci0/dev_bad/a2dpsrc/sink"] = DbusDict{
+      {"Device", ObjectPath{"/org/bluez/hci0/dev_bad"}}, {"Transport", "A2DP-source"}, {"Mode", "sink"}};
+  pcms["/org/bluealsa/hci0/dev_AA_BB_CC_DD_EE_04/a2dpsrc/sink"] =
+      DbusDict{{"Transport", "A2DP-source"}, {"Mode", "sink"}};  // no Device: whose is it?
+  return pcms;
+}
+}  // namespace
+
+TEST_CASE("BlueALSA's playback PCMs are found per speaker; microphones and malformed entries are not",
+          "[backends]") {
+  const auto pcms = parse_bluealsa_pcms(recorded_pcms());
+  REQUIRE(pcms.size() == 1);
+  REQUIRE(pcms.at("AA:BB:CC:DD:EE:01").path == "/org/bluealsa/hci0/dev_AA_BB_CC_DD_EE_01/a2dpsrc/sink");
+  REQUIRE(pcms.at("AA:BB:CC:DD:EE:01").codec == "AAC");
+}
+
+TEST_CASE("BlueALSA's codec list is read in each shape it has had", "[backends]") {
+  // BlueALSA 4: a{sa{sv}} keyed by name.
+  const DbusValue dict = DbusDict{{"SBC", DbusDict{}}, {"AAC", DbusDict{}}, {"aptX-HD", DbusDict{}}};
+  REQUIRE(parse_bluealsa_codecs(dict) == std::vector<std::string>{"AAC", "SBC", "aptX-HD"});
+  // An array of names, or of (name, properties) structs.
+  REQUIRE(parse_bluealsa_codecs(DbusValue(DbusArray{"SBC", "LDAC"})) ==
+          std::vector<std::string>{"SBC", "LDAC"});
+  REQUIRE(parse_bluealsa_codecs(DbusValue(DbusArray{DbusArray{"SBC", DbusDict{}}})) ==
+          std::vector<std::string>{"SBC"});
+  // Nonsense and floods are cut down, not trusted.
+  REQUIRE(parse_bluealsa_codecs(DbusValue(std::int64_t{3})).empty());
+  DbusArray many;
+  for (int i = 0; i < 100; ++i) many.emplace_back("C" + std::to_string(i));
+  many.emplace_back(std::string(200, 'x'));
+  REQUIRE(parse_bluealsa_codecs(DbusValue(many)).size() == 32);
+}
+
+TEST_CASE("BlueALSA's codec names map to ours, whatever their case", "[backends]") {
+  using device::Codec;
+  REQUIRE(codec_from_bluealsa("SBC") == Codec::kSbc);
+  REQUIRE(codec_from_bluealsa("aac") == Codec::kAac);
+  REQUIRE(codec_from_bluealsa("aptX") == Codec::kAptx);
+  REQUIRE(codec_from_bluealsa("APTX-HD") == Codec::kAptxHd);
+  REQUIRE(codec_from_bluealsa("LDAC") == Codec::kLdac);
+  REQUIRE(codec_from_bluealsa("FastStream") == Codec::kOther);
+  REQUIRE(codec_from_bluealsa("") == Codec::kOther);
+  const std::vector<std::string> offered{"SBC", "aptX-HD", "FastStream"};
+  REQUIRE(bluealsa_name_for(Codec::kAptxHd, offered) == "aptX-HD");
+  REQUIRE_FALSE(bluealsa_name_for(Codec::kLdac, offered).has_value());
+  REQUIRE_FALSE(bluealsa_name_for(Codec::kOther, offered).has_value());
+}
+
+TEST_CASE("Codec state lands on the devices BlueALSA plays to, and only on them", "[backends]") {
+  auto devices = parse_devices(recorded());
+  const auto pcms = parse_bluealsa_pcms(recorded_pcms());
+  const std::map<std::string, std::vector<std::string>> available{
+      {"AA:BB:CC:DD:EE:01", {"SBC", "AAC", "FastStream", "aac"}}};
+  apply_codecs(devices, pcms, available);
+  for (const auto& d : devices) {
+    if (d.address.str() == "AA:BB:CC:DD:EE:01") {
+      REQUIRE(d.codec == device::Codec::kAac);
+      REQUIRE(d.codec_name == "AAC");
+      // FastStream has no name of ours, so it cannot be chosen; the duplicate counts once.
+      REQUIRE(d.codecs == std::vector<device::Codec>{device::Codec::kSbc, device::Codec::kAac});
+    } else {
+      REQUIRE_FALSE(d.codec.has_value());
+      REQUIRE(d.codecs.empty());
+    }
+  }
+  // BlueALSA gone: the state is cleared again.
+  apply_codecs(devices, {}, {});
+  for (const auto& d : devices) REQUIRE_FALSE(d.codec.has_value());
+}

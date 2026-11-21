@@ -21,6 +21,10 @@ const std::vector<EventSpec>& event_catalogue() {
        "A device appeared, went away or changed: {change, id, name, kind, known, in_group}. Known devices "
        "were in the group before and join again by themselves; unknown ones are only announced."},
       {"job", "A job was queued, made progress, or ended; its result is in the last one."},
+      {"codec_changed",
+       "A Bluetooth speaker now plays another codec ({id, codec}). In the group, it is measured again "
+       "({job}) "
+       "or, when the group does not measure by itself, the event says it should be ({measure})."},
       {"calibration_applied", "The results of a calibration were taken over as the outputs' delays."},
       {"ownership_changed", "The outputs were taken from the desktop or given back."},
       {"scene",

@@ -45,6 +45,9 @@ class FakeBluetooth final : public device::BluetoothManager {
   Result<std::uint64_t> request(device::BluetoothOp op, const DeviceId& address,
                                 device::BluetoothCallback cb) override;
   device::Subscription on_change(std::function<void()> cb) override;
+  // Succeeds for a connected device that lists `codec` in its codecs (set them with add_known).
+  Result<std::uint64_t> select_codec(const DeviceId& address, device::Codec codec,
+                                     device::BluetoothCallback cb) override;
 
   // Test controls.
   void add_nearby(device::BluetoothDevice d);  // becomes visible once a scan runs
@@ -60,7 +63,9 @@ class FakeBluetooth final : public device::BluetoothManager {
     device::BluetoothOp op;
     DeviceId address;
     device::BluetoothCallback cb;
+    device::Codec codec = device::Codec::kSbc;  // kSelectCodec only
   };
+  Result<std::uint64_t> enqueue(Job job);
   std::mutex mutex_;
   std::vector<device::BluetoothDevice> nearby_;
   std::map<DeviceId, device::BluetoothDevice> known_;

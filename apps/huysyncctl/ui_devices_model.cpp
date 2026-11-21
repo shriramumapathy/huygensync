@@ -16,6 +16,22 @@ std::optional<int> whole(const Json& j, const char* key, int lo, int hi) {
   if (v < lo || v > hi) return std::nullopt;  // the daemon validates it; this is a display, not a trust
   return static_cast<int>(v);
 }
+// Codec names the daemon uses; anything else is shown as it is but never sent back.
+std::string shown(const DeviceRow& r) { return r.name.empty() ? r.id : r.name; }
+bool known_codec(const std::string& c) {
+  return c == "sbc" || c == "aac" || c == "aptx" || c == "aptx_hd" || c == "ldac";
+}
+void read_codecs(const Json& d, DeviceRow& r) {
+  // A codec we have no name for ("FastStream") is shown by BlueALSA's name: printable ASCII, 16 at most.
+  for (const char ch : json_text(d, "codec")) {
+    if (ch >= 0x20 && ch < 0x7f && r.codec.size() < 16) r.codec += ch;
+  }
+  if (const auto it = d.find("codecs"); it != d.end() && it->is_array()) {
+    for (const auto& c : *it) {
+      if (c.is_string() && known_codec(c.get<std::string>())) r.codecs.push_back(c.get<std::string>());
+    }
+  }
+}
 
 }  // namespace
 
@@ -38,6 +54,7 @@ void DevicesModel::on_list(const Json& result) {
     r.in_group = flag(d, "in_group");
     r.known = flag(d, "known");
     r.battery = whole(d, "battery", 0, 100);
+    read_codecs(d, r);
     next.push_back(std::move(r));
   }
   for (const auto& d : result.value("bluetooth", Json::array())) {
@@ -53,6 +70,7 @@ void DevicesModel::on_list(const Json& result) {
     r.audio_sink = flag(d, "audio_sink", true);
     r.battery = whole(d, "battery", 0, 100);
     r.rssi = whole(d, "rssi", -127, 20);
+    read_codecs(d, r);
     next.push_back(std::move(r));
   }
   rows_ = std::move(next);
@@ -73,6 +91,17 @@ void DevicesModel::on_event(const Json& event) {
                  : event.value("known", false)  ? name + " is back"
                                                 : name + " appeared: press a to add it";
     }
+  } else if (type == "codec_changed") {
+    stale_ = true;
+    const std::string id = json_text(event, "id");
+    std::string name = id;
+    for (const auto& r : rows_) {
+      if (r.id == id && !r.name.empty()) name = r.name;
+    }
+    message_ = name + " now plays " + json_text(event, "codec") +
+               (event.contains("job")       ? ": measuring it again"
+                : event.contains("measure") ? ": measure it again (Room, v)"
+                                            : "");
   } else if (type == "job" && event.contains("address")) {
     // Bluetooth jobs: pair, connect, ... and the scan.
     const std::string state = json_text(event, "state");
@@ -105,6 +134,8 @@ void DevicesModel::on_key(std::string_view t) {
     immediate_.push_back({"group.configure", Json{{"auto_join", auto_join_}}});
   } else if (t == "g") {
     stale_ = true;
+  } else if (t == "v") {
+    if (selected_ < rows_.size()) next_codec(rows_[selected_]);
   } else if (t == "a" || t == "\r" || t == "r" || t == "x" || t == "p" || t == "c" || t == "d" || t == "t" ||
              t == "f") {
     act(t);
@@ -114,6 +145,19 @@ void DevicesModel::on_key(std::string_view t) {
 void DevicesModel::bluetooth(const DeviceRow& r, const char* op) {
   immediate_.push_back({std::string("device.") + op, Json{{"address", r.id}}});
   message_ = std::string(op) + " " + r.id + "…";
+}
+
+void DevicesModel::next_codec(const DeviceRow& r) {
+  if (r.codecs.size() < 2) {
+    message_ =
+        r.codecs.empty() ? "no codec choice for " + shown(r) : shown(r) + " offers only " + r.codecs.front();
+    return;
+  }
+  std::size_t i = 0;
+  while (i < r.codecs.size() && r.codecs[i] != r.codec) ++i;
+  const std::string& next = r.codecs[(i + 1) % r.codecs.size()];
+  immediate_.push_back({"device.set_codec", Json{{"id", r.id}, {"codec", next}}});
+  message_ = "switching " + shown(r) + " to " + next + "… it drops out for a moment";
 }
 
 void DevicesModel::act(std::string_view a) {

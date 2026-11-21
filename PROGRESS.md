@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product): every milestone P0-P13 done (tested against fakes, never on a phone) All milestones wait for the owner's hardware test. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 2 (product): every milestone P0-P14 done (tested against fakes, never on a phone) All milestones wait for the owner's hardware test. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-20 (P10), debug asan tsan release clang + packaging + parity + web UI check, PASS 390/390 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-21 (P14), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 399/399 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -21,7 +21,7 @@ without root, so whether the polkit rule is installed is unknown. Nothing requir
 ## Current phase
 Part 2: product. Plan approved by the owner 2026-11-14 (`IMPLEMENTATION_PLAN.md`, "Part 2"). Branches
 `feat/pN-<name>`, each started from the one before; nothing pushed. Milestones waiting for the owner's test
-before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13.
+before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P8, P9, P10, P11, P12, P13, P14.
 - [x] P0 Groundwork: `CLAUDE.md`, plan part 2, architecture sections 10, 12, 13, 16 (`feat/p0-groundwork`)
 - [x] P1 State and events (`feat/p1-state-events`, `bb60e42`); tested against fakes
 - [x] P2 Mixer and meters; `huysyncctl ui` (`feat/p2-mixer-meters`); tested against fakes
@@ -47,6 +47,8 @@ before they are merged into `impl/phase-work`: P0, P1, P2, P3, P4, P5, P6, P7, P
       2026-11-18)
 - [x] P13 Glaze: the redesign the owner chose on the design canvas (`feat/p13-glaze`, from P12; 2026-11-19)
 - [x] P10 Phone remote (`feat/p10-remote`, from P13; approved by the owner 2026-11-19)
+- [x] P14 Bluetooth codec choice from every interface (`feat/p14-codec`, from P10; owner's request
+      2026-11-21); tested against fakes and recorded BlueALSA replies, never on a speaker
 
 Earlier, kept for the open items:
 Redesign: daemon-owned outputs. Plan approved by the owner 2026-11-13. Work is on branch `impl/phase-work`.
@@ -620,6 +622,30 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 2, P14: Bluetooth codec choice (owner's request 2026-11-21)
+Built: `BluetoothDevice::codec / codec_name / codecs` and `BluetoothManager::select_codec` (default:
+unsupported, so Windows, where the system chooses, says so), `BluetoothOp::kSelectCodec`,
+`device::codec_from_string`. The BlueZ manager also talks to BlueALSA on the same bus: `Manager1.GetPCMs`
+for each speaker's playback PCM and codec, `PCM1.GetCodecs` for what can be chosen, `PCM1.SelectCodec`
+to switch; it follows `PCMAdded`/`PCMRemoved`, a `Codec` property change and BlueALSA starting or stopping
+(`NameOwnerChanged`). Pure parsing in `bluez_logic` (playback PCMs only, codec lists in three shapes,
+names matched without case, at most 32 names of 32 bytes). `device.set_codec` is real: checks the speaker
+is connected and offers the codec, returns a job; on success the output reopens at once and, when the
+group measures by itself, is measured again (event `codec_changed` with `job`), otherwise the event says
+to measure it (`measure`). `device.list` shows `codec` and `codecs` on outputs and Bluetooth devices.
+CLI: a CODEC column ("sbc (aac ldac)"); `huysyncctl codec ID NAME` as before. Terminal UI, Devices: a codec
+column ("sbc +2") and `v` for the next codec the speaker offers, with what happens next in the status
+line. Web UI (and the Windows app and the phone remote, which show it): a codec choice per output in
+Devices and a note after a switch. `check_parity.py` no longer exempts `device.set_codec`.
+Tests: bluez_logic (PCMs from a recorded GetPCMs reply, codec list shapes and floods, name mapping,
+codec state on devices and cleared again), API (list shows codecs; switch, same codec, not offered with
+the offered list, bare address, no choice, refused by the speaker, not connected; measure hint),
+terminal (v sends the next codec, unknown names dropped, event message, no choice), CLI rendering
+(control characters stripped).
+Not verified: any real switch. It needs BlueALSA 4 or later; aptX and LDAC appear only when BlueALSA was
+built with libopenaptx and libldac. Whether a switch while playing needs the PCM closed first is not
+known from here: the output is reopened either way (the engine's lost-output path, then `retry_output`).
+
 ### Part 2, P10: phone remote (approved by the owner 2026-11-19)
 Built: `api::RemoteAccess` (one-time 8-character codes from a 32-letter alphabet, 5 minutes, once,
 cancelled after 5 wrong tries; 256-bit device tokens; SHA-256 digests only stored; revoke; 32 devices at
@@ -655,6 +681,12 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- P14: codec choice lives in `BluetoothManager` (as the architecture's interface sketch had it) and the
+  BlueZ manager talks to BlueALSA itself, on its bus thread, rather than a second D-Bus connection in the
+  BlueALSA backend: one event loop, one parser.
+- P14: after a switch the speaker is measured again only when the group measures by itself; otherwise the
+  UIs say to. A codec changes the delay by tens of milliseconds, so keeping the old figure silently would
+  leave the group audibly out of sync.
 - P10: the fake room waits for the fake outputs' logs (opt-in, the daemon only) rather than the outputs
   logging ahead of their threads: deterministic tests step outputs before reading and stay unchanged.
 - P10: a separate listener for phones rather than opening the computer's: its rules (who, which Host and
@@ -968,8 +1000,11 @@ scan the QR code with the phone (same Wi-Fi).
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
-- P12: Bluetooth codec choice (`device.set_codec`): no backend implements it (BlueALSA can select a codec
-  over D-Bus with `org.bluealsa.PCM1.SelectCodec`; not built). The web UI gets the control when one does.
+- P14: the stored latency is per device, not per codec (`LatencyDatabase`), so a switch back to a codec
+  measured before is measured again instead of reusing that figure. The device database file already keys
+  by codec; the service interface does not yet.
+- P14: SBC-XQ (SBC at a high bitpool) and codecs we have no name for (FastStream, LC3plus, Opus) are shown
+  but cannot be chosen.
 - P3: the compressor of the planned chain order is P5's; the chain has no slot for it yet.
 - P3: `apps/huysyncctl/ui_eq_model.cpp` (about 410 lines) is over the size guide. (The engine was split
   in P4.)
@@ -1017,6 +1052,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P14, on a real speaker with BlueALSA 4+: `huysyncctl devices` shows the CODEC column; `huysyncctl codec
+  bluealsa:AA:.. aac` (a codec the list offers) switches it, the speaker drops out for a moment and comes
+  back in sync after the re-measurement. Say whether the speaker kept playing.
 - Fonts for the web UI: allow SIL OFL-1.1 for font files (Onest, JetBrains Mono)? They would be shipped as
   files next to style.css (the page's policy forbids fonts from elsewhere). Until then the system fonts
   are used.

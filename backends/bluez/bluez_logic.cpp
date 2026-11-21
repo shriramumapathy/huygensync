@@ -108,4 +108,103 @@ std::vector<device::BluetoothDevice> parse_devices(const DbusDict& objects) {
   return out;
 }
 
+namespace {
+
+bool same_name(std::string_view a, std::string_view b) noexcept {
+  if (a.size() != b.size()) return false;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+    if (lower(a[i]) != lower(b[i])) return false;
+  }
+  return true;
+}
+
+constexpr std::size_t kMaxCodecs = 32;
+constexpr std::size_t kMaxCodecName = 32;
+
+}  // namespace
+
+std::map<std::string, BlueAlsaPcm> parse_bluealsa_pcms(const DbusDict& pcms) {
+  std::map<std::string, BlueAlsaPcm> out;
+  for (const auto& [path, value] : pcms) {
+    const auto* props = value.dict();
+    if (!props) continue;
+    auto text = [&](const char* key) -> const std::string* {
+      const auto it = props->find(key);
+      return it == props->end() ? nullptr : it->second.str();
+    };
+    const auto* transport = text("Transport");
+    const auto* mode = text("Mode");
+    if (!transport || !transport->starts_with("A2DP-source") || !mode || *mode != "sink") continue;
+    const auto dev = props->find("Device");
+    if (dev == props->end() || !dev->second.path()) continue;
+    const auto address = address_from_path(dev->second.path()->path);
+    if (!address) continue;
+    BlueAlsaPcm pcm{path, {}};
+    if (const auto* codec = text("Codec"); codec && codec->size() <= kMaxCodecName) pcm.codec = *codec;
+    out[*address] = std::move(pcm);
+  }
+  return out;
+}
+
+std::vector<std::string> parse_bluealsa_codecs(const DbusValue& reply) {
+  std::vector<std::string> out;
+  auto add = [&](const std::string& name) {
+    if (!name.empty() && name.size() <= kMaxCodecName && out.size() < kMaxCodecs) out.push_back(name);
+  };
+  if (const auto* d = reply.dict()) {
+    for (const auto& [name, props] : *d) add(name);
+  } else if (const auto* a = reply.array()) {
+    for (const auto& item : *a) {
+      if (const auto* s = item.str()) {
+        add(*s);
+      } else if (const auto* st = item.array(); st && !st->empty() && st->front().str()) {
+        add(*st->front().str());
+      }
+    }
+  }
+  return out;
+}
+
+device::Codec codec_from_bluealsa(std::string_view name) noexcept {
+  using device::Codec;
+  if (same_name(name, "SBC")) return Codec::kSbc;
+  if (same_name(name, "AAC")) return Codec::kAac;
+  if (same_name(name, "aptX")) return Codec::kAptx;
+  if (same_name(name, "aptX-HD")) return Codec::kAptxHd;
+  if (same_name(name, "LDAC")) return Codec::kLdac;
+  return Codec::kOther;
+}
+
+void apply_codecs(std::vector<device::BluetoothDevice>& devices,
+                  const std::map<std::string, BlueAlsaPcm>& pcms,
+                  const std::map<std::string, std::vector<std::string>>& available) {
+  for (auto& d : devices) {
+    d.codec.reset();
+    d.codec_name.clear();
+    d.codecs.clear();
+    const auto pcm = pcms.find(d.address.str());
+    if (pcm == pcms.end()) continue;
+    if (!pcm->second.codec.empty()) {
+      d.codec = codec_from_bluealsa(pcm->second.codec);
+      d.codec_name = pcm->second.codec;
+    }
+    if (const auto a = available.find(d.address.str()); a != available.end()) {
+      for (const auto& name : a->second) {
+        const auto c = codec_from_bluealsa(name);
+        if (c != device::Codec::kOther && std::find(d.codecs.begin(), d.codecs.end(), c) == d.codecs.end())
+          d.codecs.push_back(c);
+      }
+    }
+  }
+}
+
+std::optional<std::string> bluealsa_name_for(device::Codec codec, const std::vector<std::string>& available) {
+  if (codec == device::Codec::kOther) return std::nullopt;
+  for (const auto& name : available) {
+    if (codec_from_bluealsa(name) == codec) return name;
+  }
+  return std::nullopt;
+}
+
 }  // namespace huysync::backends::bluez
