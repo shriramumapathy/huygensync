@@ -589,6 +589,30 @@ Applies a scene every day at a local time (HH:MM), with a 3 s crossfade. An empt
 | `name` | string | yes | at most 64 bytes |  |
 | `at` | string | yes | at most 5 bytes | HH:MM, or empty |
 
+### `shortcuts.get`
+
+Every action that has a key, with its key in each interface and the default.
+
+No parameters.
+
+### `shortcuts.reset`
+
+Puts the keys of one interface (or of both) back to their defaults.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `ui` | choice | no | `web`, `tui` |  |
+
+### `shortcuts.set`
+
+Gives an action another key in one interface. A key another action has, or one the interface keeps for itself, is refused.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `ui` | choice | yes | `web`, `tui` |  |
+| `action` | string | yes | at most 32 bytes |  |
+| `key` | string | yes | at most 4 bytes |  |
+
 ### `source.list`
 
 The kinds of source that can be selected, and the current one.
@@ -637,6 +661,12 @@ No parameters.
 ### `system.doctor`
 
 What is wrong, if anything, and what to do about it.
+
+No parameters.
+
+### `system.web_url`
+
+The web UI's address on this computer, ready to open (it carries the session token).
 
 No parameters.
 
@@ -691,6 +721,7 @@ Sent to every client as `event` notifications; `type` says which.
 | `job` | A job was queued, made progress, or ended; its result is in the last one. |
 | `codec_changed` | A Bluetooth speaker now plays another codec ({id, codec}). In the group, it takes the delay measured before with that codec ({latency_ms}), or is measured again ({job}), or, when the group does not measure by itself, the event says it should be ({measure}). |
 | `battery` | A speaker's battery crossed a threshold ({id, percent, change: warn | low | leave | charged, level, minutes_left, text}). At leave it fades out of the group when another output keeps playing; at charged it joins again. |
+| `shortcuts_changed` | The keyboard shortcuts changed: the whole table, as shortcuts.get returns it. |
 | `calibration_applied` | The results of a calibration were taken over as the outputs' delays. |
 | `ownership_changed` | The outputs were taken from the desktop or given back. |
 | `scene` | A scene began to crossfade ({name, crossfade_ms}) or reached its stored state ({name, done}). |

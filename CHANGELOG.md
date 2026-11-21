@@ -84,6 +84,9 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - Hearing and dialogue: clearer dialogue (voices forward, the sides back) and mono for the whole group; a
   hearing check (tones one ear at a time) whose result becomes a per-output equaliser kept apart from the
   output's own. Not a medical test. Tested against fakes only.
+- Shortcuts and quick controls: keyboard shortcuts the same in every window, changeable (web UI Settings,
+  `huysyncctl shortcuts`); `huysync-tray` puts HuygenSync in the desktop's media controls (MPRIS) and adds a
+  tray icon with a menu; the Windows tray menu gets the same items. The tray has never run here.
 - Zones: several groups at once, each with its own outputs, source and settings (`zone.list`,
   `zone.create`, `zone.remove`; a `"zone"` member on any request; `huysyncctl --zone NAME`, `huysyncctl
   zone ...`; a zone switcher and a Zones card in the web UI). An output plays in one zone at a time. Zones

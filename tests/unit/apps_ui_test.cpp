@@ -1067,6 +1067,28 @@ TEST_CASE("ui_dashboard_D_and_M_switch_dialogue_and_mono", "[apps][ui]") {
   REQUIRE(d.has("dialogue"));
 }
 
+TEST_CASE("ui_dashboard_keys_follow_the_daemons_shortcut_table", "[apps][ui]") {
+  UiModel m = two_outputs();
+  const ctl::TuneRequest get{"shortcuts.get", Json::object()};
+  m.on_result(get,
+              Json{{"actions", Json::array({Json{{"id", "dialogue"}, {"tui", "G"}, {"default_tui", "D"}},
+                                            Json{{"id", "mono"}, {"tui", "M"}, {"default_tui", "M"}},
+                                            Json{{"id", "night"}, {"tui", "\x1b"}, {"default_tui", "n"}}})}});
+  m.on_input("D");  // moved to G: D does nothing now
+  REQUIRE(m.take_requests(100).empty());
+  m.on_input("G");
+  auto reqs = m.take_requests(200);
+  REQUIRE(reqs.size() == 1);
+  REQUIRE(reqs[0].method == "group.set_voice");
+  Drawn d;
+  draw(m, 200, 40, d);
+  REQUIRE(d.has("G dialogue"));
+  REQUIRE(d.has("n night"));  // an unusable key from the daemon is ignored: the default stays
+  // Changed elsewhere: asked for again.
+  m.on_event(Json{{"type", "shortcuts_changed"}});
+  REQUIRE(m.take_requests(300)[0].method == "shortcuts.get");
+}
+
 TEST_CASE("ui_battery_events_say_what_the_daemon_says_on_any_screen", "[apps][ui]") {
   UiModel m = two_outputs();
   m.on_event(Json{

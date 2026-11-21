@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Card, Heading, SegmentedControl, SegmentedControlItem, Switch, Text, TextInput } from '../ui/kit';
 
 import { useHuysync } from '../api/HuysyncContext';
+import { ShortcutsCard } from './Shortcuts';
 import { AdvancedCards } from './Advanced';
 import { Appearance } from '../ui/Appearance';
 import { RemoteCard } from './Remote';
@@ -69,6 +70,7 @@ export function Settings() {
         <Appearance />
       </div>
       <Doctor />
+      <ShortcutsCard />
       <ZonesCard />
       <RemoteCard />
       <Card padding={5}>

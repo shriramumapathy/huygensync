@@ -19,6 +19,7 @@
 #include <windows.h>
 #include <wrl.h>
 
+#include "tray_model.hpp"
 #include "winpipe/named_pipe_transport.hpp"
 
 using Microsoft::WRL::Callback;
@@ -29,8 +30,6 @@ namespace {
 constexpr UINT kTrayMessage = WM_APP + 1;  // the notification-area icon
 constexpr UINT kPipeMessage =
     WM_APP + 2;  // lParam: a std::string* from the pipe thread, owned by the receiver
-constexpr UINT kMenuOpen = 1;
-constexpr UINT kMenuQuit = 2;
 constexpr wchar_t kHost[] = L"app.huysync";
 
 std::wstring widen(const std::string& s) {
@@ -124,6 +123,9 @@ struct App {
   NOTIFYICONDATAW tray{};
   bool page_ready = false;
   bool pipe_open = false;
+  // The tray menu: what it shows comes from the telemetry the page asked for, as on Linux (huysync-tray).
+  huysync::tray::TrayModel tray_model;
+  int next_tray_request = 1;
   std::jthread pipe;
 };
 
@@ -195,14 +197,32 @@ void tray_menu(App& app) {
   POINT p;
   GetCursorPos(&p);
   HMENU menu = CreatePopupMenu();
-  AppendMenuW(menu, MF_STRING, kMenuOpen, L"Open HuygenSync");
-  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(menu, MF_STRING, kMenuQuit, L"Quit");
+  for (const auto& it : app.tray_model.menu()) {
+    if (it.label.empty()) {
+      AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+      continue;
+    }
+    UINT flags = MF_STRING;
+    if (it.toggle && it.on) flags |= MF_CHECKED;
+    if (!it.enabled) flags |= MF_GRAYED;
+    const std::string label = it.id == huysync::tray::TrayModel::kQuit ? std::string("Quit") : it.label;
+    AppendMenuW(menu, flags, static_cast<UINT_PTR>(it.id), widen(label).c_str());
+  }
   SetForegroundWindow(app.window);
   const UINT cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, app.window, nullptr);
   DestroyMenu(menu);
-  if (cmd == kMenuOpen) show(app);
-  if (cmd == kMenuQuit) DestroyWindow(app.window);
+  if (cmd == 0) return;
+  const auto [req, local] = app.tray_model.activate(static_cast<int>(cmd));
+  if (local == huysync::tray::Local::kOpen) show(app);
+  if (local == huysync::tray::Local::kQuit) DestroyWindow(app.window);
+  if (req) {
+    // Ids the page never uses: their replies are kept from it (kPipeMessage).
+    const huysync::api::Json m{{"jsonrpc", "2.0"},
+                               {"id", "tray-" + std::to_string(app.next_tray_request++)},
+                               {"method", req->method},
+                               {"params", req->params}};
+    app.outbox.push(huysync::api::dump(m));
+  }
 }
 
 void create_webview(App& app) {
@@ -291,6 +311,15 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       if (app) {
         if (*line == R"({"huysync_bridge":"open"})") app->pipe_open = true;
         if (*line == R"({"huysync_bridge":"closed"})") app->pipe_open = false;
+        app->tray_model.set_connected(app->pipe_open);
+        const auto j = huysync::api::Json::parse(*line, nullptr, false);
+        if (j.is_object()) {
+          if (j.value("method", "") == "telemetry")
+            app->tray_model.update(j.value("params", huysync::api::Json::object()));
+          const auto id = j.find("id");
+          if (id != j.end() && id->is_string() && id->get<std::string>().rfind("tray-", 0) == 0)
+            return 0;  // ours
+        }
         post_to_page(*app, *line);
       }
       return 0;

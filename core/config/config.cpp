@@ -1,5 +1,6 @@
 #include "huysync/config/config.hpp"
 
+#include <algorithm>
 #include <set>
 #include <sstream>
 
@@ -53,6 +54,14 @@ Status validate(const Config& c) {
         c.battery_warn <= 100 && c.battery_rejoin > c.battery_leave && c.battery_rejoin <= 100))
     return Error{ErrorCode::kOutOfRange,
                  "battery thresholds must be 0 <= leave < low < warn <= 100 and leave < rejoin <= 100"};
+  for (const auto& [k, v] : c.shortcuts) {
+    const bool name_ok =
+        (k.starts_with("web_") || k.starts_with("tui_")) && k.size() <= 40 &&
+        std::all_of(k.begin(), k.end(), [](char ch) { return (ch >= 'a' && ch <= 'z') || ch == '_'; });
+    if (!name_ok || v.size() != 1 || v[0] <= ' ' || v[0] > '~')
+      return Error{ErrorCode::kInvalidArgument,
+                   "[shortcuts] entries are <web|tui>_<action> = one printable character"};
+  }
   if (c.codec_policy != "fixed" && c.codec_policy != "auto")
     return Error{ErrorCode::kInvalidArgument, "codec policy must be \"fixed\" or \"auto\""};
   return ok_status();
@@ -104,8 +113,16 @@ Result<Config> parse_config(std::string_view text) {
       }
     }
   } else if (v == kConfigSchema) {
-    if (auto s = only_keys(root, {"schema", "engine", "api", "controller", "group"}, "the file"); !s)
+    if (auto s = only_keys(root, {"schema", "engine", "api", "controller", "group", "shortcuts"}, "the file");
+        !s)
       return s.error();
+    if (const auto* sc = root.get_as<toml::table>("shortcuts")) {
+      for (const auto& [name, key] : *sc) {
+        const auto* str = key.as_string();
+        if (str == nullptr) return Error{ErrorCode::kCorrupt, "[shortcuts] values must be strings"};
+        c.shortcuts[std::string(name.str())] = str->get();
+      }
+    }
     if (const auto* e = root.get_as<toml::table>("engine")) {
       if (auto s = only_keys(*e, {"latency_mode", "latency_ms", "resampler_quality"}, "[engine]"); !s)
         return s.error();
@@ -213,6 +230,9 @@ std::string serialize_config(const Config& c) {
                                          {"battery_low", static_cast<int64_t>(c.battery_low)},
                                          {"battery_leave", static_cast<int64_t>(c.battery_leave)},
                                          {"battery_rejoin", static_cast<int64_t>(c.battery_rejoin)}}}};
+  toml::table shortcuts;
+  for (const auto& [k, v] : c.shortcuts) shortcuts.insert(k, v);
+  if (!shortcuts.empty()) root.insert("shortcuts", shortcuts);
   std::ostringstream out;
   out << "# HuygenSync configuration\n" << root << "\n";
   return out.str();

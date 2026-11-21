@@ -16,7 +16,8 @@ ftxui::Element panel(const std::string& title, ftxui::Element content, const Pal
 // The bar at the left of the selected output.
 ftxui::Element marker(bool selected, const Palette& p);
 ftxui::Element state_dot(const std::string& state, const Palette& p);
-ftxui::Element keys(std::initializer_list<std::pair<const char*, const char*>> pairs, const Palette& p);
+ftxui::Element keys(std::initializer_list<std::pair<std::string_view, std::string_view>> pairs,
+                    const Palette& p);
 std::string shown_name(const std::string& name, const std::string& id, std::size_t width);
 std::string signed_fixed(double value, int decimals);
 // Where a gain sits on a volume slider: silence at 0, +12 dB at 1.

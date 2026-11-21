@@ -25,6 +25,7 @@ ELSEWHERE = {
     "web": {
         "output.response": "the curve is computed in the browser (src/dsp/eq.ts) and checked equal to it "
                            "within 1e-9 dB by src/dsp/eq.test.ts",
+        "system.web_url": "the page's own address: it is what this method gives to the CLI and the tray",
     },
     "cli": {},
     "tui": {},

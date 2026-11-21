@@ -1,0 +1,76 @@
+#include "tray_model.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+using namespace huysync;
+using huysync::api::Json;
+using huysync::tray::Local;
+using huysync::tray::TrayModel;
+
+namespace {
+Json frame(double volume, bool active, bool night = false, double sleep_s = 0.0, const char* scene = "") {
+  return Json{{"engine", {{"volume", volume}, {"source_active", active}, {"source", "capture:HuygenSync"}}},
+              {"group",
+               {{"night", night},
+                {"sleep_remaining_s", sleep_s},
+                {"scene", {{"current", scene}}},
+                {"voice", {{"dialogue", false}}},
+                {"sync", {{"verdict", "in sync"}}}}}};
+}
+}  // namespace
+
+TEST_CASE("the tray shows the group as media controls: playing, paused (muted) or stopped", "[tray]") {
+  TrayModel m;
+  REQUIRE(m.playback_status() == "Stopped");  // not connected
+  REQUIRE_FALSE(m.play().has_value());
+  m.set_connected(true);
+  REQUIRE(m.update(frame(0.8, true)));
+  REQUIRE_FALSE(m.update(frame(0.8, true)));  // nothing changed: the desktop is not bothered
+  REQUIRE(m.playback_status() == "Playing");
+  REQUIRE(m.title() == "capture:HuygenSync");
+  // Pause mutes; Play goes back to the volume it had.
+  auto r = m.play_pause();
+  REQUIRE(r->method == "group.set_volume");
+  REQUIRE(r->params["gain"] == 0.0);
+  m.update(frame(0.0, true));
+  REQUIRE(m.playback_status() == "Paused");
+  REQUIRE(m.play_pause()->params["gain"] == 0.8);
+  // MPRIS's volume is 0..1 even when the group is louder than unity.
+  m.update(frame(2.0, true));
+  REQUIRE(m.volume() == 1.0);
+  REQUIRE(m.set_volume(1.7)->params["gain"] == 1.0);
+  REQUIRE(m.scroll(1)->params["gain"].get<double>() > 2.0);
+}
+
+TEST_CASE("next and previous go through the saved scenes, wrapping around", "[tray]") {
+  TrayModel m;
+  m.set_connected(true);
+  REQUIRE_FALSE(m.next_scene(1).has_value());  // no scenes yet
+  m.set_scenes({"Evening", "Movie", "Party"});
+  m.update(frame(1.0, true, false, 0.0, "Party"));
+  REQUIRE(m.next_scene(1)->params["name"] == "Evening");
+  REQUIRE(m.next_scene(-1)->params["name"] == "Movie");
+  m.update(frame(1.0, true, false, 0.0, ""));
+  REQUIRE(m.next_scene(1)->params["name"] == "Evening");
+}
+
+TEST_CASE("the tray menu toggles and steps through the sleep timer", "[tray]") {
+  TrayModel m;
+  m.set_connected(true);
+  m.update(frame(1.0, true, true, 14 * 60.0));
+  const auto items = m.menu();
+  REQUIRE(items[3].label == "Night mode");
+  REQUIRE(items[3].on);
+  REQUIRE(items[6].label == "Sleep: 14 min left, 30 min");
+  REQUIRE(m.activate(TrayModel::kNight).first->params["on"] == false);
+  REQUIRE(m.activate(TrayModel::kSleep).first->params["minutes"] == 30);
+  REQUIRE(m.activate(TrayModel::kDialogue).first->params["dialogue"] == true);
+  REQUIRE(m.activate(TrayModel::kOpen).second == Local::kOpen);
+  REQUIRE(m.activate(TrayModel::kQuit).second == Local::kQuit);
+  REQUIRE(m.tooltip() == "HuygenSync: in sync");
+  m.set_connected(false);
+  REQUIRE_FALSE(m.menu()[2].enabled);  // Mute: nothing to send it to
+  REQUIRE(m.menu()[8].enabled);        // Quit always works
+  REQUIRE_FALSE(m.activate(TrayModel::kNight).first.has_value());
+  REQUIRE(m.tooltip() == "HuygenSync: not running");
+}

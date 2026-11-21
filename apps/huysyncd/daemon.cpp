@@ -311,6 +311,13 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     const std::uint64_t one = 1;
     [[maybe_unused]] const auto n = ::write(fd, &one, sizeof(one));
   };
+#if defined(HUYSYNC_HAVE_WEBUI)
+  // Read when asked: the web server is set up after the services. `p` outlives the API server.
+  services.web_url = [&p]() -> std::string {
+    if (!p.http) return {};
+    return "http://127.0.0.1:" + std::to_string(p.http->port()) + "/#token=" + p.http->token();
+  };
+#endif
   api::ApiServerConfig server_config;
 #if defined(HUYSYNC_HAVE_WEBUI)
   // The phone remote: pairing and device tokens. Its network listener is set up with the web server.

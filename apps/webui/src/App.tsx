@@ -1,6 +1,6 @@
 // The page: a glass sidebar (areas, zone, connection, appearance) and a glass toolbar (where you are, the
 // group's sync and its volume) floating over the theme's wallpaper; the screen below on solid material.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { onThisComputer } from './api/client';
 import { useHuysync } from './api/HuysyncContext';
@@ -13,6 +13,7 @@ import { Mixer } from './views/Mixer';
 import { Overview } from './views/Overview';
 import { Room } from './views/Room';
 import { Settings } from './views/Settings';
+import { runShortcut, useShortcutTable } from './views/Shortcuts';
 import { Sound } from './views/Sound';
 import { Tune } from './views/Tune';
 import { ZoneSwitcher } from './views/Zones';
@@ -50,7 +51,13 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 export function App() {
-  const { connection, telemetry, state, act, notice, zone } = useHuysync();
+  const { connection, telemetry, state, act, call, notice, zone } = useHuysync();
+  const shortcuts = useShortcutTable();
+  // The key handler reads these when a key comes, not when it was set up.
+  const live = useRef({ shortcuts, state, act, call });
+  useEffect(() => {
+    live.current = { shortcuts, state, act, call };
+  });
   const [tab, setTab] = useState(initialTab);
   const [shownNotice, setShownNotice] = useState(notice);
   useEffect(() => {
@@ -63,7 +70,13 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
       const n = Number(e.key);
-      if (Number.isInteger(n) && n >= 1 && n <= TABS.length) setTab(TABS[n - 1]!.value);
+      if (Number.isInteger(n) && n >= 1 && n <= TABS.length) {
+        setTab(TABS[n - 1]!.value);
+        return;
+      }
+      const { shortcuts: table, state: s, act: a, call: c } = live.current;
+      const hit = table.find((r) => r.web === e.key);
+      if (hit && s) void runShortcut(hit.id, s, a, c);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

@@ -72,6 +72,9 @@ export interface Methods {
   "scene.list": {  };
   "scene.save": { "name": string };
   "scene.schedule": { "name": string; "at": string };
+  "shortcuts.get": {  };
+  "shortcuts.reset": { "ui"?: "web" | "tui" };
+  "shortcuts.set": { "ui": "web" | "tui"; "action": string; "key": string };
   "source.list": {  };
   "source.select": { "kind": string; "params"?: Record<string, unknown> };
   "source.set_loudness": { "enabled"?: boolean; "target_lufs"?: number };
@@ -79,6 +82,7 @@ export interface Methods {
   "source.stop": {  };
   "state.get": {  };
   "system.doctor": {  };
+  "system.web_url": {  };
   "telemetry.subscribe": { "rate_hz": number; "spectrum"?: boolean };
   "telemetry.unsubscribe": {  };
   "zone.create": { "name": string };
@@ -111,5 +115,5 @@ export const LIMITS = {
   "telemetry.subscribe": { rate_hz: { min: 0.1, max: 20 } },
 } as const;
 
-export const EVENT_TYPES = ["state", "group_changed", "source_changed", "device_state", "device_changed", "job", "codec_changed", "battery", "calibration_applied", "ownership_changed", "scene", "room", "zone_changed", "remote_changed", "sleep"] as const;
+export const EVENT_TYPES = ["state", "group_changed", "source_changed", "device_state", "device_changed", "job", "codec_changed", "battery", "shortcuts_changed", "calibration_applied", "ownership_changed", "scene", "room", "zone_changed", "remote_changed", "sleep"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];

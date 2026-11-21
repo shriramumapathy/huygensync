@@ -32,6 +32,11 @@ if(TARGET huysyncd)
   install(FILES ${PROJECT_SOURCE_DIR}/packaging/man/huysyncd.1 ${PROJECT_SOURCE_DIR}/packaging/man/huysyncctl.1
           DESTINATION ${CMAKE_INSTALL_MANDIR}/man1 COMPONENT runtime)
 endif()
+if(TARGET huysync-tray)
+  install(TARGETS huysync-tray RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
+  install(FILES ${PROJECT_SOURCE_DIR}/packaging/autostart/huysync-tray.desktop
+          DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/xdg/autostart COMPONENT runtime)
+endif()
 install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/CHANGELOG.md
               ${PROJECT_SOURCE_DIR}/packaging/polkit/50-huysync-bluealsa.rules ${PROJECT_SOURCE_DIR}/docs/ARCHITECTURE.md
         DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT runtime)

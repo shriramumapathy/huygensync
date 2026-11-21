@@ -62,6 +62,8 @@ std::string usage() {
          "  voice dialogue on [AMOUNT] | off | voice mono on|off   clearer dialogue; mono\n"
          "  hearing tone ID HZ LEVEL_DB [left|right|both] [MS] | save NAME HZ:LEVEL_DB ... | list\n"
          "  output hearing ID NAME|off      play an output through a hearing profile\n"
+         "  shortcuts | shortcuts set web|tui ACTION KEY | shortcuts reset [web|tui]   keyboard shortcuts\n"
+         "  web                             the web UI's address, to open in a browser\n"
          "  sleep MINUTES | off             fade out and stop after this long\n"
          "  room [--wait] | show | apply | undo   measure the room; flatten each speaker, even out levels\n"
          "  output gain ID G | mute ID on|off | solo ID on|off | route ID stereo|left|right|mono\n"

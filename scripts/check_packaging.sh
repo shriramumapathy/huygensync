@@ -20,6 +20,10 @@ for f in bin/huysyncd bin/huysyncctl include/huysync/engine/engine.hpp include/h
          share/doc/huysync/50-huysync-bluealsa.rules; do
   [ -e "$tmp/prefix/$f" ] || fail "missing from the install tree: $f"
 done
+# The tray comes with its autostart entry, when it was built (it needs sd-bus).
+if [ -e "$tmp/prefix/bin/huysync-tray" ]; then
+  [ -e "$tmp/prefix/etc/xdg/autostart/huysync-tray.desktop" ] || fail "huysync-tray has no autostart entry"
+fi
 # The installed page is the built bundle, not the sources.
 grep -q 'src="./app.js"' "$tmp/prefix/share/huysync/webui/index.html" 2>/dev/null ||
   fail "the installed web UI is not the built bundle (apps/webui/dist)"

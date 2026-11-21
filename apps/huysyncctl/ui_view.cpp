@@ -32,11 +32,11 @@ Element state_dot(const std::string& state, const Palette& p) {
   return text("● ") | color(state == "locked" ? p.good : settling ? p.warn : p.bad);
 }
 
-Element keys(std::initializer_list<std::pair<const char*, const char*>> pairs, const Palette& p) {
+Element keys(std::initializer_list<std::pair<std::string_view, std::string_view>> pairs, const Palette& p) {
   Elements out;
   for (const auto& [key, what] : pairs) {
     out.push_back(hbox(
-        {text(std::string(" ") + key) | bold | color(p.value), label(std::string(" ") + what + " ", p)}));
+        {text(" " + std::string(key)) | bold | color(p.value), label(" " + std::string(what) + " ", p)}));
   }
   return hflow(std::move(out));  // onto a second line when the terminal is narrow
 }
@@ -214,11 +214,11 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"s", "solo"},
                  {"[ ]", "volume"},
                  {"1-9", "scene"},
-                 {"n", "night"},
-                 {"u", "loudness"},
-                 {"z", "sleep"},
-                 {"D", "dialogue"},
-                 {"M", "mono"},
+                 {m.shortcut("night", "n"), "night"},
+                 {m.shortcut("loudness", "u"), "loudness"},
+                 {m.shortcut("sleep", "z"), "sleep"},
+                 {m.shortcut("dialogue", "D"), "dialogue"},
+                 {m.shortcut("mono", "M"), "mono"},
                  {"Tab F1-F7", "screen"},
                  {":", "command"},
                  {"q", "quit"}},

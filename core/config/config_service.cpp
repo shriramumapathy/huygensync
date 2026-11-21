@@ -26,7 +26,8 @@ Json config_to_json(const Config& c) {
                 {"battery_warn", c.battery_warn},
                 {"battery_low", c.battery_low},
                 {"battery_leave", c.battery_leave},
-                {"battery_rejoin", c.battery_rejoin}}}};
+                {"battery_rejoin", c.battery_rejoin}}},
+              {"shortcuts", c.shortcuts}};
 }
 
 Result<Config> config_from_json(const Json& j) {
@@ -35,6 +36,7 @@ Result<Config> config_from_json(const Json& j) {
   const auto apis = top.object("api");
   const auto controller = top.object("controller");
   const auto group = top.object("group");
+  const auto shortcuts = top.object("shortcuts", false);
   if (auto s = top.finish(); !s) return s.error();
   Config c;
   api::ParamReader e(*engine);
@@ -71,6 +73,12 @@ Result<Config> config_from_json(const Json& j) {
   if (blow) c.battery_low = static_cast<int>(*blow);
   if (bleave) c.battery_leave = static_cast<int>(*bleave);
   if (brejoin) c.battery_rejoin = static_cast<int>(*brejoin);
+  if (shortcuts) {
+    for (const auto& [name, key] : shortcuts->items()) {
+      if (!key.is_string()) return Error{ErrorCode::kInvalidArgument, "shortcuts are strings"};
+      c.shortcuts[name] = key.get<std::string>();
+    }
+  }
   c.latency_mode = *sync::latency_mode_from_string(*mode);
   c.latency_ms = ms;
   c.resampler_quality = *dsp::resampler_quality_from_string(*q);
@@ -117,7 +125,8 @@ Result<Json> FileConfigService::set(const Json& patch) {
       return Error{ErrorCode::kInvalidArgument, "unknown config section '" + section + "'"};
     }
     for (const auto& [key, v] : values.items()) {
-      if (!merged[section].contains(key))
+      // Shortcuts are an open table (one entry per changed key); the configuration checks their shape.
+      if (section != "shortcuts" && !merged[section].contains(key))
         return Error{ErrorCode::kInvalidArgument, "unknown config key '" + key + "'"};
       merged[section][key] = v;
     }

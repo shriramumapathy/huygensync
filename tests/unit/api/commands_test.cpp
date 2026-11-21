@@ -380,6 +380,26 @@ TEST_CASE("a hearing check is saved, applied to an output, kept with it, and pla
   REQUIRE(kind(h.call("hearing.tone", {{"id", "spk0"}, {"hz", 1000}, {"level_db", 0}})) == "out_of_range");
 }
 
+TEST_CASE("shortcuts are read, changed, refused and reset through the API", "[api][shortcuts]") {
+  ApiHarness h;
+  const auto t = h.call("shortcuts.get")["result"]["actions"];
+  REQUIRE(t[0]["id"] == "night");
+  REQUIRE(t[0]["web"] == "n");
+  REQUIRE(t[0]["default_tui"] == "n");
+  const auto changed = h.call("shortcuts.set", {{"ui", "web"}, {"action", "night"}, {"key", "N"}});
+  REQUIRE(changed["result"]["actions"][0]["web"] == "N");
+  bool told = false;
+  for (const auto& e : h.events())
+    told = told || (e["method"] == "event" && e["params"]["type"] == "shortcuts_changed");
+  REQUIRE(told);
+  REQUIRE(kind(h.call("shortcuts.set", {{"ui", "web"}, {"action", "mono"}, {"key", "N"}})) ==
+          "already_exists");
+  REQUIRE(kind(h.call("shortcuts.set", {{"ui", "tui"}, {"action", "volume_up"}, {"key", "+"}})) ==
+          "not_found");
+  REQUIRE(kind(h.call("shortcuts.reset", {{"ui", "web"}})) == "ok");
+  REQUIRE(h.call("shortcuts.get")["result"]["actions"][0]["web"] == "n");
+}
+
 TEST_CASE("finding_01_no_shell", "[api][regression]") {
   // v12 pasted the argument of ADD into system("bluetoothctl pair %s") as root. Here a hostile address is
   // rejected by the API before any backend sees it, and no backend shells out (check_forbidden.sh).

@@ -29,6 +29,7 @@ const std::vector<EventSpec>& event_catalogue() {
        "A speaker's battery crossed a threshold ({id, percent, change: warn | low | leave | charged, level, "
        "minutes_left, text}). At leave it fades out of the group when another output keeps playing; at "
        "charged it joins again."},
+      {"shortcuts_changed", "The keyboard shortcuts changed: the whole table, as shortcuts.get returns it."},
       {"calibration_applied", "The results of a calibration were taken over as the outputs' delays."},
       {"ownership_changed", "The outputs were taken from the desktop or given back."},
       {"scene",
@@ -131,6 +132,15 @@ void register_api_commands(CommandExecutor& ex, ServerContext& ctx) {
         return j;
       });
 
+  ex.register_method({"system.web_url",
+                      "The web UI's address on this computer, ready to open (it carries the session token).",
+                      {}},
+                     [&ctx](const Args&, const CallContext&) -> Result<Json> {
+                       const std::string url = ctx.services.web_url ? ctx.services.web_url() : std::string();
+                       if (url.empty())
+                         return Error{ErrorCode::kUnavailable, "the web UI is off (huysyncd --http)"};
+                       return Json{{"url", url}};
+                     });
   ex.register_method(
       {"system.doctor", "What is wrong, if anything, and what to do about it.", {}},
       [&ctx](const Args&, const CallContext&) -> Result<Json> {

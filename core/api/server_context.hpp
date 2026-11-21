@@ -16,6 +16,7 @@
 #include "huysync/api/job_manager.hpp"
 #include "huysync/api/params.hpp"
 #include "huysync/api/services.hpp"
+#include "huysync/api/shortcuts.hpp"
 #include "huysync/api/telemetry_hub.hpp"
 #include "huysync/dsp/room_correction.hpp"
 #include "huysync/engine/engine.hpp"
@@ -76,6 +77,7 @@ struct ServerContext {
   std::map<DeviceId, std::string> codec_why;  // why the governor chose what a speaker plays
   std::optional<JobId> last_calibration;      // the latest calibration job, to keep codecs still during it
   BatteryWatch battery;                       // thresholds from [group] battery_*
+  ShortcutTable shortcuts;                    // from [shortcuts]
   struct BatteryFade {
     TimePoint from{};
     double gain = 1.0;  // what it played at, put back in what is remembered for its return
@@ -246,6 +248,7 @@ void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_dynamics_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_hearing_commands(CommandExecutor& ex, ServerContext& ctx);
+void register_shortcut_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_scene_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_room_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx);

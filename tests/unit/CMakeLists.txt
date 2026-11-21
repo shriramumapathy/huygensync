@@ -34,7 +34,7 @@ if(CMAKE_CXX_FLAGS MATCHES "sanitize")
 endif()
 endif()
 huysync_test(unit_api LABEL unit
-  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp api/group_sync_test.cpp api/schema_test.cpp api/mixer_test.cpp api/spectrum_test.cpp api/frequency_test.cpp api/health_test.cpp api/health_api_test.cpp api/doctor_test.cpp api/lipsync_test.cpp api/remote_access_test.cpp api/codec_governor_test.cpp api/battery_watch_test.cpp
+  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp api/group_sync_test.cpp api/schema_test.cpp api/mixer_test.cpp api/spectrum_test.cpp api/frequency_test.cpp api/health_test.cpp api/health_api_test.cpp api/doctor_test.cpp api/lipsync_test.cpp api/remote_access_test.cpp api/codec_governor_test.cpp api/battery_watch_test.cpp api/shortcuts_test.cpp
   LINKS huysync_api huysync_config huysync_backend_fake huysync_ownership)
 target_compile_definitions(unit_api PRIVATE HUYSYNC_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 huysync_test(unit_config LABEL unit
@@ -88,3 +88,6 @@ endif()
 huysync_test(unit_backend_windows_logic LABEL unit
   SOURCES backends/windows_logic_test.cpp
   LINKS huysync_backend_wasapi_logic huysync_backend_winrt_bt_logic)
+if(TARGET huysync_tray_model)
+  huysync_test(unit_tray LABEL unit SOURCES tray_model_test.cpp LINKS huysync_tray_model)
+endif()

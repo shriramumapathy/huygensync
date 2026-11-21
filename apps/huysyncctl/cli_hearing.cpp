@@ -1,4 +1,5 @@
-// The commands for clearer dialogue and mono (voice) and the hearing check (hearing, output hearing).
+// The commands for clearer dialogue and mono (voice), the hearing check (hearing, output hearing) and the
+// keyboard shortcuts (shortcuts).
 #include <charconv>
 
 #include "cli.hpp"
@@ -14,6 +15,9 @@ constexpr const char* kVoiceUsage =
 constexpr const char* kHearingUsage =
     "hearing tone ID HZ LEVEL_DB [left|right|both] [MS] | hearing save NAME HZ:LEVEL_DB ... | hearing list | "
     "output hearing ID NAME|off";
+
+constexpr const char* kShortcutUsage =
+    "shortcuts | shortcuts set web|tui ACTION KEY | shortcuts reset [web|tui]";
 
 Error usage_error(const std::string& m) { return Error{ErrorCode::kInvalidArgument, m}; }
 
@@ -86,6 +90,24 @@ std::optional<Result<Command>> parse_hearing_command(Words w) {
   const auto cmd = w[0];
   const Words a = w.subspan(1);
   if (cmd == "voice") return voice(c, a);
+  if (cmd == "web" && a.empty()) return c.method = "system.web_url", c;
+  if (cmd == "shortcuts") {
+    if (a.empty()) return c.method = "shortcuts.get", c;
+    if (a.size() == 4 && a[0] == "set" && (a[1] == "web" || a[1] == "tui")) {
+      c.method = "shortcuts.set";
+      c.params = Json{{"ui", std::string(a[1])}, {"action", std::string(a[2])}, {"key", std::string(a[3])}};
+      return c;
+    }
+    if (a[0] == "reset" && a.size() <= 2) {
+      c.method = "shortcuts.reset";
+      if (a.size() == 2) {
+        if (a[1] != "web" && a[1] != "tui") return usage_error(kShortcutUsage);
+        c.params["ui"] = std::string(a[1]);
+      }
+      return c;
+    }
+    return usage_error(kShortcutUsage);
+  }
   if (cmd == "hearing") return hearing(c, a);
   if (cmd == "output" && a.size() == 3 && a[0] == "hearing") {
     c.method = "output.set_hearing";

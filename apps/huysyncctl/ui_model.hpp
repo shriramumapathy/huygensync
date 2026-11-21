@@ -126,6 +126,8 @@ class UiModel {
   [[nodiscard]] const EqModel& eq() const { return eq_; }
   [[nodiscard]] const DevicesModel& devices() const { return devices_; }
   [[nodiscard]] const SoundModel& sound() const { return sound_; }
+  // The key an action of the dashboard has now (the daemon's shortcut table; the default until it answers).
+  [[nodiscard]] std::string shortcut(std::string_view action, std::string_view fallback) const;
   [[nodiscard]] const CommandLine& command() const { return command_; }
   [[nodiscard]] const RoomModel& room() const { return room_; }
   [[nodiscard]] const SystemModel& system_panel() const { return system_; }
@@ -165,6 +167,13 @@ class UiModel {
   std::vector<UiOutput> outputs_;
   std::size_t selected_ = 0;
   std::vector<TuneRequest> immediate_;
+  // Shortcuts: action -> {default key, key now}, from shortcuts.get; asked for at the start and when they
+  // change.
+  std::map<std::string, std::pair<std::string, std::string>> shortcuts_;
+  bool shortcuts_stale_ = false;  // ui_app asks once at the start; a shortcuts_changed event asks again
+  // A dashboard key as the sound model knows it: a changed key becomes its action's default; a default key
+  // that moved elsewhere does nothing.
+  [[nodiscard]] std::string translate_shortcut(std::string_view token) const;
   double master_ = 1.0;
   bool master_unsent_ = false;
   bool master_changed_ = false;

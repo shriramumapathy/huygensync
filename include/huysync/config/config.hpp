@@ -26,12 +26,15 @@
 //   battery_low = 10               # percent: say so again
 //   battery_leave = 5              # percent: fade the speaker out of the group (0: never)
 //   battery_rejoin = 30            # percent: one that left comes back, charged
+//   [shortcuts]                    # keys changed from their defaults (api/shortcuts.hpp)
+//   web_night = "N"                # <web|tui>_<action> = one printable character
 //
 // Schema 1 (the first draft) had [audio] latency / quality and no [controller]; it is migrated.
 // Thread-safety: value type. Not real-time safe.
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -63,6 +66,7 @@ struct Config {
   int battery_low = 10;
   int battery_leave = 5;
   int battery_rejoin = 30;
+  std::map<std::string, std::string> shortcuts;  // checked for shape here; for meaning by the API
   bool operator==(const Config&) const = default;
 };
 

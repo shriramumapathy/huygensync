@@ -171,7 +171,14 @@ on what happens to be free.
 
 The web UI is served on `http://127.0.0.1:<port>` with `huysyncd --http` (or `api.http = true` in the
 config); the daemon logs the address with a one-session token. It is reachable from the same machine only.
-`huysyncctl --help` and `man huysyncctl` list every command.
+`huysyncctl web` prints that address. `huysyncctl --help` and `man huysyncctl` list every command.
+
+`huysync-tray` (started with the desktop session once installed) puts HuygenSync in the desktop's own media
+controls and media keys (MPRIS: play/pause mutes the group, next/previous step through scenes) and adds a
+tray icon with a menu (mute, night mode, clearer dialogue, next scene, sleep, open the web UI). KDE shows the
+icon as it is; GNOME needs the AppIndicator extension for it, but shows the media controls either way.
+Keyboard shortcuts are the same in every window and are changed in the web UI's Settings, with
+`huysyncctl shortcuts set web|tui ACTION KEY`, or in `[shortcuts]` of the config.
 
 If your shell sets `LD_LIBRARY_PATH` to a different glibc's libraries (some Nix profiles do), run the
 programs with `env -u LD_LIBRARY_PATH`.

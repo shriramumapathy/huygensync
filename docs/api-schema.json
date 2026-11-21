@@ -33,6 +33,10 @@
       "type": "battery"
     },
     {
+      "summary": "The keyboard shortcuts changed: the whole table, as shortcuts.get returns it.",
+      "type": "shortcuts_changed"
+    },
+    {
       "summary": "The results of a calibration were taken over as the outputs' delays.",
       "type": "calibration_applied"
     },
@@ -1314,6 +1318,56 @@
       "summary": "Applies a scene every day at a local time (HH:MM), with a 3 s crossfade. An empty time clears it."
     },
     {
+      "feature": "shortcuts",
+      "name": "shortcuts.get",
+      "params": [],
+      "summary": "Every action that has a key, with its key in each interface and the default."
+    },
+    {
+      "feature": "shortcuts",
+      "name": "shortcuts.reset",
+      "params": [
+        {
+          "choices": [
+            "web",
+            "tui"
+          ],
+          "name": "ui",
+          "required": false,
+          "type": "choice"
+        }
+      ],
+      "summary": "Puts the keys of one interface (or of both) back to their defaults."
+    },
+    {
+      "feature": "shortcuts",
+      "name": "shortcuts.set",
+      "params": [
+        {
+          "choices": [
+            "web",
+            "tui"
+          ],
+          "name": "ui",
+          "required": true,
+          "type": "choice"
+        },
+        {
+          "max_bytes": 32,
+          "name": "action",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "max_bytes": 4,
+          "name": "key",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Gives an action another key in one interface. A key another action has, or one the interface keeps for itself, is refused."
+    },
+    {
       "feature": "source",
       "name": "source.list",
       "params": [],
@@ -1397,6 +1451,12 @@
       "name": "system.doctor",
       "params": [],
       "summary": "What is wrong, if anything, and what to do about it."
+    },
+    {
+      "feature": "system",
+      "name": "system.web_url",
+      "params": [],
+      "summary": "The web UI's address on this computer, ready to open (it carries the session token)."
     },
     {
       "feature": "telemetry",

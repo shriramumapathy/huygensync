@@ -77,6 +77,19 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE_FALSE(cmd({"hearing", "save", "dad", "500-70"}).ok());
   REQUIRE(cmd({"output", "hearing", "spk0", "off"})->params["off"] == true);
   REQUIRE(cmd({"output", "hearing", "spk0", "dad"})->params["profile"] == "dad");
+  // Shortcuts (P18).
+  REQUIRE(cmd({"shortcuts"})->method == "shortcuts.get");
+  REQUIRE(cmd({"shortcuts", "set", "web", "night", "N"})->params["key"] == "N");
+  REQUIRE(cmd({"shortcuts", "reset", "tui"})->params["ui"] == "tui");
+  REQUIRE_FALSE(cmd({"shortcuts", "set", "phone", "night", "N"}).ok());
+  const auto keys = ctl::render("shortcuts.get", api::Json{{"actions",
+                                                            {api::Json{{"id", "night"},
+                                                                       {"label", "Night mode"},
+                                                                       {"web", "N"},
+                                                                       {"default_web", "n"},
+                                                                       {"tui", "n"},
+                                                                       {"default_tui", "n"}}}}});
+  REQUIRE(keys.find("N *") != std::string::npos);
   const auto profiles =
       ctl::render("hearing.list",
                   api::Json{{"profiles",

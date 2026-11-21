@@ -137,6 +137,9 @@ struct Services {
   ConfigService* config = nullptr;
   const Entitlements* entitlements = nullptr;  // absent: every feature is allowed
   std::function<void()> on_shutdown;
+  // The web UI's address on this computer, with its session token; absent or empty when it is off.
+  // Only clients on this computer may ask (a paired phone may not: api::restricted_method).
+  std::function<std::string()> web_url;
 };
 
 }  // namespace huysync::api

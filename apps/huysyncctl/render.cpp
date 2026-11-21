@@ -136,6 +136,22 @@ std::string render(const std::string& method, const Json& r) {
     if (const auto line = sync_line(r.value("group", Json::object())); !line.empty()) o << "\n" << line;
     return o.str();
   }
+  if (method == "system.web_url") return str(r, "url");
+  if (method == "shortcuts.get" || method == "shortcuts.set" || method == "shortcuts.reset") {
+    o << pad("ACTION", 16) << pad("WEB", 6) << pad("TERMINAL", 10) << "WHAT\n";
+    for (const auto& a : r.value("actions", Json::array())) {
+      const auto key = [&](const char* k, const char* def) {
+        if (!a.contains(k)) return std::string("-");
+        std::string s = str(a, k);
+        std::erase_if(s, [](char ch) { return ch < 0x20 || ch == 0x7f; });
+        return s + (str(a, k) != str(a, def) ? " *" : "");
+      };
+      o << pad(str(a, "id"), 16) << pad(key("web", "default_web"), 6) << pad(key("tui", "default_tui"), 10)
+        << str(a, "label") << "\n";
+    }
+    o << "(* changed from the default)";
+    return o.str();
+  }
   if (method == "hearing.list") {
     o << pad("PROFILE", 24) << pad("POINTS", 8) << "BOOSTS\n";
     for (const auto& p : r.value("profiles", Json::array())) {

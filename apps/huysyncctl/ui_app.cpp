@@ -158,6 +158,11 @@ int run_ui(UiLink& link, const util::Clock& clock, const std::string& zone, cons
   }
   UiModel model;
   if (zone != "main") model.enter_zone(zone);
+  // The keys of the dashboard's actions, as set in any interface. An older daemon has none: the defaults
+  // stay.
+  const ctl::TuneRequest keys{"shortcuts.get", Json::object()};
+  if (auto r = link.call(keys.method, keys.params); r && r->contains("result"))
+    model.on_result(keys, (*r)["result"]);
   const std::string lost = interact(link, clock, model, theme);  // the terminal is back to normal after this
   if (!lost.empty()) {
     std::fprintf(stderr, "huysyncctl: %s\n", lost.c_str());

@@ -248,7 +248,10 @@ void UiModel::on_token(std::string_view token) {
     devices_.on_key(token);
     return;
   }
-  if (screen_ == UiScreen::kDashboard && sound_.on_key(token)) {
+  const std::string translated =
+      screen_ == UiScreen::kDashboard ? translate_shortcut(token) : std::string(token);
+  if (screen_ == UiScreen::kDashboard && translated.empty()) return;
+  if (screen_ == UiScreen::kDashboard && sound_.on_key(translated)) {
     message_.clear();  // what the key did is the sound model's message now
     return;
   }
@@ -299,9 +302,28 @@ void UiModel::adjust_master(int steps) {
   master_changed_ = true;
 }
 
+std::string UiModel::shortcut(std::string_view action, std::string_view fallback) const {
+  const auto it = shortcuts_.find(std::string(action));
+  return it == shortcuts_.end() ? std::string(fallback) : it->second.second;
+}
+
+std::string UiModel::translate_shortcut(std::string_view token) const {
+  for (const auto& [action, keys] : shortcuts_) {
+    if (token == keys.second) return keys.first;
+  }
+  for (const auto& [action, keys] : shortcuts_) {
+    if (token == keys.first && keys.first != keys.second) return {};
+  }
+  return std::string(token);
+}
+
 std::vector<TuneRequest> UiModel::take_requests(std::int64_t now_ms) {
   std::vector<TuneRequest> out = std::move(immediate_);
   immediate_.clear();
+  if (shortcuts_stale_) {
+    out.push_back({"shortcuts.get", Json::object()});
+    shortcuts_stale_ = false;
+  }
   for (auto& r : tune_.take_requests(now_ms)) out.push_back(std::move(r));
   for (auto& r : eq_.take_requests(now_ms)) out.push_back(std::move(r));
   for (auto& r : devices_.take_requests(now_ms)) out.push_back(std::move(r));
@@ -360,6 +382,16 @@ void UiModel::on_reply(const TuneRequest& request, const std::string& error, std
 
 void UiModel::on_result(const TuneRequest& request, const Json& result) {
   if (request.method == "device.list") devices_.on_list(result);
+  if (request.method == "shortcuts.get") {
+    shortcuts_.clear();
+    for (const auto& a : result.value("actions", Json::array())) {
+      const std::string key = json_text(a, "tui");
+      const std::string def = json_text(a, "default_tui");
+      // One printable character each, as the daemon checks; anything else is left out.
+      if (key.size() == 1 && def.size() == 1 && key[0] > ' ' && key[0] <= '~')
+        shortcuts_[json_text(a, "id")] = {def, key};
+    }
+  }
   sound_.on_result(request, result);
   command_.on_result(request, result);
   room_.on_result(request, result);
@@ -367,6 +399,7 @@ void UiModel::on_result(const TuneRequest& request, const Json& result) {
 }
 
 void UiModel::on_event(const Json& event) {
+  if (json_text(event, "type") == "shortcuts_changed") shortcuts_stale_ = true;
   if (json_text(event, "type") == "battery") {
     // "Kitchen radio is at 18 %, about 40 minutes left": the daemon's words, printable ASCII only.
     std::string text;

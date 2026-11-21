@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-21 (P17), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 419/419 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-21 (P18), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 427/427 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -55,7 +55,8 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
       against fakes. SBC-XQ deferred (below)
 - [x] P16 Battery-aware groups (`feat/p16-battery`, from P15); tested against fakes
 - [x] P17 Hearing and dialogue (`feat/p17-hearing`, from P16); tested against fakes
-- [ ] P18 Shortcuts and quick controls (MPRIS, Linux tray, Windows tray)
+- [x] P18 Shortcuts and quick controls (`feat/p18-shortcuts`, from P17); MPRIS and the tray compiled, never
+      run here (they would register on the owner's live desktop session)
 - [ ] P19 HTTPS on the LAN
 - [ ] P20 Guest scopes and silent disco
 - [ ] P21 Guests' phones as speakers
@@ -640,6 +641,28 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P18: shortcuts and quick controls
+Built: `api::ShortcutTable` (`include/huysync/api/shortcuts.hpp`): named actions (night, loudness, sleep,
+dialogue, mono; in the web UI also volume up and down and next and previous scene) with a key per
+interface, keys an interface keeps for itself refused, clashes refused naming the other action; stored in
+`[shortcuts]` (`web_<action>`, `tui_<action>`); `shortcuts.get`, `shortcuts.set`, `shortcuts.reset`, event
+`shortcuts_changed`. Terminal UI: asks at the start and on the event, a changed key works and the old one
+does nothing, the help line shows the keys. Web UI: the keys work in every window; Settings, Keyboard
+shortcuts: press a key to change one, reset. CLI `shortcuts`, `shortcuts set|reset`. `system.web_url`
+(this computer only; refused to a paired phone) and `huysyncctl web`. `huysync-tray` (apps/huysync-tray): a
+client of the daemon's socket like huysyncctl, with a pure, tested model (what MPRIS and the menu show,
+what each click sends) and an sd-bus part: MPRIS2 (`org.mpris.MediaPlayer2.huysync`; play/pause mutes and
+unmutes the group, next/previous scenes, volume), a StatusNotifierItem with a dbusmenu (open the web UI
+through the desktop portal, mute, night mode, clearer dialogue, next scene, sleep, quit), reconnecting when
+the daemon comes back; installed with an XDG autostart entry. The Windows app's tray menu is drawn from the
+same model, from the telemetry its page already receives; its requests' replies are kept from the page.
+Tests: shortcuts_test (defaults, moves, refusals, stored form, clashes keep the default), API (get, set,
+refused, reset, event), config, CLI, terminal UI (a moved key, an unusable one ignored, asked again on the
+event), tray_model_test (playing, paused as mute, stopped; volume capped for MPRIS; scenes wrap; menu
+toggles and the sleep steps; disabled while away).
+Not verified: the bus part and the Windows menu, on any desktop. Next scene in the Windows menu stays
+disabled (the shell does not ask for the scene list).
+
 ### Part 3, P17: hearing and dialogue
 Built: `dsp::VoiceProcessor` (`include/huysync/dsp/voice.hpp`) on the ingest thread after the loudness
 normaliser: clearer dialogue (mid/side; a presence lift at 2.5 kHz on the mid, up to +6 dB, and the side
@@ -1131,6 +1154,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P18: install, log in again (or run `huysync-tray`): the media controls of the desktop show HuygenSync and
+  play/pause mutes the group; on KDE (or GNOME with AppIndicator) the tray icon's menu works; Settings,
+  Keyboard shortcuts: change night mode to another key and press it in the web UI and in `huysyncctl ui`.
 - P17: Sound, Dialogue, on with a film or a podcast: say whether voices come forward without sounding
   thin, and what amount sounds right. Sound, Hearing check on headphones: say whether the tones are
   comfortable to start from (-70 dBFS) and whether the result sounds better.
@@ -1174,6 +1200,8 @@ scan the QR code with the phone (same Wi-Fi).
   input; they play silence only; `hardware_owned_outputs` skips unless `HUYSYNC_HW_OUTPUTS` is set).
 
 ## Written, not verified
+- P18: `apps/huysync-tray/tray_bus.cpp` (MPRIS2, StatusNotifierItem, dbusmenu, OpenURI portal) and the
+  Windows tray menu in `apps/windows/shell/main.cpp`: compiled (Linux) or written (Windows), never run.
 Windows (compiled by the windows-latest CI job, unit+sim tests pass there; never run against Windows
 audio or Bluetooth):
 - backends/wasapi/wasapi_backend.*, backends/winrt_bt/winrt_bluetooth.*, backends/winpipe/*,

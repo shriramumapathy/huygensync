@@ -29,6 +29,13 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
   if (ctx_.services.config) {
     const Json stored = ctx_.services.config->get();
     if (const auto g = stored.find("group"); g != stored.end()) ctx_.adopt_group_config(*g);
+    if (const auto sc = stored.find("shortcuts"); sc != stored.end() && sc->is_object()) {
+      std::map<std::string, std::string> flat;
+      for (const auto& [k, v] : sc->items()) {
+        if (v.is_string()) flat[k] = v.get<std::string>();
+      }
+      ctx_.shortcuts.from_flat(flat);
+    }
   }
   register_engine_commands(executor_, ctx_);
   register_source_commands(executor_, ctx_);
@@ -42,6 +49,7 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
   register_ownership_commands(executor_, ctx_);
   register_dynamics_commands(executor_, ctx_);
   register_hearing_commands(executor_, ctx_);
+  register_shortcut_commands(executor_, ctx_);
   register_scene_commands(executor_, ctx_);
   register_room_commands(executor_, ctx_);
   if (extra) extra(executor_, *this);
