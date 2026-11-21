@@ -24,6 +24,8 @@ TEST_CASE("config round-trips through TOML", "[config]") {
   c.auto_calibrate = false;
   c.auto_join = false;
   c.codec_policy = "auto";
+  c.self_heal = true;
+  c.lipsync_trim_ms = -12.5;
   c.battery_warn = 25;
   c.battery_leave = 0;
   c.shortcuts = {{"web_night", "N"}, {"tui_mono", "O"}};
@@ -72,6 +74,8 @@ TEST_CASE("corrupt, truncated and invalid configs are rejected with a clear erro
   REQUIRE(parse_config("schema = 2\n[group]\nauto_join = 1\n").error().code == ErrorCode::kCorrupt);
   // Written before codec_policy existed: codecs stay as they are.
   REQUIRE(p3->codec_policy == "fixed");
+  REQUIRE_FALSE(p3->self_heal);         // off unless asked for
+  REQUIRE(p3->lipsync_trim_ms == 0.0);  // no correction until a check or a nudge
   REQUIRE_FALSE(parse_config("schema = 2\n[group]\ncodec_policy = \"best\"\n").ok());
   REQUIRE(p3->battery_leave == 5);
   REQUIRE_FALSE(parse_config("schema = 2\n[group]\nbattery_low = 30\n").ok());  // above warn

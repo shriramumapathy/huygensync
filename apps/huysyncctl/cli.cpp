@@ -82,6 +82,7 @@ std::string usage() {
          "  calibrate [ID ...] [--wait] [--phone] | verify ID [--wait] | report | job ID | cancel JOB\n"
          "                  --phone: with the microphone of the phone showing \"Measure from here\"\n"
          "  calibrate cancel JOB             stop a calibration (puts back what it changed)\n"
+         "  lipsync trim MS | check JSON          correct the delay players are told; check a phone's film\n"
          "  codec ID sbc|aac|aptx|aptx_hd|ldac   switch a Bluetooth speaker's codec (devices lists its "
          "choices)\n"
          "  scan on|off | pair|trust|connect|disconnect|forget ADDRESS [--no-wait]\n"
@@ -366,6 +367,24 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     c.method = "calibration.cancel";
     c.params["job"] = static_cast<std::int64_t>(*n);
     return c;
+  }
+  if (cmd == "lipsync") {
+    // lipsync trim MS | lipsync check JSON (what the phone's lip-sync check sends, e.g. "$(cat film.json)")
+    if (args.size() == 2 && args[0] == "trim") {
+      auto n = number(args[1]);
+      if (!n) return n.error();
+      c.method = "lipsync.set_trim";
+      c.params["trim_ms"] = *n;
+      return c;
+    }
+    if (args.size() == 2 && args[0] == "check") {
+      const Json film = Json::parse(args[1], nullptr, false);
+      if (!film.is_object()) return usage_error("lipsync check JSON: the JSON is not an object");
+      c.method = "lipsync.check";
+      c.params = film;
+      return c;
+    }
+    return usage_error("lipsync trim MS | lipsync check JSON");
   }
   if (cmd == "codec") {
     if (args.size() != 2) return usage_error("codec ID sbc|aac|aptx|aptx_hd|ldac");

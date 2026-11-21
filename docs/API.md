@@ -330,6 +330,25 @@ The last reported state of a job.
 | --- | --- | --- | --- | --- |
 | `job` | integer | yes | 1 to 9223372036854775807 |  |
 
+### `lipsync.check`
+
+Measures how far the sound is from the picture, from a phone that filmed the lip-sync test page and recorded the room: when each frame was captured and how bright it was, and the loudness of what it heard. Changes nothing; trim_ms says what lipsync.set_trim would take.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `video` | array | yes | at most 4000 items | [[capture time ms, brightness], ...] in order |
+| `audio_t0_ms` | number | yes | 0 to 1000000000000 | the phone's time of the first loudness value |
+| `audio_step_ms` | number | yes | 0.25 to 20 |  |
+| `audio` | array | yes | at most 100000 items | loudness values, one per step |
+
+### `lipsync.set_trim`
+
+Adds a correction to the delay players are told to hold the picture back by (from a lip-sync check, or by eye). Saved.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `trim_ms` | number | yes | -500 to 500 |  |
+
 ### `output.bypass_eq`
 
 Skips one output's equaliser without losing it, to compare with and without.

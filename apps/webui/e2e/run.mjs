@@ -412,6 +412,30 @@ try {
     !!(await page.$(`[data-testid="tune-${first}"]`)),
     "tune shows each output",
   );
+  // P24: the computer shows the lip-sync test page full screen, and the correction can be nudged by hand.
+  await page.click('[data-testid="lipsync-show"]');
+  await page.waitForSelector('[data-testid="lipsync-test-page"]', {
+    timeout: 5000,
+  });
+  check(true, "the lip-sync test page opens");
+  await page.click('[data-testid="lipsync-test-page"]');
+  await until(
+    "the test page closes",
+    async () => !(await page.$('[data-testid="lipsync-test-page"]')),
+  );
+  check(
+    !(await page.$('[data-testid="lipsync-film"]')),
+    "the computer does not film itself",
+  );
+  await page.$$eval('[data-testid="lipsync"] button', (bs) =>
+    bs.find((b) => b.textContent?.trim() === "+10")?.click(),
+  );
+  await until(
+    "the correction reached the daemon",
+    async () =>
+      (await api.call("state.get")).result.engine.lipsync_trim_ms === 10,
+  );
+  await api.call("lipsync.set_trim", { trim_ms: 0 });
   await page.focus(`[data-testid="trim-${first}"]`);
   for (let i = 0; i < 4; ++i) await page.keyboard.press("ArrowRight");
   await until(
@@ -623,6 +647,14 @@ try {
   check(
     (await phoneCall("engine.status")).text.includes('"running":true'),
     "a paired phone reads the engine",
+  );
+  // P24: a paired phone on HTTPS offers to film the screen for the lip-sync check.
+  await phone.click('[data-testid="tab-tune"]');
+  await phone.waitForSelector('[data-testid="view-tune"]', { timeout: 5000 });
+  await sleep(300);
+  check(
+    !!(await phone.$('[data-testid="lipsync-film"]')),
+    "a paired phone offers to film the screen",
   );
   // P22: a paired phone on HTTPS offers to measure from its seat.
   await phone.click('[data-testid="tab-room"]');

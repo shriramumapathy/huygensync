@@ -217,6 +217,9 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"room", "--phone", "--wait"})->params["mic"] == "phone");
   REQUIRE(cmd({"calibrate", "--phone"})->params["mic"] == "phone");
   REQUIRE(cmd({"group", "heal", "on"})->params["self_heal"] == true);
+  REQUIRE(cmd({"lipsync", "trim", "-12.5"})->params["trim_ms"] == -12.5);
+  REQUIRE(cmd({"lipsync", "check", R"({"video":[],"audio":[]})"})->method == "lipsync.check");
+  REQUIRE_FALSE(cmd({"lipsync", "check", "not json"}));
   REQUIRE(cmd({"group", "heal", "off"})->params["self_heal"] == false);
   REQUIRE_FALSE(cmd({"calibrate"})->params.contains("mic"));
   REQUIRE(cmd({"room", "apply"})->method == "room.apply");

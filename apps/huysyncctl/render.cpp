@@ -1,5 +1,6 @@
 #include "render.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <sstream>
 
@@ -266,6 +267,17 @@ std::string render(const std::string& method, const Json& r) {
     o << "\n'huysyncctl room apply' sets these equalisers (in place of each output's own) and gains; "
          "'room undo' puts back what was there.";
     return o.str();
+  }
+  if (method == "lipsync.check") {
+    if (!r.value("ok", false)) return "no result: " + str(r, "reason") + "\n";
+    const double off = r.value("offset_ms", 0.0);
+    char line[256];
+    std::snprintf(line, sizeof(line),
+                  "the sound is %.1f ms %s (%d flashes, spread %.1f ms, camera %.0f fps)\n"
+                  "huysyncctl lipsync trim %.1f   takes it\n",
+                  std::abs(off), off >= 0 ? "late" : "early", r.value("events", 0), r.value("spread_ms", 0.0),
+                  r.value("fps", 0.0), r.value("trim_ms", 0.0));
+    return line;
   }
   if (method == "zone.list") {
     // One line per zone, then its outputs one per line: an output id is never cut in the middle.

@@ -108,6 +108,7 @@ struct ServerContext {
   // Another zone that plays this output, if any: an output belongs to one zone at a time.
   std::function<std::optional<std::string>(const DeviceId&)> held_elsewhere;
   std::optional<Duration> lipsync;    // what the latency reporters were last told
+  Duration lipsync_trim{0};           // [engine] lipsync_trim_ms: added to it, from a lip-sync check (P24)
   std::optional<Json> room_proposal;  // the last room measurement's proposal (room.cpp)
   // What room.apply replaced, by output: its equaliser and gain. Empty when nothing is applied.
   std::map<std::string, std::pair<dsp::EqSettings, float>> room_undo;
@@ -266,6 +267,7 @@ void register_hearing_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_shortcut_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_scene_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_room_commands(CommandExecutor& ex, ServerContext& ctx);
+void register_lipsync_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx);
 // api.schema and state.get; registered last, so the schema lists every method.
 void register_api_commands(CommandExecutor& ex, ServerContext& ctx);

@@ -51,6 +51,7 @@ inline constexpr int kConfigSchema = 2;
 
 struct Config {
   sync::LatencyMode latency_mode = sync::LatencyMode::kBalanced;
+  double lipsync_trim_ms = 0.0;      // added to the delay players are told (a lip-sync check, or by eye)
   std::optional<double> latency_ms;  // custom mode only
   dsp::ResamplerQuality resampler_quality = dsp::ResamplerQuality::kBalanced;
   std::string socket_path;  // empty: default runtime path

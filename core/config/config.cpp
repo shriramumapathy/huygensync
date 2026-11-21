@@ -124,7 +124,9 @@ Result<Config> parse_config(std::string_view text) {
       }
     }
     if (const auto* e = root.get_as<toml::table>("engine")) {
-      if (auto s = only_keys(*e, {"latency_mode", "latency_ms", "resampler_quality"}, "[engine]"); !s)
+      if (auto s = only_keys(*e, {"latency_mode", "latency_ms", "resampler_quality", "lipsync_trim_ms"},
+                             "[engine]");
+          !s)
         return s.error();
       auto m = get<std::string>(*e, "latency_mode", "[engine]");
       if (!m) return m.error();
@@ -134,6 +136,9 @@ Result<Config> parse_config(std::string_view text) {
       auto ms = get<double>(*e, "latency_ms", "[engine]");
       if (!ms) return ms.error();
       c.latency_ms = *ms;
+      auto trim = get<double>(*e, "lipsync_trim_ms", "[engine]");
+      if (!trim) return trim.error();
+      c.lipsync_trim_ms = trim->value_or(c.lipsync_trim_ms);
       auto q = get<std::string>(*e, "resampler_quality", "[engine]");
       if (!q) return q.error();
       if (*q) {
@@ -221,6 +226,7 @@ Result<Config> parse_config(std::string_view text) {
 std::string serialize_config(const Config& c) {
   toml::table engine{{"latency_mode", std::string(sync::to_string(c.latency_mode))},
                      {"resampler_quality", std::string(dsp::to_string(c.resampler_quality))}};
+  if (c.lipsync_trim_ms != 0.0) engine.insert("lipsync_trim_ms", c.lipsync_trim_ms);
   if (c.latency_ms) engine.insert("latency_ms", *c.latency_ms);
   toml::table root{{"schema", kConfigSchema},
                    {"engine", engine},

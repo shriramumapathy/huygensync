@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-21 (P23), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 462/462 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-21 (P24), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 466/466 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -65,7 +65,8 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
       room and phone, never with a phone's microphone
 - [x] P23 Self-healing sync (`feat/p23-self-healing`, from P22); tested against a simulated room with
       noise for music, never with speakers
-- [ ] P24 Lip-sync check with the phone
+- [x] P24 Lip-sync check with the phone (`feat/p24-lipsync-check`, from P23); tested against synthetic
+      films, never with a phone and a screen
 - [ ] P25 AirPlay and Spotify Connect receivers
 - [ ] P26 Surround from stereo
 - [ ] P27 Home Assistant over MQTT
@@ -644,6 +645,30 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P24: lip-sync check with the phone
+Built: `calibration/av_sync` (pure): `flash_schedule` (about every 1.5 s, each 0-99 ms later in a cycle,
+so a camera does not catch every flash at the same point of its frame), `flash_rises` (found at the
+halfway crossing, then timed by the lit block's centroid less half its area, which no exposure time
+changes), `click_onsets`, `av_offset` (nearest click within half a period; the mean of the middle half;
+at least 10 pairs and a spread under 15 ms). `lipsync.check` (frames and a loudness envelope in, the
+offset and a proposed correction out; changes nothing) and `lipsync.set_trim` (-500 to 500 ms, saved as
+`[engine] lipsync_trim_ms`, added to what players are told; state `engine.lipsync_trim_ms`). CLI
+`lipsync trim MS`, `lipsync check JSON`. Web UI: a Lip-sync card in Tune: on the computer a full-screen
+test page (black, a 100 ms white flash with a 2 kHz click on the beat; the click leaves through
+HuygenSync, the flash is held back by the figure players are told, as a player would); on a paired phone
+over HTTPS "Film the screen" (25 s, camera at up to 60 fps with each frame's capture time, the microphone
+without processing timed by the soonest-arriving batch less the delay the browser reports); the result
+and "Use it"; ±1 and ±10 ms by hand.
+Tests: unit av_sync 01 to 03 (a synthetic camera with half-frame exposure and noise: at 60 fps within
+2 ms at every phase and offset tried, with 15% of frames dropped within 3 ms, at 30 fps within 5 ms; too
+few flashes, none, or no clicks refused), lipsync API (a check finds 40 ms within 3, changes nothing; the
+trim reaches the players and the state; out of range and unordered films refused), config, CLI, web unit
+(schedule, brightness, envelope, sample clock), browser run (the test page opens and closes; a nudge
+reaches the daemon; a paired phone offers to film).
+Not verified: with a phone and a screen. Where a browser does not report its microphone's delay, the
+result includes it (tens of ms on some phones); the flash is shown on the refresh nearest its moment,
+which can be up to half a frame off.
+
 ### Part 3, P23: self-healing sync
 Built: `engine::quiet_plan` (two four-second sweeps at 0.03 of full scale, the music not turned down; the
 shape-match gate lowered to 0.02, the earliest-peak window narrowed to 6 dB, both sweeps must agree within
@@ -909,6 +934,10 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- P24: the phone sends each frame's brightness and a 2 ms loudness envelope, not the film: a few hundred
+  kilobytes instead of tens of megabytes, and the analysis stays in tested C++.
+- P24: each flash is timed by its centroid and area rather than by interpolating a threshold crossing,
+  which depends on the camera's unknown exposure (2 to 9 ms off in the synthetic films).
 - P23: a check corrects by at most 2 ms and only after both sweeps agree: a wrong small step is cheaper than
   a wrong large one, and a real error is closed over a few checks.
 - P23: the engine's own remaining offset (its sync controller's dead band) is taken off a check's error, so
@@ -1254,6 +1283,8 @@ scan the QR code with the phone (same Wi-Fi).
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
+- P24: the phone's microphone delay is only taken out where the browser reports it; the Android app (A3)
+  is to measure it.
 - P23: the quiet sweep is refused once music is about 27 dB over it at the microphone (white noise in the
   sim); a longer sweep or a louder one would reach further and is not tried.
 - P22: one phone listens at a time; a second replaces the first. The anchor ignores the anchor's own
@@ -1315,6 +1346,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P24: on the computer, Tune, Lip-sync, "Show the test page" on the TV (its sound through HuygenSync); on a
+  paired phone over HTTPS, Tune, "Film the screen" from the sofa. Say what it measured twice in a row, and
+  whether "Use it" makes a film in mpv or VLC look right.
 - P23: `huysyncctl group heal on` while music plays at a normal level; unplug and replug one speaker; within
   a minute the top bar shows the microphone listening, then `huysyncctl group list` shows the check's
   outcome. Say whether the sweep was audible under the music and whether anything jumped.

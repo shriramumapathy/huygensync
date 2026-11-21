@@ -41,6 +41,8 @@ export interface Methods {
   "hearing.tone": { "id": string; "hz": number; "level_db": number; "ear"?: "left" | "right" | "both"; "ms"?: number };
   "job.cancel": { "job": number };
   "job.status": { "job": number };
+  "lipsync.check": { "video": unknown[]; "audio_t0_ms": number; "audio_step_ms": number; "audio": unknown[] };
+  "lipsync.set_trim": { "trim_ms": number };
   "output.bypass_eq": { "id": string; "bypass": boolean };
   "output.copy_eq": { "from": string; "to": string };
   "output.mute": { "id": string; "muted": boolean };
@@ -103,6 +105,8 @@ export const LIMITS = {
   "group.set_volume": { gain: { min: 0, max: 4 } },
   "group.sleep": { minutes: { min: 0, max: 720 }, fade_s: { min: 0, max: 300 } },
   "hearing.tone": { hz: { min: 125, max: 8000 }, level_db: { min: -100, max: -6 }, ms: { min: 200, max: 3000 } },
+  "lipsync.check": { audio_t0_ms: { min: 0, max: 1000000000000 }, audio_step_ms: { min: 0.25, max: 20 } },
+  "lipsync.set_trim": { trim_ms: { min: -500, max: 500 } },
   "output.set_balance": { balance: { min: -1, max: 1 } },
   "output.set_crossover": { high_pass_hz: { min: 0, max: 20000 }, low_pass_hz: { min: 0, max: 20000 } },
   "output.set_gain": { gain: { min: 0, max: 4 } },

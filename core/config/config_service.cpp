@@ -8,7 +8,8 @@ using api::Json;
 
 Json config_to_json(const Config& c) {
   Json engine{{"latency_mode", std::string(sync::to_string(c.latency_mode))},
-              {"resampler_quality", std::string(dsp::to_string(c.resampler_quality))}};
+              {"resampler_quality", std::string(dsp::to_string(c.resampler_quality))},
+              {"lipsync_trim_ms", c.lipsync_trim_ms}};
   engine["latency_ms"] = c.latency_ms ? Json(*c.latency_ms) : Json(nullptr);
   return Json{{"engine", engine},
               {"api",
@@ -45,6 +46,7 @@ Result<Config> config_from_json(const Json& j) {
   const auto mode = e.choice("latency_mode", {"low", "balanced", "safe", "custom"});
   const auto ms = e.number("latency_ms", 0.0, to_ms(sync::kMaxGroupLatency), false);
   const auto q = e.choice("resampler_quality", {"fast", "balanced", "best"});
+  const auto trim = e.number("lipsync_trim_ms", -500.0, 500.0, false);
   if (auto s = e.finish(); !s) return s.error();
   api::ParamReader a(*apis);
   const auto sock = a.string("socket", 100);
@@ -87,6 +89,7 @@ Result<Config> config_from_json(const Json& j) {
   c.latency_mode = *sync::latency_mode_from_string(*mode);
   c.latency_ms = ms;
   c.resampler_quality = *dsp::resampler_quality_from_string(*q);
+  if (trim) c.lipsync_trim_ms = *trim;
   c.socket_path = *sock;
   c.http_enabled = *http;
   c.http_port = static_cast<std::uint16_t>(*port);

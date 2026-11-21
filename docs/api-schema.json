@@ -780,6 +780,56 @@
       "summary": "The last reported state of a job."
     },
     {
+      "feature": "lipsync",
+      "name": "lipsync.check",
+      "params": [
+        {
+          "doc": "[[capture time ms, brightness], ...] in order",
+          "max_items": 4000,
+          "name": "video",
+          "required": true,
+          "type": "array"
+        },
+        {
+          "doc": "the phone's time of the first loudness value",
+          "max": 1000000000000.0,
+          "min": 0.0,
+          "name": "audio_t0_ms",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "max": 20.0,
+          "min": 0.25,
+          "name": "audio_step_ms",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "doc": "loudness values, one per step",
+          "max_items": 100000,
+          "name": "audio",
+          "required": true,
+          "type": "array"
+        }
+      ],
+      "summary": "Measures how far the sound is from the picture, from a phone that filmed the lip-sync test page and recorded the room: when each frame was captured and how bright it was, and the loudness of what it heard. Changes nothing; trim_ms says what lipsync.set_trim would take."
+    },
+    {
+      "feature": "lipsync",
+      "name": "lipsync.set_trim",
+      "params": [
+        {
+          "max": 500.0,
+          "min": -500.0,
+          "name": "trim_ms",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "summary": "Adds a correction to the delay players are told to hold the picture back by (from a lip-sync check, or by eye). Saved."
+    },
+    {
       "feature": "output",
       "name": "output.bypass_eq",
       "params": [

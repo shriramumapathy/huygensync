@@ -50,6 +50,7 @@ export interface DaemonState {
     resampler_quality: string;
     volume: number;
     lipsync_ms?: number;
+    lipsync_trim_ms?: number; // P24
   };
   group: {
     kind: string;

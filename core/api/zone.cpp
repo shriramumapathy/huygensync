@@ -29,6 +29,10 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
   if (ctx_.services.config) {
     const Json stored = ctx_.services.config->get();
     if (const auto g = stored.find("group"); g != stored.end()) ctx_.adopt_group_config(*g);
+    if (const auto e = stored.find("engine"); e != stored.end() && e->is_object()) {
+      if (const auto t = e->find("lipsync_trim_ms"); t != e->end() && t->is_number())
+        ctx_.lipsync_trim = from_ms(t->get<double>());
+    }
     if (const auto sc = stored.find("shortcuts"); sc != stored.end() && sc->is_object()) {
       std::map<std::string, std::string> flat;
       for (const auto& [k, v] : sc->items()) {
@@ -52,6 +56,7 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
   register_shortcut_commands(executor_, ctx_);
   register_scene_commands(executor_, ctx_);
   register_room_commands(executor_, ctx_);
+  register_lipsync_commands(executor_, ctx_);
   if (extra) extra(executor_, *this);
   register_api_commands(executor_, ctx_);
   executor_.set_entitlements(ctx_.services.entitlements);
@@ -122,7 +127,8 @@ Json Zone::snapshot(TimePoint now, bool spectrum) {
          {"group", ctx_.group_summary()},
          {"devices", devices}};
   j["engine"]["volume"] = e.master_gain();
-  j["engine"]["lipsync_ms"] = to_ms(lipsync_latency(e.status(), e.config()));
+  j["engine"]["lipsync_ms"] =
+      to_ms(std::max(Duration{0}, lipsync_latency(e.status(), e.config()) + ctx_.lipsync_trim));
   j["group"]["eq"] = group_eq_to_json(e.group_eq());
   const auto compressor = e.compressor();
   j["group"]["night"] = compressor == dsp::night_mode();

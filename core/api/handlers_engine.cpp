@@ -12,7 +12,8 @@ void register_engine_commands(CommandExecutor& ex, ServerContext& ctx) {
                        const auto st = ctx.engine.status();
                        Json j = to_json(st);
                        j["protocol"] = kProtocolVersion;
-                       j["lipsync_ms"] = to_ms(lipsync_latency(st, ctx.engine.config()));
+                       j["lipsync_ms"] = to_ms(std::max(
+                           Duration{0}, lipsync_latency(st, ctx.engine.config()) + ctx.lipsync_trim));
                        j["group"] = ctx.group_summary();
                        return j;
                      });
