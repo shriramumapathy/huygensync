@@ -90,6 +90,9 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - HTTPS for the phone remote: the daemon makes its own certificate authority once; phones trust it from a
   setup page on the same address (an iOS profile or an Android certificate, with a fingerprint to compare),
   then use HTTPS. Mbed TLS, fetched. Tested on 127.0.0.1 only, never with a phone.
+- Surround from stereo: layouts 3.0, 3.1, 5.0 and 5.1 give outputs a front, centre or rear place; the
+  centre plays what both sides share and the rears the ambience, held back a little. The web UI draws where
+  each speaker stands; so does the terminal UI. Tested against fakes, not yet listened to.
 - AirPlay and Spotify Connect: example settings for shairport-sync, spotifyd and librespot that play into
   HuygenSync (`packaging/receivers/`); `huysyncctl receivers`, Settings → Receivers and the doctor say
   whether each is installed, routed, running and what it plays. The daemon never starts them. Chromecast

@@ -325,11 +325,46 @@ try {
     async () => (await api.call("state.get")).result.group.layout === "party",
   );
   await shot("3b-layout");
+  // P26: surround from stereo with the group's three outputs, drawn where they stand; 5.1 needs six.
+  const pickLayout = async (name) => {
+    for (const t of await page.$$('[data-testid="layout"] [role="radio"]')) {
+      if ((await t.evaluate((e) => e.textContent)) === name) await t.click();
+    }
+  };
+  await pickLayout("5.1");
+  check(
+    await page.$eval(
+      '[data-testid="apply-layout"]',
+      (b) => b.disabled || b.getAttribute("aria-disabled") === "true",
+    ),
+    "5.1 cannot be applied to three outputs",
+  );
+  await pickLayout("3.0");
+  await page.click('[data-testid="apply-layout"]');
+  await until(
+    "3.0 reached the daemon",
+    async () => (await api.call("state.get")).result.group.layout === "3.0",
+  );
+  await until("the plan shows a centre", async () =>
+    (
+      await page.$eval(
+        '[data-testid="layout-plan"]',
+        (e) => e.textContent ?? "",
+      )
+    ).includes("C"),
+  );
+  await shot("3c-surround");
+  await pickLayout("Party");
+  await page.click('[data-testid="apply-layout"]');
+  await until(
+    "party again",
+    async () => (await api.call("state.get")).result.group.layout === "party",
+  );
 
   // Scenes and sound: save a scene, night mode on, apply it again.
   await tab("sound");
   await page.type('input[placeholder="Movie, Party, Night…"]', "Evening");
-  await page.click('[data-testid="save-scene"]');
+  await page.$eval('[data-testid="save-scene"]', (b) => b.click()); // notices may lie over it
   await until("the scene was saved", async () =>
     (await api.call("scene.list")).result.scenes.some(
       (s) => s.name === "Evening",

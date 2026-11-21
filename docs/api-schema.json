@@ -600,7 +600,11 @@
             "party",
             "pair",
             "stereo_sub",
-            "pair_sub"
+            "pair_sub",
+            "3.0",
+            "3.1",
+            "5.0",
+            "5.1"
           ],
           "name": "layout",
           "required": true,
@@ -621,7 +625,7 @@
           "type": "device_id"
         }
       ],
-      "summary": "Gives every output a role: stereo (all full), party (all centre), pair (left, right, ...), stereo_sub and pair_sub (one output is the sub, the others are high-passed)."
+      "summary": "Gives every output a role: stereo (all full), party (all centre), pair (left, right, ...), stereo_sub and pair_sub (one output is the sub, the others are high-passed), or surround from stereo in the group's order: 3.0 (front left, right, centre), 5.0 (and rear left, right), 3.1 and 5.1 (and a sub). Surround needs that many outputs."
     },
     {
       "feature": "group",
@@ -1170,7 +1174,12 @@
             "left",
             "right",
             "centre",
-            "sub"
+            "sub",
+            "front_left",
+            "front_right",
+            "front_centre",
+            "rear_left",
+            "rear_right"
           ],
           "name": "role",
           "required": true,
@@ -1191,7 +1200,7 @@
           "type": "boolean"
         }
       ],
-      "summary": "Makes one output the full, left, right, centre or sub speaker: sets its matrix and crossover. Balance and polarity stay."
+      "summary": "Makes one output the full, left, right, centre or sub speaker, or one place of surround from stereo (front_left, front_right, front_centre, rear_left, rear_right): sets its matrix, crossover and upmix. Balance and polarity stay."
     },
     {
       "feature": "output",

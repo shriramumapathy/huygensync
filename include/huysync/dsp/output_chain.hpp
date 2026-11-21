@@ -24,6 +24,7 @@
 #include "huysync/dsp/mix_matrix.hpp"
 #include "huysync/dsp/processors.hpp"
 #include "huysync/dsp/resampler.hpp"
+#include "huysync/dsp/upmix.hpp"
 
 namespace huysync::dsp {
 
@@ -46,6 +47,7 @@ struct ChainConfig {
 
 // Everything the control side can change while playing. Fixed size: it travels through a Mailbox.
 struct ChainParams {
+  UpmixSettings upmix{};  // surround from stereo (P26): which part this output plays; before the matrix
   MixSettings mix{};
   float gain = 1.0F;         // linear, already range-checked by the API
   float master_gain = 1.0F;  // group volume; set by the engine
@@ -93,6 +95,7 @@ class OutputChain {
   ChainConfig config_;
   double nominal_ratio_;
   std::unique_ptr<Resampler> resampler_;
+  Upmix upmix_;
   MixMatrix mix_;
   Crossover crossover_;
   BiquadEq eq_;

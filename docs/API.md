@@ -252,11 +252,11 @@ The equaliser every output plays through, after its own: bands or a named curve,
 
 ### `group.set_layout`
 
-Gives every output a role: stereo (all full), party (all centre), pair (left, right, ...), stereo_sub and pair_sub (one output is the sub, the others are high-passed).
+Gives every output a role: stereo (all full), party (all centre), pair (left, right, ...), stereo_sub and pair_sub (one output is the sub, the others are high-passed), or surround from stereo in the group's order: 3.0 (front left, right, centre), 5.0 (and rear left, right), 3.1 and 5.1 (and a sub). Surround needs that many outputs.
 
 | Parameter | Type | Required | Allowed | Notes |
 | --- | --- | --- | --- | --- |
-| `layout` | choice | yes | `stereo`, `party`, `pair`, `stereo_sub`, `pair_sub` |  |
+| `layout` | choice | yes | `stereo`, `party`, `pair`, `stereo_sub`, `pair_sub`, `3.0`, `3.1`, `5.0`, `5.1` |  |
 | `crossover_hz` | number | no | 20 to 20000 | where the sub takes over; absent: 100 |
 | `sub` | device_id | no | 1 to 128 printable characters | the output that is the sub; absent: the last one |
 
@@ -478,12 +478,12 @@ Flips the sign of what one output plays, for a speaker wired or placed out of ph
 
 ### `output.set_role`
 
-Makes one output the full, left, right, centre or sub speaker: sets its matrix and crossover. Balance and polarity stay.
+Makes one output the full, left, right, centre or sub speaker, or one place of surround from stereo (front_left, front_right, front_centre, rear_left, rear_right): sets its matrix, crossover and upmix. Balance and polarity stay.
 
 | Parameter | Type | Required | Allowed | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | device_id | yes | 1 to 128 printable characters |  |
-| `role` | choice | yes | `full`, `left`, `right`, `centre`, `sub` |  |
+| `role` | choice | yes | `full`, `left`, `right`, `centre`, `sub`, `front_left`, `front_right`, `front_centre`, `rear_left`, `rear_right` |  |
 | `crossover_hz` | number | no | 20 to 20000 | where the sub takes over; absent: 100 |
 | `with_sub` | boolean | no |  | a sub plays below crossover_hz, so this output is high-passed there; absent: false |
 

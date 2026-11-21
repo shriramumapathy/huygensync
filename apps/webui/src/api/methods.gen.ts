@@ -32,7 +32,7 @@ export interface Methods {
   "group.save_profile": { "name": string };
   "group.set_compressor": { "enabled"?: boolean; "threshold_db"?: number; "ratio"?: number; "knee_db"?: number; "attack_ms"?: number; "release_ms"?: number; "makeup_db"?: number };
   "group.set_eq": { "bands"?: Array<{ "type": "peaking" | "low_shelf" | "high_shelf" | "low_pass" | "high_pass"; "frequency_hz": number; "q": number; "gain_db"?: number }>; "preset"?: "flat" | "bass_boost" | "bass_cut" | "treble_boost" | "warm" | "bright" | "vocal" | "loudness" | "small_speaker"; "bypass"?: boolean };
-  "group.set_layout": { "layout": "stereo" | "party" | "pair" | "stereo_sub" | "pair_sub"; "crossover_hz"?: number; "sub"?: string };
+  "group.set_layout": { "layout": "stereo" | "party" | "pair" | "stereo_sub" | "pair_sub" | "3.0" | "3.1" | "5.0" | "5.1"; "crossover_hz"?: number; "sub"?: string };
   "group.set_voice": { "dialogue"?: boolean; "amount"?: number; "mono"?: boolean };
   "group.set_volume": { "gain": number };
   "group.sleep": { "minutes": number; "fade_s"?: number };
@@ -56,7 +56,7 @@ export interface Methods {
   "output.set_latency": { "id": string; "latency_ms": number };
   "output.set_matrix": { "id": string; "ll": number; "lr": number; "rl": number; "rr": number };
   "output.set_polarity": { "id": string; "inverted": boolean };
-  "output.set_role": { "id": string; "role": "full" | "left" | "right" | "centre" | "sub"; "crossover_hz"?: number; "with_sub"?: boolean };
+  "output.set_role": { "id": string; "role": "full" | "left" | "right" | "centre" | "sub" | "front_left" | "front_right" | "front_centre" | "rear_left" | "rear_right"; "crossover_hz"?: number; "with_sub"?: boolean };
   "output.set_route": { "id": string; "route": "stereo" | "left" | "right" | "mono" };
   "output.set_trim": { "id": string; "trim_ms": number };
   "output.solo": { "id": string; "solo": boolean };

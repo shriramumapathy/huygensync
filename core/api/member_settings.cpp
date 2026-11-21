@@ -31,6 +31,8 @@ Json member_to_json(const ServerContext& ctx, const engine::OutputStatus& o) {
          {"eq", eq_to_json(o.params.eq)},
          {"hearing", eq_to_json(o.params.hearing)},
          {"crossover", crossover_to_json(o.params.crossover)}};
+  if (o.params.upmix.part != dsp::UpmixPart::kNone)
+    m["upmix"] = std::string(dsp::to_string(o.params.upmix.part));
   add_mix(m, o.params.mix);  // solo and the equaliser bypass are for the moment and are not saved
   return m;
 }
@@ -50,6 +52,7 @@ Result<MemberSettings> member_from_json(const Json& member) {
   const auto eq = mr.array("eq", dsp::kMaxEqBands);
   const auto crossover = mr.object("crossover", false);
   const auto hearing = mr.array("hearing", dsp::kMaxEqBands, false);  // members saved before P17 have none
+  const auto upmix = mr.choice("upmix", {"none", "front", "centre", "rear"}, false);  // P26
   if (auto s = mr.finish(); !s) return Error{ErrorCode::kCorrupt, "member is invalid: " + s.error().message};
   auto eqs = eq_from_json(*eq);
   if (!eqs) return invalid("EQ", eqs.error());
@@ -69,6 +72,7 @@ Result<MemberSettings> member_from_json(const Json& member) {
   } else {
     return Error{ErrorCode::kCorrupt, "member has a custom route and no matrix"};
   }
+  if (upmix) p.upmix.part = *dsp::upmix_part_from_string(*upmix);
   p.mix.balance = static_cast<float>(balance.value_or(0.0));
   p.mix.inverted = inverted.value_or(false);
   if (auto s = dsp::validate(p.mix); !s) return invalid("matrix", s.error());

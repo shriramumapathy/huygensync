@@ -9,7 +9,7 @@ endif()
 # 'huysyncctl ui': the part drawn with FTXUI. Linked statically, so the installed program needs nothing more.
 if(TARGET ftxui::component AND TARGET huysync_backend_posix)
   add_library(huysyncctl_ui STATIC
-    ui_app.cpp ui_view.cpp ui_view_dashboard.cpp ui_view_mixer.cpp ui_view_tune.cpp ui_view_eq.cpp ui_view_devices.cpp ui_view_panels.cpp ui_widgets.cpp)
+    ui_app.cpp ui_view.cpp ui_view_dashboard.cpp ui_view_mixer.cpp ui_view_tune.cpp ui_view_eq.cpp ui_view_devices.cpp ui_view_panels.cpp ui_widgets.cpp ui_layout_map.cpp)
   target_link_libraries(huysyncctl_ui
     PUBLIC huysyncctl_lib ftxui::component ftxui::dom ftxui::screen
     PRIVATE huysync_backend_posix huysync_warnings)

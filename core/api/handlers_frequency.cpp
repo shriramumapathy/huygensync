@@ -10,6 +10,8 @@
 namespace huysync::api::detail {
 namespace {
 
+std::vector<std::string> names_of(const std::vector<std::string_view>& v) { return {v.begin(), v.end()}; }
+
 std::vector<std::string> preset_names() {
   std::vector<std::string> names;
   for (const auto& p : dsp::eq_presets()) names.emplace_back(p.name);
@@ -25,6 +27,7 @@ void set_role(dsp::ChainParams& c, dsp::SpeakerRole role, float crossover_hz, bo
   const auto slope = c.crossover.slope_db;
   c.crossover = r.crossover;
   c.crossover.slope_db = slope;
+  c.upmix = r.upmix;
 }
 
 Result<Json> set_layout(ServerContext& ctx, const Args& a) {
@@ -38,6 +41,10 @@ Result<Json> set_layout(ServerContext& ctx, const Args& a) {
     if (it == outputs.end()) return Error{ErrorCode::kNotFound, "no such output in the group"};
     sub = static_cast<std::size_t>(it - outputs.begin());
   }
+  if (outputs.size() < dsp::min_outputs(layout))
+    return Error{ErrorCode::kInvalidArgument, std::string(dsp::to_string(layout)) + " needs " +
+                                                  std::to_string(dsp::min_outputs(layout)) +
+                                                  " outputs in the group"};
   const auto roles = dsp::layout_roles(layout, outputs.size(), sub);
   Json assigned = Json::object();
   for (std::size_t i = 0; i < outputs.size(); ++i) {
@@ -80,9 +87,10 @@ void register_output_frequency(CommandExecutor& ex, ServerContext& ctx) {
 
   ex.register_method(
       {"output.set_role",
-       "Makes one output the full, left, right, centre or sub speaker: sets its matrix and crossover. "
-       "Balance and polarity stay.",
-       {param::device_id(), param::choice("role", {"full", "left", "right", "centre", "sub"}),
+       "Makes one output the full, left, right, centre or sub speaker, or one place of surround from stereo "
+       "(front_left, front_right, front_centre, rear_left, rear_right): sets its matrix, crossover and "
+       "upmix. Balance and polarity stay.",
+       {param::device_id(), param::choice("role", names_of(dsp::role_names())),
         param::number("crossover_hz", dsp::kMinCrossoverHz, dsp::kMaxCrossoverHz)
             .optional()
             .note("where the sub takes over; absent: 100"),
@@ -170,7 +178,7 @@ Json group_eq_to_json(const engine::GroupEq& eq) {
 }
 
 void add_frequency(Json& j, const dsp::ChainParams& p) {
-  const auto role = dsp::role_of(p.mix, p.crossover);
+  const auto role = dsp::role_of(p.mix, p.crossover, p.upmix);
   j["crossover"] = crossover_to_json(p.crossover);
   j["role"] = role ? std::string(dsp::to_string(*role)) : "custom";
   j["eq_bypass"] = p.eq_bypass;
@@ -179,7 +187,8 @@ void add_frequency(Json& j, const dsp::ChainParams& p) {
 
 std::string layout_name(const std::vector<engine::OutputStatus>& outputs) {
   std::vector<std::optional<dsp::SpeakerRole>> roles;
-  for (const auto& o : outputs) roles.push_back(dsp::role_of(o.params.mix, o.params.crossover));
+  for (const auto& o : outputs)
+    roles.push_back(dsp::role_of(o.params.mix, o.params.crossover, o.params.upmix));
   const auto layout = dsp::layout_of(roles);
   return layout ? std::string(dsp::to_string(*layout)) : "custom";
 }
@@ -198,8 +207,10 @@ void register_frequency_commands(CommandExecutor& ex, ServerContext& ctx) {
   ex.register_method(
       {"group.set_layout",
        "Gives every output a role: stereo (all full), party (all centre), pair (left, right, ...), "
-       "stereo_sub and pair_sub (one output is the sub, the others are high-passed).",
-       {param::choice("layout", {"stereo", "party", "pair", "stereo_sub", "pair_sub"}),
+       "stereo_sub and pair_sub (one output is the sub, the others are high-passed), or surround from "
+       "stereo in the group's order: 3.0 (front left, right, centre), 5.0 (and rear left, right), 3.1 and "
+       "5.1 (and a sub). Surround needs that many outputs.",
+       {param::choice("layout", names_of(dsp::layout_names())),
         param::number("crossover_hz", dsp::kMinCrossoverHz, dsp::kMaxCrossoverHz)
             .optional()
             .note("where the sub takes over; absent: 100"),

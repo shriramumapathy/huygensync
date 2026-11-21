@@ -5,6 +5,7 @@
 
 #include <ftxui/screen/screen.hpp>
 
+#include "ui_layout_map.hpp"
 #include "ui_model.hpp"
 #include "ui_view.hpp"
 
@@ -1251,4 +1252,15 @@ TEST_CASE("ui_sound_night_loudness_and_sleep_toggle_and_show_on_the_dashboard", 
   REQUIRE(d.has("lip-sync 263 ms"));
   REQUIRE(d.has("night"));
   REQUIRE(d.has("1-9"));
+}
+
+TEST_CASE("ui_layout_map_draws_where_the_speakers_stand", "[apps][ui][surround]") {
+  const auto m = huysync::ctl::layout_map(
+      {"front_left", "front_right", "front_centre", "rear_left", "rear_right", "sub", "nonsense"});
+  REQUIRE(m.size() == 3);
+  REQUIRE(m[0] == "FL          C     Sub   FR");
+  REQUIRE(m[1] == "            you");
+  REQUIRE(m[2] == "RL                      RR");
+  const auto party = huysync::ctl::layout_map({"centre", "centre", "centre"});
+  REQUIRE(party[0] == "            Mx3");
 }

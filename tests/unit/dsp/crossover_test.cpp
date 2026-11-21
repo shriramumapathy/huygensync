@@ -166,7 +166,7 @@ TEST_CASE("layout_01_a_layout_sets_the_documented_matrix_and_crossover_for_each_
   for (const char* name : {"stereo", "party", "pair", "stereo_sub", "pair_sub"}) {
     REQUIRE(to_string(*layout_from_string(name)) == name);
   }
-  REQUIRE_FALSE(layout_from_string("5.1").has_value());
+  REQUIRE_FALSE(layout_from_string("7.1").has_value());  // 5.1 is one since P26
   REQUIRE(has_sub(Layout::kPairSub));
   REQUIRE_FALSE(has_sub(Layout::kPair));
 }
@@ -186,4 +186,33 @@ TEST_CASE("every shipped equaliser preset is valid and found by its name and by 
   EqSettings other;
   other.bands[0] = {true, BandType::kPeaking, 432.0F, 3.0F, 1.5F};
   REQUIRE(eq_preset_of(other) == nullptr);
+}
+
+TEST_CASE("surround_01_surround_layouts_place_fronts_centre_rears_and_a_sub", "[dsp][layout][surround]") {
+  using R = SpeakerRole;
+  REQUIRE(layout_roles(Layout::k30, 3, 0) == std::vector<R>{R::kFrontLeft, R::kFrontRight, R::kFrontCentre});
+  REQUIRE(layout_roles(Layout::k51, 6, 5) == std::vector<R>{R::kFrontLeft, R::kFrontRight, R::kFrontCentre,
+                                                            R::kRearLeft, R::kRearRight, R::kSub});
+  // A seventh output in 5.0 is another rear left; a fourth in 3.0 another front left.
+  REQUIRE(layout_roles(Layout::k50, 6, 0).back() == R::kRearLeft);
+  REQUIRE(layout_roles(Layout::k30, 4, 0).back() == R::kFrontLeft);
+  REQUIRE(min_outputs(Layout::k51) == 6);
+  REQUIRE(min_outputs(Layout::kPair) == 0);
+  REQUIRE(has_sub(Layout::k31));
+  // Each role reads back from what it sets, upmix included; a sub stays a sub.
+  for (const auto name : role_names()) {
+    const auto role = *speaker_role_from_string(name);
+    const auto s = role_settings(role, 100.0F, false);
+    INFO(name);
+    REQUIRE(role_of(s.mix, s.crossover, s.upmix) == role);
+  }
+  const auto rear = role_settings(R::kRearRight, 100.0F, true);
+  REQUIRE(rear.upmix.part == UpmixPart::kRear);
+  REQUIRE(rear.crossover.high_pass_hz == 100.0F);
+  REQUIRE(role_of(rear.mix, rear.crossover, rear.upmix) == R::kRearRight);
+  // The same matrix without the upmix is the plain role, and 5.1 is recognised as a layout.
+  REQUIRE(role_of(rear.mix, {}, {}) == R::kRight);
+  std::vector<std::optional<R>> five{R::kFrontLeft, R::kFrontRight, R::kFrontCentre,
+                                     R::kRearLeft,  R::kRearRight,  R::kSub};
+  REQUIRE(layout_of(five) == Layout::k51);
 }

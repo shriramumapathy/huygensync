@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (P25), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 469/469 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (P26), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 478/478 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -69,7 +69,8 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
       films, never with a phone and a screen
 - [x] P25 AirPlay and Spotify Connect receivers (`feat/p25-receivers`, from P24); the MPRIS reader is
       written, not run against real receivers
-- [ ] P26 Surround from stereo
+- [x] P26 Surround from stereo (`feat/p26-surround`, from P25); tested against fakes, never heard on
+      speakers
 - [ ] P27 Home Assistant over MQTT
 - [ ] P28 Auracast (spike first, owner runs it)
 - [ ] Track B: Android app A0 to A3 (after P24)
@@ -646,6 +647,28 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P26: surround from stereo
+Built: `dsp::Upmix` (real-time safe, allocates only when built), a stage before each output's matrix: front
+(left and right less the centre), centre (the mid scaled by the sides' short-term correlation, 50 ms),
+rear (the side, low-passed at 7 kHz, 12 ms late, two all-passes of 5.3 and 7.9 ms, the right inverted);
+part none is bit-exact; a change crossfades over 20 ms. `ChainParams::upmix`, saved with each member and
+in scenes. Roles front_left, front_right, front_centre, rear_left, rear_right (read back from matrix,
+crossover and upmix, like the others); layouts 3.0, 3.1, 5.0, 5.1 in the group's order, extra outputs
+another left-right pair, refused with too few outputs (`min_outputs`); the API takes its choices from the
+DSP's lists. Web: the four layouts in the layout card (disabled with too few outputs) and a plan of where
+each output stands for its role (fronts at 30°, rears at 110°, sub ahead to the right). Terminal UI: `r`
+cycles every role; the EQ screen draws where the outputs stand. The rears' delay and level for the room
+come from calibration and room correction as for any output.
+Tests: unit upmix 01 to 05 (bit-exact pass-through; mono only in the centre, fronts and rears under 1%;
+unrelated sides leave the centre under 15%; the rears silent for the first 12 ms and their two sides
+correlated under 0.5; a part change without a jump), surround_01 (places, extras, every role reads back,
+5.1 recognised), surround_02 (API: 5.0 refused with three outputs; 3.0 plays a tone only from the centre,
+fronts under 0.01; the place is saved), surround_03 (a scene keeps the places), TUI map, web unit
+(positions), browser run (5.1 disabled with three outputs; 3.0 applied and drawn; back to party).
+Not verified: on speakers. How the extracted centre and the rears sound has not been listened to.
+The browser run showed that the notices after two quick actions can lie over a button for a few seconds;
+the test now clicks through the page, and the notices are left as they are.
+
 ### Part 3, P25: AirPlay and Spotify Connect receivers
 Built: nothing new in the audio path: shairport-sync, spotifyd or librespot, installed by the owner, play
 into the HuygenSync sink the daemon already captures; the daemon never starts, stops or changes them.
@@ -954,6 +977,9 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- P26: a time-domain upmix (correlation-scaled mid, delayed decorrelated side) rather than a frequency-domain
+  one: no FFT on the output threads, a few operations per sample, and nothing to tune per room.
+- P26: the existing mono "centre" role (party) keeps its meaning; surround gets its own front_centre.
 - P25: receivers are looked at only when a client asks (`receivers.list`, the doctor), not watched: the
   daemon keeps no session-bus connection open for them.
 - P24: the phone sends each frame's brightness and a 2 ms loudness envelope, not the film: a few hundred
@@ -1305,6 +1331,7 @@ scan the QR code with the phone (same Wi-Fi).
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
+- P26: true 5.1 input still needs a six-channel timeline and the owner's approval (as planned).
 - P24: the phone's microphone delay is only taken out where the browser reports it; the Android app (A3)
   is to measure it.
 - P23: the quiet sweep is refused once music is about 27 dB over it at the microphone (white noise in the
@@ -1368,6 +1395,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P26: with three to six speakers placed as the web plan shows, Layout 3.0 or 5.1, play a film or music:
+  say whether voices come from the centre, whether the rears sound like room rather than a second front,
+  and whether switching layouts clicks.
 - P25: install shairport-sync (and nqptp) and spotifyd or librespot, use the files in packaging/receivers/,
   then `huysyncctl receivers`: say whether each shows as running and playing into HuygenSync, and whether
   the artist and title appear while a phone plays to it.

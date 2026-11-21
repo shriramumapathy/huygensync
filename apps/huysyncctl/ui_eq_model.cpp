@@ -229,12 +229,12 @@ void EqModel::on_output_key(std::string_view t, EqOutput& o) {
   } else if (t == "x") {
     x.slope_db = x.slope_db == 24 ? std::uint8_t{48} : std::uint8_t{24};
   } else if (t == "r") {
-    static constexpr std::array<const char*, 5> kRoles{"full", "left", "right", "centre", "sub"};
+    const auto roles = dsp::role_names();  // with the surround places (P26)
     std::size_t next = 0;
-    for (std::size_t i = 0; i < kRoles.size(); ++i) {
-      if (o.role == kRoles[i]) next = (i + 1) % kRoles.size();
+    for (std::size_t i = 0; i < roles.size(); ++i) {
+      if (o.role == roles[i]) next = (i + 1) % roles.size();
     }
-    o.role = kRoles[next];
+    o.role = std::string(roles[next]);
     // What the daemon will make of it, so the curve does not wait for its report.
     const auto slope = x.slope_db;
     x = dsp::role_settings(*dsp::speaker_role_from_string(o.role), dsp::kDefaultCrossoverHz, false).crossover;

@@ -80,7 +80,7 @@ TEST_CASE("finding_05_frequency_parameters_are_range_checked", "[api][frequency]
   Json loud = kOneBand;
   loud[0]["gain_db"] = 40;
   REQUIRE(bad("group.set_eq", {{"bands", loud}}) == "out_of_range");
-  REQUIRE(bad("group.set_layout", {{"layout", "5.1"}}) == "out_of_range");
+  REQUIRE(bad("group.set_layout", {{"layout", "7.1"}}) == "out_of_range");  // 5.1 is one since P26
   REQUIRE(bad("group.set_layout", {{"layout", "stereo_sub"}, {"sub", "spk9"}}) == "not_found");
   REQUIRE(bad("group.set_layout", {{"layout", "stereo_sub"}, {"crossover_hz", 1e6}}) == "out_of_range");
   REQUIRE(params(h, "spk0") == before);
@@ -300,4 +300,51 @@ TEST_CASE("profiles keep crossover and group equaliser, and older profiles still
   h.profiles().profiles["bad"] = bad;
   REQUIRE(kind(h.call("group.load_profile", {{"name", "bad"}})) == "corrupt");
   REQUIRE(params(h, "spk0").group_eq == dsp::EqSettings{});  // a bad profile changes nothing
+}
+
+TEST_CASE("surround_02_three_point_oh_through_the_api_puts_a_mono_tone_in_the_centre_only",
+          "[api][surround]") {
+  ApiHarness h;
+  for (const char* id : {"spk0", "spk1", "spk2"})
+    REQUIRE(kind(h.call("group.add", {{"id", id}, {"latency_ms", 100}, {"calibrate", false}})) == "ok");
+  REQUIRE(kind(h.call("group.set_layout", {{"layout", "5.0"}})) == "invalid_argument");  // three outputs
+  const auto r = h.call("group.set_layout", {{"layout", "3.0"}})["result"];
+  REQUIRE(r["roles"]["spk0"] == "front_left");
+  REQUIRE(r["roles"]["spk2"] == "front_centre");
+  REQUIRE(h.call("state.get")["result"]["group"]["layout"] == "3.0");
+  // A tone is the same on both sides: the centre plays it, the fronts are left with nothing.
+  REQUIRE(kind(h.call("source.select", {{"kind", "tone"}})) == "ok");
+  h.run(std::chrono::seconds(3));
+  const auto peak = [&](const char* id) {
+    float m = 0.0F;
+    const auto* out = h.provider().last_created(DeviceId{id});
+    for (int i = 0; i < 200; ++i) {
+      if (const auto s = out->sounding(h.rig().clock().now() - std::chrono::milliseconds(300 + i)))
+        m = std::max({m, std::abs((*s)[0]), std::abs((*s)[1])});
+    }
+    return m;
+  };
+  INFO(peak("spk0") << " " << peak("spk1") << " " << peak("spk2"));
+  REQUIRE(peak("spk2") > 0.1F);
+  REQUIRE(peak("spk0") < 0.01F);
+  REQUIRE(peak("spk1") < 0.01F);
+  // Saved with the member, so it comes back as it was.
+  bool saved = false;
+  for (const auto& m : h.members().stored)
+    saved = saved || (m.value("id", "") == "spk2" && m.value("upmix", "") == "centre");
+  REQUIRE(saved);
+}
+
+TEST_CASE("surround_03_a_scene_keeps_the_surround_places", "[api][surround]") {
+  ApiHarness h;
+  for (const char* id : {"spk0", "spk1", "spk2"})
+    REQUIRE(kind(h.call("group.add", {{"id", id}, {"latency_ms", 100}, {"calibrate", false}})) == "ok");
+  REQUIRE(kind(h.call("group.set_layout", {{"layout", "3.0"}})) == "ok");
+  const auto saved = h.call("scene.save", {{"name", "Film"}});
+  INFO(saved.dump());
+  REQUIRE(kind(saved) == "ok");
+  REQUIRE(kind(h.call("group.set_layout", {{"layout", "party"}})) == "ok");
+  REQUIRE(kind(h.call("scene.apply", {{"name", "Film"}})) == "ok");
+  h.run(std::chrono::seconds(3));
+  REQUIRE(h.call("state.get")["result"]["group"]["layout"] == "3.0");
 }

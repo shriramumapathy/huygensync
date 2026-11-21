@@ -4,6 +4,7 @@
 
 #include "huysync/dsp/response.hpp"
 
+#include "ui_layout_map.hpp"
 #include "ui_view_parts.hpp"
 
 namespace huysync::ctl::view {
@@ -116,7 +117,16 @@ Element eq_screen(const UiModel& m, const Palette& p, UiHits& hits) {
     Element s = strip(outputs[i], i == m.selected(), p);
     strips.push_back(i < hits.outputs.size() ? std::move(s) | reflect(hits.outputs[i]) : std::move(s));
   }
-  Elements columns{panel("Outputs", vbox(std::move(strips)), p) | size(WIDTH, EQUAL, 24)};
+  // Where the outputs stand for their roles (P26), under the list, once there are two to place.
+  if (outputs.size() >= 2) {
+    std::vector<std::string> roles;
+    for (const auto& o : outputs) roles.push_back(o.role);
+    Elements map;
+    for (const auto& line : layout_map(roles)) map.push_back(label(line, p));
+    strips.push_back(label(" where they stand", p));
+    strips.push_back(vbox(std::move(map)));
+  }
+  Elements columns{panel("Outputs", vbox(std::move(strips)), p) | size(WIDTH, EQUAL, 34)};
   if (m.selected() < outputs.size()) {
     const auto& o = outputs[m.selected()];
     columns.push_back(panel(shown_name(o.name, o.id, 40), detail(m, p, hits), p) | xflex);
