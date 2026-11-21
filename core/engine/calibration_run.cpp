@@ -14,6 +14,20 @@ CalibrationPlan room_plan(CalibrationPlan base) {
   return base;
 }
 
+CalibrationPlan quiet_plan(CalibrationPlan base) {
+  base.sweep.sweep = std::chrono::milliseconds(4000);
+  base.repeats = 2;
+  base.max_spread_ms = 1.0;
+  base.probe_gain = 0.06F;  // the sweep at 0.03 of full scale
+  base.duck = 1.0F;         // the music plays on as it was
+  base.analyzer.min_match = 0.02;
+  // Only 20-30 dB above the floor, noise ripples near the peak can come within 10 dB of it and be taken
+  // for an earlier arrival; 6 dB keeps them out (a reflection that loud is still not taken for the direct
+  // sound, which it never precedes).
+  base.analyzer.earliest_within_db = 6.0;
+  return base;
+}
+
 CalibrationRun::CalibrationRun(Engine& engine, device::CaptureDevice& mic, util::Clock& clock,
                                std::vector<DeviceId> devices, CalibrationPlan plan)
     : engine_(engine), mic_(mic), clock_(clock), ids_(std::move(devices)), plan_(plan) {}

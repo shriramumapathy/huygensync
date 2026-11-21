@@ -98,6 +98,12 @@ class CalibrationService {
   virtual Result<Json> calibrate(JobContext& job, const std::vector<DeviceId>& devices,
                                  std::string_view mic) = 0;
   virtual Result<Json> verify(JobContext& job, const DeviceId& device) = 0;
+  // A quiet check of one device while the music plays (P23, engine::quiet_plan); changes nothing.
+  virtual Result<Json> check(JobContext& job, const DeviceId& device) {
+    (void)job;
+    (void)device;
+    return Error{ErrorCode::kUnsupported, "this calibration service cannot check quietly"};
+  }
   [[nodiscard]] virtual Result<Json> last_report() const = 0;
   // The last report as the API finished it (a phone's figures anchored, P22), for last_report().
   virtual void replace_last_report(const Json& report) { (void)report; }

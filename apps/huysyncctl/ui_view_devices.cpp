@@ -76,9 +76,14 @@ Element devices_screen(const UiModel& m, const Palette& p, UiHits& hits) {
             label(d.codecs_auto() ? "  chosen so the group fits the radio" : "  as you set them (v)", p)});
   if (d.codecs_auto() && d.selected() < d.rows().size() && !d.rows()[d.selected()].codec_reason.empty())
     codecs = hbox({std::move(codecs), label("; this one: " + d.rows()[d.selected()].codec_reason, p)});
+  const Element heal =
+      hbox({label(" self-heal ", p), d.self_heal() ? text("on") | color(p.good) : text("off"),
+            label(d.self_heal() ? "  timing checked quietly while music plays (S)"
+                                : "  the microphone stays off (S)",
+                  p)});
   const Element scan =
       d.scanning() ? text(" ● looking for devices") | color(p.accent) : label(" not looking", p);
-  return vbox({text(""), panel("Outputs", vbox(std::move(outputs)), p), join, codecs, text(""),
+  return vbox({text(""), panel("Outputs", vbox(std::move(outputs)), p), join, codecs, heal, text(""),
                panel("Bluetooth", vbox(std::move(bluetooth)), p), scan});
 }
 

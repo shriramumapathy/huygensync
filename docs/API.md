@@ -168,7 +168,7 @@ Adds an output to the group. A speakers group then measures itself unless told n
 
 ### `group.configure`
 
-What the group is made of, whether joining it starts a measurement, whether outputs it had before join again by themselves, and whether Bluetooth codecs are chosen automatically so the group fits the radio.
+What the group is made of, whether joining it starts a measurement, whether outputs it had before join again by themselves, whether Bluetooth codecs are chosen automatically so the group fits the radio, and whether timing is checked quietly while music plays.
 
 | Parameter | Type | Required | Allowed | Notes |
 | --- | --- | --- | --- | --- |
@@ -176,6 +176,7 @@ What the group is made of, whether joining it starts a measurement, whether outp
 | `auto_calibrate` | boolean | no |  |  |
 | `auto_join` | boolean | no |  |  |
 | `codec_policy` | choice | no | `fixed`, `auto` |  |
+| `self_heal` | boolean | no |  | check timing quietly while music plays; the microphone listens |
 
 ### `group.list`
 
@@ -735,6 +736,7 @@ Sent to every client as `event` notifications; `type` says which.
 | `codec_changed` | A Bluetooth speaker now plays another codec ({id, codec}). In the group, it takes the delay measured before with that codec ({latency_ms}), or is measured again ({job}), or, when the group does not measure by itself, the event says it should be ({measure}). |
 | `battery` | A speaker's battery crossed a threshold ({id, percent, change: warn | low | leave | charged, level, minutes_left, text}). At leave it fades out of the group when another output keeps playing; at charged it joins again. |
 | `shortcuts_changed` | The keyboard shortcuts changed: the whole table, as shortcuts.get returns it. |
+| `self_heal` | A quiet check of one output's timing began ({id, listening: true, why}: the microphone is on) or ended ({id, listening: false, reason, error_ms, corrected_ms when its delay was moved}). |
 | `calibration_applied` | The results of a calibration were taken over as the outputs' delays. |
 | `ownership_changed` | The outputs were taken from the desktop or given back. |
 | `scene` | A scene began to crossfade ({name, crossfade_ms}) or reached its stored state ({name, done}). |

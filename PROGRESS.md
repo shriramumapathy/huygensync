@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-21 (P22), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 455/455 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-21 (P23), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 462/462 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -63,7 +63,8 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
       browser and in headless Chrome, never on a phone
 - [x] P22 Measure from where you sit (`feat/p22-measure-from-seat`, from P21); tested against a simulated
       room and phone, never with a phone's microphone
-- [ ] P23 Self-healing sync
+- [x] P23 Self-healing sync (`feat/p23-self-healing`, from P22); tested against a simulated room with
+      noise for music, never with speakers
 - [ ] P24 Lip-sync check with the phone
 - [ ] P25 AirPlay and Spotify Connect receivers
 - [ ] P26 Surround from stereo
@@ -643,6 +644,31 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P23: self-healing sync
+Built: `engine::quiet_plan` (two four-second sweeps at 0.03 of full scale, the music not turned down; the
+shape-match gate lowered to 0.02, the earliest-peak window narrowed to 6 dB, both sweeps must agree within
+1 ms); `CalibrationService::check` (AcousticCalibrator: one output, changes nothing). `api::SelfHeal`
+(pure): triggers (codec change, reconnect, three dropouts within 10 s, a reported delay that moved by more
+than 2 ms) checked 20 s after the last one; every output once every 20 minutes; one check at a time, the
+same output at most every 2 minutes; a result corrects only when valid in both sweeps, within 1 ms of each
+other, 20 dB clear of the floor and at least 0.5 ms off, by at most 2 ms a check. Server (`heal.cpp`):
+`[group] self_heal` (off by default), `group.configure self_heal`; only outputs playing within 0.5 ms of
+where the engine wants them are checked, never during a calibration or in an earphones group; the engine's
+own remaining offset is taken off the measured error (its controller leaves about 0.25 ms after a change,
+which a check would otherwise correct twice); state `group.self_heal` {enabled, listening, last}; event
+`self_heal` (listening on and off, with the outcome). CLI `group heal on|off`, shown in `group list`;
+terminal UI `S` on Devices and "◉ mic listening" in the top bar; web UI "Check timing while music plays"
+in Devices and a "Microphone listening" badge in the header. Fake source "noise" (seeded, stateless)
+stands in for music.
+Tests: unit self_heal (settling, one at a time, two-minute spacing, round robin, the trust gates and the
+cap), CLI, terminal UI (S, the indicator on and off); sim self_heal 01 to 04 (two speakers of full-scale
+noise, about 26 dB over the sweep at the microphone: a 3.83 ms error found within 0.1 ms; a reconnect
+checked after it settles and closed over two checks of 2.0 and 1.83 ms to within 0.2 ms, the other
+speaker never moved; three speakers, about 27.5 dB: refused and nothing changed; off by default, nothing
+listens); browser run (the switch reaches the daemon and back).
+Not verified: with speakers and real music. Real music has less energy in the sweep's band than white
+noise, so the margin should be larger, but that is not measured.
+
 ### Part 3, P22: measure from where you sit
 Built: `backends/webaudio/phone_mic`: `MicFeed` (a paired phone's microphone over `/api/mic`: 20 ms blocks of
 16-bit 48 kHz mono, each stamped with this computer's time of its first sample as the phone's pings
@@ -883,6 +909,10 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- P23: a check corrects by at most 2 ms and only after both sweeps agree: a wrong small step is cheaper than
+  a wrong large one, and a real error is closed over a few checks.
+- P23: the engine's own remaining offset (its sync controller's dead band) is taken off a check's error, so
+  the latency is not corrected for where the controller chose to stop.
 - P22: the phone's recording is streamed while the measurement runs (a CaptureDevice), not uploaded after
   it: the existing calibration and room runs measure with it unchanged.
 - P22: the phone's samples are resampled onto this computer's clock along a least-squares line through
@@ -1224,6 +1254,8 @@ scan the QR code with the phone (same Wi-Fi).
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
+- P23: the quiet sweep is refused once music is about 27 dB over it at the microphone (white noise in the
+  sim); a longer sweep or a louder one would reach further and is not tried.
 - P22: one phone listens at a time; a second replaces the first. The anchor ignores the anchor's own
   distance from the seat (a delay report has none in it): the absolute figure can be a few ms off, the
   offsets between speakers are not.
@@ -1283,6 +1315,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P23: `huysyncctl group heal on` while music plays at a normal level; unplug and replug one speaker; within
+  a minute the top bar shows the microphone listening, then `huysyncctl group list` shows the check's
+  outcome. Say whether the sweep was audible under the music and whether anything jumped.
 - P22: `huysyncd --remote`, pair a phone, open the HTTPS address, Room, "Measure from here" while
   sitting where you listen. Say whether the phone asked for the microphone, whether the measurement
   finished, and whether the speakers sound together at the seat afterwards.

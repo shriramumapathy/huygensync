@@ -375,6 +375,38 @@ try {
       `devices lists ${id}`,
     );
   await shot("6-devices");
+  // P23: self-heal is off until asked for; the switch reaches the daemon, and back.
+  const flipHeal = () =>
+    page.$eval('[data-testid="self-heal"]', (e) =>
+      (e.matches('[role="switch"]')
+        ? e
+        : e.querySelector('[role="switch"]')
+      )?.click(),
+    );
+  check(
+    (await api.call("state.get")).result.group.self_heal.enabled === false,
+    "self-heal is off by default",
+  );
+  await flipHeal();
+  await until(
+    "self-heal reached the daemon",
+    async () =>
+      (await api.call("state.get")).result.group.self_heal.enabled === true,
+  );
+  // The page shows it on before it is switched off: clicking earlier would ask for "on" again.
+  await until(
+    "the page shows self-heal on",
+    async () =>
+      (await page.$eval('[data-testid="self-heal"]', (e) =>
+        e.getAttribute("aria-checked"),
+      )) === "true",
+  );
+  await flipHeal();
+  await until(
+    "self-heal is off again",
+    async () =>
+      (await api.call("state.get")).result.group.self_heal.enabled === false,
+  );
   await tab("tune");
   check(
     !!(await page.$(`[data-testid="tune-${first}"]`)),

@@ -25,7 +25,8 @@ struct FakeSourceConfig {
   std::string name = "fake";
   timeline::AudioFormat format{};
   source::SourceClock clock = source::SourceClock::kPulled;
-  enum class Signal { kSine, kRamp, kSilence, kImpulses } signal = Signal::kSine;
+  // kNoise: seeded white noise at `amplitude` peak, standing in for music that masks a quiet sweep.
+  enum class Signal { kSine, kRamp, kSilence, kImpulses, kNoise } signal = Signal::kSine;
   double frequency = 440.0;
   float amplitude = 0.5F;
   double ppm = 0.0;                                     // live only: the source's clock error

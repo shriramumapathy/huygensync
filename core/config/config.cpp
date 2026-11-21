@@ -179,8 +179,8 @@ Result<Config> parse_config(std::string_view text) {
     }
     if (const auto* g = root.get_as<toml::table>("group")) {
       if (auto s = only_keys(*g,
-                             {"kind", "auto_calibrate", "auto_join", "codec_policy", "battery_warn",
-                              "battery_low", "battery_leave", "battery_rejoin"},
+                             {"kind", "auto_calibrate", "auto_join", "self_heal", "codec_policy",
+                              "battery_warn", "battery_low", "battery_leave", "battery_rejoin"},
                              "[group]");
           !s)
         return s.error();
@@ -193,6 +193,9 @@ Result<Config> parse_config(std::string_view text) {
       auto aj = get<bool>(*g, "auto_join", "[group]");
       if (!aj) return aj.error();
       c.auto_join = aj->value_or(c.auto_join);
+      auto sh = get<bool>(*g, "self_heal", "[group]");
+      if (!sh) return sh.error();
+      c.self_heal = sh->value_or(c.self_heal);
       auto cp = get<std::string>(*g, "codec_policy", "[group]");
       if (!cp) return cp.error();
       c.codec_policy = cp->value_or(c.codec_policy);
@@ -231,6 +234,7 @@ std::string serialize_config(const Config& c) {
                    {"group", toml::table{{"kind", c.group_kind},
                                          {"auto_calibrate", c.auto_calibrate},
                                          {"auto_join", c.auto_join},
+                                         {"self_heal", c.self_heal},
                                          {"codec_policy", c.codec_policy},
                                          {"battery_warn", static_cast<int64_t>(c.battery_warn)},
                                          {"battery_low", static_cast<int64_t>(c.battery_low)},

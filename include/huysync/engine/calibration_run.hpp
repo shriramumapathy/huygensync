@@ -45,6 +45,12 @@ struct CalibrationPlan {
 // The plan for room correction: a one-second sweep from 50 Hz to 16 kHz, measured twice.
 CalibrationPlan room_plan(CalibrationPlan base = {});
 
+// The plan for a quiet check while music plays (P23): two four-second sweeps about 24 dB under the
+// programme, which is not turned down. Correlating over four seconds lifts the sweep out of the music; the
+// shape-match gate is lowered to what a sweep under music can reach, the earliest-peak window narrowed to
+// 6 dB so noise near the peak is not taken for it, and both sweeps must agree within 1 ms instead.
+CalibrationPlan quiet_plan(CalibrationPlan base = {});
+
 struct DeviceCalibration {
   DeviceId id;
   bool ok = false;

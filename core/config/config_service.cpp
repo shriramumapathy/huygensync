@@ -23,6 +23,7 @@ Json config_to_json(const Config& c) {
                {{"kind", c.group_kind},
                 {"auto_calibrate", c.auto_calibrate},
                 {"auto_join", c.auto_join},
+                {"self_heal", c.self_heal},
                 {"codec_policy", c.codec_policy},
                 {"battery_warn", c.battery_warn},
                 {"battery_low", c.battery_low},
@@ -61,6 +62,7 @@ Result<Config> config_from_json(const Json& j) {
   const auto gkind = g.choice("kind", {"speakers", "earphones"});
   const auto gauto = g.boolean("auto_calibrate");
   const auto gjoin = g.boolean("auto_join");
+  const auto gheal = g.boolean("self_heal", false);
   const auto gcodec = g.choice("codec_policy", {"fixed", "auto"}, false);
   const auto bwarn = g.integer("battery_warn", 0, 100, false);
   const auto blow = g.integer("battery_low", 0, 100, false);
@@ -70,6 +72,7 @@ Result<Config> config_from_json(const Json& j) {
   c.group_kind = *gkind;
   c.auto_calibrate = *gauto;
   c.auto_join = *gjoin;
+  if (gheal) c.self_heal = *gheal;
   if (gcodec) c.codec_policy = *gcodec;
   if (bwarn) c.battery_warn = static_cast<int>(*bwarn);
   if (blow) c.battery_low = static_cast<int>(*blow);

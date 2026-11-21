@@ -18,17 +18,23 @@ class TestSources final : public api::SourceFactory {
  public:
   explicit TestSources(util::Clock& clock) : clock_(clock) {}
   [[nodiscard]] std::vector<api::SourceKind> kinds() const override {
-    return {{"tone", "a sine test tone"}, {"ramp", "a position ramp"}};
+    return {{"tone", "a sine test tone"},
+            {"ramp", "a position ramp"},
+            {"noise", "white noise, standing in for music"}};
   }
   Result<std::unique_ptr<source::AudioSource>> create(std::string_view kind,
                                                       const api::Json& params) override {
     api::ParamReader r(params);
     const auto freq = r.number("frequency", 20.0, 20000.0, false);
+    const auto amplitude = r.number("amplitude", 0.0, 1.0, false);
     if (auto s = r.finish(); !s) return s.error();
     FakeSourceConfig c;
     c.name = std::string(kind);
-    c.signal = kind == "ramp" ? FakeSourceConfig::Signal::kRamp : FakeSourceConfig::Signal::kSine;
+    c.signal = kind == "ramp"    ? FakeSourceConfig::Signal::kRamp
+               : kind == "noise" ? FakeSourceConfig::Signal::kNoise
+                                 : FakeSourceConfig::Signal::kSine;
     c.frequency = freq.value_or(440.0);
+    if (amplitude) c.amplitude = static_cast<float>(*amplitude);
     return std::unique_ptr<source::AudioSource>(std::make_unique<FakeSource>(c, clock_));
   }
 

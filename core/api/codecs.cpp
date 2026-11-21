@@ -11,6 +11,7 @@ namespace {
 // speaker is measured again when the group measures by itself, or the event says it should be.
 void after_codec_change(ServerContext& ctx, const DeviceId& id, const std::string& codec) {
   Json ev{{"id", id.str()}, {"codec", codec}};
+  heal_trigger(ctx, id, HealTrigger::kCodec);
   if (ctx.engine.output(id)) {
     (void)ctx.engine.retry_output(id);
     ctx.estimator.clear(id, sync::LatencySource::kAcoustic);

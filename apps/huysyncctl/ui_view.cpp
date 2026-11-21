@@ -64,9 +64,14 @@ namespace {
 Element sync_summary(const UiModel& m, const Palette& p) {
   const api::Json sync = json_object(m.group(), "sync");
   const std::string verdict = json_text(sync, "verdict", "idle");
-  if (verdict == "idle") return hbox({text("● ") | color(p.dim), label("idle", p)});
+  // While a quiet check runs the microphone is listening: always shown.
+  const api::Json heal = json_object(m.group(), "self_heal");
+  const Element mic = heal.contains("listening") && heal["listening"].is_string()
+                          ? text("  ◉ mic listening") | color(p.accent)
+                          : text("");
+  if (verdict == "idle") return hbox({text("● ") | color(p.dim), label("idle", p), mic});
   const Color c = verdict == "in_sync" ? p.good : verdict == "acceptable" ? p.warn : p.bad;
-  return hbox({text("● ") | color(c), text(fixed(json_number(sync, "skew_ms"), 2) + " ms")});
+  return hbox({text("● ") | color(c), text(fixed(json_number(sync, "skew_ms"), 2) + " ms"), mic});
 }
 
 Element top_bar(const UiModel& m, const Palette& p, UiHits& hits) {
@@ -165,6 +170,7 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"f", "forget"},
                  {"v", "codec"},
                  {"C", "codecs auto"},
+                 {"S", "self-heal"},
                  {"A", "auto-join"},
                  {"g", "refresh"},
                  {"q", "quit"}},

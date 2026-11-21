@@ -8,7 +8,7 @@ namespace {
 // What the web UI and the terminal UI keep for themselves: section numbers, and in the terminal the
 // navigation, volume, mute and solo, the command line and quitting.
 constexpr std::string_view kWebReserved = "123456789";
-constexpr std::string_view kTuiReserved = "123456789qjkhl[]ms0:?gaArxpcdtfvC";
+constexpr std::string_view kTuiReserved = "123456789qjkhl[]ms0:?gaArxpcdtfvCS";
 
 constexpr std::array<ShortcutAction, 9> kActions{{
     {"night", "Night mode on or off", "n", "n"},

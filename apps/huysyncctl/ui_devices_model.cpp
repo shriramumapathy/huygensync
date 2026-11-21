@@ -120,6 +120,8 @@ void DevicesModel::on_event(const Json& event) {
 void DevicesModel::on_group(const Json& group) {
   auto_join_ = flag(group, "auto_join", auto_join_);
   if (group.contains("codec_policy")) codecs_auto_ = json_text(group, "codec_policy") == "auto";
+  if (group.contains("self_heal") && group["self_heal"].is_object())
+    self_heal_ = group["self_heal"].value("enabled", self_heal_);
 }
 
 void DevicesModel::select(std::size_t row) {
@@ -141,6 +143,9 @@ void DevicesModel::on_key(std::string_view t) {
   } else if (t == "C") {
     codecs_auto_ = !codecs_auto_;
     immediate_.push_back({"group.configure", Json{{"codec_policy", codecs_auto_ ? "auto" : "fixed"}}});
+  } else if (t == "S") {
+    self_heal_ = !self_heal_;
+    immediate_.push_back({"group.configure", Json{{"self_heal", self_heal_}}});
   } else if (t == "g") {
     stale_ = true;
   } else if (t == "v") {
@@ -208,7 +213,8 @@ void DevicesModel::on_reply(const TuneRequest& request, const std::string& error
   const bool ours = request.method.starts_with("device.") || request.method == "group.add" ||
                     request.method == "group.remove" ||
                     (request.method == "group.configure" &&
-                     (request.params.contains("auto_join") || request.params.contains("codec_policy")));
+                     (request.params.contains("auto_join") || request.params.contains("codec_policy") ||
+                      request.params.contains("self_heal")));
   if (!ours) return;
   if (!error.empty()) {
     message_ = error;
@@ -216,6 +222,7 @@ void DevicesModel::on_reply(const TuneRequest& request, const std::string& error
     if (request.method == "group.configure") {  // put back what the daemon has
       if (request.params.contains("auto_join")) auto_join_ = !auto_join_;
       if (request.params.contains("codec_policy")) codecs_auto_ = !codecs_auto_;
+      if (request.params.contains("self_heal")) self_heal_ = !self_heal_;
     }
     return;
   }
@@ -223,6 +230,11 @@ void DevicesModel::on_reply(const TuneRequest& request, const std::string& error
   if (request.method == "group.configure" && request.params.contains("auto_join")) {
     message_ = auto_join_ ? "auto-join on: outputs the group had join again when they appear"
                           : "auto-join off: outputs that appear are only announced";
+  }
+  if (request.method == "group.configure" && request.params.contains("self_heal")) {
+    message_ = self_heal_
+                   ? "self-heal on: timing is checked quietly while music plays; the microphone listens"
+                   : "self-heal off: the microphone stays off during playback";
   }
   if (request.method == "group.configure" && request.params.contains("codec_policy")) {
     message_ =

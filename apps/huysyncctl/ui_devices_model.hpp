@@ -57,6 +57,7 @@ class DevicesModel {
   [[nodiscard]] bool scanning() const { return scanning_; }
   [[nodiscard]] bool auto_join() const { return auto_join_; }
   [[nodiscard]] bool codecs_auto() const { return codecs_auto_; }
+  [[nodiscard]] bool self_heal() const { return self_heal_; }
   [[nodiscard]] bool loaded() const { return loaded_; }
   [[nodiscard]] const std::string& message() const { return message_; }
 
@@ -75,6 +76,7 @@ class DevicesModel {
   bool scanning_ = false;
   bool auto_join_ = true;
   bool codecs_auto_ = false;
+  bool self_heal_ = false;
   std::int64_t last_list_ms_ = -kRefreshMs;
   std::string message_;
 };

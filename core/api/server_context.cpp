@@ -63,6 +63,7 @@ Json ServerContext::group_summary() const {
               {"auto_calibrate", auto_calibrate},
               {"auto_join", auto_join},
               {"codec_policy", codec_auto ? "auto" : "fixed"},
+              {"self_heal", heal_json()},
               {"voice",
                {{"dialogue", engine.voice().dialogue},
                 {"amount", engine.voice().amount},
@@ -77,6 +78,14 @@ Json ServerContext::group_summary() const {
                 {"target_ms", kSkewTargetMs}}}};
 }
 
+Json ServerContext::heal_json() const {
+  // No nulls: the state travels as merge patches, where null means "removed".
+  Json j{{"enabled", heal_enabled}};
+  if (heal_listening) j["listening"] = heal_listening->str();
+  if (heal_last) j["last"] = *heal_last;
+  return j;
+}
+
 void ServerContext::adopt_group_config(const Json& group) {
   if (!group.is_object()) return;
   if (const auto k = group.find("kind"); k != group.end() && k->is_string()) {
@@ -86,6 +95,8 @@ void ServerContext::adopt_group_config(const Json& group) {
     auto_calibrate = a->get<bool>();
   }
   if (const auto j = group.find("auto_join"); j != group.end() && j->is_boolean()) auto_join = j->get<bool>();
+  if (const auto h = group.find("self_heal"); h != group.end() && h->is_boolean())
+    heal_enabled = h->get<bool>();
   BatteryThresholds t = battery.thresholds();
   for (auto [key, field] : {std::pair{"battery_warn", &t.warn}, std::pair{"battery_low", &t.low},
                             std::pair{"battery_leave", &t.leave}, std::pair{"battery_rejoin", &t.rejoin}}) {

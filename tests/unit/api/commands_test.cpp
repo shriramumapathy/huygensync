@@ -45,7 +45,7 @@ TEST_CASE("engine commands", "[api]") {
 TEST_CASE("source commands", "[api]") {
   ApiHarness h;
   auto l = h.call("source.list");
-  REQUIRE(l["result"]["kinds"].size() == 2);
+  REQUIRE(l["result"]["kinds"].size() == 3);  // the harness's tone, ramp and noise
   REQUIRE(kind(h.call("source.select", {{"kind", "tone"}, {"params", {{"frequency", 1000}}}})) == "ok");
   REQUIRE(h.engine().status().source_name == "tone");
   REQUIRE(kind(h.call("source.select", {{"kind", "tone"}, {"params", {{"frequency", 1e9}}}})) ==

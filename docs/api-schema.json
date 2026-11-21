@@ -37,6 +37,10 @@
       "type": "shortcuts_changed"
     },
     {
+      "summary": "A quiet check of one output's timing began ({id, listening: true, why}: the microphone is on) or ended ({id, listening: false, reason, error_ms, corrected_ms when its delay was moved}).",
+      "type": "self_heal"
+    },
+    {
       "summary": "The results of a calibration were taken over as the outputs' delays.",
       "type": "calibration_applied"
     },
@@ -389,9 +393,15 @@
           "name": "codec_policy",
           "required": false,
           "type": "choice"
+        },
+        {
+          "doc": "check timing quietly while music plays; the microphone listens",
+          "name": "self_heal",
+          "required": false,
+          "type": "boolean"
         }
       ],
-      "summary": "What the group is made of, whether joining it starts a measurement, whether outputs it had before join again by themselves, and whether Bluetooth codecs are chosen automatically so the group fits the radio."
+      "summary": "What the group is made of, whether joining it starts a measurement, whether outputs it had before join again by themselves, whether Bluetooth codecs are chosen automatically so the group fits the radio, and whether timing is checked quietly while music plays."
     },
     {
       "feature": "group",

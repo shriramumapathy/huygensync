@@ -15,6 +15,7 @@
 #include "huysync/api/health.hpp"
 #include "huysync/api/job_manager.hpp"
 #include "huysync/api/params.hpp"
+#include "huysync/api/self_heal.hpp"
 #include "huysync/api/services.hpp"
 #include "huysync/api/shortcuts.hpp"
 #include "huysync/api/telemetry_hub.hpp"
@@ -72,6 +73,16 @@ struct ServerContext {
   std::optional<JobId> auto_job;  // the last calibration started that way
   bool auto_join = true;          // an output the group had before joins again when it appears
   bool codec_auto = false;        // codec policy "auto": the governor picks Bluetooth codecs
+  bool heal_enabled = false;      // [group] self_heal: quiet checks while music plays (P23)
+  SelfHeal heal;
+  std::optional<DeviceId> heal_listening;  // the output being checked; the microphone is on
+  std::optional<Json> heal_last;           // the last check's outcome
+  struct XrunWindow {
+    std::uint64_t at_start = 0;
+    TimePoint start{};
+  };
+  std::map<DeviceId, XrunWindow> heal_xruns;
+  [[nodiscard]] Json heal_json() const;  // the state's group.self_heal: {enabled, listening?, last?}
   CodecGovernor codecs;
   std::set<DeviceId> codec_members;           // the Bluetooth speakers the governor saw last
   std::map<DeviceId, std::string> codec_why;  // why the governor chose what a speaker plays
@@ -200,6 +211,9 @@ void tick_sleep(ServerContext& ctx, TimePoint now);
 // Battery: warns as speakers run down, fades one out of the group before it cuts out, and lets it back in
 // when it is charged.
 void tick_battery(ServerContext& ctx, TimePoint now);
+// Self-healing sync (P23, heal.cpp): triggers and the tick that starts quiet checks and applies them.
+void heal_trigger(ServerContext& ctx, const DeviceId& id, HealTrigger why);
+void tick_self_heal(ServerContext& ctx, TimePoint now);
 // Codec policy "auto": watches the Bluetooth speakers' health and membership and switches codecs.
 void tick_codecs(ServerContext& ctx, TimePoint now);
 // Asks the backend to switch one speaker's codec; what follows (reopen, delay, measurement, the

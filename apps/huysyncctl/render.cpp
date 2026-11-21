@@ -99,6 +99,15 @@ std::string sync_line(const Json& group) {
       << (group.value("auto_join", false) ? "on: outputs the group had join again when they appear"
                                           : "off: outputs that appear are only announced");
   }
+  if (group.contains("self_heal") && group["self_heal"].is_object()) {
+    const auto& h = group["self_heal"];
+    o << "\nself-heal:      "
+      << (h.value("enabled", false) ? "on: timing checked quietly while music plays" : "off");
+    if (h.contains("listening") && h["listening"].is_string())
+      o << " (the microphone is listening to " << h["listening"].get<std::string>() << ")";
+    if (h.contains("last") && h["last"].is_object())
+      o << "\n  last check:   " << h["last"].value("id", "") << ", " << h["last"].value("reason", "");
+  }
   if (group.contains("codec_policy")) {
     o << "\ncodecs:         "
       << (str(group, "codec_policy") == "auto" ? "auto: chosen so the group fits the radio"

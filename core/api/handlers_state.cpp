@@ -30,6 +30,9 @@ const std::vector<EventSpec>& event_catalogue() {
        "minutes_left, text}). At leave it fades out of the group when another output keeps playing; at "
        "charged it joins again."},
       {"shortcuts_changed", "The keyboard shortcuts changed: the whole table, as shortcuts.get returns it."},
+      {"self_heal",
+       "A quiet check of one output's timing began ({id, listening: true, why}: the microphone is on) or "
+       "ended ({id, listening: false, reason, error_ms, corrected_ms when its delay was moved})."},
       {"calibration_applied", "The results of a calibration were taken over as the outputs' delays."},
       {"ownership_changed", "The outputs were taken from the desktop or given back."},
       {"scene",
@@ -87,6 +90,7 @@ Json ServerContext::build_state() const {
         {"auto_calibrate", auto_calibrate},
         {"auto_join", auto_join},
         {"codec_policy", codec_auto ? "auto" : "fixed"},
+        {"self_heal", heal_json()},
         {"voice",
          {{"dialogue", engine.voice().dialogue},
           {"amount", engine.voice().amount},

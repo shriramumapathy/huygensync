@@ -84,9 +84,15 @@ void on_device_change(ServerContext& ctx, device::DeviceChange change, const dev
     if (ctx.engine.output(info.id)) {
       // A member that was lost is back: reopen it now rather than when its backoff runs out.
       (void)ctx.engine.retry_output(info.id);
-    } else {
-      (void)join_known(ctx, info.id);
+      heal_trigger(ctx, info.id, HealTrigger::kReconnect);
+    } else if (join_known(ctx, info.id)) {
+      heal_trigger(ctx, info.id, HealTrigger::kReconnect);
     }
+  }
+  if (change == device::DeviceChange::kChanged && ctx.engine.output(info.id) && info.reported_latency) {
+    const auto before = ctx.estimator.from(info.id, sync::LatencySource::kDelayReport);
+    if (before && std::chrono::abs(*info.reported_latency - before->value) > std::chrono::milliseconds(2))
+      heal_trigger(ctx, info.id, HealTrigger::kDelayReport);
   }
   ctx.broadcast(make_event("device_changed", Json{{"change", std::string(change_name(change))},
                                                   {"id", info.id.str()},

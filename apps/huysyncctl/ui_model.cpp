@@ -400,6 +400,15 @@ void UiModel::on_result(const TuneRequest& request, const Json& result) {
 
 void UiModel::on_event(const Json& event) {
   if (json_text(event, "type") == "shortcuts_changed") shortcuts_stale_ = true;
+  if (json_text(event, "type") == "self_heal" && group_.is_object()) {
+    // The microphone indicator follows the checks as they start and end.
+    const auto& id = json_text(event, "id");
+    if (event.value("listening", false)) {
+      group_["self_heal"]["listening"] = id;
+    } else if (group_.contains("self_heal") && group_["self_heal"].is_object()) {
+      group_["self_heal"].erase("listening");
+    }
+  }
   if (json_text(event, "type") == "battery") {
     // "Kitchen radio is at 18 %, about 40 minutes left": the daemon's words, printable ASCII only.
     std::string text;

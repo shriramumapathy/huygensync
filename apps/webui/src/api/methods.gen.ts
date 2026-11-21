@@ -23,7 +23,7 @@ export interface Methods {
   "engine.status": {  };
   "eq.presets": {  };
   "group.add": { "id": string; "latency_ms"?: number; "calibrate"?: boolean };
-  "group.configure": { "kind"?: "speakers" | "earphones"; "auto_calibrate"?: boolean; "auto_join"?: boolean; "codec_policy"?: "fixed" | "auto" };
+  "group.configure": { "kind"?: "speakers" | "earphones"; "auto_calibrate"?: boolean; "auto_join"?: boolean; "codec_policy"?: "fixed" | "auto"; "self_heal"?: boolean };
   "group.list": {  };
   "group.list_profiles": {  };
   "group.load_profile": { "name": string };
@@ -117,5 +117,5 @@ export const LIMITS = {
   "telemetry.subscribe": { rate_hz: { min: 0.1, max: 20 } },
 } as const;
 
-export const EVENT_TYPES = ["state", "group_changed", "source_changed", "device_state", "device_changed", "job", "codec_changed", "battery", "shortcuts_changed", "calibration_applied", "ownership_changed", "scene", "room", "zone_changed", "remote_changed", "sleep"] as const;
+export const EVENT_TYPES = ["state", "group_changed", "source_changed", "device_state", "device_changed", "job", "codec_changed", "battery", "shortcuts_changed", "self_heal", "calibration_applied", "ownership_changed", "scene", "room", "zone_changed", "remote_changed", "sleep"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];

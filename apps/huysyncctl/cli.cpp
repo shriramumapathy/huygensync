@@ -52,6 +52,7 @@ std::string usage() {
          "  devices                         outputs and Bluetooth devices\n"
          "  group list | add ID [LATENCY_MS] [--no-calibrate] | remove ID | volume GAIN\n"
          "        kind speakers|earphones | auto-calibrate on|off | auto-join on|off | codecs auto|fixed\n"
+         "        heal on|off (check timing quietly while music plays; the microphone listens)\n"
          "        eq JSON | eq preset NAME | eq bypass on|off\n"
          "        layout stereo|party|pair|stereo_sub|pair_sub [HZ] [--sub ID]\n"
          "  presets                         the named equaliser curves\n"
@@ -252,6 +253,8 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
       return c.method = "group.configure", c.params["auto_calibrate"] = args[1] == "on", c;
     if (sub == "auto-join" && args.size() == 2 && (args[1] == "on" || args[1] == "off"))
       return c.method = "group.configure", c.params["auto_join"] = args[1] == "on", c;
+    if (sub == "heal" && args.size() == 2 && (args[1] == "on" || args[1] == "off"))
+      return c.method = "group.configure", c.params["self_heal"] = args[1] == "on", c;
     if (sub == "codecs" && args.size() == 2 && (args[1] == "auto" || args[1] == "fixed"))
       return c.method = "group.configure", c.params["codec_policy"] = std::string(args[1]), c;
     if (sub == "remove" && args.size() == 2)
@@ -265,7 +268,8 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     }
     return usage_error(
         "group list | add ID [LATENCY_MS] [--no-calibrate] | remove ID | volume GAIN | "
-        "kind speakers|earphones | auto-calibrate on|off | auto-join on|off | codecs auto|fixed");
+        "kind speakers|earphones | auto-calibrate on|off | auto-join on|off | codecs auto|fixed | heal "
+        "on|off");
   }
   if (cmd == "profile" && !args.empty()) {
     if (args[0] == "list" && args.size() == 1) return c.method = "group.list_profiles", c;

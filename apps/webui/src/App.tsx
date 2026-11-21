@@ -183,6 +183,13 @@ export function App() {
               label={`${SYNC_WORDS[verdict] ?? verdict} · ${sync.skew_ms.toFixed(2)} ms`}
             />
           )}
+          {state?.group.self_heal?.listening && (
+            <Badge
+              variant="info"
+              label="Microphone listening"
+              data-testid="mic-listening"
+            />
+          )}
           {state && !guest && (
             <div style={{ width: 260 }}>
               <GainSlider

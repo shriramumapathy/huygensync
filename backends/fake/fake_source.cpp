@@ -35,6 +35,15 @@ float FakeSource::sample(std::int64_t n) const noexcept {
       const auto period = static_cast<std::int64_t>(config_.format.rate.hz());
       return n % period == 0 ? config_.amplitude : 0.0F;
     }
+    case Signal::kNoise: {
+      // A hash of the frame number (splitmix64): the same noise for the same frame, with no state.
+      std::uint64_t z = static_cast<std::uint64_t>(n) + 0x9E3779B97F4A7C15ULL;
+      z = (z ^ (z >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+      z = (z ^ (z >> 27U)) * 0x94D049BB133111EBULL;
+      z ^= z >> 31U;
+      const double u = static_cast<double>(z >> 11U) * 0x1.0p-53;  // [0, 1)
+      return config_.amplitude * static_cast<float>(2.0 * u - 1.0);
+    }
   }
   return 0.0F;
 }

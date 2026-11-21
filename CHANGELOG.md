@@ -90,6 +90,10 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - HTTPS for the phone remote: the daemon makes its own certificate authority once; phones trust it from a
   setup page on the same address (an iOS profile or an Android certificate, with a fingerprint to compare),
   then use HTTPS. Mbed TLS, fetched. Tested on 127.0.0.1 only, never with a phone.
+- Self-healing sync (off by default): while music plays, a speaker is checked with a quiet sweep under it
+  after a codec change, a reconnect or dropouts, and every 20 minutes; a trusted result corrects its delay
+  by at most 2 ms at a time (`huysyncctl group heal on|off`; the UIs show when the microphone listens).
+  Tested against a simulated room only.
 - Measure from where you sit: a paired phone on HTTPS records the test sweeps at the seat ("Measure from
   here"; `huysyncctl calibrate --phone`, `room --phone`); its own delay cancels out, and the result is set
   against an output whose delay is known. Tested against a simulated room and phone only.

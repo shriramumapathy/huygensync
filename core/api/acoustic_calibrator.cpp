@@ -105,6 +105,10 @@ Result<Json> AcousticCalibrator::verify(JobContext& job, const DeviceId& device)
   return run(job, {device}, p, "verify", "");
 }
 
+Result<Json> AcousticCalibrator::check(JobContext& job, const DeviceId& device) {
+  return run(job, {device}, engine::quiet_plan(plan_), "check", "");
+}
+
 Result<Json> AcousticCalibrator::measure_room(JobContext& job, const std::vector<DeviceId>& devices,
                                               std::string_view mic) {
   return run(job, devices, engine::room_plan(plan_), "room", mic);

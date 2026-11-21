@@ -1135,6 +1135,23 @@ TEST_CASE("ui_devices_v_switches_to_the_next_codec_the_speaker_offers", "[apps][
   reqs = m.take_requests(500);
   m.on_reply(reqs[0], "no", 500);
   REQUIRE(m.devices().codecs_auto());
+  // S switches self-heal (P23); while a check runs, the top bar says the microphone is listening.
+  REQUIRE_FALSE(m.devices().self_heal());
+  m.on_input("S");
+  reqs = m.take_requests(600);
+  REQUIRE(reqs[0].method == "group.configure");
+  REQUIRE(reqs[0].params["self_heal"] == true);
+  m.on_reply(reqs[0], "", 600);
+  REQUIRE(m.message().starts_with("self-heal on"));
+  Drawn d;
+  draw(m, 120, 30, d);
+  REQUIRE_FALSE(d.has("mic listening"));
+  m.on_event(Json{{"type", "self_heal"}, {"id", "bluealsa:AA:BB:CC:DD:EE:01"}, {"listening", true}});
+  draw(m, 120, 30, d);
+  REQUIRE(d.has("mic listening"));
+  m.on_event(Json{{"type", "self_heal"}, {"id", "bluealsa:AA:BB:CC:DD:EE:01"}, {"listening", false}});
+  draw(m, 120, 30, d);
+  REQUIRE_FALSE(d.has("mic listening"));
 }
 
 TEST_CASE("ui_devices_screen_draws_rows_battery_and_hostile_names", "[apps][ui][view][devices]") {

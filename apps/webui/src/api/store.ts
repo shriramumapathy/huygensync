@@ -1,8 +1,9 @@
 // What the web UI knows about the daemon: the controllable state (state.get, then "state" events carrying
 // JSON merge patches) and the latest telemetry frame. Pure functions; React holds the values.
-import type { Band, Crossover } from '../dsp/eq';
+import type { Band, Crossover } from "../dsp/eq";
 
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export type Json =
+  null | boolean | number | string | Json[] | { [key: string]: Json };
 
 export interface Matrix {
   ll: number;
@@ -43,12 +44,24 @@ export interface Compressor {
 
 export interface DaemonState {
   revision: number;
-  engine: { latency_mode: string; group_latency_ms: number; resampler_quality: string; volume: number; lipsync_ms?: number };
+  engine: {
+    latency_mode: string;
+    group_latency_ms: number;
+    resampler_quality: string;
+    volume: number;
+    lipsync_ms?: number;
+  };
   group: {
     kind: string;
     auto_calibrate: boolean;
     auto_join: boolean;
-    codec_policy?: 'fixed' | 'auto'; // absent from a daemon before P15
+    codec_policy?: "fixed" | "auto"; // absent from a daemon before P15
+    // P23: quiet timing checks during playback; `listening` names the output while the microphone is on.
+    self_heal?: {
+      enabled: boolean;
+      listening?: string; // absent when the microphone is off (the state has no nulls)
+      last?: { id: string; reason?: string; corrected_ms?: number };
+    };
     voice?: { dialogue: boolean; amount: number; mono: boolean }; // P17
     compressor: Compressor;
     night: boolean;
@@ -92,10 +105,15 @@ export interface TelemetryDevice {
   latency_source: string;
   meter: Meter;
   spectrum_db?: number[];
-  health?: { rating: 'good' | 'fair' | 'poor'; xruns: number; resyncs: number; reconnects: number };
+  health?: {
+    rating: "good" | "fair" | "poor";
+    xruns: number;
+    resyncs: number;
+    reconnects: number;
+  };
   battery?: number;
   battery_minutes_left?: number; // while it discharges, once the rate is known
-  battery_level?: 'ok' | 'warn' | 'low' | 'leave';
+  battery_level?: "ok" | "warn" | "low" | "leave";
   gain?: number;
   muted?: boolean;
 }
@@ -117,14 +135,21 @@ export interface Telemetry {
     kind: string;
     sleep_remaining_s?: number;
     night?: boolean;
-    sync: { verdict: string; skew_ms: number; playing: number; members: number; basis: string; target_ms: number };
+    sync: {
+      verdict: string;
+      skew_ms: number;
+      playing: number;
+      members: number;
+      basis: string;
+      target_ms: number;
+    };
   };
   devices: TelemetryDevice[];
   spectrum_hz?: number[];
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
+  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /** RFC 7386: members of `patch` replace those of `target`; null removes one; arrays are replaced whole. */
@@ -147,7 +172,8 @@ export function applyStateEvent(
   event: { revision: number; patch: unknown },
 ): { state: DaemonState | null; stale: boolean } {
   if (!state) return { state, stale: true };
-  if (event.revision !== state.revision + 1) return { state, stale: event.revision > state.revision };
+  if (event.revision !== state.revision + 1)
+    return { state, stale: event.revision > state.revision };
   const next = mergePatch(state, event.patch);
   return { state: { ...next, revision: event.revision }, stale: false };
 }

@@ -22,6 +22,7 @@
 //   kind = "speakers"              # speakers | earphones (earphones are never measured with test sweeps)
 //   auto_calibrate = true          # measure the group when an unmeasured output joins it
 //   auto_join = true               # an output the group had before joins again when it appears
+//   self_heal = false              # check timing quietly while music plays (the microphone listens)
 //   codec_policy = "fixed"         # fixed | auto (Bluetooth codecs chosen so the group fits the radio)
 //   battery_warn = 20              # percent: say so
 //   battery_low = 10               # percent: say so again
@@ -63,6 +64,7 @@ struct Config {
   std::string group_kind = "speakers";
   bool auto_calibrate = true;
   bool auto_join = true;
+  bool self_heal = false;
   std::string codec_policy = "fixed";
   int battery_warn = 20;
   int battery_low = 10;

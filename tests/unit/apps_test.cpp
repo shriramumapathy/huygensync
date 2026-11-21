@@ -216,6 +216,8 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"room", "--wait"})->wait_for_job);
   REQUIRE(cmd({"room", "--phone", "--wait"})->params["mic"] == "phone");
   REQUIRE(cmd({"calibrate", "--phone"})->params["mic"] == "phone");
+  REQUIRE(cmd({"group", "heal", "on"})->params["self_heal"] == true);
+  REQUIRE(cmd({"group", "heal", "off"})->params["self_heal"] == false);
   REQUIRE_FALSE(cmd({"calibrate"})->params.contains("mic"));
   REQUIRE(cmd({"room", "apply"})->method == "room.apply");
   REQUIRE(cmd({"room", "undo"})->method == "room.undo");

@@ -31,3 +31,6 @@ huysync_test(sim_guest_speaker LABEL sim TIMEOUT 600
 huysync_test(sim_seat LABEL sim TIMEOUT 600
   SOURCES seat_sim_test.cpp
   LINKS huysync_api huysync_backend_fake huysync_backend_webaudio)
+huysync_test(sim_self_heal LABEL sim TIMEOUT 900
+  SOURCES self_heal_sim_test.cpp
+  LINKS huysync_api huysync_backend_fake)
