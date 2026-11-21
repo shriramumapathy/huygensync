@@ -85,9 +85,13 @@ void register_room_commands(CommandExecutor& ex, ServerContext& ctx) {
       {"room.measure",
        "Measures each output's frequency response and level at the microphone with a wide sweep, and "
        "proposes an equaliser and gains (room.proposal). Changes nothing. Returns a job.",
-       {param::array("devices", 32).optional().note("device ids; absent: the whole group")}},
+       {param::array("devices", 32).optional().note("device ids; absent: the whole group"),
+        param::choice("mic", {"computer", "phone"})
+            .optional()
+            .note("phone: the paired phone that is listening, at the seat")}},
       [&ctx](const Args& a, const CallContext&) -> Result<Json> {
         if (!ctx.services.calibration) return Error{ErrorCode::kUnavailable, "calibration is not available"};
+        const std::string mic = a.opt_str("mic").value_or("computer") == "phone" ? "phone" : "";
         std::vector<DeviceId> ids;
         for (const auto& d : a.opt_json("devices").value_or(Json::array())) {
           if (!d.is_string() || d.get_ref<const std::string&>().empty() ||
@@ -97,8 +101,8 @@ void register_room_commands(CommandExecutor& ex, ServerContext& ctx) {
         }
         auto* cal = ctx.services.calibration;
         auto* c = &ctx;
-        const JobId job = ctx.jobs->submit("room", [cal, ids, c](JobContext& jc) -> Result<Json> {
-          auto report = cal->measure_room(jc, ids);
+        const JobId job = ctx.jobs->submit("room", [cal, ids, c, mic](JobContext& jc) -> Result<Json> {
+          auto report = cal->measure_room(jc, ids, mic);
           if (!report) return report.error();
           Json proposal = room_proposal_from(*report, {});
           c->executor->post([c, proposal] {

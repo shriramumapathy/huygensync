@@ -90,6 +90,9 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - HTTPS for the phone remote: the daemon makes its own certificate authority once; phones trust it from a
   setup page on the same address (an iOS profile or an Android certificate, with a fingerprint to compare),
   then use HTTPS. Mbed TLS, fetched. Tested on 127.0.0.1 only, never with a phone.
+- Measure from where you sit: a paired phone on HTTPS records the test sweeps at the seat ("Measure from
+  here"; `huysyncctl calibrate --phone`, `room --phone`); its own delay cancels out, and the result is set
+  against an output whose delay is known. Tested against a simulated room and phone only.
 - Guests' phones as speakers: a guest scans a link, taps Join, and their phone becomes one of the group's
   outputs, kept in time from what its browser reports (`huysyncctl remote invite speaker`). Revoking a
   device now also closes its open connections. Tested against a simulated browser and in headless Chrome,

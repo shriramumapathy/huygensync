@@ -46,7 +46,7 @@ struct RoomSetup {
   std::unique_ptr<api::AcousticCalibrator> calibrator;
   ApiHarness::Configure configure() {
     return [this](ApiHarness& h, api::Services& s) {
-      auto mic = [&h]() -> Result<std::unique_ptr<device::CaptureDevice>> {
+      auto mic = [&h](std::string_view) -> Result<std::unique_ptr<device::CaptureDevice>> {
         backends::fake::FakeMicConfig cfg;
         cfg.band_limited = true;
         for (const auto& sp : kSpeakers) {

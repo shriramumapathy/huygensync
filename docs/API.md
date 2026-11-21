@@ -34,6 +34,7 @@ Measures each output's delay with test sweeps and the microphone. Returns a job.
 | Parameter | Type | Required | Allowed | Notes |
 | --- | --- | --- | --- | --- |
 | `devices` | array | no | at most 32 items | device ids; absent: the whole group |
+| `mic` | choice | no | `computer`, `phone` | phone: the paired phone that is listening, at the seat |
 
 ### `calibration.verify`
 
@@ -555,6 +556,7 @@ Measures each output's frequency response and level at the microphone with a wid
 | Parameter | Type | Required | Allowed | Notes |
 | --- | --- | --- | --- | --- |
 | `devices` | array | no | at most 32 items | device ids; absent: the whole group |
+| `mic` | choice | no | `computer`, `phone` | phone: the paired phone that is listening, at the seat |
 
 ### `room.proposal`
 

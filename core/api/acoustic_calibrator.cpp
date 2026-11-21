@@ -37,7 +37,8 @@ Json AcousticCalibrator::to_json(const engine::CalibrationReport& r, std::string
 }
 
 Result<Json> AcousticCalibrator::run(JobContext& job, std::vector<DeviceId> devices,
-                                     engine::CalibrationPlan plan, std::string_view kind) {
+                                     engine::CalibrationPlan plan, std::string_view kind,
+                                     std::string_view mic_name) {
   if (devices.empty()) {
     for (const auto& o : engine_.outputs()) devices.push_back(o.id);
   }
@@ -57,7 +58,7 @@ Result<Json> AcousticCalibrator::run(JobContext& job, std::vector<DeviceId> devi
     job.progress(0.0, "waiting for outputs to lock");
     idle_(std::chrono::milliseconds(50));
   }
-  auto mic = mic_();
+  auto mic = mic_(mic_name);
   if (!mic) return mic.error();
   engine::CalibrationRun run(engine_, **mic, clock_, devices, plan);
   if (auto s = run.start(); !s) return s.error();
@@ -85,6 +86,7 @@ Result<Json> AcousticCalibrator::run(JobContext& job, std::vector<DeviceId> devi
   }
   const auto report = run.finish();
   Json j = to_json(report, kind);
+  j["mic"] = mic_name.empty() ? "computer" : std::string(mic_name);
   {
     const std::lock_guard lock(mutex_);
     last_ = j;
@@ -92,18 +94,25 @@ Result<Json> AcousticCalibrator::run(JobContext& job, std::vector<DeviceId> devi
   return j;
 }
 
-Result<Json> AcousticCalibrator::calibrate(JobContext& job, const std::vector<DeviceId>& devices) {
-  return run(job, devices, plan_, "calibration");
+Result<Json> AcousticCalibrator::calibrate(JobContext& job, const std::vector<DeviceId>& devices,
+                                           std::string_view mic) {
+  return run(job, devices, plan_, "calibration", mic);
 }
 
 Result<Json> AcousticCalibrator::verify(JobContext& job, const DeviceId& device) {
   engine::CalibrationPlan p = plan_;
   p.repeats = 1;  // one sweep: a quick check after a reconnect
-  return run(job, {device}, p, "verify");
+  return run(job, {device}, p, "verify", "");
 }
 
-Result<Json> AcousticCalibrator::measure_room(JobContext& job, const std::vector<DeviceId>& devices) {
-  return run(job, devices, engine::room_plan(plan_), "room");
+Result<Json> AcousticCalibrator::measure_room(JobContext& job, const std::vector<DeviceId>& devices,
+                                              std::string_view mic) {
+  return run(job, devices, engine::room_plan(plan_), "room", mic);
+}
+
+void AcousticCalibrator::replace_last_report(const Json& report) {
+  const std::lock_guard lock(mutex_);
+  last_ = report;
 }
 
 Result<Json> AcousticCalibrator::last_report() const {

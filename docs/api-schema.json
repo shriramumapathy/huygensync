@@ -113,6 +113,16 @@
           "name": "devices",
           "required": false,
           "type": "array"
+        },
+        {
+          "choices": [
+            "computer",
+            "phone"
+          ],
+          "doc": "phone: the paired phone that is listening, at the seat",
+          "name": "mic",
+          "required": false,
+          "type": "choice"
         }
       ],
       "summary": "Measures each output's delay with test sweeps and the microphone. Returns a job."
@@ -1276,6 +1286,16 @@
           "name": "devices",
           "required": false,
           "type": "array"
+        },
+        {
+          "choices": [
+            "computer",
+            "phone"
+          ],
+          "doc": "phone: the paired phone that is listening, at the seat",
+          "name": "mic",
+          "required": false,
+          "type": "choice"
         }
       ],
       "summary": "Measures each output's frequency response and level at the microphone with a wide sweep, and proposes an equaliser and gains (room.proposal). Changes nothing. Returns a job."

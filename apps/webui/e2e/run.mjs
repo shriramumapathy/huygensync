@@ -592,6 +592,15 @@ try {
     (await phoneCall("engine.status")).text.includes('"running":true'),
     "a paired phone reads the engine",
   );
+  // P22: a paired phone on HTTPS offers to measure from its seat.
+  await phone.click('[data-testid="tab-room"]');
+  await phone.waitForSelector('[data-testid="view-room"]', { timeout: 5000 });
+  await sleep(300);
+  check(
+    !!(await phone.$('[data-testid="room-seat"]')) &&
+      !!(await phone.$('[data-testid="seat"]')),
+    "a paired phone offers to measure from where it is",
+  );
   await phone.click('[data-testid="tab-settings"]');
   await phone.waitForSelector('[data-testid="view-settings"]', {
     timeout: 5000,

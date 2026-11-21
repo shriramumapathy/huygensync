@@ -1,5 +1,6 @@
 // Command groups: engine, source, telemetry.
 #include "huysync/api/params.hpp"
+#include "huysync/api/seat_anchor.hpp"
 
 #include "server_context.hpp"
 
@@ -159,12 +160,34 @@ void apply_calibration(ServerContext& ctx, const Json& report) {
   ctx.broadcast(make_event("calibration_applied", Json{{"ok", report.value("ok", false)}}));
 }
 
-JobId submit_calibration(ServerContext& ctx, std::vector<DeviceId> ids) {
+// Which outputs' current latency is known rather than guessed, and how well: a measurement with this
+// computer's microphone first, then a device's own delay report. Read on the control thread, for a job.
+std::map<DeviceId, double> known_latencies(const ServerContext& ctx) {
+  std::map<DeviceId, double> out;
+  for (const auto& o : ctx.engine.outputs()) {
+    const auto e = ctx.estimator.estimate(o.id);
+    if (!e) continue;
+    if (e->source == sync::LatencySource::kAcoustic) out[o.id] = 2.0 + e->confidence;
+    if (e->source == sync::LatencySource::kDelayReport) out[o.id] = 1.0 + e->confidence;
+  }
+  return out;
+}
+
+JobId submit_calibration(ServerContext& ctx, std::vector<DeviceId> ids, std::string mic) {
   auto* cal = ctx.services.calibration;
   auto* c = &ctx;
-  const JobId id =
-      ctx.jobs->submit("calibration", [cal, ids = std::move(ids), c](JobContext& job) -> Result<Json> {
-        auto report = cal->calibrate(job, ids);
+  const JobId id = ctx.jobs->submit(
+      "calibration",
+      [cal, ids = std::move(ids), c, mic = std::move(mic),
+       known = known_latencies(ctx)](JobContext& job) -> Result<Json> {
+        auto report = cal->calibrate(job, ids, mic);
+        if (report && mic == "phone") {
+          report = anchor_seat(std::move(*report), [&known](const DeviceId& d) -> std::optional<double> {
+            const auto it = known.find(d);
+            return it == known.end() ? std::nullopt : std::optional(it->second);
+          });
+          cal->replace_last_report(*report);
+        }
         // Results are applied on the control thread, never from the job.
         if (report) c->executor->post([c, r = *report] { apply_calibration(*c, r); });
         return report;
@@ -176,22 +199,26 @@ JobId submit_calibration(ServerContext& ctx, std::vector<DeviceId> ids) {
 void register_calibration_commands(CommandExecutor& ex, ServerContext& ctx) {
   auto job_json = [](JobId id) { return Json{{"job", id}}; };
 
-  ex.register_method({"calibration.start",
-                      "Measures each output's delay with test sweeps and the microphone. Returns a job.",
-                      {param::array("devices", 32).optional().note("device ids; absent: the whole group")}},
-                     [&ctx, job_json](const Args& a, const CallContext&) -> Result<Json> {
-                       std::vector<DeviceId> ids;
-                       for (const auto& d : a.opt_json("devices").value_or(Json::array())) {
-                         if (!d.is_string() || d.get_ref<const std::string&>().empty() ||
-                             d.get_ref<const std::string&>().size() > 128) {
-                           return Error{ErrorCode::kInvalidArgument, "devices must be device ids"};
-                         }
-                         ids.emplace_back(d.get<std::string>());
-                       }
-                       if (!ctx.services.calibration)
-                         return Error{ErrorCode::kUnavailable, "calibration is not available"};
-                       return job_json(submit_calibration(ctx, std::move(ids)));
-                     });
+  ex.register_method(
+      {"calibration.start",
+       "Measures each output's delay with test sweeps and the microphone. Returns a job.",
+       {param::array("devices", 32).optional().note("device ids; absent: the whole group"),
+        param::choice("mic", {"computer", "phone"})
+            .optional()
+            .note("phone: the paired phone that is listening, at the seat")}},
+      [&ctx, job_json](const Args& a, const CallContext&) -> Result<Json> {
+        std::vector<DeviceId> ids;
+        for (const auto& d : a.opt_json("devices").value_or(Json::array())) {
+          if (!d.is_string() || d.get_ref<const std::string&>().empty() ||
+              d.get_ref<const std::string&>().size() > 128) {
+            return Error{ErrorCode::kInvalidArgument, "devices must be device ids"};
+          }
+          ids.emplace_back(d.get<std::string>());
+        }
+        if (!ctx.services.calibration) return Error{ErrorCode::kUnavailable, "calibration is not available"};
+        const std::string mic = a.opt_str("mic").value_or("computer");
+        return job_json(submit_calibration(ctx, std::move(ids), mic == "phone" ? "phone" : ""));
+      });
 
   ex.register_method(
       {"calibration.verify",

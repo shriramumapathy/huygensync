@@ -24,7 +24,7 @@ struct Room {
   std::unique_ptr<api::AcousticCalibrator> calibrator;
   ApiHarness::Configure configure() {
     return [this](ApiHarness& h, api::Services& s) {
-      auto mic = [&h]() -> Result<std::unique_ptr<device::CaptureDevice>> {
+      auto mic = [&h](std::string_view) -> Result<std::unique_ptr<device::CaptureDevice>> {
         backends::fake::FakeMicConfig cfg;
         for (const auto& o : h.engine().outputs()) {
           backends::fake::RoomSource src;

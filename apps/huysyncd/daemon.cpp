@@ -49,6 +49,7 @@
 #endif
 #if defined(HUYSYNC_HAVE_WEBUI)
 #include "http/http_transport.hpp"
+#include "webaudio/phone_mic.hpp"
 #include "webaudio/webaudio.hpp"
 #endif
 #if defined(HUYSYNC_HAVE_TLS)
@@ -97,6 +98,7 @@ struct Daemon::Parts {
   std::unique_ptr<webui::HttpTransport> http;
   std::string authority_sha256;  // the phone remote's HTTPS authority; empty: plain HTTP
   backends::webaudio::GuestSpeakers* guests = nullptr;  // owned by providers
+  std::unique_ptr<backends::webaudio::PhoneMics> phone_mics;
 #endif
   api::InProcessTransport internal;  // the daemon's own client: it logs every event
   std::shared_ptr<api::InProcessTransport::Client> event_log;
@@ -301,7 +303,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   // --- calibration: the fake room for the fake backend, otherwise the default capture device -----------
   api::AcousticCalibrator::MicFactory mic;
   if (p.fake_provider != nullptr) {
-    mic = [&p]() -> Result<std::unique_ptr<device::CaptureDevice>> {
+    mic = [&p](std::string_view) -> Result<std::unique_ptr<device::CaptureDevice>> {
       backends::fake::FakeMicConfig mc;
       mc.wait_for_outputs = true;  // the outputs play on their own threads, which may run late under load
       for (const auto& o2 : p.engine->outputs()) {
@@ -318,8 +320,20 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
       return std::unique_ptr<device::CaptureDevice>(std::make_unique<backends::fake::FakeMic>(mc, p.clock));
     };
   } else if (capture) {
-    mic = capture;
+    mic = [capture](std::string_view) { return capture(); };
   }
+#if defined(HUYSYNC_HAVE_WEBUI)
+  // A paired phone's microphone (P22) measures at the seat; it comes in over the phone remote's listener.
+  if (o.remote || cfg.remote_enabled) {
+    p.phone_mics = std::make_unique<backends::webaudio::PhoneMics>(p.clock);
+    mic = [computer = std::move(mic), phones = p.phone_mics.get()](
+              std::string_view which) -> Result<std::unique_ptr<device::CaptureDevice>> {
+      if (which == "phone") return phones->open();
+      if (!computer) return Error{ErrorCode::kUnavailable, "this computer has no microphone to measure with"};
+      return computer(which);
+    };
+  }
+#endif
   if (mic) p.calibrator = std::make_unique<api::AcousticCalibrator>(*p.engine, p.clock, mic);
 
   // --- API -------------------------------------------------------------------------------------------------
@@ -430,6 +444,10 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
         return webui::DeviceGrant{device->id, device->name, device->scope};
       };
       hc.device_revision = [r] { return r->revision(); };
+      if (p.phone_mics) {
+        hc.mic_attach = [m = p.phone_mics.get()](const webui::DeviceGrant&)
+            -> std::shared_ptr<backends::webaudio::StreamEndpoint> { return m->attach(); };
+      }
       if (p.guests) {
         hc.stream_attach =
             [g = p.guests](

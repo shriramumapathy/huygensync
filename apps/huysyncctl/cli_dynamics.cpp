@@ -1,5 +1,6 @@
 // The commands for scenes, night mode, the compressor, loudness normalisation, the sleep timer and room
 // correction.
+#include <algorithm>
 #include <charconv>
 
 #include "cli.hpp"
@@ -155,15 +156,18 @@ std::optional<Result<Command>> parse_dynamics_command(Words w) {
     return c;
   }
   if (cmd == "room") {
-    if (a.empty() || (a.size() == 1 && a[0] == "--wait")) {
+    if (std::all_of(a.begin(), a.end(), [](std::string_view x) { return x == "--wait" || x == "--phone"; })) {
       c.method = "room.measure";
-      c.wait_for_job = !a.empty();
+      for (const auto x : a) {
+        if (x == "--wait") c.wait_for_job = true;
+        if (x == "--phone") c.params["mic"] = "phone";  // the paired phone that is listening, at the seat
+      }
       return c;
     }
     if (a.size() == 1 && a[0] == "show") return c.method = "room.proposal", c;
     if (a.size() == 1 && a[0] == "apply") return c.method = "room.apply", c;
     if (a.size() == 1 && a[0] == "undo") return c.method = "room.undo", c;
-    return usage_error("room [--wait] | show | apply | undo");
+    return usage_error("room [--wait] [--phone] | show | apply | undo");
   }
   return std::nullopt;
 }

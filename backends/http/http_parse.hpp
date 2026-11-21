@@ -62,10 +62,14 @@ class WsDecoder {
  public:
   // Consumes from `buffer` (erasing what it used) and returns complete messages; errors close the socket.
   Result<std::vector<WsMessage>> feed(std::string& buffer);
+  // Binary messages are refused unless this connection carries a phone's microphone (P22).
+  void accept_binary() noexcept { binary_ = true; }
 
  private:
   std::string partial_;
   bool in_fragment_ = false;
+  bool binary_ = false;
+  WsOpcode partial_op_ = WsOpcode::kText;
 };
 
 }  // namespace huysync::webui

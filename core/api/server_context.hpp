@@ -235,7 +235,8 @@ void seed_from_database(ServerContext& ctx, const DeviceId& id);
 
 void apply_calibration(ServerContext& ctx, const Json& report);
 // Queues a calibration of `ids` (empty: the whole group); its result is applied on the control thread.
-JobId submit_calibration(ServerContext& ctx, std::vector<DeviceId> ids);
+// `mic`: "" this computer's microphone, "phone" the listening phone's (P22).
+JobId submit_calibration(ServerContext& ctx, std::vector<DeviceId> ids, std::string mic = {});
 
 void register_engine_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_source_commands(CommandExecutor& ex, ServerContext& ctx);

@@ -11,6 +11,7 @@
 #include "http/http_transport.hpp"
 #include "posix/unique_fd.hpp"
 #include "support/api_harness.hpp"
+#include "webaudio/phone_mic.hpp"
 #include "webaudio/webaudio.hpp"
 
 using namespace huysync;
@@ -511,5 +512,89 @@ TEST_CASE("remote_06_a_guest_speaker_gets_the_groups_sound_and_reports_back",
   }
   REQUIRE(gone);
   REQUIRE_FALSE(dev->write(frames).ok());
+  http.stop();
+}
+
+TEST_CASE("remote_07_a_paired_phone_measures_with_its_microphone_and_a_guest_may_not",
+          "[webui][integration][remote][seat]") {
+  util::SystemClock clock;
+  util::FakeWallClock wall{1'800'000'000};
+  std::uint32_t n = 0;
+  api::RemoteAccess remote(clock, wall, nullptr, [&n](std::size_t bytes) {
+    std::string out;
+    for (std::size_t i = 0; i < bytes; ++i) out += static_cast<char>(++n * 61U);
+    return out;
+  });
+  backends::webaudio::PhoneMics mics(clock);
+  webui::HttpConfig hc = local_config();
+  hc.remote_port = 0;
+  hc.remote_bind = "127.0.0.1";
+  hc.pair = [&remote](std::string_view code, std::string_view name) { return remote.pair(code, name); };
+  hc.authorise_device = [&remote](std::string_view t) -> std::optional<webui::DeviceGrant> {
+    const auto d = remote.authorise(t);
+    if (!d) return std::nullopt;
+    return webui::DeviceGrant{d->id, d->name, d->scope};
+  };
+  hc.mic_attach = [&mics](const webui::DeviceGrant&) -> std::shared_ptr<backends::webaudio::StreamEndpoint> {
+    return mics.attach();
+  };
+  webui::HttpTransport http(hc);
+  NoClients sink;
+  REQUIRE(http.start(sink).ok());
+  const auto rp = http.remote_port();
+  const std::string host = "127.0.0.1:" + std::to_string(rp);
+  const auto upgrade = [&](const std::string& token) {
+    return "GET /api/mic?token=" + token + " HTTP/1.1\r\nHost: " + host +
+           "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+           "Sec-WebSocket-Version: 13\r\nOrigin: http://" +
+           host + "\r\n\r\n";
+  };
+  // A guest's key does not open the microphone.
+  const auto guest = remote.invite("speaker", "Anna", std::chrono::hours(1));
+  {
+    Client c(rp);
+    c.send(upgrade(guest->first));
+    REQUIRE(status_of(c.read_until("\r\n\r\n")) == 403);
+  }
+  const auto code = remote.begin_pairing().code;
+  const auto token = remote.pair(code, "Sofa phone");
+  REQUIRE(token.ok());
+  Client c(rp);
+  c.send(upgrade(*token));
+  REQUIRE(status_of(c.read_until("\r\n\r\n")) == 101);
+  c.buffer().erase(0, c.buffer().find("\r\n\r\n") + 4);
+  bool listening = false;
+  for (int i = 0; i < 100 && !listening; ++i) {
+    c.pump(10ms);
+    listening = mics.listening();
+  }
+  REQUIRE(listening);
+  auto dev = mics.open();
+  REQUIRE(dev);
+  REQUIRE((*dev)->open(device::StreamRequest{}));
+  // Two seconds of the phone's recording, sent as the browser does (a masked binary message per block).
+  const auto now_ns = clock.now().time_since_epoch().count();
+  for (int b = 0; b < 100; ++b) {
+    const std::string block =
+        backends::webaudio::pack_mic(now_ns + b * 20'000'000LL, std::vector<float>(960, 0.25F));
+    std::string f;
+    f.push_back(static_cast<char>(0x82));
+    f.push_back(static_cast<char>(0x80 | 126));  // a 16-bit length: the shortest form, as the server requires
+    f.push_back(static_cast<char>(block.size() >> 8));
+    f.push_back(static_cast<char>(block.size() & 0xFF));
+    const unsigned char mask[4] = {9, 8, 7, 6};
+    f.append(reinterpret_cast<const char*>(mask), 4);
+    for (std::size_t i = 0; i < block.size(); ++i) f.push_back(static_cast<char>(block[i] ^ mask[i % 4]));
+    c.send(f);
+  }
+  std::vector<float> out(4800);
+  std::size_t got = 0;
+  for (int i = 0; i < 100 && got == 0; ++i) {
+    const auto r = (*dev)->read(out, 20ms);  // waits on the clock for the transport's thread
+    REQUIRE(r);
+    got = r->frames;
+  }
+  REQUIRE(got > 0);
+  REQUIRE(std::abs(out[0] - 0.25F) < 1e-3F);
   http.stop();
 }

@@ -59,6 +59,9 @@ struct HttpConfig {
   // A guest speaker's browser connected to /api/stream (P21): where its audio comes from; nothing when no
   // more guests may play. Absent: no guest speakers.
   std::function<std::shared_ptr<backends::webaudio::StreamEndpoint>(const DeviceGrant&)> stream_attach;
+  // A paired phone opened its microphone on /api/mic (P22): where its recording goes. Absent: no phone
+  // microphones.
+  std::function<std::shared_ptr<backends::webaudio::StreamEndpoint>(const DeviceGrant&)> mic_attach;
   // HTTPS on the phone listener; absent: plain HTTP as before.
   std::shared_ptr<backends::tls::TlsServer> remote_tls;
   std::string authority_pem;      // served on the setup page for phones to trust

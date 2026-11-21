@@ -89,19 +89,25 @@ class LatencyDatabase {
                       std::string_view source) = 0;
 };
 
-// Acoustic calibration (Phase 7). Runs inside a job.
+// Acoustic calibration (Phase 7). Runs inside a job. `mic` names the microphone: "" this computer's,
+// "phone" the paired phone that is listening (P22); the report says which ("mic").
 class CalibrationService {
  public:
   virtual ~CalibrationService() = default;
   // Measures the listed devices (all group members if empty) and returns a report.
-  virtual Result<Json> calibrate(JobContext& job, const std::vector<DeviceId>& devices) = 0;
+  virtual Result<Json> calibrate(JobContext& job, const std::vector<DeviceId>& devices,
+                                 std::string_view mic) = 0;
   virtual Result<Json> verify(JobContext& job, const DeviceId& device) = 0;
   [[nodiscard]] virtual Result<Json> last_report() const = 0;
+  // The last report as the API finished it (a phone's figures anchored, P22), for last_report().
+  virtual void replace_last_report(const Json& report) { (void)report; }
   // Measures each device's frequency response and level at the microphone, with a wide sweep (room
   // correction). The report's devices carry "response": {"hz": [...], "db": [...]} and "level_db".
-  virtual Result<Json> measure_room(JobContext& job, const std::vector<DeviceId>& devices) {
+  virtual Result<Json> measure_room(JobContext& job, const std::vector<DeviceId>& devices,
+                                    std::string_view mic) {
     (void)job;
     (void)devices;
+    (void)mic;
     return Error{ErrorCode::kUnsupported, "this calibration service cannot measure the room"};
   }
 };

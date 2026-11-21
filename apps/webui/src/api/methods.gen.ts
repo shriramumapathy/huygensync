@@ -5,7 +5,7 @@ export interface Methods {
   "api.schema": { "format"?: "json" | "markdown" };
   "calibration.cancel": { "job": number };
   "calibration.report": {  };
-  "calibration.start": { "devices"?: unknown[] };
+  "calibration.start": { "devices"?: unknown[]; "mic"?: "computer" | "phone" };
   "calibration.verify": { "id": string };
   "config.get": {  };
   "config.set": { "values": Record<string, unknown> };
@@ -66,7 +66,7 @@ export interface Methods {
   "remote.revoke": { "id": string };
   "remote.status": {  };
   "room.apply": {  };
-  "room.measure": { "devices"?: unknown[] };
+  "room.measure": { "devices"?: unknown[]; "mic"?: "computer" | "phone" };
   "room.proposal": {  };
   "room.undo": {  };
   "scene.apply": { "name": string; "crossfade_ms"?: number };

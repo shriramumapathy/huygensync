@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-21 (P21), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 444/444 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-21 (P22), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 455/455 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -61,7 +61,8 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
 - [x] P20 Guest scopes and silent disco (`feat/p20-guests`, from P19); tested on 127.0.0.1, never with phones
 - [x] P21 Guests' phones as speakers (`feat/p21-guest-speakers`, from P20); tested against a simulated
       browser and in headless Chrome, never on a phone
-- [ ] P22 Measure from where you sit (phone microphone)
+- [x] P22 Measure from where you sit (`feat/p22-measure-from-seat`, from P21); tested against a simulated
+      room and phone, never with a phone's microphone
 - [ ] P23 Self-healing sync
 - [ ] P24 Lip-sync check with the phone
 - [ ] P25 AirPlay and Spotify Connect receivers
@@ -642,6 +643,34 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P22: measure from where you sit
+Built: `backends/webaudio/phone_mic`: `MicFeed` (a paired phone's microphone over `/api/mic`: 20 ms blocks of
+16-bit 48 kHz mono, each stamped with this computer's time of its first sample as the phone's pings
+estimate it; the stamps are fitted to a line by least squares and the samples resampled onto this
+computer's clock along it, so the calibrator gets exact 48 kHz with contiguous times, drift corrected and
+stamp jitter smoothed; a gap before reading starts again, during reading is an error; a minute at most
+waiting) and `PhoneMics` (the newest phone listens; a `CaptureDevice` over it). HTTP transport: `/api/mic`
+for a paired phone only (never a guest); binary WebSocket messages accepted on that connection only.
+`CalibrationService::calibrate` and `measure_room` take the microphone ("" this computer's, "phone");
+the calibrator's mic factory takes it too. `api::anchor_seat`: a phone's figures share one unknown delay
+(its input latency and clock-sync error); it is taken from the best-known output (a computer-microphone
+measurement, then a delay report), or, with none, the group's average is kept (`anchored` false, so
+lip-sync keeps its figure). `calibration.start` and `room.measure` take `mic`: "computer" | "phone"; the
+report says `mic`, `anchored`, `anchor`, `shift_ms`. CLI `calibrate --phone`, `room --phone`. Web UI: on
+a paired phone over HTTPS, "Measure from here" in the calibration and room cards (microphone with echo
+cancellation, noise suppression and automatic gain off; three seconds of listening to match clocks, then
+the job; stops when it ends); the report says what it was set against.
+Tests: unit phone_mic (block format and limits, a 200 ppm phone 37 ms late resampled within one frame and
+1% of the tone, reads contiguous, gaps, waiting and the phone going), seat_anchor (best-known anchor; the
+average kept), http_parse (binary only where accepted), CLI; sim seat 01 to 04 (a phone on the sofa 1, 3.5
+and 2 m from three speakers, its clock 37 ms off and 80 ppm fast, stamps jittered: offsets at the seat
+within 0.15 ms of the truth, anchored to the speaker with a delay report; with nothing known the average
+kept and offsets within 0.15 ms; stamps jittered by 3 ms per block: two speakers refused, left unchanged,
+none wrong); integration remote_07 (a guest's key refused; a paired phone's blocks reach the
+calibrator's device); browser run (a paired phone on HTTPS shows "Measure from here").
+Not verified: with any phone's microphone. A phone's real stamp jitter is unknown; at 3 ms per block the
+sweeps are refused, not mismeasured.
+
 ### Part 3, P21: guests' phones as speakers
 Built: `backends/webaudio` (pure C++): `StreamPeer` (one browser: the output thread pushes frames into a
 lock-free queue; the web server's thread sends them as numbered blocks, 20 ms of 16-bit 48 kHz stereo,
@@ -854,6 +883,10 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- P22: the phone's recording is streamed while the measurement runs (a CaptureDevice), not uploaded after
+  it: the existing calibration and room runs measure with it unchanged.
+- P22: the phone's samples are resampled onto this computer's clock along a least-squares line through
+  their stamps, because the calibration run takes the first time and exact 48 kHz after it.
 - P21: 16-bit PCM over the existing WebSocket rather than Opus or WebRTC: no codec dependency, 1.5 Mbit/s
   is nothing on a LAN, and the browser can schedule raw buffers exactly.
 - P21: the browser tells what has played (`getOutputTimestamp` on this computer's clock) rather than the
@@ -1191,6 +1224,9 @@ scan the QR code with the phone (same Wi-Fi).
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
+- P22: one phone listens at a time; a second replaces the first. The anchor ignores the anchor's own
+  distance from the seat (a delay report has none in it): the absolute figure can be a few ms off, the
+  offsets between speakers are not.
 - P21: a guest phone adds about 150 ms (its jitter buffer) plus its output latency to the group's delay,
   because every output waits for the slowest. A smaller buffer needs measurements on real Wi-Fi.
 - P21: the phone's acoustic delay (speaker to ear) is not measured; P22 (measure from the seat) or tuning
@@ -1247,6 +1283,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P22: `huysyncd --remote`, pair a phone, open the HTTPS address, Room, "Measure from here" while
+  sitting where you listen. Say whether the phone asked for the microphone, whether the measurement
+  finished, and whether the speakers sound together at the seat afterwards.
 - P21: `huysyncd --remote`; Settings, Phone remote, "Guests' phones as speakers", make the link, scan it
   with a phone, tap Join, then add the phone to the group in Devices. Say how far it is off by ear (tune
   it with `huysyncctl tune`), whether it stays in time over ten minutes, and whether it stops when the

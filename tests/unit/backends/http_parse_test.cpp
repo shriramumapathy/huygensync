@@ -86,7 +86,16 @@ TEST_CASE("WebSocket frames encode and decode, fragmented or not", "[webui]") {
   std::string unmasked = "\x81\x02hi";
   REQUIRE_FALSE(WsDecoder{}.feed(unmasked).ok());
   std::string binary = client_frame(WsOpcode::kBinary, "x");
+  std::string binary2 = binary;
   REQUIRE_FALSE(WsDecoder{}.feed(binary).ok());
+  // Only a phone's microphone connection takes binary messages, and they stay binary.
+  WsDecoder mic;
+  mic.accept_binary();
+  const auto got = mic.feed(binary2);
+  REQUIRE(got.ok());
+  REQUIRE(got->size() == 1);
+  REQUIRE((*got)[0].opcode == WsOpcode::kBinary);
+  REQUIRE((*got)[0].payload == "x");
   std::string stray = client_frame(WsOpcode::kContinuation, "x");
   REQUIRE_FALSE(WsDecoder{}.feed(stray).ok());
 }

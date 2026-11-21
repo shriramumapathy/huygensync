@@ -214,6 +214,9 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(absent.find("[daemon.not_running]") != std::string::npos);
   REQUIRE(cmd({"room"})->method == "room.measure");
   REQUIRE(cmd({"room", "--wait"})->wait_for_job);
+  REQUIRE(cmd({"room", "--phone", "--wait"})->params["mic"] == "phone");
+  REQUIRE(cmd({"calibrate", "--phone"})->params["mic"] == "phone");
+  REQUIRE_FALSE(cmd({"calibrate"})->params.contains("mic"));
   REQUIRE(cmd({"room", "apply"})->method == "room.apply");
   REQUIRE(cmd({"room", "undo"})->method == "room.undo");
   REQUIRE(cmd({"room", "show"})->method == "room.proposal");

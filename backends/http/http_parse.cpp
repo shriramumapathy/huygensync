@@ -208,17 +208,19 @@ Result<std::vector<WsMessage>> WsDecoder::feed(std::string& b) {
       out.push_back({op, std::move(payload)});
       continue;
     }
-    if (op == WsOpcode::kBinary) return Error{ErrorCode::kUnsupported, "binary messages are not used"};
+    if (op == WsOpcode::kBinary && !binary_)
+      return Error{ErrorCode::kUnsupported, "binary messages are not used"};
     if (op == WsOpcode::kContinuation) {
       if (!in_fragment_) return Error{ErrorCode::kParse, "unexpected continuation"};
     } else {
       if (in_fragment_) return Error{ErrorCode::kParse, "new message inside a fragmented one"};
       partial_.clear();
+      partial_op_ = op;
     }
     partial_ += payload;
     if (partial_.size() > kMaxBodyBytes) return Error{ErrorCode::kOutOfRange, "message too large"};
     in_fragment_ = !fin;
-    if (fin) out.push_back({WsOpcode::kText, std::move(partial_)});
+    if (fin) out.push_back({partial_op_, std::move(partial_)});
   }
   return out;
 }

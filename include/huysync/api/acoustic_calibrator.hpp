@@ -19,7 +19,8 @@ namespace huysync::api {
 
 class AcousticCalibrator final : public CalibrationService {
  public:
-  using MicFactory = std::function<Result<std::unique_ptr<device::CaptureDevice>>()>;
+  // Opens the named microphone ("" this computer's, "phone").
+  using MicFactory = std::function<Result<std::unique_ptr<device::CaptureDevice>>(std::string_view mic)>;
   // Waits for roughly `d` of clock time. The default sleeps on a clock waiter; deterministic tests pass a
   // function that steps the simulation instead.
   using Idle = std::function<void(Duration)>;
@@ -27,16 +28,19 @@ class AcousticCalibrator final : public CalibrationService {
   AcousticCalibrator(engine::Engine& engine, util::Clock& clock, MicFactory mic,
                      engine::CalibrationPlan plan = {}, Idle idle = {});
 
-  Result<Json> calibrate(JobContext& job, const std::vector<DeviceId>& devices) override;
+  Result<Json> calibrate(JobContext& job, const std::vector<DeviceId>& devices,
+                         std::string_view mic) override;
   Result<Json> verify(JobContext& job, const DeviceId& device) override;
-  Result<Json> measure_room(JobContext& job, const std::vector<DeviceId>& devices) override;
+  Result<Json> measure_room(JobContext& job, const std::vector<DeviceId>& devices,
+                            std::string_view mic) override;
   [[nodiscard]] Result<Json> last_report() const override;
+  void replace_last_report(const Json& report) override;
 
   static Json to_json(const engine::CalibrationReport& r, std::string_view kind);
 
  private:
   Result<Json> run(JobContext& job, std::vector<DeviceId> devices, engine::CalibrationPlan plan,
-                   std::string_view kind);
+                   std::string_view kind, std::string_view mic);
 
   engine::Engine& engine_;
   util::Clock& clock_;

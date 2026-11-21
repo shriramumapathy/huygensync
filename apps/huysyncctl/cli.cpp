@@ -68,7 +68,8 @@ std::string usage() {
          "  shortcuts | shortcuts set web|tui ACTION KEY | shortcuts reset [web|tui]   keyboard shortcuts\n"
          "  web                             the web UI's address, to open in a browser\n"
          "  sleep MINUTES | off             fade out and stop after this long\n"
-         "  room [--wait] | show | apply | undo   measure the room; flatten each speaker, even out levels\n"
+         "  room [--wait] [--phone] | show | apply | undo   measure the room; flatten each speaker, even out "
+         "levels\n"
          "  output gain ID G | mute ID on|off | solo ID on|off | route ID stereo|left|right|mono\n"
          "         matrix ID LL LR RL RR | balance ID -1..1 | polarity ID normal|inverted\n"
          "         trim ID MS | latency ID MS | eq ID JSON | preset ID NAME | eq-bypass ID on|off\n"
@@ -77,7 +78,8 @@ std::string usage() {
          "         role ID full|left|right|centre|sub [HZ] [--with-sub]\n"
          "  latency-mode low|balanced|safe | custom MS\n"
          "  quality fast|balanced|best\n"
-         "  calibrate [ID ...] [--wait] | verify ID [--wait] | report | job ID | cancel JOB\n"
+         "  calibrate [ID ...] [--wait] [--phone] | verify ID [--wait] | report | job ID | cancel JOB\n"
+         "                  --phone: with the microphone of the phone showing \"Measure from here\"\n"
          "  calibrate cancel JOB             stop a calibration (puts back what it changed)\n"
          "  codec ID sbc|aac|aptx|aptx_hd|ldac   switch a Bluetooth speaker's codec (devices lists its "
          "choices)\n"
@@ -373,6 +375,8 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     for (auto a : args) {
       if (a == "--wait") {
         c.wait_for_job = true;
+      } else if (a == "--phone" && cmd == "calibrate") {
+        c.params["mic"] = "phone";
       } else {
         devices.push_back(std::string(a));
       }

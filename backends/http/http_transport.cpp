@@ -377,7 +377,7 @@ void HttpTransport::handle_remote(Conn& c) {
     pair(c);
     return;
   }
-  if (r.path == "/api/ws" || r.path == "/api/rpc" || r.path == "/api/stream") {
+  if (r.path == "/api/ws" || r.path == "/api/rpc" || r.path == "/api/stream" || r.path == "/api/mic") {
     const std::string origin = r.header("origin");
     const std::string scheme = c.tls ? "https://" : "http://";
     if ((r.path != "/api/rpc" || !origin.empty()) && origin != scheme + host) {
@@ -396,13 +396,17 @@ void HttpTransport::handle_remote(Conn& c) {
     }
     c.grant = *grant;
     c.device_token = token;
-    if (r.path == "/api/stream") {
-      // A guest speaker's audio (P21): only for a guest invited as a speaker, and never an API client.
-      if (c.grant.scope != "speaker" || !config_.stream_attach) {
-        respond(c, 403, "text/plain", "only a guest speaker plays the group's sound\n");
+    if (r.path == "/api/stream" || r.path == "/api/mic") {
+      // A guest speaker's audio (P21), or a paired phone's microphone (P22, never a guest's): their own
+      // WebSockets, never API clients.
+      const bool mic = r.path == "/api/mic";
+      if (mic ? (!c.grant.scope.empty() || !config_.mic_attach)
+              : (c.grant.scope != "speaker" || !config_.stream_attach)) {
+        respond(c, 403, "text/plain",
+                mic ? "only a paired phone may measure\n" : "only a guest speaker plays the group's sound\n");
         return;
       }
-      auto endpoint = config_.stream_attach(c.grant);
+      auto endpoint = mic ? config_.mic_attach(c.grant) : config_.stream_attach(c.grant);
       if (!endpoint) {
         respond(c, 503, "text/plain", "too many guest speakers\n");
         return;
@@ -410,6 +414,7 @@ void HttpTransport::handle_remote(Conn& c) {
       if (!accept_upgrade(c)) return;
       c.state = State::kStream;
       c.stream = std::move(endpoint);
+      if (mic) c.ws.accept_binary();
       return;
     }
     if (r.path == "/api/ws") {
@@ -578,7 +583,9 @@ bool HttpTransport::on_readable(Conn& c) {
     auto msgs = c.ws.feed(c.in);
     if (!msgs) return false;
     for (auto& m : *msgs) {
-      if (m.opcode == WsOpcode::kText && c.stream) {
+      if (m.opcode == WsOpcode::kBinary && c.stream) {
+        c.stream->on_binary(m.payload);
+      } else if (m.opcode == WsOpcode::kText && c.stream) {
         std::string reply;
         c.stream->on_text(m.payload, reply);
         if (!reply.empty()) c.out += ws_frame(WsOpcode::kText, reply);

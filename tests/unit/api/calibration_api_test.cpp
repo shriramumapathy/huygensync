@@ -19,7 +19,7 @@ struct CalibrationSetup {
   float mic_gain = 1.0F;
   ApiHarness::Configure configure() {
     return [this](ApiHarness& h, api::Services& s) {
-      auto mic = [&h, this]() -> Result<std::unique_ptr<device::CaptureDevice>> {
+      auto mic = [&h, this](std::string_view) -> Result<std::unique_ptr<device::CaptureDevice>> {
         backends::fake::FakeMicConfig cfg;
         cfg.input_gain = mic_gain;
         for (const auto& o : h.engine().outputs()) {
