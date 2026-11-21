@@ -147,6 +147,22 @@ void register_api_commands(CommandExecutor& ex, ServerContext& ctx) {
                        return Json{{"url", url}};
                      });
   ex.register_method(
+      {"receivers.list",
+       "AirPlay and Spotify Connect receivers that play into HuygenSync: whether each is installed, set up "
+       "to play into the HuygenSync sink, running, and what it plays. HuygenSync never starts them.",
+       {}},
+      [&ctx](const Args&, const CallContext&) -> Result<Json> {
+        Json list = Json::array();
+        if (ctx.services.receivers) {
+          for (const auto& r : ctx.services.receivers->receivers()) list.push_back(to_json(r));
+        }
+        return Json{{"receivers", list},
+                    {"looked", ctx.services.receivers != nullptr},
+                    {"note",
+                     "Chromecast cannot be offered: only devices Google certifies may receive a cast. "
+                     "Snapcast or a DLNA renderer playing into the HuygenSync sink work like these."}};
+      });
+  ex.register_method(
       {"system.doctor", "What is wrong, if anything, and what to do about it.", {}},
       [&ctx](const Args&, const CallContext&) -> Result<Json> {
         DoctorFacts f;
@@ -175,6 +191,7 @@ void register_api_commands(CommandExecutor& ex, ServerContext& ctx) {
         f.sync_verdict = sync.value("verdict", std::string("idle"));
         f.skew_ms = sync.value("skew_ms", 0.0);
         f.volume = ctx.engine.master_gain();
+        if (ctx.services.receivers) f.receivers = ctx.services.receivers->receivers();
         Json findings = Json::array();
         bool error = false;
         for (const auto& x : diagnose(f)) {

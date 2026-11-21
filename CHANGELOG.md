@@ -90,6 +90,10 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - HTTPS for the phone remote: the daemon makes its own certificate authority once; phones trust it from a
   setup page on the same address (an iOS profile or an Android certificate, with a fingerprint to compare),
   then use HTTPS. Mbed TLS, fetched. Tested on 127.0.0.1 only, never with a phone.
+- AirPlay and Spotify Connect: example settings for shairport-sync, spotifyd and librespot that play into
+  HuygenSync (`packaging/receivers/`); `huysyncctl receivers`, Settings → Receivers and the doctor say
+  whether each is installed, routed, running and what it plays. The daemon never starts them. Chromecast
+  cannot be offered. Not yet used with the real programs.
 - Lip-sync check: the computer shows a flashing, clicking test page on the TV; a paired phone films it
   from the sofa and the daemon proposes a correction to the delay video players are told
   (`huysyncctl lipsync trim MS`). Tested against synthetic films only.

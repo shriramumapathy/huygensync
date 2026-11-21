@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+#include "huysync/api/receivers.hpp"
+
 namespace huysync::api {
 
 enum class Severity : std::uint8_t { kError, kWarning, kInfo };
@@ -45,6 +47,7 @@ struct DoctorFacts {
   std::string sync_verdict = "idle";
   double skew_ms = 0.0;
   double volume = 1.0;
+  std::vector<ReceiverState> receivers;  // P25; empty when nothing can tell
 };
 
 std::vector<Finding> diagnose(const DoctorFacts& facts);

@@ -532,6 +532,12 @@ Takes the outputs from the desktop. Returns a job.
 
 No parameters.
 
+### `receivers.list`
+
+AirPlay and Spotify Connect receivers that play into HuygenSync: whether each is installed, set up to play into the HuygenSync sink, running, and what it plays. HuygenSync never starts them.
+
+No parameters.
+
 ### `remote.invite`
 
 A guest link: a listener changes only their own output (silent disco), a speaker only plays the group's sound (P21). Lasts `hours` (0: until revoked; at most 48). Only from this computer.

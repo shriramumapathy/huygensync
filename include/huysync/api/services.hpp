@@ -12,6 +12,7 @@
 #include "huysync/api/entitlements.hpp"
 #include "huysync/api/job_manager.hpp"
 #include "huysync/api/protocol.hpp"
+#include "huysync/api/receivers.hpp"
 #include "huysync/device/bluetooth_manager.hpp"
 #include "huysync/device/device_ownership.hpp"
 #include "huysync/device/output_device.hpp"
@@ -146,6 +147,7 @@ struct Services {
   MemberStore* members = nullptr;  // absent: known outputs are remembered until the daemon stops
   LatencyDatabase* latencies = nullptr;
   CalibrationService* calibration = nullptr;
+  ReceiverMonitor* receivers = nullptr;  // AirPlay and Spotify receivers (P25); absent: not looked for
   ConfigService* config = nullptr;
   const Entitlements* entitlements = nullptr;  // absent: every feature is allowed
   std::function<void()> on_shutdown;

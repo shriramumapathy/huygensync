@@ -43,7 +43,9 @@
 #endif
 #if defined(HUYSYNC_HAVE_BLUEZ_BACKEND)
 #include "bluez/bluez_manager.hpp"
+#include "mpris/receiver_monitor.hpp"
 #endif
+#include "fake/fake_receivers.hpp"
 #if defined(HUYSYNC_HAVE_FFMPEG_SOURCE)
 #include "ffmpeg_source.hpp"
 #endif
@@ -93,6 +95,7 @@ struct Daemon::Parts {
   backends::fake::FakeProvider* fake_provider = nullptr;
   std::unique_ptr<sources::DefaultSourceFactory> sources;
   std::unique_ptr<api::AcousticCalibrator> calibrator;
+  std::unique_ptr<api::ReceiverMonitor> receivers;  // AirPlay and Spotify (P25): looked at, never started
   std::unique_ptr<backends::posix::UnixSocketTransport> socket;
 #if defined(HUYSYNC_HAVE_WEBUI)
   std::unique_ptr<webui::HttpTransport> http;
@@ -369,6 +372,15 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   services.wall = &p.wall;
   services.latencies = p.devices_db.get();
   services.calibration = p.calibrator.get();
+  // The simulated daemon shows made-up receivers and never reads the session bus.
+  if (p.fake_provider != nullptr) {
+    p.receivers = std::make_unique<backends::fake::FakeReceivers>();
+  } else {
+#if defined(HUYSYNC_HAVE_BLUEZ_BACKEND)
+    p.receivers = backends::mpris::make_receiver_monitor();
+#endif
+  }
+  services.receivers = p.receivers.get();
   services.config = p.config.get();
   services.on_shutdown = [fd = p.shutdown_fd.get()] {
     const std::uint64_t one = 1;

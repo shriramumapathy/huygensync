@@ -99,6 +99,19 @@ std::vector<Finding> diagnose(const DoctorFacts& f) {
   if (!f.microphone && f.group_kind == "speakers")
     add("microphone.unavailable", Severity::kInfo, "No microphone: latencies cannot be measured",
         "Plug one in or set the lag by ear with 'huysyncctl tune'.");
+  // Receivers (P25): only those the owner installed; HuygenSync never starts them.
+  for (const auto& r : f.receivers) {
+    if (!r.installed) continue;
+    const std::string unit = r.program == "shairport-sync" ? "shairport-sync" : r.program;
+    if (r.routed && !*r.routed)
+      add("receiver." + r.id + ".not_routed", Severity::kWarning,
+          r.name + " (" + r.program + ") does not play into HuygenSync",
+          "Use the example settings in packaging/receivers/ so it plays to the \"HuygenSync\" sink.");
+    if (!r.running)
+      add("receiver." + r.id + ".not_running", Severity::kInfo,
+          r.name + " (" + r.program + ") is installed but not running",
+          "systemctl --user enable --now " + unit);
+  }
   return out;
 }
 

@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-21 (P24), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 466/466 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (P25), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 469/469 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -67,7 +67,8 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
       noise for music, never with speakers
 - [x] P24 Lip-sync check with the phone (`feat/p24-lipsync-check`, from P23); tested against synthetic
       films, never with a phone and a screen
-- [ ] P25 AirPlay and Spotify Connect receivers
+- [x] P25 AirPlay and Spotify Connect receivers (`feat/p25-receivers`, from P24); the MPRIS reader is
+      written, not run against real receivers
 - [ ] P26 Surround from stereo
 - [ ] P27 Home Assistant over MQTT
 - [ ] P28 Auracast (spike first, owner runs it)
@@ -645,6 +646,25 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P25: AirPlay and Spotify Connect receivers
+Built: nothing new in the audio path: shairport-sync, spotifyd or librespot, installed by the owner, play
+into the HuygenSync sink the daemon already captures; the daemon never starts, stops or changes them.
+`packaging/receivers/` (installed under the docs): `shairport-sync.conf` (PulseAudio backend to the
+"HuygenSync" sink, MPRIS and metadata on), `spotifyd.conf`, `librespot.service` (a user unit), a README
+with the steps and why Chromecast cannot be offered (Snapcast or DLNA as alternatives). `api::ReceiverMonitor`
+and the pure `receiver_states` (installed, routed when its config names the sink, running when its MPRIS
+player is on the session bus, playing with artist and title; spotifyd preferred over librespot; bus names
+matched with case, dashes and instance suffixes ignored); `backends/mpris` (sd-bus, the user bus, 200 ms
+timeouts, read only; built with sd-bus); a fake with a playing AirPlay for the simulated daemon, which never
+reads the session bus. `receivers.list` (with the Chromecast note); the doctor's `receiver.*.not_routed`
+(warning) and `not_running` (info, with the systemctl command). CLI `receivers`; web Receivers card in
+Settings (asks every 5 s while shown).
+Tests: unit receivers (sorting, routing, preference, instance names, JSON), doctor findings, API
+(receivers.list with and without a monitor), CLI; packaging check (the examples are installed); browser
+run (Settings shows what AirPlay plays and that Spotify is not installed).
+Written, not verified: the sd-bus MPRIS reader (never run against shairport-sync or spotifyd here; tests do
+not touch the session bus) and the example configs (never used with the programs).
+
 ### Part 3, P24: lip-sync check with the phone
 Built: `calibration/av_sync` (pure): `flash_schedule` (about every 1.5 s, each 0-99 ms later in a cycle,
 so a camera does not catch every flash at the same point of its frame), `flash_rises` (found at the
@@ -934,6 +954,8 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- P25: receivers are looked at only when a client asks (`receivers.list`, the doctor), not watched: the
+  daemon keeps no session-bus connection open for them.
 - P24: the phone sends each frame's brightness and a 2 ms loudness envelope, not the film: a few hundred
   kilobytes instead of tens of megabytes, and the analysis stays in tested C++.
 - P24: each flash is timed by its centroid and area rather than by interpolating a threshold crossing,
@@ -1346,6 +1368,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P25: install shairport-sync (and nqptp) and spotifyd or librespot, use the files in packaging/receivers/,
+  then `huysyncctl receivers`: say whether each shows as running and playing into HuygenSync, and whether
+  the artist and title appear while a phone plays to it.
 - P24: on the computer, Tune, Lip-sync, "Show the test page" on the TV (its sound through HuygenSync); on a
   paired phone over HTTPS, Tune, "Film the screen" from the sofa. Say what it measured twice in a row, and
   whether "Use it" makes a film in mpv or VLC look right.
@@ -1410,6 +1435,8 @@ scan the QR code with the phone (same Wi-Fi).
   input; they play silence only; `hardware_owned_outputs` skips unless `HUYSYNC_HW_OUTPUTS` is set).
 
 ## Written, not verified
+- P25: `backends/mpris/receiver_monitor.cpp` (MPRIS over sd-bus) and `packaging/receivers/` (example
+  settings for shairport-sync, spotifyd, librespot).
 - P18: `apps/huysync-tray/tray_bus.cpp` (MPRIS2, StatusNotifierItem, dbusmenu, OpenURI portal) and the
   Windows tray menu in `apps/windows/shell/main.cpp`: compiled (Linux) or written (Windows), never run.
 Windows (compiled by the windows-latest CI job, unit+sim tests pass there; never run against Windows

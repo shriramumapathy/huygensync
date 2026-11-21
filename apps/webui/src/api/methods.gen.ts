@@ -63,6 +63,7 @@ export interface Methods {
   "ownership.get": {  };
   "ownership.release": {  };
   "ownership.takeover": {  };
+  "receivers.list": {  };
   "remote.invite": { "kind": "listener" | "speaker"; "output"?: string; "name"?: string; "hours"?: number };
   "remote.pair": {  };
   "remote.revoke": { "id": string };

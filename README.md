@@ -183,6 +183,15 @@ Keyboard shortcuts are the same in every window and are changed in the web UI's 
 If your shell sets `LD_LIBRARY_PATH` to a different glibc's libraries (some Nix profiles do), run the
 programs with `env -u LD_LIBRARY_PATH`.
 
+### AirPlay and Spotify Connect
+
+HuygenSync does not receive them itself: `shairport-sync` (AirPlay 2) and `spotifyd` or `librespot`
+(Spotify Connect) do, installed from your distribution and set up to play into the **HuygenSync** sink.
+`packaging/receivers/` has the settings and a user unit; `huysyncctl receivers` and Settings → Receivers
+show whether each is installed, playing into HuygenSync, and what it plays. The daemon never starts them.
+Chromecast cannot be offered (only devices Google certifies may receive a cast); a Snapcast client or a
+DLNA renderer playing into the sink works the same way.
+
 ## Repository layout
 
 ```text

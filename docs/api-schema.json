@@ -1271,6 +1271,12 @@
       "summary": "Takes the outputs from the desktop. Returns a job."
     },
     {
+      "feature": "receivers",
+      "name": "receivers.list",
+      "params": [],
+      "summary": "AirPlay and Spotify Connect receivers that play into HuygenSync: whether each is installed, set up to play into the HuygenSync sink, running, and what it plays. HuygenSync never starts them."
+    },
+    {
       "feature": "remote",
       "name": "remote.invite",
       "params": [

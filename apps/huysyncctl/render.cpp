@@ -268,6 +268,22 @@ std::string render(const std::string& method, const Json& r) {
          "'room undo' puts back what was there.";
     return o.str();
   }
+  if (method == "receivers.list") {
+    if (!r.value("looked", false)) return "this daemon does not look for receivers\n";
+    for (const auto& x : r.value("receivers", Json::array())) {
+      o << pad(str(x, "name"), 18);
+      if (!x.value("installed", false)) {
+        o << "not installed (packaging/receivers/ says how)\n";
+        continue;
+      }
+      o << str(x, "program") << ": " << (x.value("running", false) ? "running" : "not running");
+      if (x.contains("routed") && !x.value("routed", true)) o << ", NOT playing into HuygenSync";
+      if (x.value("playing", false)) o << ", playing " << str(x, "artist") << " - " << str(x, "title");
+      o << "\n";
+    }
+    o << str(r, "note") << "\n";
+    return o.str();
+  }
   if (method == "lipsync.check") {
     if (!r.value("ok", false)) return "no result: " + str(r, "reason") + "\n";
     const double off = r.value("offset_ms", 0.0);

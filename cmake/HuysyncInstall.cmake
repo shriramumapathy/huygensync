@@ -40,6 +40,8 @@ endif()
 install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/CHANGELOG.md
               ${PROJECT_SOURCE_DIR}/packaging/polkit/50-huysync-bluealsa.rules ${PROJECT_SOURCE_DIR}/docs/ARCHITECTURE.md
         DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT runtime)
+# Examples for AirPlay and Spotify receivers that play into HuygenSync (P25): documentation, never enabled.
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/packaging/receivers DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT runtime)
 
 # --- CPack: .deb and .rpm (built, never installed here) ------------------------------------------------
 set(CPACK_PACKAGE_NAME huysync)

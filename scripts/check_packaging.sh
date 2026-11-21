@@ -17,7 +17,9 @@ for f in bin/huysyncd bin/huysyncctl include/huysync/engine/engine.hpp include/h
          share/huysync/webui/index.html share/huysync/webui/app.js share/huysync/webui/style.css \
          share/huysync/webui/favicon.svg lib/systemd/user/huysyncd.service \
          share/man/man1/huysyncd.1 share/man/man1/huysyncctl.1 share/doc/huysync/README.md \
-         share/doc/huysync/50-huysync-bluealsa.rules; do
+         share/doc/huysync/50-huysync-bluealsa.rules share/doc/huysync/receivers/README.md \
+         share/doc/huysync/receivers/shairport-sync.conf share/doc/huysync/receivers/librespot.service \
+         share/doc/huysync/receivers/spotifyd.conf; do
   [ -e "$tmp/prefix/$f" ] || fail "missing from the install tree: $f"
 done
 # The tray comes with its autostart entry, when it was built (it needs sd-bus).

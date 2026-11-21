@@ -444,6 +444,29 @@ try {
   );
   await shot("7-tune");
   await tab("settings");
+  // P25: the simulated daemon's receivers (made up: it never reads the session bus) and what plays.
+  await until(
+    "the receivers card fills",
+    async () => !!(await page.$('[data-testid="receiver-airplay"]')),
+  );
+  check(
+    (
+      await page.$eval(
+        '[data-testid="receiver-airplay"]',
+        (e) => e.textContent ?? "",
+      )
+    ).includes("Feeling Good"),
+    "Settings shows what AirPlay plays",
+  );
+  check(
+    (
+      await page.$eval(
+        '[data-testid="receiver-spotify"]',
+        (e) => e.textContent ?? "",
+      )
+    ).includes("not installed"),
+    "Settings says Spotify Connect is not installed",
+  );
   check((await text()).includes("Profiles"), "settings render");
   await page.waitForSelector('[data-testid="config"] input', { timeout: 5000 });
   check(

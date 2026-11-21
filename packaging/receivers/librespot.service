@@ -1,0 +1,14 @@
+# librespot: a Spotify Connect receiver that plays into HuygenSync, as a user service.
+# Copy to ~/.config/systemd/user/librespot.service, then: systemctl --user enable --now librespot.service
+[Unit]
+Description=Spotify Connect into HuygenSync (librespot)
+After=pipewire-pulse.service
+Wants=pipewire-pulse.service
+
+[Service]
+ExecStart=/usr/bin/librespot --name HuygenSync --backend pulseaudio --device HuygenSync --bitrate 320 --initial-volume 100
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
