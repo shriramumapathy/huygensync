@@ -21,3 +21,9 @@ if(HUYSYNC_HAVE_ALSA AND HUYSYNC_HAVE_BLUEZ)
     SOURCES owned_outputs_hw_test.cpp
     LINKS huysync_backend_alsa huysync_backend_bluealsa huysync_backend_bluez)
 endif()
+# P28: the Auracast spike, for the owner to run before anything of it is built.
+if(HUYSYNC_HAVE_BLUEZ)
+  huysync_test(hardware_auracast_spike LABEL hardware
+    SOURCES auracast_spike_test.cpp
+    LINKS huysync_backend_bluez)
+endif()

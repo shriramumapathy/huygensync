@@ -162,3 +162,23 @@ TEST_CASE("Codec state lands on the devices BlueALSA plays to, and only on them"
   apply_codecs(devices, {}, {});
   for (const auto& d : devices) REQUIRE_FALSE(d.codec.has_value());
 }
+
+#include "bluez/auracast_probe.hpp"
+
+TEST_CASE("auracast_01_the_spike_says_what_stops_a_broadcast", "[bluez][auracast]") {
+  using namespace huysync::backends::bluez;
+  AuracastFacts f;
+  auto v = verdict(f);
+  REQUIRE_FALSE(v.go);
+  REQUIRE(v.missing.size() == 4);  // no adapter, no ISO sockets, no ISO feature, no broadcast source
+  f = {true, true, true, true, "/org/bluez/hci0"};
+  v = verdict(f);
+  REQUIRE(v.go);
+  REQUIRE(v.missing.empty());
+  REQUIRE(v.note.find("BlueALSA") != std::string::npos);  // worth knowing, not a stop
+  f.iso_feature = false;
+  v = verdict(f);
+  REQUIRE_FALSE(v.go);
+  REQUIRE(v.missing.size() == 1);
+  REQUIRE(v.missing[0].find("-E") != std::string::npos);
+}

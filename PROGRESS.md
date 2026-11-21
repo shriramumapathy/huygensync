@@ -1,11 +1,11 @@
 # Progress
 
-**Status:** Part 2 (product): every milestone P0-P14 done (tested against fakes, never on a phone) All milestones wait for the owner's hardware test. Engine seen on the owner's hardware 2026-11-14: takeover,
+**Status:** Part 3: P15-P27 done and the P28 Auracast spike written (tested against fakes, never on hardware or a phone); P28's broadcast and track B (Android) wait for the owner (see "Needs a human"). Part 2 P0-P14 done. Every milestone waits for the owner's hardware test before it is merged. Engine seen on the owner's hardware 2026-11-14: takeover,
 two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncctl tune` setting the lag by
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (P27), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 486/486 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (P28 spike), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 487/487 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -73,7 +73,8 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
       speakers
 - [x] P27 Home Assistant over MQTT (`feat/p27-mqtt`, from P26); tested against a broker made up in the
       test on 127.0.0.1, never with Mosquitto or Home Assistant
-- [ ] P28 Auracast (spike first, owner runs it)
+- [~] P28 Auracast broadcast (`feat/p28-auracast-spike`, from P27): the spike is written; the broadcast
+      itself waits for the owner to run it (as planned)
 - [ ] Track B: Android app A0 to A3 (after P24)
 
 Earlier, kept for the open items:
@@ -647,6 +648,16 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 3, P28: Auracast, the spike
+Built: `backends/bluez/auracast_probe` (read only: opens and closes one Bluetooth ISO socket; reads the
+adapter's ExperimentalFeatures and Media1 SupportedUUIDs and whether BlueALSA is on the system bus) and
+its pure `verdict` (stops: no adapter, no ISO sockets in the kernel, BlueZ without its ISO experimental
+feature, no broadcast source; a note when BlueALSA shares the adapter). `hardware_auracast_spike`
+(labelled hardware, never in the gate) prints what it found and fails saying what stops it.
+Tests: unit auracast_01 (the verdict). Not run here: it reads the real adapter, which only the owner may
+ask for. The broadcast itself (LC3 through FetchContent, an "auracast" output through BlueZ's broadcast
+source) is not started until the spike says go, as the plan says.
 
 ### Part 3, P27: Home Assistant over MQTT
 Built: `backends/mqtt` with no new dependency: `mqtt_codec` (MQTT 3.1.1: CONNECT with user, password and
@@ -1425,6 +1436,11 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P28: run the Auracast spike: `ctest --preset debug -L hardware -R auracast --output-on-failure -V` and
+  send the "auracast:" lines. If it fails, P28 stops with that finding; if it passes, say so and the
+  broadcast is built next.
+- Track B (the Android app, A0 to A3): install the Android command-line tools, SDK, NDK and JDK 17, and say
+  whether Gradle may run inside apps/android/ (CLAUDE.md is to say so in A0).
 - P27: a broker (Mosquitto or Home Assistant's add-on), `[mqtt]` as the README shows and mqtt-password
   (chmod 600), restart the daemon: say whether HuygenSync appears in Home Assistant by itself and whether
   volume, a scene and night mode work from there.
