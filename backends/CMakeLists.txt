@@ -22,6 +22,12 @@ if(UNIX)
 
   # Where huysyncd finds the web UI files by default: the source tree for a build, overridden at install.
   set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui/dist" CACHE PATH "Web UI static files (the built bundle)")
+  # A build directory made before the bundle moved to dist/ still has the source folder cached, which serves
+  # a page no browser can run (a blank page): a folder without the built bundle is put right.
+  if(NOT EXISTS "${HUYSYNC_WEBUI_DIR}/app.js")
+    message(STATUS "huysync: ${HUYSYNC_WEBUI_DIR} has no built web UI; using apps/webui/dist")
+    set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui/dist" CACHE PATH "Web UI static files (the built bundle)" FORCE)
+  endif()
   add_subdirectory(http)
 endif()
 

@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (P28 spike), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 487/487 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (U0), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 489/489 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -648,6 +648,16 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 4, U0: the blank web page
+Found: every build directory had cached the pre-P7 web UI folder (`apps/webui`, the sources), so huysyncd
+started without --webui-dir served a page that loads `src/main.tsx`, which no browser runs: blank. The
+browser run passes --webui-dir and the packaging check reads the installed copy, so nothing saw it.
+Built: CMake puts a cached folder without the built bundle right (with a message); the server answers
+a folder without index.html and app.js with a 503 page that says how to fix it, and the daemon logs it.
+Tests: integration webui_01 (the build default serves /, /app.js and /style.css; it fails on the old
+setting) and webui_02 (a folder with only sources says so). Plan for the rest of the UI work:
+IMPLEMENTATION_PLAN.md, Part 4 (U1 to U10).
 
 ### Part 3, P28: Auracast, the spike
 Built: `backends/bluez/auracast_probe` (read only: opens and closes one Bluetooth ISO socket; reads the

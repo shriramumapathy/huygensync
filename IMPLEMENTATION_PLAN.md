@@ -783,3 +783,83 @@ part 2: one branch `feat/pNN-<name>` per milestone, gate green, owner tests on h
 - **Network tests:** only on 127.0.0.1 with free ports, and certificates made in temp directories.
 - **Reporting:** everything is reported as "tested against fakes" until the owner runs it. Hardware tests
   are labelled `hardware` and never run in the gate.
+
+## Part 4: the UI to the latest designs, every feature in every UI (2026-11-22)
+
+The owner reported the web UI broken and the terminal UI not matching the design canvas ("HuygenSync UI
+redesign", https://claude.ai/artifact/WyAWcRVJcFK7yTwFZNKcZq). What inspection found:
+
+- **The web UI was broken for anyone starting huysyncd without --webui-dir.** Every build directory had
+  cached the pre-P7 folder `apps/webui` (the sources) as the web UI folder; the page loaded `src/main.tsx`,
+  which no browser runs: a blank page. The browser run always passes --webui-dir, and the packaging check
+  looks at the installed copy, so no test saw it. Fixed in U0.
+- **The web UI follows the "Glaze (previous)" boards**: eight areas (Overview, Mixer, Equalizer, Scenes &
+  sound, Room, Devices, Tune, Settings), cards, theme swatches. The latest boards ("App, every screen") have
+  six (Home, Speakers, Sound, Room, Tune, Settings), a sidebar of zones and setup, a header with a command
+  bar and Night/Sleep, the sync halo on Home, speaker rows that fold with an inspector, and Settings for
+  mode, accent, frost, sidebar and motion.
+- **On a phone the web UI is the desktop page stacked into one long column.** The "Phone app" boards have
+  five tabs: Now (halo, volume, speakers), Speakers (zones that fold, details in a sheet), Sound
+  (equalizer, scenes, lip sync), Send (this phone's sound to the speakers) and More (pairing, appearance).
+- **The terminal UI follows the old screen set** (dashboard, mixer, tune, EQ, devices, room, system). The
+  "Terminal" boards have Now (braille halo, a sync lane per speaker, big figures, a spread sparkline),
+  Speakers, Sound, Room, Tune and System, a header of sections with the live figure, and key hints in the
+  footer. 40 of 87 API methods are reachable there only by typing a command after ':'.
+- **The brand boards** (mark, app icon, terminal icons, the halo at each sync level) are not used: the
+  favicon, tray icon and terminal mark are the older ones.
+
+### What "every feature in every UI" means here
+
+The UIs are: the web UI on a computer, the web UI on a phone, the terminal UI and the command line. (The
+Windows app hosts the web UI; the tray is a quick-controls menu by design and stays one.) Every API method
+a person uses must be reachable in each: on a screen, a key, or a form, not only by typing its name.
+`scripts/check_parity.py` is extended to enforce it: the terminal's ':' no longer counts, the web's
+command bar does not count either, and the phone layout counts only what its five tabs reach (the browser
+run visits each at 390 px). Each UI also keeps a command line (the web's command bar, the terminal's ':')
+for anything at all.
+
+### Milestones (each on `feat/p29-ui`, the gate green before each commit, screenshots compared with the boards)
+
+- **U0 The blank page.** CMake puts a stale cached web UI folder right; the server answers a folder without
+  the built bundle with a page saying so, and the daemon logs it; a test starts the transport with the
+  build default and fetches /, /app.js and /style.css. (Done with this plan.)
+- **U1 Web shell.** Tokens from the boards (base, ink 1-3, accent set, frost levels, radii, the glass
+  layers in both modes); the sidebar (brand mark, zones with their state, New zone, Setup: Phone remote and
+  the rest), the header (sidebar toggle, title and subtitle, command bar, Night, Sleep), toasts that never
+  cover controls, reduce motion. The old theme swatches become mode + accent + frost, kept per viewer.
+- **U2 Home.** The sync halo (calm, drifting, out: the brand boards' levels) with the figure, group volume,
+  speakers in this zone as folding rows (volume, mute, lag, clock, measured, re-measure, remove with
+  confirm), Available (known outputs not in the zone), timing over the last minute, and an inspector for
+  the selected speaker (everything the Mixer had: balance, polarity, route, solo, trim, role).
+- **U3 Speakers.** Every known output with filters, Scan and pairing, Nearby not paired, and an inspector:
+  zone, connection, codec (and automatic codecs), lag, clock, battery, rename, forget; guest speakers and
+  their invites.
+- **U4 Sound.** Tabs: Equalizer (group and per output, presets, bypass, copy, the curve), Listening (night
+  mode, loudness, dialogue, mono, hearing profiles, layouts with surround and the plan, crossover), Scenes
+  (save, apply, schedule), Lip sync (the figure, how it is made, players, trim, the lip-sync check) and the
+  source (select, mix, stop).
+- **U5 Room and Tune.** Room: measure (computer or phone microphone), results per speaker, room correction
+  with before and after, apply and undo, self-heal, earlier measurements. Tune: reference, the slider,
+  20 ms nudges, current trims, the test clicks.
+- **U6 Settings and setup.** Appearance; shortcuts; group (kind, auto-calibrate, auto-join); engine;
+  profiles; zones; phone remote (pairing, guests, silent disco); receivers; Home Assistant; ownership;
+  health check; configuration; stop the daemon. The command bar runs any method.
+- **U7 Phone.** At phone width the five tabs of the boards replace the sidebar: Now, Speakers (sheet),
+  Sound, Send, More. Send, as a browser can do it: this phone as a guest speaker, and its microphone into
+  the group; the phone's own sound needs the Android app (track B) and says so. Guest and listener pages
+  keep their limited views.
+- **U8 Terminal shell and Now.** The header of sections with the live figure, the footer of keys, the
+  braille halo, sync lanes, big figures, the spread sparkline; light and dark from the terminal's colours.
+- **U9 Terminal screens.** Speakers, Sound, Room, Tune, System as drawn, then a form or key for every
+  method that only ':' reached (codecs, hearing, receivers, MQTT, lip-sync, guests, zones, scenes, layouts,
+  self-heal, remote, config).
+- **U10 Brand and enforcement.** The mark, app icon and halo levels in the favicon, the tray icon and the
+  terminal; check_parity.py enforcing the rule above; the browser run walking every area at 1440, 1024 and
+  390 px in both modes with no console errors; terminal snapshots at 80x24, 120x40 and 200x60.
+
+### Verification
+
+Each milestone: the full gate; screenshots of every changed screen in both modes, set beside the matching
+board and differences listed in PROGRESS.md; the parity check. Nothing is called matching the design that
+was not put beside it. Not verified until the owner looks: real phones, and the terminal in their own
+terminal emulator.

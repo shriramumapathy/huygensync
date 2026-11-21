@@ -145,6 +145,12 @@ HttpTransport::HttpTransport(HttpConfig config) : config_(std::move(config)) {
 
 HttpTransport::~HttpTransport() { stop(); }
 
+bool HttpTransport::serves_web_ui() const {
+  std::error_code ec;
+  return std::filesystem::exists(config_.static_dir / "index.html", ec) &&
+         std::filesystem::exists(config_.static_dir / "app.js", ec);
+}
+
 Status HttpTransport::start(api::TransportSink& sink) {
   if (config_.bind != "127.0.0.1" && config_.bind != "localhost") {
     return Error{ErrorCode::kPermission, "the web UI only listens on 127.0.0.1"};
@@ -450,6 +456,15 @@ void HttpTransport::serve_static(Conn& c) {
   const auto it = static_files().find(r.path);
   if (it == static_files().end()) {
     respond(c, 404, "text/plain", "not found\n");
+    return;
+  }
+  // A folder without the built bundle (the sources, say) would give a blank page: say what is wrong.
+  if (!serves_web_ui()) {
+    respond(
+        c, 503, "text/plain",
+        "HuygenSync: the web UI is not built in " + config_.static_dir.string() +
+            ".\nRun 'npm ci && npm run build' in apps/webui, or start huysyncd with --webui-dir pointing at "
+            "a folder with index.html and app.js.\n");
     return;
   }
   std::ifstream f(config_.static_dir / it->second.file, std::ios::binary);

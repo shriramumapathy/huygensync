@@ -1,5 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
+#include <fstream>
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -597,4 +600,40 @@ TEST_CASE("remote_07_a_paired_phone_measures_with_its_microphone_and_a_guest_may
   REQUIRE(got > 0);
   REQUIRE(std::abs(out[0] - 0.25F) < 1e-3F);
   http.stop();
+}
+
+TEST_CASE("webui_01_the_build_default_serves_the_built_web_ui", "[webui][integration]") {
+  // No folder given: the one configured at build time. It must hold the bundle a browser runs, not the
+  // sources (a build directory from before the bundle moved served a blank page).
+  webui::HttpConfig hc = local_config();
+  hc.static_dir.clear();
+  webui::HttpTransport http(hc);
+  NoClients sink;
+  REQUIRE(http.start(sink).ok());
+  REQUIRE(http.serves_web_ui());
+  for (const char* path : {"/", "/app.js", "/style.css"}) {
+    INFO(path);
+    REQUIRE(status_of(get(http.port(), path)) == 200);
+  }
+  REQUIRE(get(http.port(), "/").find("./app.js") != std::string::npos);
+  http.stop();
+}
+
+TEST_CASE("webui_02_a_folder_without_the_bundle_says_so_instead_of_a_blank_page", "[webui][integration]") {
+  const auto dir = std::filesystem::temp_directory_path() / ("huysync-webui-" + std::to_string(::getpid()));
+  std::filesystem::create_directories(dir);
+  {
+    std::ofstream(dir / "index.html") << "<script type=module src=./src/main.tsx></script>";
+  }
+  webui::HttpConfig hc = local_config();
+  hc.static_dir = dir;
+  webui::HttpTransport http(hc);
+  NoClients sink;
+  REQUIRE(http.start(sink).ok());
+  REQUIRE_FALSE(http.serves_web_ui());
+  const auto page = get(http.port(), "/");
+  REQUIRE(status_of(page) == 503);
+  REQUIRE(page.find("not built") != std::string::npos);
+  http.stop();
+  std::filesystem::remove_all(dir);
 }

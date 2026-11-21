@@ -518,6 +518,10 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     }
     p.http = std::make_unique<webui::HttpTransport>(hc);
     p.server->add_transport(*p.http);
+    if (!p.http->serves_web_ui())
+      log.log(Level::kError, "the web UI is not built: its page will say so",
+              {{"dir", p.http->web_ui_dir().string()},
+               {"fix", "npm ci && npm run build in apps/webui, or --webui-dir"}});
   }
 #endif
   return d;

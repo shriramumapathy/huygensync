@@ -91,6 +91,9 @@ class HttpTransport final : public api::Transport {
   [[nodiscard]] const std::filesystem::path& static_dir() const noexcept { return config_.static_dir; }
   // The phone remote's port (0: not listening) and the addresses phones may use, as "ip:port".
   [[nodiscard]] std::uint16_t remote_port() const noexcept { return remote_port_; }
+  // The folder holds the built web UI (index.html and app.js), not, say, its sources.
+  [[nodiscard]] bool serves_web_ui() const;
+  [[nodiscard]] const std::filesystem::path& web_ui_dir() const noexcept { return config_.static_dir; }
   [[nodiscard]] std::vector<std::string> remote_hosts() const;
   [[nodiscard]] bool restricted(api::ClientId client) const override;
   [[nodiscard]] std::string scope(api::ClientId client) const override;
