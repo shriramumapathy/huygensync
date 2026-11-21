@@ -43,6 +43,7 @@ export interface Methods {
   "job.status": { "job": number };
   "lipsync.check": { "video": unknown[]; "audio_t0_ms": number; "audio_step_ms": number; "audio": unknown[] };
   "lipsync.set_trim": { "trim_ms": number };
+  "mqtt.status": {  };
   "output.bypass_eq": { "id": string; "bypass": boolean };
   "output.copy_eq": { "from": string; "to": string };
   "output.mute": { "id": string; "muted": boolean };

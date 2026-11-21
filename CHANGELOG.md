@@ -90,6 +90,9 @@ First implementation of the C++ rewrite. See `PROGRESS.md` for what is verified 
 - HTTPS for the phone remote: the daemon makes its own certificate authority once; phones trust it from a
   setup page on the same address (an iOS profile or an Android certificate, with a fingerprint to compare),
   then use HTTPS. Mbed TLS, fetched. Tested on 127.0.0.1 only, never with a phone.
+- Home Assistant over MQTT (off by default): volume, mute, scene, zone, night mode, sleep, sync and
+  batteries appear by themselves through MQTT discovery; `[mqtt]` in the configuration, the password in an
+  owner-only file, `huysyncctl mqtt`. Plain MQTT on the LAN. Tested against a broker made up in the test.
 - Surround from stereo: layouts 3.0, 3.1, 5.0 and 5.1 give outputs a front, centre or rear place; the
   centre plays what both sides share and the rears the ambience, held back a little. The web UI draws where
   each speaker stands; so does the terminal UI. Tested against fakes, not yet listened to.

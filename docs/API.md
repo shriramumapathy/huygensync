@@ -349,6 +349,12 @@ Adds a correction to the delay players are told to hold the picture back by (fro
 | --- | --- | --- | --- | --- |
 | `trim_ms` | number | yes | -500 to 500 |  |
 
+### `mqtt.status`
+
+Home Assistant through an MQTT broker: whether it is on ([mqtt] in the configuration), connected, to which broker, and what went wrong.
+
+No parameters.
+
 ### `output.bypass_eq`
 
 Skips one output's equaliser without losing it, to compare with and without.

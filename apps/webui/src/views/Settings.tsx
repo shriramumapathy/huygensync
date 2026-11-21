@@ -19,6 +19,7 @@ import { AdvancedCards } from "./Advanced";
 import { Appearance } from "../ui/Appearance";
 import { RemoteCard } from "./Remote";
 import { ReceiversCard } from "./Receivers";
+import { HomeAssistantCard } from "./HomeAssistant";
 import { ZonesCard } from "./Zones";
 
 interface Finding {
@@ -119,6 +120,7 @@ export function Settings() {
       <ZonesCard />
       <RemoteCard />
       <ReceiversCard />
+      <HomeAssistantCard />
       <Card padding={5}>
         <Heading level={3}>Group</Heading>
         <div style={{ margin: "12px 0" }}>

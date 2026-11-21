@@ -268,6 +268,15 @@ std::string render(const std::string& method, const Json& r) {
          "'room undo' puts back what was there.";
     return o.str();
   }
+  if (method == "mqtt.status") {
+    if (!r.value("enabled", false))
+      return "Home Assistant (MQTT) is off: set [mqtt] enabled = true and host in the configuration\n";
+    o << "Home Assistant (MQTT): " << (r.value("connected", false) ? "connected to " : "not connected to ")
+      << str(r, "broker");
+    if (r.contains("error") && !str(r, "error").empty()) o << " (" << str(r, "error") << ")";
+    o << "\n";
+    return o.str();
+  }
   if (method == "receivers.list") {
     if (!r.value("looked", false)) return "this daemon does not look for receivers\n";
     for (const auto& x : r.value("receivers", Json::array())) {

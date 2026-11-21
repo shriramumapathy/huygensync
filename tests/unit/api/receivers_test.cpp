@@ -78,3 +78,14 @@ TEST_CASE("receivers.list says what plays, and that Chromecast cannot be offered
   ApiHarness without;
   REQUIRE(without.call("receivers.list")["result"]["looked"] == false);
 }
+
+TEST_CASE("mqtt.status says off when there is no bridge, and what the bridge says otherwise", "[api][mqtt]") {
+  ApiHarness off;
+  const auto r = off.call("mqtt.status")["result"];
+  REQUIRE(r["enabled"] == false);
+  REQUIRE(r["connected"] == false);
+  api::Services s;
+  s.mqtt_status = [] { return Json{{"enabled", true}, {"connected", true}, {"broker", "broker.lan:1883"}}; };
+  ApiHarness on(s);
+  REQUIRE(on.call("mqtt.status")["result"]["broker"] == "broker.lan:1883");
+}

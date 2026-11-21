@@ -60,6 +60,14 @@ struct Config {
   bool remote_enabled = false;
   std::uint16_t remote_port = 7480;
   bool remote_tls = true;
+  // [mqtt] Home Assistant through a broker (P27), off by default. The password is not here: it is the
+  // file mqtt-password next to this one, which must be readable by its owner only.
+  bool mqtt_enabled = false;
+  std::string mqtt_host;
+  std::uint16_t mqtt_port = 1883;
+  std::string mqtt_user;
+  std::string mqtt_node = "huysync";
+  std::string mqtt_prefix = "homeassistant";
   double controller_kp = 1.0;
   double controller_ki = 0.05;
   std::string group_kind = "speakers";

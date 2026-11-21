@@ -1,6 +1,7 @@
 #include "huysync/config/config.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <set>
 #include <sstream>
 
@@ -35,7 +36,26 @@ Result<std::optional<T>> get(const toml::table& t, std::string_view key, std::st
 
 }  // namespace
 
+namespace {
+// A level of an MQTT topic: letters, digits, '_' and '-' only (no '/', '+', '#').
+bool topic_level(const std::string& s, std::size_t max) {
+  if (s.empty() || s.size() > max) return false;
+  return std::all_of(s.begin(), s.end(), [](char ch) {
+    const auto u = static_cast<unsigned char>(ch);
+    return std::isalnum(u) || ch == '_' || ch == '-';
+  });
+}
+}  // namespace
+
 Status validate(const Config& c) {
+  if (!topic_level(c.mqtt_node, 32))
+    return Error{ErrorCode::kInvalidArgument, "mqtt node: 1-32 letters, digits, _ or -"};
+  if (!topic_level(c.mqtt_prefix, 64))
+    return Error{ErrorCode::kInvalidArgument, "mqtt discovery_prefix: 1-64 letters, digits, _ or -"};
+  if (c.mqtt_host.size() > 253 || c.mqtt_user.size() > 128)
+    return Error{ErrorCode::kInvalidArgument, "mqtt host or user too long"};
+  if (c.mqtt_enabled && c.mqtt_host.empty())
+    return Error{ErrorCode::kInvalidArgument, "mqtt is on but has no host"};
   if (c.latency_mode == sync::LatencyMode::kCustom) {
     if (!c.latency_ms || *c.latency_ms <= 0.0 || *c.latency_ms > to_ms(sync::kMaxGroupLatency)) {
       return Error{ErrorCode::kOutOfRange, "custom latency_ms must be within 0..2500"};
@@ -113,7 +133,8 @@ Result<Config> parse_config(std::string_view text) {
       }
     }
   } else if (v == kConfigSchema) {
-    if (auto s = only_keys(root, {"schema", "engine", "api", "controller", "group", "shortcuts"}, "the file");
+    if (auto s = only_keys(root, {"schema", "engine", "api", "controller", "group", "shortcuts", "mqtt"},
+                           "the file");
         !s)
       return s.error();
     if (const auto* sc = root.get_as<toml::table>("shortcuts")) {
@@ -172,6 +193,30 @@ Result<Config> parse_config(std::string_view text) {
       if (port->value_or(0) < 0 || port->value_or(0) > 65535)
         return Error{ErrorCode::kOutOfRange, "http_port must be 0..65535"};
       c.http_port = static_cast<std::uint16_t>(port->value_or(0));
+    }
+    if (const auto* m = root.get_as<toml::table>("mqtt")) {
+      if (auto s = only_keys(*m, {"enabled", "host", "port", "user", "node", "discovery_prefix"}, "[mqtt]");
+          !s)
+        return s.error();
+      auto en = get<bool>(*m, "enabled", "[mqtt]");
+      auto host = get<std::string>(*m, "host", "[mqtt]");
+      auto port = get<int64_t>(*m, "port", "[mqtt]");
+      auto user = get<std::string>(*m, "user", "[mqtt]");
+      auto node = get<std::string>(*m, "node", "[mqtt]");
+      auto prefix = get<std::string>(*m, "discovery_prefix", "[mqtt]");
+      for (const Status& st :
+           {en ? ok_status() : Status(en.error()), host ? ok_status() : Status(host.error()),
+            port ? ok_status() : Status(port.error()), user ? ok_status() : Status(user.error()),
+            node ? ok_status() : Status(node.error()), prefix ? ok_status() : Status(prefix.error())})
+        if (!st) return st.error();
+      if (*port && (**port < 1 || **port > 65535))
+        return Error{ErrorCode::kOutOfRange, "mqtt port must be 1..65535"};
+      c.mqtt_enabled = en->value_or(false);
+      c.mqtt_host = host->value_or("");
+      c.mqtt_port = static_cast<std::uint16_t>(port->value_or(1883));
+      c.mqtt_user = user->value_or("");
+      c.mqtt_node = node->value_or(c.mqtt_node);
+      c.mqtt_prefix = prefix->value_or(c.mqtt_prefix);
     }
     if (const auto* k = root.get_as<toml::table>("controller")) {
       if (auto s = only_keys(*k, {"kp", "ki"}, "[controller]"); !s) return s.error();
@@ -249,6 +294,14 @@ std::string serialize_config(const Config& c) {
   toml::table shortcuts;
   for (const auto& [k, v] : c.shortcuts) shortcuts.insert(k, v);
   if (!shortcuts.empty()) root.insert("shortcuts", shortcuts);
+  if (c.mqtt_enabled || !c.mqtt_host.empty() || !c.mqtt_user.empty() || c.mqtt_node != "huysync" ||
+      c.mqtt_prefix != "homeassistant" || c.mqtt_port != 1883)
+    root.insert("mqtt", toml::table{{"enabled", c.mqtt_enabled},
+                                    {"host", c.mqtt_host},
+                                    {"port", static_cast<int64_t>(c.mqtt_port)},
+                                    {"user", c.mqtt_user},
+                                    {"node", c.mqtt_node},
+                                    {"discovery_prefix", c.mqtt_prefix}});
   std::ostringstream out;
   out << "# HuygenSync configuration\n" << root << "\n";
   return out.str();

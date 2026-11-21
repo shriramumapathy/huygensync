@@ -2,12 +2,14 @@
 
 #include <array>
 #include <cctype>
+#include <fstream>
 #include <random>
 
 #include <poll.h>
 #include <signal.h>
 #include <sys/eventfd.h>
 #include <sys/signalfd.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "huysync/api/acoustic_calibrator.hpp"
@@ -46,6 +48,9 @@
 #include "mpris/receiver_monitor.hpp"
 #endif
 #include "fake/fake_receivers.hpp"
+#if defined(HUYSYNC_HAVE_MQTT)
+#include "mqtt/mqtt_bridge.hpp"
+#endif
 #if defined(HUYSYNC_HAVE_FFMPEG_SOURCE)
 #include "ffmpeg_source.hpp"
 #endif
@@ -99,6 +104,10 @@ struct Daemon::Parts {
   std::unique_ptr<backends::posix::UnixSocketTransport> socket;
 #if defined(HUYSYNC_HAVE_WEBUI)
   std::unique_ptr<webui::HttpTransport> http;
+#if defined(HUYSYNC_HAVE_MQTT)
+  std::unique_ptr<backends::mqtt::MqttBridge> mqtt;  // Home Assistant (P27), when on
+  std::string mqtt_problem;
+#endif
   std::string authority_sha256;  // the phone remote's HTTPS authority; empty: plain HTTP
   backends::webaudio::GuestSpeakers* guests = nullptr;  // owned by providers
   std::unique_ptr<backends::webaudio::PhoneMics> phone_mics;
@@ -381,6 +390,38 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
 #endif
   }
   services.receivers = p.receivers.get();
+#if defined(HUYSYNC_HAVE_MQTT)
+  // Home Assistant through MQTT (P27): only when the owner turned it on and the password file is private.
+  if (cfg.mqtt_enabled) {
+    backends::mqtt::BridgeConfig mc;
+    mc.host = cfg.mqtt_host;
+    mc.port = cfg.mqtt_port;
+    mc.user = cfg.mqtt_user;
+    mc.names.node = cfg.mqtt_node;
+    mc.names.prefix = cfg.mqtt_prefix;
+    const auto secret = config_dir / "mqtt-password";
+    struct stat st{};
+    if (::stat(secret.c_str(), &st) == 0) {
+      if ((st.st_mode & 077) != 0) {
+        p.mqtt_problem = "mqtt-password can be read by others: chmod 600 it";
+      } else {
+        std::ifstream in(secret);
+        std::getline(in, mc.password);
+      }
+    }
+    if (p.mqtt_problem.empty()) {
+      p.mqtt = std::make_unique<backends::mqtt::MqttBridge>(mc, p.clock);
+    } else {
+      log.log(Level::kWarn, "Home Assistant (MQTT) not started", {{"reason", p.mqtt_problem}});
+    }
+  }
+  services.mqtt_status = [&p, on = cfg.mqtt_enabled]() -> api::Json {
+    api::Json j = p.mqtt ? p.mqtt->status() : api::Json{{"connected", false}};
+    j["enabled"] = on;
+    if (!p.mqtt_problem.empty()) j["error"] = p.mqtt_problem;
+    return j;
+  };
+#endif
   services.config = p.config.get();
   services.on_shutdown = [fd = p.shutdown_fd.get()] {
     const std::uint64_t one = 1;
@@ -434,6 +475,9 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     return e;
   };
   p.server = std::make_unique<api::ApiServer>(*p.engine, p.clock, services, server_config);
+#if defined(HUYSYNC_HAVE_MQTT)
+  if (p.mqtt) p.server->add_transport(*p.mqtt);
+#endif
 
   p.socket = std::make_unique<backends::posix::UnixSocketTransport>(
       backends::posix::UnixSocketConfig{p.socket_path.string()});

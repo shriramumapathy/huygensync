@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (P26), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 478/478 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (P27), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 486/486 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -71,7 +71,8 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
       written, not run against real receivers
 - [x] P26 Surround from stereo (`feat/p26-surround`, from P25); tested against fakes, never heard on
       speakers
-- [ ] P27 Home Assistant over MQTT
+- [x] P27 Home Assistant over MQTT (`feat/p27-mqtt`, from P26); tested against a broker made up in the
+      test on 127.0.0.1, never with Mosquitto or Home Assistant
 - [ ] P28 Auracast (spike first, owner runs it)
 - [ ] Track B: Android app A0 to A3 (after P24)
 
@@ -647,6 +648,29 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P27: Home Assistant over MQTT
+Built: `backends/mqtt` with no new dependency: `mqtt_codec` (MQTT 3.1.1: CONNECT with user, password and
+a will, PUBLISH at QoS 0 and 1 both ways, PUBACK, SUBSCRIBE, PINGREQ, DISCONNECT; an incremental decoder
+that refuses anything a broker does not send, QoS 2, or more than 256 KiB; topic matching),
+`home_assistant` (pure: the snapshot from state.get, group.list, scene.list and zone.list, taking any of
+them missing or odd; discovery for volume (number), night mode, sleep (30 min) and each speaker's mute
+(switches), scene and zone (selects), sync spread and each speaker's battery and health (sensors);
+states; commands turned into API requests, anything else ignored), `MqttBridge` (an API transport with one
+client restricted like a paired phone; its own thread with TCP, keepalive, the will "offline", only
+changed states published, discovery again when speakers come or go, reconnects from 1 s to 30 s apart, an
+unexpected error reported rather than taking the daemon down). `[mqtt]` in the configuration (enabled,
+host, port, user, node, discovery_prefix; off by default; validated; no password key: the password is
+the file mqtt-password beside it, used only when readable by its owner alone). `mqtt.status`; CLI
+`mqtt`; web Home Assistant card in Settings (status; broker settings on the computer).
+Tests: unit mqtt 01 to 04 and 07 (packet bytes, partial and malformed input, discovery and states,
+commands and what is ignored, missing answers), config (round trip, refusals including a password key),
+API (mqtt.status), CLI; integration mqtt 05 and 06 (a broker in the test: will and user in CONNECT,
+discovery and states, a QoS 1 command acknowledged and done, volume, an unknown command ignored,
+"offline" and DISCONNECT on stop; an unreachable broker reported); browser run (the card says off; the
+computer can set the broker).
+Not verified: with Mosquitto and Home Assistant. Found and fixed on the way: the mapping threw on an
+answer not yet received, on the bridge's thread, which ended the process.
+
 ### Part 3, P26: surround from stereo
 Built: `dsp::Upmix` (real-time safe, allocates only when built), a stage before each output's matrix: front
 (left and right less the centre), centre (the mid scaled by the sides' short-term correlation, 50 ms),
@@ -977,6 +1001,10 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- P27: the bridge is an API transport with a restricted client, so Home Assistant can do no more than a
+  paired phone, and every command goes through the same validation as any other client's.
+- P27: the broker password lives in its own owner-only file, never in the configuration TOML, which is
+  shown by config.get.
 - P26: a time-domain upmix (correlation-scaled mid, delayed decorrelated side) rather than a frequency-domain
   one: no FFT on the output threads, a few operations per sample, and nothing to tune per room.
 - P26: the existing mono "centre" role (party) keeps its meaning; surround gets its own front_centre.
@@ -1331,6 +1359,8 @@ scan the QR code with the phone (same Wi-Fi).
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
+- P27: TLS to the broker (the plan's "OpenSSL from P19": P19 used Mbed TLS for the server side only; a TLS
+  client is its own work). Changing [mqtt] takes effect when the daemon starts again.
 - P26: true 5.1 input still needs a six-channel timeline and the owner's approval (as planned).
 - P24: the phone's microphone delay is only taken out where the browser reports it; the Android app (A3)
   is to measure it.
@@ -1395,6 +1425,9 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P27: a broker (Mosquitto or Home Assistant's add-on), `[mqtt]` as the README shows and mqtt-password
+  (chmod 600), restart the daemon: say whether HuygenSync appears in Home Assistant by itself and whether
+  volume, a scene and night mode work from there.
 - P26: with three to six speakers placed as the web plan shows, Layout 3.0 or 5.1, play a film or music:
   say whether voices come from the centre, whether the rears sound like room rather than a second front,
   and whether switching layouts clicks.

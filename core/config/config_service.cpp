@@ -30,7 +30,14 @@ Json config_to_json(const Config& c) {
                 {"battery_low", c.battery_low},
                 {"battery_leave", c.battery_leave},
                 {"battery_rejoin", c.battery_rejoin}}},
-              {"shortcuts", c.shortcuts}};
+              {"shortcuts", c.shortcuts},
+              {"mqtt",
+               {{"enabled", c.mqtt_enabled},
+                {"host", c.mqtt_host},
+                {"port", c.mqtt_port},
+                {"user", c.mqtt_user},
+                {"node", c.mqtt_node},
+                {"discovery_prefix", c.mqtt_prefix}}}};
 }
 
 Result<Config> config_from_json(const Json& j) {
@@ -40,6 +47,7 @@ Result<Config> config_from_json(const Json& j) {
   const auto controller = top.object("controller");
   const auto group = top.object("group");
   const auto shortcuts = top.object("shortcuts", false);
+  const auto mqtt = top.object("mqtt", false);
   if (auto s = top.finish(); !s) return s.error();
   Config c;
   api::ParamReader e(*engine);
@@ -85,6 +93,22 @@ Result<Config> config_from_json(const Json& j) {
       if (!key.is_string()) return Error{ErrorCode::kInvalidArgument, "shortcuts are strings"};
       c.shortcuts[name] = key.get<std::string>();
     }
+  }
+  if (mqtt) {
+    api::ParamReader m(*mqtt);
+    const auto en = m.boolean("enabled", false);
+    const auto mhost = m.string("host", 253, false);
+    const auto mport = m.integer("port", 1, 65535, false);
+    const auto user = m.string("user", 128, false);
+    const auto node = m.string("node", 32, false);
+    const auto prefix = m.string("discovery_prefix", 64, false);
+    if (auto st = m.finish(); !st) return st.error();
+    if (en) c.mqtt_enabled = *en;
+    if (mhost) c.mqtt_host = *mhost;
+    if (mport) c.mqtt_port = static_cast<std::uint16_t>(*mport);
+    if (user) c.mqtt_user = *user;
+    if (node) c.mqtt_node = *node;
+    if (prefix) c.mqtt_prefix = *prefix;
   }
   c.latency_mode = *sync::latency_mode_from_string(*mode);
   c.latency_ms = ms;

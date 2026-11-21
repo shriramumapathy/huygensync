@@ -84,6 +84,8 @@ std::string usage() {
          "  calibrate cancel JOB             stop a calibration (puts back what it changed)\n"
          "  lipsync trim MS | check JSON          correct the delay players are told; check a phone's film\n"
          "  receivers                            AirPlay and Spotify receivers that play into HuygenSync\n"
+         "  mqtt                                 Home Assistant through an MQTT broker: on, connected, why "
+         "not\n"
          "  codec ID sbc|aac|aptx|aptx_hd|ldac   switch a Bluetooth speaker's codec (devices lists its "
          "choices)\n"
          "  scan on|off | pair|trust|connect|disconnect|forget ADDRESS [--no-wait]\n"
@@ -368,6 +370,10 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     c.method = "calibration.cancel";
     c.params["job"] = static_cast<std::int64_t>(*n);
     return c;
+  }
+  if (cmd == "mqtt") {
+    if (!args.empty()) return usage_error("mqtt");
+    return c.method = "mqtt.status", c;
   }
   if (cmd == "receivers") {
     if (!args.empty()) return usage_error("receivers");

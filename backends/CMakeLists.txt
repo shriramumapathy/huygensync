@@ -18,6 +18,7 @@ if(UNIX)
   endif()
 
   add_subdirectory(webaudio)  # guest phones as speakers (P21): pure C++, no system library
+  add_subdirectory(mqtt)  # Home Assistant through an MQTT broker (P27): plain sockets, no library
 
   # Where huysyncd finds the web UI files by default: the source tree for a build, overridden at install.
   set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui/dist" CACHE PATH "Web UI static files (the built bundle)")

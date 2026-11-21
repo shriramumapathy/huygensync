@@ -154,6 +154,8 @@ struct Services {
   // The web UI's address on this computer, with its session token; absent or empty when it is off.
   // Only clients on this computer may ask (a paired phone may not: api::restricted_method).
   std::function<std::string()> web_url;
+  // Home Assistant through MQTT (P27): {enabled, connected, broker, error}; absent: this build has none.
+  std::function<Json()> mqtt_status;
 };
 
 }  // namespace huysync::api

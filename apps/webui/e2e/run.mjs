@@ -502,6 +502,19 @@ try {
     ).includes("not installed"),
     "Settings says Spotify Connect is not installed",
   );
+  // P27: Home Assistant is off until set up; the computer offers the broker settings.
+  await until("the Home Assistant card fills", async () =>
+    (
+      await page.$eval(
+        '[data-testid="home-assistant"]',
+        (e) => e.textContent ?? "",
+      )
+    ).includes("off"),
+  );
+  check(
+    !!(await page.$('[data-testid="mqtt-save"]')),
+    "the computer can set the broker",
+  );
   check((await text()).includes("Profiles"), "settings render");
   await page.waitForSelector('[data-testid="config"] input', { timeout: 5000 });
   check(

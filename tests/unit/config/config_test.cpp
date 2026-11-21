@@ -26,6 +26,11 @@ TEST_CASE("config round-trips through TOML", "[config]") {
   c.codec_policy = "auto";
   c.self_heal = true;
   c.lipsync_trim_ms = -12.5;
+  c.mqtt_enabled = true;
+  c.mqtt_host = "broker.lan";
+  c.mqtt_port = 8883;
+  c.mqtt_user = "ha";
+  c.mqtt_node = "living_room";
   c.battery_warn = 25;
   c.battery_leave = 0;
   c.shortcuts = {{"web_night", "N"}, {"tui_mono", "O"}};
@@ -76,6 +81,11 @@ TEST_CASE("corrupt, truncated and invalid configs are rejected with a clear erro
   REQUIRE(p3->codec_policy == "fixed");
   REQUIRE_FALSE(p3->self_heal);         // off unless asked for
   REQUIRE(p3->lipsync_trim_ms == 0.0);  // no correction until a check or a nudge
+  REQUIRE_FALSE(p3->mqtt_enabled);      // Home Assistant only when asked for
+  REQUIRE_FALSE(parse_config("schema = 2\n[mqtt]\nenabled = true\n").ok());  // on with no host
+  REQUIRE_FALSE(parse_config("schema = 2\n[mqtt]\nnode = \"a/#\"\n").ok());  // not a topic level
+  REQUIRE_FALSE(parse_config("schema = 2\n[mqtt]\nport = 70000\n").ok());
+  REQUIRE_FALSE(parse_config("schema = 2\n[mqtt]\npassword = \"x\"\n").ok());  // never in this file
   REQUIRE_FALSE(parse_config("schema = 2\n[group]\ncodec_policy = \"best\"\n").ok());
   REQUIRE(p3->battery_leave == 5);
   REQUIRE_FALSE(parse_config("schema = 2\n[group]\nbattery_low = 30\n").ok());  // above warn

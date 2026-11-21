@@ -834,6 +834,12 @@
       "summary": "Adds a correction to the delay players are told to hold the picture back by (from a lip-sync check, or by eye). Saved."
     },
     {
+      "feature": "mqtt",
+      "name": "mqtt.status",
+      "params": [],
+      "summary": "Home Assistant through an MQTT broker: whether it is on ([mqtt] in the configuration), connected, to which broker, and what went wrong."
+    },
+    {
       "feature": "output",
       "name": "output.bypass_eq",
       "params": [

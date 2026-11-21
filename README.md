@@ -192,6 +192,24 @@ show whether each is installed, playing into HuygenSync, and what it plays. The 
 Chromecast cannot be offered (only devices Google certifies may receive a cast); a Snapcast client or a
 DLNA renderer playing into the sink works the same way.
 
+### Home Assistant
+
+Off until you set it up. In the configuration:
+
+```toml
+[mqtt]
+enabled = true
+host = "homeassistant.local"   # your MQTT broker (Mosquitto, or Home Assistant's add-on)
+port = 1883
+user = "huysync"
+```
+
+and put the broker password in `mqtt-password` beside the configuration, readable by you only
+(`chmod 600`). After a restart HuygenSync appears in Home Assistant by itself (MQTT discovery): volume,
+each speaker's mute, scene, zone, night mode, sleep, the sync spread, and each speaker's battery and health.
+It cannot stop the daemon or change its configuration. `huysyncctl mqtt` says whether it is connected.
+Plain MQTT on your network; TLS to the broker is not offered yet.
+
 ## Repository layout
 
 ```text

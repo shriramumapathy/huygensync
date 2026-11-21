@@ -46,3 +46,8 @@ if(TARGET huysync_webui AND HUYSYNC_HAVE_TLS)
     LINKS huysync_webui huysync_backend_tls mbedtls mbedx509 mbedcrypto)
   target_compile_definitions(integration_tls_remote PRIVATE HUYSYNC_TEST_WEBUI_DIR="${PROJECT_SOURCE_DIR}/apps/webui/dist")
 endif()
+if(TARGET huysync_backend_mqtt)
+  huysync_test(integration_mqtt LABEL integration TIMEOUT 120
+    SOURCES mqtt_test.cpp
+    LINKS huysync_backend_mqtt huysync_backend_posix huysync_backend_fake huysync_engine)
+endif()

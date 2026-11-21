@@ -147,6 +147,15 @@ void register_api_commands(CommandExecutor& ex, ServerContext& ctx) {
                        return Json{{"url", url}};
                      });
   ex.register_method(
+      {"mqtt.status",
+       "Home Assistant through an MQTT broker: whether it is on ([mqtt] in the configuration), connected, "
+       "to which broker, and what went wrong.",
+       {}},
+      [&ctx](const Args&, const CallContext&) -> Result<Json> {
+        if (!ctx.services.mqtt_status) return Json{{"enabled", false}, {"connected", false}};
+        return ctx.services.mqtt_status();
+      });
+  ex.register_method(
       {"receivers.list",
        "AirPlay and Spotify Connect receivers that play into HuygenSync: whether each is installed, set up "
        "to play into the HuygenSync sink, running, and what it plays. HuygenSync never starts them.",

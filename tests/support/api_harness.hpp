@@ -112,6 +112,7 @@ class ApiHarness {
     cfg.make_engine = [this]() -> Result<std::shared_ptr<engine::Engine>> { return rig_.make_engine(); };
     server_ = std::make_unique<api::ApiServer>(rig_.engine(), rig_.clock(), s, cfg);
     server_->add_transport(transport_);
+    for (auto* t : more_transports) server_->add_transport(*t);
     (void)server_->start();
     client_ = transport_.connect();
     rig_.start();
@@ -189,6 +190,8 @@ class ApiHarness {
   util::FakeWallClock& wall() { return wall_; }
   MemoryZones& zones() { return zones_; }
   api::ApiServer& server() { return *server_; }
+  // Other transports to serve alongside the test's own (an MQTT bridge, P27); set by `configure`.
+  std::vector<api::Transport*> more_transports;
   api::InProcessTransport& transport() { return transport_; }
   bool shutdown_requested = false;
 
