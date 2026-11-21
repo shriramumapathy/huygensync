@@ -24,6 +24,8 @@ std::vector<api::RemoteDevice> TomlRemoteStore::load() {
       d.name = (*t)["name"].value_or(std::string());
       d.token_hash = (*t)["token_sha256"].value_or(std::string());
       d.paired_at = (*t)["paired_at"].value_or(std::int64_t{0});
+      d.scope = (*t)["scope"].value_or(std::string());  // files from before P20 have none: paired phones
+      d.expires_at = (*t)["expires_at"].value_or(std::int64_t{0});
       out.push_back(std::move(d));  // RemoteAccess checks each before using it
     }
   }
@@ -33,8 +35,10 @@ std::vector<api::RemoteDevice> TomlRemoteStore::load() {
 Status TomlRemoteStore::save(const std::vector<api::RemoteDevice>& devices) {
   toml::array arr;
   for (const auto& d : devices) {
-    arr.push_back(toml::table{
-        {"id", d.id}, {"name", d.name}, {"token_sha256", d.token_hash}, {"paired_at", d.paired_at}});
+    toml::table t{{"id", d.id}, {"name", d.name}, {"token_sha256", d.token_hash}, {"paired_at", d.paired_at}};
+    if (!d.scope.empty()) t.insert("scope", d.scope);
+    if (d.expires_at != 0) t.insert("expires_at", d.expires_at);
+    arr.push_back(std::move(t));
   }
   toml::table t{{"schema", 1}, {"device", std::move(arr)}};
   std::ostringstream out;

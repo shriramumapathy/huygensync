@@ -57,7 +57,7 @@
       "type": "zone_changed"
     },
     {
-      "summary": "A paired device was revoked ({revoked: id}).",
+      "summary": "A paired device was revoked ({revoked: id}) or a guest invited ({invited: id}).",
       "type": "remote_changed"
     },
     {
@@ -1199,6 +1199,41 @@
       "name": "ownership.takeover",
       "params": [],
       "summary": "Takes the outputs from the desktop. Returns a job."
+    },
+    {
+      "feature": "remote",
+      "name": "remote.invite",
+      "params": [
+        {
+          "choices": [
+            "listener",
+            "speaker"
+          ],
+          "name": "kind",
+          "required": true,
+          "type": "choice"
+        },
+        {
+          "max_bytes": 128,
+          "name": "output",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "max_bytes": 64,
+          "name": "name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "max": 48.0,
+          "min": 0.0,
+          "name": "hours",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "summary": "A guest link: a listener changes only their own output (silent disco), a speaker only plays the group's sound (P21). Lasts `hours` (0: until revoked; at most 48). Only from this computer."
     },
     {
       "feature": "remote",

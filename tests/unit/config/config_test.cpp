@@ -4,6 +4,7 @@
 
 #include "huysync/config/config_service.hpp"
 #include "huysync/config/paths.hpp"
+#include "huysync/config/remote_store.hpp"
 
 #include "support/temp_dir.hpp"
 
@@ -129,4 +130,29 @@ TEST_CASE("XDG paths follow the environment", "[config]") {
   auto w = make_windows_paths(env({{"APPDATA", "C:/Users/u/AppData/Roaming"}, {"LOCALAPPDATA", "C:/L"}}));
   REQUIRE(w.ok());
   REQUIRE((*w)->config_dir() == std::filesystem::path("C:/Users/u/AppData/Roaming") / "HuygenSync");
+}
+
+TEST_CASE("remote devices keep their guest scope and end across a restart", "[config][remote]") {
+  test::TempDir dir;
+  auto fs = make_std_filesystem();
+  FileStore store(*fs, dir.path());
+  TomlRemoteStore remotes(store);
+  REQUIRE(remotes
+              .save({{"0000abcd", "Pixel", std::string(64, '1'), 10, "", 0},
+                     {"0000beef", "Anna", std::string(64, '2'), 20, "listener:hp-1", 7230}})
+              .ok());
+  const auto back = remotes.load();
+  REQUIRE(back.size() == 2);
+  REQUIRE(back[0].scope.empty());
+  REQUIRE(back[0].expires_at == 0);
+  REQUIRE(back[1].scope == "listener:hp-1");
+  REQUIRE(back[1].expires_at == 7230);
+  // A file from before guests (P10) loads as paired phones.
+  REQUIRE(store
+              .write(TomlRemoteStore::kKey,
+                     "schema = 1\n[[device]]\nid = \"0000abcd\"\nname = \"Pixel\"\n"
+                     "token_sha256 = \"" +
+                         std::string(64, '1') + "\"\npaired_at = 10\n")
+              .ok());
+  REQUIRE(remotes.load().at(0).scope.empty());
 }

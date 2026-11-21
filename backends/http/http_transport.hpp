@@ -44,7 +44,8 @@ struct HttpConfig {
   std::string remote_bind = "0.0.0.0";  // tests bind 127.0.0.1
   // A pairing code and a device name for a device token, and whether a token is a paired device's.
   std::function<Result<std::string>(std::string_view code, std::string_view name)> pair;
-  std::function<bool(std::string_view token)> authorise_device;
+  // The scope of the device a token belongs to ("" a paired phone; see api::RemoteDevice), or nothing.
+  std::function<std::optional<std::string>(std::string_view token)> authorise_device;
   // HTTPS on the phone listener; absent: plain HTTP as before.
   std::shared_ptr<backends::tls::TlsServer> remote_tls;
   std::string authority_pem;      // served on the setup page for phones to trust
@@ -76,6 +77,7 @@ class HttpTransport final : public api::Transport {
   [[nodiscard]] std::uint16_t remote_port() const noexcept { return remote_port_; }
   [[nodiscard]] std::vector<std::string> remote_hosts() const;
   [[nodiscard]] bool restricted(api::ClientId client) const override;
+  [[nodiscard]] std::string scope(api::ClientId client) const override;
 
  private:
   enum class State { kHead, kBody, kWebSocket, kRpc, kClosing };
@@ -90,6 +92,7 @@ class HttpTransport final : public api::Transport {
     WsDecoder ws;
     bool remote = false;   // came in on the phone remote's listener
     bool sniffed = false;  // the first byte told TLS from plain HTTP (phone listener with TLS only)
+    std::string scope;     // the device's, once its token was accepted
     std::unique_ptr<backends::tls::TlsSession> tls;
   };
   void loop(const std::stop_token& st);
@@ -120,7 +123,7 @@ class HttpTransport final : public api::Transport {
   // The clients that came in on the phone listener. Its own lock: restricted() is asked while the I/O
   // thread holds mutex_ (a one-shot request is handed to the API from inside the loop).
   mutable std::mutex remote_mutex_;
-  std::set<api::ClientId> remote_clients_;
+  std::map<api::ClientId, std::string> remote_clients_;  // with each one's scope
   api::ClientId next_client_ = 1;
   std::jthread thread_;
 };

@@ -139,7 +139,7 @@ TEST_CASE("remote_05_the_phone_listener_speaks_https_and_plain_http_gets_only_th
   hc.pair = [](std::string_view, std::string_view) -> Result<std::string> {
     return Error{ErrorCode::kPermission, "no"};
   };
-  hc.authorise_device = [](std::string_view) { return false; };
+  hc.authorise_device = [](std::string_view) -> std::optional<std::string> { return std::nullopt; };
   hc.remote_tls = *tls;
   hc.authority_pem = b->authority.cert_pem;
   hc.authority_profile = backends::tls::mobileconfig(b->authority.cert_pem, "testbox");

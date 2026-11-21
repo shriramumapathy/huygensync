@@ -136,6 +136,20 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"doctor"})->method == "system.doctor");
   REQUIRE(cmd({"ui", "--theme", "sand"})->theme == "sand");
   REQUIRE(cmd({"remote"})->method == "remote.status");
+  const auto invite = cmd({"remote", "invite", "listener", "bluealsa:AA:BB:CC:DD:EE:01", "3"});
+  REQUIRE(invite->method == "remote.invite");
+  REQUIRE(invite->params["output"] == "bluealsa:AA:BB:CC:DD:EE:01");
+  REQUIRE(invite->params["hours"] == 3.0);
+  REQUIRE(cmd({"remote", "invite", "speaker"})->params["kind"] == "speaker");
+  REQUIRE_FALSE(cmd({"remote", "invite", "listener"}).ok());
+  const auto link =
+      ctl::render("remote.invite", api::Json{{"id", "0000beef"},
+                                             {"name", "Anna"},
+                                             {"scope", "listener:hp-1"},
+                                             {"expires_at", 0},
+                                             {"links", {"https://192.168.1.20:7480/#guest=abc"}}});
+  REQUIRE(link.find("#guest=abc") != std::string::npos);
+  REQUIRE(link.find("remote revoke 0000beef") != std::string::npos);
   const auto https =
       ctl::render("remote.status", api::Json{{"available", true},
                                              {"enabled", true},

@@ -511,6 +511,17 @@ Takes the outputs from the desktop. Returns a job.
 
 No parameters.
 
+### `remote.invite`
+
+A guest link: a listener changes only their own output (silent disco), a speaker only plays the group's sound (P21). Lasts `hours` (0: until revoked; at most 48). Only from this computer.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `kind` | choice | yes | `listener`, `speaker` |  |
+| `output` | string | no | at most 128 bytes |  |
+| `name` | string | no | at most 64 bytes |  |
+| `hours` | number | no | 0 to 48 |  |
+
 ### `remote.pair`
 
 A one-time code (5 minutes) a phone enters, or opens as a link, to pair. Only from this computer.
@@ -727,5 +738,5 @@ Sent to every client as `event` notifications; `type` says which.
 | `scene` | A scene began to crossfade ({name, crossfade_ms}) or reached its stored state ({name, done}). |
 | `room` | A room measurement finished ({measured}), or its proposal was applied ({applied: [ids]}) or undone ({undone: [ids]}). |
 | `zone_changed` | A zone was created ({created: name}) or removed ({removed: name}). |
-| `remote_changed` | A paired device was revoked ({revoked: id}). |
+| `remote_changed` | A paired device was revoked ({revoked: id}) or a guest invited ({invited: id}). |
 | `sleep` | The sleep timer ran out: the volume faded and the source stopped ({ended: true}). |

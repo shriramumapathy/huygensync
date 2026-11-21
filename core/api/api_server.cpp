@@ -13,7 +13,7 @@ namespace huysync::api {
 
 bool restricted_method(std::string_view method) noexcept {
   for (const char* m : {"engine.shutdown", "config.set", "ownership.takeover", "ownership.release",
-                        "remote.pair", "remote.revoke", "zone.remove", "system.web_url"}) {
+                        "remote.pair", "remote.revoke", "remote.invite", "zone.remove", "system.web_url"}) {
     if (method == m) return true;
   }
   return false;
@@ -52,6 +52,7 @@ class ApiServer::Impl {
     void on_close(ClientId c) override { impl_.closed(base_ + c); }
     bool send(ClientId global, std::string m) { return transport_.send(global - base_, std::move(m)); }
     [[nodiscard]] bool restricted(ClientId global) const { return transport_.restricted(global - base_); }
+    [[nodiscard]] std::string scope(ClientId global) const { return transport_.scope(global - base_); }
     Transport& transport() { return transport_; }
 
    private:
@@ -181,7 +182,11 @@ class ApiServer::Impl {
     Json devices = Json::array();
     if (config_.remote) {
       for (const auto& d : config_.remote->devices())
-        devices.push_back(Json{{"id", d.id}, {"name", d.name}, {"paired_at", d.paired_at}});
+        devices.push_back(Json{{"id", d.id},
+                               {"name", d.name},
+                               {"paired_at", d.paired_at},
+                               {"scope", d.scope},
+                               {"expires_at", d.expires_at}});
     }
     Json out = config_.remote_endpoint ? config_.remote_endpoint() : Json{{"enabled", false}};
     out["available"] = config_.remote != nullptr;
@@ -198,8 +203,15 @@ class ApiServer::Impl {
          {}},
         [this](const Args&, const CallContext& call) -> Result<Json> {
           Json out = remote_status();
-          // Who asks: a page shows a paired phone only what it may use.
-          out["caller"] = is_restricted(call.client) ? "paired" : "computer";
+          // Who asks: a page shows a paired phone or a guest only what it may use.
+          out["caller"] = "computer";
+          if (is_restricted(call.client)) {
+            const auto g = grant_of(call.client);
+            out["caller"] = !g || g->kind == Grant::Kind::kDevice ? "paired"
+                            : g->kind == Grant::Kind::kListener   ? "listener"
+                                                                  : "speaker";
+            if (g && g->kind == Grant::Kind::kListener) out["output"] = g->output;
+          }
           return out;
         });
     ex.register_method(
@@ -214,6 +226,39 @@ class ApiServer::Impl {
           out["code"] = p.code;
           out["expires_in_s"] = to_seconds(p.expires_in);
           return out;
+        });
+    ex.register_method(
+        {"remote.invite",
+         "A guest link: a listener changes only their own output (silent disco), a speaker only plays the "
+         "group's sound (P21). Lasts `hours` (0: until revoked; at most 48). Only from this computer.",
+         {param::choice("kind", {"listener", "speaker"}), param::string("output", 128).optional(),
+          param::string("name", 64).optional(), param::number("hours", 0.0, 48.0).optional()}},
+        [this](const Args& a, const CallContext&) -> Result<Json> {
+          if (!config_.remote) return Error{ErrorCode::kUnavailable, "the phone remote is not set up"};
+          std::string scope = a.str("kind");
+          if (scope == "listener") {
+            const auto output = a.opt_str("output");
+            if (!output)
+              return Error{ErrorCode::kInvalidArgument, "a listener needs the output they control"};
+            scope += ":" + *output;
+          }
+          const std::string name =
+              a.opt_str("name").value_or(scope == "speaker" ? "Guest speaker" : "Listener");
+          const auto lifetime = std::chrono::duration_cast<Duration>(
+              std::chrono::duration<double, std::ratio<3600>>(a.opt_num("hours").value_or(12.0)));
+          auto r = config_.remote->invite(scope, name, lifetime);
+          if (!r) return r.error();
+          Json links = Json::array();
+          const Json st = remote_status();
+          for (const auto& u : st.value("urls", Json::array())) {
+            if (u.is_string()) links.push_back(u.get<std::string>() + "#guest=" + r->first);
+          }
+          broadcast(kMainZone, make_event("remote_changed", Json{{"invited", r->second.id}}));
+          return Json{{"id", r->second.id},
+                      {"name", r->second.name},
+                      {"scope", r->second.scope},
+                      {"expires_at", r->second.expires_at},
+                      {"links", links}};
         });
     ex.register_method({"remote.revoke", "A paired device may no longer connect.", {param::string("id", 16)}},
                        [this](const Args& a, const CallContext&) -> Result<Json> {
@@ -280,6 +325,17 @@ class ApiServer::Impl {
                                              "only from the computer itself, not from a paired device"})));
         return;
       }
+      const auto g = grant_of(c);
+      const Json params = j.contains("params") && j["params"].is_object() ? j["params"] : Json::object();
+      if (!g || !grant_allows(*g, method, params)) {
+        const Json id = j.contains("id") ? j["id"] : Json();
+        reply_later(c, dump(make_error(id, kInvalidRequest,
+                                       Error{ErrorCode::kPermission,
+                                             g && g->kind == Grant::Kind::kListener
+                                                 ? "a listener may only change their own headphones"
+                                                 : "a guest may not do that"})));
+        return;
+      }
     }
     if (j.is_object()) {
       if (const auto it = j.find("zone"); it != j.end()) {
@@ -312,6 +368,14 @@ class ApiServer::Impl {
     const std::lock_guard lock(mutex_);
     const auto it = clients_.find(c);
     return it != clients_.end() && it->second.adapter->restricted(c);
+  }
+
+  // A restricted client's grant; nothing for a scope this build does not know (refused outright).
+  std::optional<Grant> grant_of(ClientId c) const {
+    const std::lock_guard lock(mutex_);
+    const auto it = clients_.find(c);
+    if (it == clients_.end()) return Grant{};
+    return parse_scope(it->second.adapter->scope(c));
   }
 
   void send(ClientId c, std::string m) {

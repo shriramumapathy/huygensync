@@ -13,6 +13,7 @@ import { Mixer } from './views/Mixer';
 import { Overview } from './views/Overview';
 import { Room } from './views/Room';
 import { Settings } from './views/Settings';
+import { Listener } from './views/Listener';
 import { runShortcut, useShortcutTable } from './views/Shortcuts';
 import { Sound } from './views/Sound';
 import { Tune } from './views/Tune';
@@ -51,12 +52,12 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 export function App() {
-  const { connection, telemetry, state, act, call, notice, zone } = useHuysync();
+  const { connection, telemetry, state, act, call, notice, zone, guest } = useHuysync();
   const shortcuts = useShortcutTable();
   // The key handler reads these when a key comes, not when it was set up.
-  const live = useRef({ shortcuts, state, act, call });
+  const live = useRef({ shortcuts, state, act, call, guest });
   useEffect(() => {
-    live.current = { shortcuts, state, act, call };
+    live.current = { shortcuts, state, act, call, guest };
   });
   const [tab, setTab] = useState(initialTab);
   const [shownNotice, setShownNotice] = useState(notice);
@@ -74,7 +75,8 @@ export function App() {
         setTab(TABS[n - 1]!.value);
         return;
       }
-      const { shortcuts: table, state: s, act: a, call: c } = live.current;
+      const { shortcuts: table, state: s, act: a, call: c, guest: g } = live.current;
+      if (g) return; // a guest's page has no group-wide keys
       const hit = table.find((r) => r.web === e.key);
       if (hit && s) void runShortcut(hit.id, s, a, c);
     };
@@ -94,9 +96,9 @@ export function App() {
           </svg>
           HuygenSync
         </div>
-        <ZoneSwitcher />
+        {!guest && <ZoneSwitcher />}
         <div className="g-nav">
-          {TABS.map((t, i) => (
+          {!guest && TABS.map((t, i) => (
             <button
               key={t.value}
               type="button"
@@ -138,7 +140,7 @@ export function App() {
               label={`${SYNC_WORDS[verdict] ?? verdict} · ${sync.skew_ms.toFixed(2)} ms`}
             />
           )}
-          {state && (
+          {state && !guest && (
             <div style={{ width: 260 }}>
               <GainSlider label="Volume" gain={state.engine.volume} onSend={(g) => void act('group.set_volume', { gain: g })} testId="master-volume" />
             </div>
@@ -154,7 +156,7 @@ export function App() {
         )}
         {/* Keyed by zone: a screen's own state (a selection, an open wizard) belongs to one zone. */}
         <main key={zone} className="g-content" data-testid={`view-${current.value}`}>
-          {state ? current.view() : null}
+          {state ? guest?.kind === 'listener' && guest.output ? <Listener output={guest.output} /> : current.view() : null}
         </main>
         <footer className="g-footer">HuygenSync · served by your own computer · no account, no cloud</footer>
       </div>

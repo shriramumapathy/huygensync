@@ -272,6 +272,16 @@ std::string render(const std::string& method, const Json& r) {
     }
     return o.str();
   }
+  if (method == "remote.invite") {
+    o << "Guest link for " << str(r, "name") << " (" << str(r, "scope") << ")";
+    if (r.value("expires_at", 0) != 0) o << ", ends at unix time " << r.value("expires_at", 0);
+    o << "\nIt is a key: give it only to them. On their phone, open:\n";
+    for (const auto& u : r.value("links", Json::array())) {
+      if (u.is_string()) o << "  " << u.get<std::string>() << "\n";
+    }
+    o << "Revoke it with: huysyncctl remote revoke " << str(r, "id");
+    return o.str();
+  }
   if (method == "remote.status" || method == "remote.pair") {
     if (!r.value("available", false))
       return "The phone remote is off: start huysyncd with --remote (or [api] remote = true).";
@@ -299,7 +309,18 @@ std::string render(const std::string& method, const Json& r) {
     }
     const auto devices = r.value("devices", Json::array());
     o << (devices.empty() ? "no paired devices" : "paired devices:") << "\n";
-    for (const auto& d : devices) o << "  " << pad(str(d, "id"), 10) << str(d, "name") << "\n";
+    for (const auto& d : devices) {
+      const std::string scope =
+          d.contains("scope") && d["scope"].is_string() ? d["scope"].get<std::string>() : "";
+      o << "  " << pad(str(d, "id"), 10) << pad(str(d, "name"), 24)
+        << (scope.empty()                    ? "phone"
+            : scope.starts_with("listener:") ? "listener of " + scope.substr(9)
+                                             : "guest speaker")
+        << (d.value("expires_at", 0) != 0
+                ? "  (ends at unix time " + std::to_string(d.value("expires_at", 0)) + ")"
+                : "")
+        << "\n";
+    }
     return o.str();
   }
   if (method == "source.list") {

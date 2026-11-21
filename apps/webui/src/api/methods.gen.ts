@@ -61,6 +61,7 @@ export interface Methods {
   "ownership.get": {  };
   "ownership.release": {  };
   "ownership.takeover": {  };
+  "remote.invite": { "kind": "listener" | "speaker"; "output"?: string; "name"?: string; "hours"?: number };
   "remote.pair": {  };
   "remote.revoke": { "id": string };
   "remote.status": {  };
@@ -109,6 +110,7 @@ export const LIMITS = {
   "output.set_matrix": { ll: { min: -1, max: 1 }, lr: { min: -1, max: 1 }, rl: { min: -1, max: 1 }, rr: { min: -1, max: 1 } },
   "output.set_role": { crossover_hz: { min: 20, max: 20000 } },
   "output.set_trim": { trim_ms: { min: -500, max: 500 } },
+  "remote.invite": { hours: { min: 0, max: 48 } },
   "scene.apply": { crossfade_ms: { min: 0, max: 30000 } },
   "source.set_loudness": { target_lufs: { min: -40, max: -5 } },
   "source.set_mix_gain": { gain: { min: 0, max: 4 } },

@@ -35,6 +35,9 @@ class Transport {
   // at this computer should (stop the daemon, take or give back the outputs, change the configuration,
   // pair or revoke devices). Thread-safety: called from the server's threads.
   [[nodiscard]] virtual bool restricted(ClientId /*client*/) const { return false; }
+  // A restricted client's scope (RemoteDevice::scope): "" a paired phone, "listener:<output id>" or
+  // "speaker" for a guest (P20). Thread-safety: as restricted().
+  [[nodiscard]] virtual std::string scope(ClientId /*client*/) const { return {}; }
 };
 
 }  // namespace huysync::api

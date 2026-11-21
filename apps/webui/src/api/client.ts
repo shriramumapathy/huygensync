@@ -125,12 +125,19 @@ export class HuysyncClient {
  *  computer may use (stopping the daemon, taking the outputs, the configuration, pairing) are shown. */
 export function onThisComputer(): boolean {
   if (typeof location === 'undefined') return true;
-  return location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.protocol === 'https:';
+  // app.huysync: the Windows app's own page. A phone may use HTTPS too now (P19), so the scheme says nothing.
+  return location.hostname === '127.0.0.1' || location.hostname === 'localhost' || location.hostname === 'app.huysync';
 }
 
 /** The pairing code in an address a phone opened (#pair=CODE), if any. */
 export function pairCode(hash: string): string | null {
   const m = /pair=([2-9A-HJ-NP-Za-hj-np-z-]{8,12})/.exec(hash);
+  return m?.[1] ?? null;
+}
+
+/** The key in a guest link a phone opened (#guest=TOKEN, P20), if any. */
+export function guestToken(hash: string): string | null {
+  const m = /guest=([0-9a-f]{64})(?![0-9a-f])/.exec(hash);
   return m?.[1] ?? null;
 }
 

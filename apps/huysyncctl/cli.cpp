@@ -12,6 +12,9 @@ namespace {
 using api::Json;
 
 Error usage_error(const std::string& m) { return Error{ErrorCode::kInvalidArgument, m}; }
+constexpr const char* kRemoteUsage =
+    "remote | remote pair | remote revoke ID | remote invite listener OUTPUT [HOURS] | remote invite speaker "
+    "[HOURS]";
 
 Result<double> number(std::string_view s) {
   double v = 0.0;
@@ -161,7 +164,26 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     c.params["id"] = std::string(args[1]);
     return c;
   }
-  if (cmd == "remote") return usage_error("remote | remote pair | remote revoke ID");
+  if (cmd == "remote" && args.size() >= 2 && args[0] == "invite" &&
+      (args[1] == "listener" || args[1] == "speaker")) {
+    // remote invite listener OUTPUT [HOURS] | remote invite speaker [HOURS]
+    c.method = "remote.invite";
+    c.params["kind"] = std::string(args[1]);
+    std::size_t next = 2;
+    if (args[1] == "listener") {
+      if (args.size() < 3) return usage_error(kRemoteUsage);
+      c.params["output"] = std::string(args[2]);
+      next = 3;
+    }
+    if (args.size() > next + 1) return usage_error(kRemoteUsage);
+    if (args.size() == next + 1) {
+      auto h = number(args[next]);
+      if (!h) return h.error();
+      c.params["hours"] = *h;
+    }
+    return c;
+  }
+  if (cmd == "remote") return usage_error(kRemoteUsage);
   if (cmd == "zone" && args.size() == 1 && args[0] == "list") return c.method = "zone.list", c;
   if (cmd == "zone" && args.size() == 2 && (args[0] == "create" || args[0] == "remove")) {
     c.method = args[0] == "create" ? "zone.create" : "zone.remove";

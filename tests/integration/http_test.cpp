@@ -299,7 +299,11 @@ TEST_CASE("remote_04_the_phone_listener_pairs_and_restricts", "[webui][integrati
   hc.remote_port = 0;
   hc.remote_bind = "127.0.0.1";
   hc.pair = [&remote](std::string_view code, std::string_view name) { return remote.pair(code, name); };
-  hc.authorise_device = [&remote](std::string_view t) { return remote.authorise(t).has_value(); };
+  hc.authorise_device = [&remote](std::string_view t) -> std::optional<std::string> {
+    const auto d = remote.authorise(t);
+    if (!d) return std::nullopt;
+    return d->scope;
+  };
   webui::HttpTransport http(hc);
   api::ApiServerConfig cfg;
   cfg.threaded = false;
@@ -373,6 +377,27 @@ TEST_CASE("remote_04_the_phone_listener_pairs_and_restricts", "[webui][integrati
            "Sec-WebSocket-Version: 13\r\nOrigin: http://" +
            host + "\r\n\r\n");
     REQUIRE(status_of(c.read_until("\r\n\r\n")) == 101);
+  }
+  // A guest listener (P20): their own output only, nothing else, and the page is told who it is.
+  {
+    const auto invited = remote.invite("listener:spk0", "Anna", std::chrono::hours(1));
+    REQUIRE(invited.ok());
+    const std::string guest = rpc_head + "Authorization: Bearer " + invited->first + "\r\n";
+    const auto own = request(
+        guest,
+        R"({"jsonrpc":"2.0","huysync":1,"id":4,"method":"output.set_gain","params":{"id":"spk0","gain":0.5}})");
+    REQUIRE(own.find("only change their own") == std::string::npos);
+    const auto group = request(
+        guest, R"({"jsonrpc":"2.0","huysync":1,"id":5,"method":"group.set_volume","params":{"gain":0.5}})");
+    REQUIRE(group.find("a listener may only change their own headphones") != std::string::npos);
+    const auto other = request(
+        guest,
+        R"({"jsonrpc":"2.0","huysync":1,"id":6,"method":"output.mute","params":{"id":"spk9","muted":true}})");
+    REQUIRE(other.find("a listener may only change their own headphones") != std::string::npos);
+    const auto who = request(guest, R"({"jsonrpc":"2.0","huysync":1,"id":7,"method":"remote.status"})");
+    REQUIRE(who.find(R"("caller":"listener")") != std::string::npos);
+    REQUIRE(who.find(R"("output":"spk0")") != std::string::npos);
+    REQUIRE(remote.revoke(invited->second.id).ok());
   }
   // The computer's own listener lists the device and revokes it.
   const auto devices = remote.devices();

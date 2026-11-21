@@ -372,7 +372,19 @@ try {
   await sleep(600);
   const phoneText = await phone.evaluate(() => document.body.innerText);
   check(!/Stop the daemon|Take over|Pair a phone/.test(phoneText), `a phone is not offered what only the computer may do${(phoneText.match(/.*(Stop the daemon|Take over|Pair a phone).*/) ?? [''])[0] ? ': ' + (phoneText.match(/.*(Stop the daemon|Take over|Pair a phone).*/) ?? [''])[0] : ''}`);
-  const id = (await api.call('remote.status')).result.devices[0].id;
+  // P20: a guest link for one output opens the listener page, and only that.
+  const invited = (await api.call('remote.invite', { kind: 'listener', output: outputs[0], hours: 1 })).result;
+  const guestLink = invited.links.find((u) => u.includes('127.0.0.1'));
+  const guestPage = await browser.newPage();
+  guestPage.on('pageerror', (e) => problems.push(`guest: ${e.message}`));
+  await guestPage.goto(guestLink);
+  await guestPage.waitForSelector('[data-testid="listener"]', { timeout: 8000 }).catch(() => {});
+  check(!!(await guestPage.$('[data-testid="my-volume"]')), 'a guest listener sees their own volume');
+  check(!(await guestPage.$('[data-testid="master-volume"]')), 'a guest listener does not get the group volume');
+  check(!(guestPage.url().includes('guest=')), 'the guest key leaves the address bar');
+  await guestPage.close();
+  await api.call('remote.revoke', { id: invited.id });
+const id = (await api.call('remote.status')).result.devices[0].id;
   await api.call('remote.revoke', { id });
   check((await phoneCall('engine.status')).status === 401, 'a revoked phone is shut out');
   await phone.close();

@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-21 (P19), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 433/433 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-21 (P20), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 436/436 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -58,7 +58,7 @@ Part 3: from great to amazing (plan approved 2026-11-21, `IMPLEMENTATION_PLAN.md
 - [x] P18 Shortcuts and quick controls (`feat/p18-shortcuts`, from P17); MPRIS and the tray compiled, never
       run here (they would register on the owner's live desktop session)
 - [x] P19 HTTPS on the LAN (`feat/p19-https`, from P18); tested on 127.0.0.1, never with a phone
-- [ ] P20 Guest scopes and silent disco
+- [x] P20 Guest scopes and silent disco (`feat/p20-guests`, from P19); tested on 127.0.0.1, never with phones
 - [ ] P21 Guests' phones as speakers
 - [ ] P22 Measure from where you sit (phone microphone)
 - [ ] P23 Self-healing sync
@@ -641,6 +641,28 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 3, P20: guest scopes and silent disco
+Built: `RemoteDevice::scope` ("" a paired phone, `listener:<output id>`, `speaker`) and `expires_at`, kept in
+remotes.toml (older files load as phones); `RemoteAccess::invite` (a guest token made on this computer,
+up to 48 hours or until revoked; expired guests make room); `api::parse_scope` and `api::grant_allows`: a
+listener may read the state and change only their own output (gain, mute, EQ and presets, balance,
+hearing profile, test tones), a guest speaker may only read (its stream comes in P21); a scope this build
+does not know lets nobody in. `Transport::scope`; the HTTP transport keeps each connection's scope; the
+API server refuses what a guest may not do and tells a page who it is (`caller`: listener with `output`,
+or speaker). `remote.invite` (this computer only) returns the links (`#guest=<key>`); `remote.status`
+lists each device's scope and end; event `remote_changed` with `invited`. CLI `remote invite listener
+OUTPUT [HOURS] | speaker [HOURS]`, guests in `remote`. Web UI: a `#guest=` link becomes the page's device
+key; a listener sees only "your headphones" (volume, mute, presets, hearing profile; no group volume, no
+areas, no group shortcuts); the computer's Phone remote card has "Silent disco" (pick the output, make the
+link, a QR code) and lists guests with their scope and end. `onThisComputer` no longer takes HTTPS to mean
+the computer (phones use HTTPS now; the Windows app is told by its host name).
+Tests: remote_access (guest scope, end, refusals, an unknown stored scope), grants (a listener's own output
+only, nothing group-wide; a speaker nothing; a phone everything), config (scope and end stored; an older
+file), integration remote_04 (a guest over the listener: own output allowed, group volume and another
+output refused, `caller` listener), CLI, web unit (guest key parsing), browser run (a guest link opens
+the listener page without the group volume, the key leaves the address bar).
+Not verified: with phones. Silent disco itself is the earphones group kind; nothing in the engine changed.
+
 ### Part 3, P19: HTTPS on the LAN
 Built: `backends/tls` (Mbed TLS): `make_authority` (EC P-256, ten years), `issue_server` (397 days, the
 computer's private IPv4 addresses and `<hostname>.local`, serverAuth), `inspect` (dates, names, SHA-256
@@ -1186,6 +1208,8 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- P20: with two Bluetooth headphones in an earphones group: Settings, Phone remote, Silent disco, make a
+  link for one, scan it with another phone: say whether that phone changes only those headphones.
 - P19: `huysyncd --remote --http`; on a phone, open the setup address `huysyncctl remote` prints, install the
   certificate as it says, compare the fingerprint, then open the HTTPS address and pair. Say which steps
   your phone actually showed.

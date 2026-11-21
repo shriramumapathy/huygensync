@@ -218,6 +218,12 @@ bool HttpTransport::restricted(api::ClientId client) const {
   return remote_clients_.contains(client);
 }
 
+std::string HttpTransport::scope(api::ClientId client) const {
+  const std::lock_guard lock(remote_mutex_);
+  const auto it = remote_clients_.find(client);
+  return it == remote_clients_.end() ? std::string() : it->second;
+}
+
 std::string HttpTransport::security_headers(const Conn& c) const {
   const std::string p = std::to_string(port_);
   const std::string connect = c.remote && c.request ? (c.tls ? "wss://" : "ws://") + c.request->header("host")
@@ -260,7 +266,7 @@ void HttpTransport::upgrade(Conn& c) {
   by_client_[c.client] = c.fd.get();
   if (c.remote) {
     const std::lock_guard lock(remote_mutex_);
-    remote_clients_.insert(c.client);
+    remote_clients_[c.client] = c.scope;
   }
 }
 
@@ -351,10 +357,12 @@ void HttpTransport::handle_remote(Conn& c) {
     const std::string token = auth.starts_with("Bearer ") ? auth.substr(7)
                               : q                         ? std::string(*q)
                                                           : std::string();
-    if (token.empty() || !config_.authorise_device(token)) {
+    const auto device_scope = token.empty() ? std::nullopt : config_.authorise_device(token);
+    if (!device_scope) {
       respond(c, 401, "text/plain", "this device is not paired\n");
       return;
     }
+    c.scope = *device_scope;
     if (r.path == "/api/ws") {
       if (r.method != "GET") {
         respond(c, 405, "text/plain", "GET only\n");
@@ -372,7 +380,7 @@ void HttpTransport::handle_remote(Conn& c) {
     by_client_[c.client] = c.fd.get();
     {
       const std::lock_guard lock(remote_mutex_);
-      remote_clients_.insert(c.client);
+      remote_clients_[c.client] = c.scope;
     }
     return;
   }

@@ -15,7 +15,7 @@ interface RemoteStatus {
   https?: boolean; // P19: phones use HTTPS, after trusting this computer's authority once
   setup_urls?: string[];
   fingerprint?: string;
-  devices?: { id: string; name: string; paired_at: number }[];
+  devices?: { id: string; name: string; paired_at: number; scope?: string; expires_at?: number }[];
   pairing_left_s?: number;
   code?: string;
 }
@@ -98,7 +98,11 @@ export function RemoteCard() {
             <div key={d.id} className="g-row-between" style={{ alignItems: 'center' }}>
               <span style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ fontWeight: 600 }}>{d.name}</span>
-                <span className="g-label">{`paired ${new Date(d.paired_at * 1000).toLocaleDateString()} · ${d.id}`}</span>
+                <span className="g-label">
+                  {`${d.scope?.startsWith('listener:') ? `listener of ${d.scope.slice(9)}` : d.scope === 'speaker' ? 'guest speaker' : 'phone'} · ${
+                    d.expires_at ? `until ${new Date(d.expires_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : `paired ${new Date(d.paired_at * 1000).toLocaleDateString()}`
+                  } · ${d.id}`}
+                </span>
               </span>
               {onComputer && (
                 <Button label="Revoke" size="sm" variant="ghost" clickAction={async () => void (await act('remote.revoke', { id: d.id }, `${d.name} revoked`), await load())} />
@@ -106,6 +110,7 @@ export function RemoteCard() {
             </div>
           ))}
           {!status.devices?.length && <Text color="secondary" size="sm">No phone paired yet.</Text>}
+          {onComputer && <SilentDisco hasAddress={!!status.urls?.length} onInvited={() => void load()} />}
           {onComputer && status.https && status.setup_urls?.[0] && (
             <details data-testid="phone-setup">
               <summary className="g-label" style={{ cursor: 'pointer' }}>First time on a phone: trust this computer</summary>
@@ -162,5 +167,49 @@ export function RemoteCard() {
         </>
       )}
     </Card>
+  );
+}
+
+// Silent disco (P20): a guest link for one person's own headphones. They change only that output; the
+// link is a key, it ends after the hours chosen, and it is revoked like a phone.
+function SilentDisco({ hasAddress, onInvited }: { hasAddress: boolean; onInvited: () => void }) {
+  const { act, telemetry } = useHuysync();
+  const outputs = telemetry?.devices ?? [];
+  const [output, setOutput] = useState('');
+  const [link, setLink] = useState<{ name: string; url: string } | null>(null);
+  const target = output || outputs[0]?.id || '';
+  return (
+    <details data-testid="silent-disco">
+      <summary className="g-label" style={{ cursor: 'pointer' }}>Silent disco: give someone their own headphones</summary>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+        <Text color="secondary" size="sm">
+          They scan the code with their phone and can change only these headphones (volume, sound). The link works for 12
+          hours, or until you revoke it.
+        </Text>
+        <div className="hs-row" style={{ flexWrap: 'wrap' }}>
+          {outputs.map((o) => (
+            <Button key={o.id} label={o.name || o.id} size="sm" variant={o.id === target ? 'primary' : 'secondary'} clickAction={async () => setOutput(o.id)} />
+          ))}
+        </div>
+        <Button
+          label="Make the link"
+          size="sm"
+          variant="primary"
+          isDisabled={!target || !hasAddress}
+          data-testid="invite-listener"
+          clickAction={async () => {
+            const r = (await act('remote.invite', { kind: 'listener', output: target, hours: 12 })) as { name: string; links: string[] } | null;
+            if (r?.links[0]) setLink({ name: outputs.find((o) => o.id === target)?.name ?? target, url: r.links[0] });
+            onInvited();
+          }}
+        />
+        {link && (
+          <div className="hs-row" style={{ alignItems: 'flex-start', gap: 20 }} data-testid="guest-link">
+            <Qr text={link.url} />
+            <span className="g-label">{`For ${link.name}. It is a key: show it only to them.`}</span>
+          </div>
+        )}
+      </div>
+    </details>
   );
 }

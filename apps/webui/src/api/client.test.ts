@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, deviceName, HuysyncClient, pairCode, pairDevice, readToken, type SocketLike } from './client';
+import { ApiError, deviceName, guestToken, HuysyncClient, pairCode, pairDevice, readToken, type SocketLike } from './client';
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -125,6 +125,11 @@ describe('pairing a phone', () => {
     expect(pairCode('#pair=K7Q2MX9P')).toBe('K7Q2MX9P');
     expect(pairCode('#token=' + 'a'.repeat(64))).toBeNull();
     expect(pairCode('#pair=<script>')).toBeNull();
+    // Guest links (P20) carry the key itself: 64 lower-case hex digits, nothing else.
+    expect(guestToken('#guest=' + 'ab'.repeat(32))).toBe('ab'.repeat(32));
+    expect(guestToken('#guest=' + 'ab'.repeat(32) + 'c')).toBeNull();
+    expect(guestToken('#guest=' + 'AB'.repeat(32))).toBeNull();
+    expect(guestToken('#pair=K7Q2MX9P')).toBeNull();
   });
   it('names the device from its browser', () => {
     expect(deviceName('Mozilla/5.0 (Linux; Android 14; CPH2621 Build/UP1A) AppleWebKit')).toBe('CPH2621');

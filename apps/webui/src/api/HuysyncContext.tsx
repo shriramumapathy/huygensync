@@ -8,6 +8,7 @@ import {
   deviceName,
   HuysyncClient,
   onThisComputer,
+  guestToken,
   pairCode,
   pairDevice,
   readToken,
@@ -42,6 +43,8 @@ export interface Huysync {
   pair(code: string): Promise<string | null>;
   /** This page is on the computer itself (the daemon says so), not a paired phone. */
   computer: boolean;
+  /** A guest (P20): a listener changes only their own output; null for a phone or the computer. */
+  guest: { kind: 'listener' | 'speaker'; output?: string } | null;
 }
 
 const Ctx = createContext<Huysync | null>(null);
@@ -82,6 +85,7 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   const [zone, setZoneState] = useState('main');
   // Until the daemon says, the page's own address decides (a phone never uses loopback).
   const [computer, setComputer] = useState(onThisComputer);
+  const [guest, setGuest] = useState<Huysync['guest']>(null);
   const zoneRef = useRef('main');
 
   const say = useCallback((text: string, tone: Notice['tone'] = 'info') => setNotice({ text, tone, at: Date.now() }), []);
@@ -123,7 +127,11 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
               .catch((e: Error) => say(e.message, 'error'));
             void client
               .call('remote.status', {})
-              .then((r) => setComputer((r as { caller?: string }).caller !== 'paired'))
+              .then((r) => {
+                const who = r as { caller?: string; output?: string };
+                setComputer(who.caller === 'computer' || who.caller === undefined);
+                setGuest(who.caller === 'listener' || who.caller === 'speaker' ? { kind: who.caller, output: who.output } : null);
+              })
               .catch(() => {});
           }
         },
@@ -154,6 +162,18 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
     clientRef.current = client;
     if (wv) {
       client.connect('bridge');
+      return () => client.close();
+    }
+    // A guest link: its key is this device's token from now on.
+    const invited = guestToken(location.hash);
+    if (invited) {
+      window.history.replaceState(null, '', location.pathname);
+      try {
+        window.localStorage.setItem(DEVICE_TOKEN, invited);
+      } catch {
+        /* a private window: this page keeps it in memory */
+      }
+      client.connect(invited);
       return () => client.close();
     }
     // A phone opened the pairing address: trade the code for this device's own token first.
@@ -229,8 +249,8 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ connection, state, telemetry, history: syncHistory, notice, call, act, say, events, zone, setZone, pair: pairWith, computer }),
-    [connection, state, telemetry, syncHistory, notice, call, act, say, events, zone, setZone, pairWith, computer],
+    () => ({ connection, state, telemetry, history: syncHistory, notice, call, act, say, events, zone, setZone, pair: pairWith, computer, guest }),
+    [connection, state, telemetry, syncHistory, notice, call, act, say, events, zone, setZone, pairWith, computer, guest],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

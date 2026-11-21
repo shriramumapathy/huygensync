@@ -38,7 +38,7 @@ const std::vector<EventSpec>& event_catalogue() {
        "A room measurement finished ({measured}), or its proposal was applied ({applied: [ids]}) or undone "
        "({undone: [ids]})."},
       {"zone_changed", "A zone was created ({created: name}) or removed ({removed: name})."},
-      {"remote_changed", "A paired device was revoked ({revoked: id})."},
+      {"remote_changed", "A paired device was revoked ({revoked: id}) or a guest invited ({invited: id})."},
       {"sleep", "The sleep timer ran out: the volume faded and the source stopped ({ended: true})."},
   };
   return events;

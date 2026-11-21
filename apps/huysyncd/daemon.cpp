@@ -414,7 +414,11 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
       hc.remote_bind = o.remote_bind;
       api::RemoteAccess* r = p.remote.get();
       hc.pair = [r](std::string_view code, std::string_view name) { return r->pair(code, name); };
-      hc.authorise_device = [r](std::string_view token) { return r->authorise(token).has_value(); };
+      hc.authorise_device = [r](std::string_view token) -> std::optional<std::string> {
+        const auto device = r->authorise(token);
+        if (!device) return std::nullopt;
+        return device->scope;
+      };
 #if defined(HUYSYNC_HAVE_TLS)
       if (cfg.remote_tls)
         p.authority_sha256 = set_up_remote_tls(hc, config_dir / "tls", p.wall.unix_seconds(), log);

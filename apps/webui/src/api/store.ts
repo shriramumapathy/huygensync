@@ -96,6 +96,8 @@ export interface TelemetryDevice {
   battery?: number;
   battery_minutes_left?: number; // while it discharges, once the rate is known
   battery_level?: 'ok' | 'warn' | 'low' | 'leave';
+  gain?: number;
+  muted?: boolean;
 }
 
 export interface Telemetry {
