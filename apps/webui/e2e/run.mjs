@@ -235,10 +235,23 @@ try {
     await sleep(200);
   };
   // On a phone the areas are in the tab bar; on a computer, in the sidebar.
+  // At phone width (U7) the bar has Now, Speakers, Sound, Send and More; Room, Tune and Settings are under More.
   const area = async (pg, name) => {
-    const bar = await pg.$(`[data-testid="tabbar-${name}"]`);
-    const shown = bar && (await bar.evaluate((e) => e.offsetParent !== null));
-    await pg.click(`[data-testid="${shown ? "tabbar" : "tab"}-${name}"]`);
+    const visible = async (sel) => {
+      const el = await pg.$(sel);
+      return !!el && (await el.evaluate((e) => e.offsetParent !== null));
+    };
+    if (await visible(`[data-testid="tabbar-${name}"]`)) {
+      await pg.click(`[data-testid="tabbar-${name}"]`);
+    } else if (await visible('[data-testid="tabbar-more"]')) {
+      await pg.click('[data-testid="tabbar-more"]');
+      await pg.waitForSelector(`[data-testid="more-${name}"]`, {
+        timeout: 5000,
+      });
+      await pg.click(`[data-testid="more-${name}"]`);
+    } else {
+      await pg.click(`[data-testid="tab-${name}"]`);
+    }
     await pg.waitForSelector(`[data-testid="view-${name}"]`, { timeout: 5000 });
   };
   const text = () => page.evaluate(() => document.body.innerText);
@@ -835,6 +848,27 @@ try {
     !phone.url().includes("pair="),
     "the code leaves the phone's address bar",
   );
+  // U7: the phone's own five tabs; Send says what a browser can and cannot send.
+  const bar = await phone.$$eval('nav[aria-label="Areas"] button', (bs) =>
+    bs.filter((b) => b.offsetParent !== null).map((b) => b.textContent?.trim()),
+  );
+  check(
+    bar.join(",") === "Now,Speakers,Sound,Send,More",
+    `the phone's tab bar is Now, Speakers, Sound, Send, More (${bar.join(", ")})`,
+  );
+  await area(phone, "send");
+  check(
+    (
+      await phone.$eval('[data-testid="send"]', (e) => e.textContent ?? "")
+    ).includes("Android app"),
+    "Send says the phone's own sound needs the Android app",
+  );
+  if (shots)
+    await phone.screenshot({
+      path: join(shots, "11b-phone-send.png"),
+      fullPage: false,
+    });
+  await area(phone, "home");
   const phoneToken = await phone.evaluate(() =>
     localStorage.getItem("huysync-device-token"),
   );

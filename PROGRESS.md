@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (U6), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 492/492 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (U7), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 492/492 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -648,6 +648,17 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 4, U7: the phone's five tabs
+Built: at phone width the tab bar is the board's: Now (Home), Speakers, Sound, Send, More; Room, Tune by
+ear and Settings are under More (which stays lit while one of them is open), with the computer the phone
+is connected to and what HuygenSync is. Send says what a browser can do: play the group's sound on this
+phone from a guest link the computer makes (a paired phone may not make one: remote.invite is the
+computer's), measure from the seat with its microphone (Room); this phone's own sound and its microphone
+into the speakers need the Android app (track B, not built) and it says so. Guest and listener pages keep
+their own limited views. Number keys 1 to 6 still open the six desktop areas.
+Tests: browser run (the phone's bar reads Now, Speakers, Sound, Send, More; Send names the Android app;
+Room, Tune and Settings reached through More on the phone).
 
 ### Part 4, U6: Settings to the board
 Built: Settings as the board draws it: Appearance first, then a folding section per part of the setup,

@@ -14,6 +14,7 @@ import { Speakers } from "./views/Speakers";
 import { Listener } from "./views/Listener";
 import { PairForm } from "./views/PairForm";
 import { Room } from "./views/Room";
+import { More, Send } from "./views/Phone";
 import { Settings } from "./views/Settings";
 import { runShortcut, useShortcutTable } from "./views/Shortcuts";
 import { Sound } from "./views/Sound";
@@ -29,6 +30,7 @@ interface AreaDef {
   subtitle: string;
   icon: string; // a stroke path, 24x24
   view: () => ReactNode;
+  phone?: boolean; // only in the phone's tab bar (Send, More)
 }
 
 export const TABS: AreaDef[] = [
@@ -74,7 +76,27 @@ export const TABS: AreaDef[] = [
     icon: "M4 8h9M17 8h3M4 16h3M11 16h9M15 6a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM9 14a2 2 0 1 0 0 4 2 2 0 1 0 0-4z",
     view: () => <Settings />,
   },
+  {
+    value: "send",
+    label: "Send",
+    subtitle: "What this phone can send",
+    icon: "M12 4v10M8 8l4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4",
+    view: () => <Send />,
+    phone: true,
+  },
+  {
+    value: "more",
+    label: "More",
+    subtitle: "Room, tuning, settings",
+    icon: "M5 12h.01M12 12h.01M19 12h.01",
+    view: () => <More />,
+    phone: true,
+  },
 ];
+const DESK = TABS.filter((t) => !t.phone);
+// At phone width the board's five tabs: the rest of the setup is under More.
+const PHONE_BAR = ["home", "speakers", "sound", "send", "more"];
+const UNDER_MORE = new Set(["room", "tune", "settings", "more"]);
 
 const CONNECTION: Record<
   string,
@@ -166,8 +188,8 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
       const n = Number(e.key);
-      if (Number.isInteger(n) && n >= 1 && n <= TABS.length) {
-        setTab(TABS[n - 1]!.value);
+      if (Number.isInteger(n) && n >= 1 && n <= DESK.length) {
+        setTab(DESK[n - 1]!.value);
         return;
       }
       const {
@@ -297,7 +319,7 @@ export function App() {
                 New zone
               </button>
               <div className="g-label g-side-label">Setup</div>
-              {TABS.filter((t) => t.value !== "home").map((t) => (
+              {DESK.filter((t) => t.value !== "home").map((t) => (
                 <button
                   key={t.value}
                   type="button"
@@ -438,18 +460,24 @@ export function App() {
 
         {!guest && (
           <nav className="g-tabbar g-thick" aria-label="Areas">
-            {TABS.map((t) => (
-              <button
-                key={t.value}
-                type="button"
-                aria-current={t.value === current.value ? "page" : undefined}
-                data-testid={`tabbar-${t.value}`}
-                onClick={() => setTab(t.value)}
-              >
-                <Icon d={t.icon} active={t.value === current.value} />
-                <span>{t.value === "tune" ? "Tune" : t.label}</span>
-              </button>
-            ))}
+            {PHONE_BAR.map((v) => {
+              const t = TABS.find((x) => x.value === v)!;
+              const on =
+                v === current.value ||
+                (v === "more" && UNDER_MORE.has(current.value));
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  aria-current={on ? "page" : undefined}
+                  data-testid={`tabbar-${v}`}
+                  onClick={() => setTab(v)}
+                >
+                  <Icon d={t.icon} active={on} />
+                  <span>{v === "home" ? "Now" : t.label}</span>
+                </button>
+              );
+            })}
           </nav>
         )}
 
