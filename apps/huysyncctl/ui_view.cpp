@@ -101,8 +101,14 @@ Element top_bar(const UiModel& m, const Palette& p, UiHits& hits) {
     const UiOutput& o = m.outputs()[m.selected()];
     about += "   ▸ details of " + shown_name(o.name, o.id, 30) + " (Esc: back)";
   }
+  // The mark's two bobs under its beam, in the colour of the sync level (grey with no speakers).
+  std::vector<double> errors;
+  for (const auto& o : m.outputs()) errors.push_back(o.error_ms);
+  const double spread = spread_of(errors);
+  const Color level = errors.empty() ? p.dim : spread <= 1.0 ? p.good : spread <= 3.0 ? p.warn : p.bad;
   Elements second{
-      text("     ◫ ") | color(p.dim),
+      text(" ◉ ◉") | color(level),
+      text(" ◫ ") | color(p.dim),
       text(m.zone() == "main" ? std::string("Main zone") : clean(m.zone())) | bold | color(p.value),
       label("  " + about, p),
       filler(),

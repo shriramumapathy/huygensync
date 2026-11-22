@@ -5,6 +5,8 @@
 #include <systemd/sd-bus.h>
 #include <unistd.h>
 
+#include "tray_icon.hpp"
+
 namespace huysync::tray {
 namespace {
 
@@ -65,6 +67,10 @@ class SdTrayBus final : public TrayBus {
                                          "Volume", "CanPlay", "CanPause", "CanGoNext", "CanGoPrevious",
                                          nullptr);
     (void)sd_bus_emit_signal(bus_.get(), kItemPath, kItemIface, "NewToolTip", "");
+    if (const SyncLevel level = sync_level(model_.sync(), model_.connected()); level != shown_level_) {
+      shown_level_ = level;
+      (void)sd_bus_emit_signal(bus_.get(), kItemPath, kItemIface, "NewIcon", "");
+    }
     (void)sd_bus_emit_signal(bus_.get(), kItemPath, kItemIface, "NewStatus", "s",
                              model_.connected() ? "Active" : "Passive");
     ++revision_;
@@ -180,13 +186,30 @@ class SdTrayBus final : public TrayBus {
     if (p == "Id") return sd_bus_message_append(reply, "s", "huysync");
     if (p == "Title") return sd_bus_message_append(reply, "s", "HuygenSync");
     if (p == "Status") return sd_bus_message_append(reply, "s", m.connected() ? "Active" : "Passive");
-    if (p == "IconName") return sd_bus_message_append(reply, "s", "audio-speakers");
+    // No theme icon: hosts then draw IconPixmap, the mark in the colour of the sync level.
+    if (p == "IconName") return sd_bus_message_append(reply, "s", "");
     return sd_bus_message_append(reply, "s", "");
   }
   static int item_tooltip(sd_bus*, const char*, const char*, const char*, sd_bus_message* reply, void* u,
                           sd_bus_error*) {
     const std::string tip = self(u).model_.tooltip();
-    return sd_bus_message_append(reply, "(sa(iiay)ss)", "audio-speakers", 0, "HuygenSync", tip.c_str());
+    return sd_bus_message_append(reply, "(sa(iiay)ss)", "", 0, "HuygenSync", tip.c_str());
+  }
+  static int item_pixmap(sd_bus*, const char*, const char*, const char*, sd_bus_message* reply, void* u,
+                         sd_bus_error*) {
+    const auto& m = self(u).model_;
+    const SyncLevel level = sync_level(m.sync(), m.connected());
+    int r = sd_bus_message_open_container(reply, 'a', "(iiay)");
+    for (const int size : {22, 32, 48}) {
+      if (r < 0) return r;
+      const auto argb = icon_argb(size, level);
+      r = sd_bus_message_open_container(reply, 'r', "iiay");
+      if (r >= 0) r = sd_bus_message_append(reply, "ii", size, size);
+      if (r >= 0) r = sd_bus_message_append_array(reply, 'y', argb.data(), argb.size());
+      if (r >= 0) r = sd_bus_message_close_container(reply);
+    }
+    if (r < 0) return r;
+    return sd_bus_message_close_container(reply);
   }
   static int item_menu(sd_bus*, const char*, const char*, const char*, sd_bus_message* reply, void*,
                        sd_bus_error*) {
@@ -344,10 +367,12 @@ class SdTrayBus final : public TrayBus {
       SD_BUS_PROPERTY("Title", "s", item_string, 0, kRo),
       SD_BUS_PROPERTY("Status", "s", item_string, 0, 0),
       SD_BUS_PROPERTY("IconName", "s", item_string, 0, kRo),
+      SD_BUS_PROPERTY("IconPixmap", "a(iiay)", item_pixmap, 0, 0),
       SD_BUS_PROPERTY("ToolTip", "(sa(iiay)ss)", item_tooltip, 0, 0),
       SD_BUS_PROPERTY("Menu", "o", item_menu, 0, kRo),
       SD_BUS_PROPERTY("ItemIsMenu", "b", item_false, 0, kRo),
       SD_BUS_SIGNAL("NewToolTip", "", 0),
+      SD_BUS_SIGNAL("NewIcon", "", 0),
       SD_BUS_SIGNAL("NewStatus", "s", 0),
       SD_BUS_VTABLE_END};
 
@@ -368,6 +393,7 @@ class SdTrayBus final : public TrayBus {
   std::vector<std::unique_ptr<sd_bus_slot, SlotUnref>> slots_;
   std::string item_name_;
   std::uint32_t revision_ = 1;
+  SyncLevel shown_level_ = SyncLevel::kIdle;  // what the last NewIcon announced
 };
 
 }  // namespace

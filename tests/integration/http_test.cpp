@@ -161,7 +161,8 @@ TEST_CASE("web UI: static files, tokens, origins and telemetry", "[webui][integr
   const std::string token(64, 'f');
 
   // Static files: served, typed, and referencing only local assets.
-  for (const char* path : {"/", "/app.js", "/style.css", "/favicon.svg"}) {
+  for (const char* path : {"/", "/app.js", "/style.css", "/favicon.svg", "/favicon-ok.svg",
+                           "/favicon-drift.svg", "/favicon-out.svg"}) {
     const auto r = get(port, path);
     INFO(path);
     REQUIRE(status_of(r) == 200);

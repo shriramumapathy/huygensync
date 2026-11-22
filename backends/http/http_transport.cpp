@@ -82,6 +82,10 @@ const std::map<std::string_view, StaticFile>& static_files() {
       {"/app.js", {"app.js", "text/javascript; charset=utf-8"}},
       {"/style.css", {"style.css", "text/css; charset=utf-8"}},
       {"/favicon.svg", {"favicon.svg", "image/svg+xml"}},
+      // The mark with its bobs in the colour of the sync level: the page shows the one that fits.
+      {"/favicon-ok.svg", {"favicon-ok.svg", "image/svg+xml"}},
+      {"/favicon-drift.svg", {"favicon-drift.svg", "image/svg+xml"}},
+      {"/favicon-out.svg", {"favicon-out.svg", "image/svg+xml"}},
   };
   return files;
 }

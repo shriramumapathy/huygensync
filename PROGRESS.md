@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (U9), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 496/496 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (U10), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 497/497 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -648,6 +648,19 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 4, U10: the brand, and every feature in every interface enforced
+Built: the mark (two pendulum clocks on one beam) as the favicon, and three more with its bobs in the
+colour of the sync level (favicon-ok, -drift, -out), served and installed beside the page; the page's
+tab shows the one that fits as telemetry changes. huysync-tray draws the mark itself (IconPixmap at 22, 32
+and 48 px, no theme icon), bobs green, amber or red, grey when idle or not connected, and says NewIcon when
+the level changes. The terminal's header puts the mark's two bobs under its beam in the same colour.
+check_parity.py no longer counts the terminal's ':' (in force since U9): every one of the 88 methods is
+named in the CLI's, the terminal's and the web's own sources (the web does two in the browser, as before).
+Tests: the tray icon (size, a clear corner, opaque bobs of the level's colour), the static files served,
+the browser run walks every area at 1440, 1024 and 390 px in dark and light with nothing wider than the
+window, and checks the tab's icon; terminal snapshots of every section at 80x24, 120x40, 124x40, 200x60.
+Not verified: the tray icon on a real KDE or GNOME panel (tested against the pure drawing only).
 
 ### Part 4, U9: every feature in the terminal without ':'
 Built: o in every section opens its further actions (a letter or Enter picks one) and the action's form:

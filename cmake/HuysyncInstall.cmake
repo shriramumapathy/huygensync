@@ -27,6 +27,9 @@ if(TARGET huysyncd)
   install(FILES ${PROJECT_SOURCE_DIR}/apps/webui/dist/index.html ${PROJECT_SOURCE_DIR}/apps/webui/dist/app.js
                 ${PROJECT_SOURCE_DIR}/apps/webui/dist/style.css ${PROJECT_SOURCE_DIR}/apps/webui/dist/favicon.svg
                 ${PROJECT_SOURCE_DIR}/apps/webui/dist/fonts-LICENSE.txt
+                ${PROJECT_SOURCE_DIR}/apps/webui/dist/favicon-ok.svg
+                ${PROJECT_SOURCE_DIR}/apps/webui/dist/favicon-drift.svg
+                ${PROJECT_SOURCE_DIR}/apps/webui/dist/favicon-out.svg
           DESTINATION ${CMAKE_INSTALL_DATADIR}/huysync/webui COMPONENT runtime)
   install(FILES ${PROJECT_SOURCE_DIR}/packaging/systemd/huysyncd.service
           DESTINATION lib/systemd/user COMPONENT runtime)

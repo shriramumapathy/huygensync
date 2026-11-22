@@ -2,6 +2,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "tray_icon.hpp"
+
 using namespace huysync;
 using huysync::api::Json;
 using huysync::tray::Local;
@@ -73,4 +75,32 @@ TEST_CASE("the tray menu toggles and steps through the sleep timer", "[tray]") {
   REQUIRE(m.menu()[8].enabled);        // Quit always works
   REQUIRE_FALSE(m.activate(TrayModel::kNight).first.has_value());
   REQUIRE(m.tooltip() == "HuygenSync: not running");
+}
+
+TEST_CASE("tray_icon_is_the_mark_with_its_bobs_in_the_sync_colour", "[tray]") {
+  using huysync::tray::icon_argb;
+  using huysync::tray::sync_level;
+  using huysync::tray::SyncLevel;
+  REQUIRE(sync_level("in_sync", true) == SyncLevel::kInSync);
+  REQUIRE(sync_level("acceptable", true) == SyncLevel::kDrifting);
+  REQUIRE(sync_level("out_of_sync", true) == SyncLevel::kOut);
+  REQUIRE(sync_level("in_sync", false) == SyncLevel::kIdle);  // not connected: grey
+  REQUIRE(sync_level("", true) == SyncLevel::kIdle);
+  for (const int size : {16, 22, 32, 48}) {
+    const auto px = icon_argb(size, SyncLevel::kInSync);
+    REQUIRE(px.size() == static_cast<std::size_t>(size * size * 4));
+    const auto at = [&](double ux, double uy) {
+      const auto x = static_cast<std::size_t>(ux / 64.0 * size);
+      const auto y = static_cast<std::size_t>(uy / 64.0 * size);
+      return (y * static_cast<std::size_t>(size) + x) * 4;
+    };
+    REQUIRE(px[at(1, 1)] == 0);    // a corner: clear, it sits on the panel
+    REQUIRE(px[at(32, 56)] == 0);  // between the bobs
+    const auto bob = at(20, 48);   // the left bob's centre: opaque, green
+    REQUIRE(px[bob] == 255);
+    REQUIRE(px[bob + 2] > px[bob + 1]);  // more green than red
+  }
+  const auto out = icon_argb(32, SyncLevel::kOut);
+  const std::size_t bob = (static_cast<std::size_t>(48 * 32 / 64) * 32 + 20 * 32 / 64) * 4;
+  REQUIRE(out[bob + 1] > out[bob + 2]);  // out of sync: more red than green
 }

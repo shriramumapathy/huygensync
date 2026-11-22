@@ -447,6 +447,7 @@ TEST_CASE("ui_13_now_shows_the_halo_the_engine_and_every_speaker", "[apps][ui][v
   Drawn d;
   draw(m, 124, 40, d);
   REQUIRE(d.has("huygensync"));
+  REQUIRE(d.has(" ◉ ◉ ◫ Main zone"));  // the mark's bobs, then the zone
   REQUIRE(d.has(" ⌂ Now  ◉ Speakers  ≋ Sound  ⨀ Room  ⇥ Tune  ⊛ System "));
   REQUIRE(d.has("✓ 0.00 ms"));      // the live figure: both are 0.4 ms off, so 0 ms apart
   REQUIRE(d.has("0.00 ms apart"));  // under the halo
@@ -1327,9 +1328,9 @@ TEST_CASE("ui_layout_map_draws_where_the_speakers_stand", "[apps][ui][surround]"
 }
 
 TEST_CASE("ui_snapshots_every_section_at_three_sizes", "[apps][ui][view]") {
-  // Every section and the details at 80x24, 124x40 (the board's) and 200x60. With HUYSYNC_UI_SNAPSHOTS
-  // set to a folder, the frames are written there as text, for a person to look at; either way every one
-  // draws with the keys and the six sections in view.
+  // Every section and the details at 80x24, 120x40, 124x40 (the board's) and 200x60. With
+  // HUYSYNC_UI_SNAPSHOTS set to a folder, the frames are written there as text, for a person to look at;
+  // either way every one draws with the keys and the six sections in view.
   UiModel m = two_outputs();
   const char* dir = std::getenv("HUYSYNC_UI_SNAPSHOTS");
   Drawn d;
@@ -1337,7 +1338,8 @@ TEST_CASE("ui_snapshots_every_section_at_three_sizes", "[apps][ui][view]") {
        {std::pair{"1", "now"}, std::pair{"\n", "details"}, std::pair{"2", "speakers"},
         std::pair{"3", "sound"}, std::pair{"4", "room"}, std::pair{"5", "tune"}, std::pair{"6", "system"}}) {
     m.on_input(key);
-    for (const auto& [cols, rows] : {std::pair{80, 24}, std::pair{124, 40}, std::pair{200, 60}}) {
+    for (const auto& [cols, rows] :
+         {std::pair{80, 24}, std::pair{120, 40}, std::pair{124, 40}, std::pair{200, 60}}) {
       draw(m, cols, rows, d);
       INFO(name << " " << cols << "x" << rows << "\n" << d.frame());
       REQUIRE(d.has("quit"));

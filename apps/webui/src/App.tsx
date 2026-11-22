@@ -240,6 +240,20 @@ export function App() {
       ? `${members} ${members === 1 ? "speaker" : "speakers"}${state?.source?.name ? `, ${state.source.name}` : ""}`
       : current.subtitle;
   const go = (v: string) => setTab(v);
+  // The tab's icon: the mark, its bobs in the colour of the sync level (served beside the page).
+  const iconLevel =
+    sync?.verdict === "in_sync"
+      ? "ok"
+      : sync?.verdict === "acceptable"
+        ? "drift"
+        : sync?.verdict === "out_of_sync"
+          ? "out"
+          : "";
+  useEffect(() => {
+    const link = document.getElementById("icon") as HTMLLinkElement | null;
+    if (link)
+      link.href = iconLevel ? `./favicon-${iconLevel}.svg` : "./favicon.svg";
+  }, [iconLevel]);
   const syncTone =
     sync?.verdict === "in_sync"
       ? "var(--g-ok)"

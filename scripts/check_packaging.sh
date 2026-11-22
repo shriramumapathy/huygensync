@@ -15,7 +15,7 @@ cmake --install "$build" --prefix "$tmp/prefix" >/dev/null || fail "install fail
 for f in bin/huysyncd bin/huysyncctl include/huysync/engine/engine.hpp include/huysync/api/api_server.hpp \
          lib/cmake/huysync/huysyncConfig.cmake lib/cmake/huysync/huysyncTargets.cmake lib/libhuysync_engine.a \
          share/huysync/webui/index.html share/huysync/webui/app.js share/huysync/webui/style.css \
-         share/huysync/webui/favicon.svg share/huysync/webui/fonts-LICENSE.txt lib/systemd/user/huysyncd.service \
+         share/huysync/webui/favicon.svg share/huysync/webui/fonts-LICENSE.txt share/huysync/webui/favicon-ok.svg lib/systemd/user/huysyncd.service \
          share/man/man1/huysyncd.1 share/man/man1/huysyncctl.1 share/doc/huysync/README.md \
          share/doc/huysync/50-huysync-bluealsa.rules share/doc/huysync/receivers/README.md \
          share/doc/huysync/receivers/shairport-sync.conf share/doc/huysync/receivers/librespot.service \

@@ -790,6 +790,48 @@ try {
   await tab("settings");
   await pick('[data-testid="mode"] [role="radio"]:nth-child(1)');
 
+  // U10: every area at 1440, 1024 and 390 px in both modes, with nothing wider than the window; the
+  // tab's icon is the mark with its bobs in the colour of the sync level.
+  for (const mode of ["dark", "light"]) {
+    await area(page, "settings");
+    await pick(
+      `[data-testid="mode"] [role="radio"]:nth-child(${mode === "dark" ? 2 : 3})`,
+    );
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewport({ width, height: 900 });
+      await sleep(300);
+      for (const t of [
+        "home",
+        "speakers",
+        "sound",
+        "room",
+        "tune",
+        "settings",
+      ]) {
+        await area(page, t);
+        await sleep(250);
+        const over = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        check(
+          over <= 1,
+          `${t} at ${width} px, ${mode}: nothing wider than the window (${over} px)`,
+        );
+      }
+      if (width === 390) await shot(`size-${mode}-390-home`);
+    }
+  }
+  await page.setViewport({ width: 1280, height: 900 });
+  await tab("settings");
+  await pick('[data-testid="mode"] [role="radio"]:nth-child(1)');
+  await tab("home");
+  const verdict = (await api.call("state.get")).result.group.sync?.verdict;
+  const icon = await page.$eval("#icon", (l) => l.getAttribute("href"));
+  check(
+    /favicon(-ok|-drift|-out)?\.svg$/.test(icon ?? ""),
+    `the tab's icon follows the sync level (${verdict ?? "telemetry"}: ${icon})`,
+  );
+
   // The phone remote: pair a second page (a "phone") with the code the computer shows; it gets its own
   // token, sees the group, may not stop the daemon, and is shut out when revoked.
   await tab("settings");

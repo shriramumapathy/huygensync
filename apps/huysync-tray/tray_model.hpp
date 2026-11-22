@@ -56,6 +56,8 @@ class TrayModel {
   [[nodiscard]] double volume() const;                // 0..1
   [[nodiscard]] std::string title() const;
   [[nodiscard]] bool connected() const { return connected_; }
+  // The daemon's sync verdict ("in_sync", "acceptable", "out_of_sync"), empty while idle.
+  [[nodiscard]] const std::string& sync() const { return sync_; }
   [[nodiscard]] std::optional<Request> play_pause() const;
   [[nodiscard]] std::optional<Request> play() const;
   [[nodiscard]] std::optional<Request> pause() const;
