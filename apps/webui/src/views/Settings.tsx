@@ -1,25 +1,26 @@
-// The group and the engine: kind, automatic measurement and joining, latency mode, quality, profiles,
-// and who holds the outputs.
-import { useCallback, useEffect, useState } from "react";
+// Settings, as the board draws it: Appearance first, then a folding section for each part of the setup
+// with a line that says how it stands (Group, Engine, Profiles, Zones, Phone remote, Receivers, Home
+// Assistant, Keyboard shortcuts, Outputs, Health check, Configuration); beside them what was changed
+// this session. Closed sections stay on the page (hidden), so they keep what they loaded.
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+
+import { useHuysync } from "../api/HuysyncContext";
+import { AppearanceCard } from "../ui/Appearance";
 import {
   Badge,
   Button,
-  Card,
-  Heading,
   SegmentedControl,
   SegmentedControlItem,
   Switch,
   Text,
   TextInput,
 } from "../ui/kit";
-
-import { useHuysync } from "../api/HuysyncContext";
-import { ShortcutsCard } from "./Shortcuts";
-import { AdvancedCards } from "./Advanced";
-import { RemoteCard } from "./Remote";
-import { ReceiversCard } from "./Receivers";
+import { ConfigCard, EngineCard } from "./Advanced";
 import { HomeAssistantCard } from "./HomeAssistant";
-import { ZonesCard } from "./Zones";
+import { ReceiversCard } from "./Receivers";
+import { RemoteCard } from "./Remote";
+import { ShortcutsCard } from "./Shortcuts";
+import { useZones, ZonesCard } from "./Zones";
 
 interface Finding {
   code: string;
@@ -28,23 +29,80 @@ interface Finding {
   fix: string;
 }
 
-function Doctor() {
+function Fold({
+  id,
+  title,
+  summary,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string;
+  title: string;
+  summary: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="g-card g-fold" aria-label={title}>
+      <button
+        type="button"
+        className="g-fold-head"
+        aria-expanded={open}
+        aria-controls={`fold-${id}`}
+        data-testid={`section-${id}`}
+        onClick={onToggle}
+      >
+        <span className="g-ri-name">
+          <span className="g-wide g-fold-title">{title}</span>
+          <span className="g-c-tertiary g-s-sm">{summary}</span>
+        </span>
+        <svg
+          className="g-rot"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          aria-hidden="true"
+          style={{ transform: `rotate(${open ? 180 : 0}deg)` }}
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      <div id={`fold-${id}`} className="g-fold-body" hidden={!open}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function Doctor({ onCount }: { onCount: (n: number | null) => void }) {
   const { call } = useHuysync();
   const [findings, setFindings] = useState<Finding[] | null>(null);
   const run = useCallback(async () => {
     try {
-      setFindings(
-        ((await call("system.doctor", {})) as { findings: Finding[] }).findings,
-      );
+      const f = ((await call("system.doctor", {})) as { findings: Finding[] })
+        .findings;
+      setFindings(f);
+      onCount(f.length);
     } catch {
       setFindings(null);
+      onCount(null);
     }
-  }, [call]);
+  }, [call, onCount]);
   useEffect(() => void run(), [run]);
   return (
-    <Card padding={5} className="hs-wide" data-testid="doctor">
-      <div className="hs-panel-title">
-        <Heading level={3}>Health check</Heading>
+    <div data-testid="doctor">
+      <div className="g-row-between">
+        <Text color="secondary" size="sm">
+          {findings?.length === 0
+            ? "Nothing wrong found: the outputs are held, playing and in sync."
+            : "What is wrong, and what to do about it."}
+        </Text>
         <Button
           label="Check again"
           size="sm"
@@ -52,18 +110,13 @@ function Doctor() {
           clickAction={run}
         />
       </div>
-      {findings?.length === 0 && (
-        <Text color="secondary">
-          Nothing wrong found: the outputs are held, playing and in sync.
-        </Text>
-      )}
       {findings?.map((f) => (
         <div
           key={f.code + f.title}
-          style={{ padding: "6px 0" }}
+          className="g-finding"
           data-testid={`finding-${f.code}`}
         >
-          <div className="hs-row">
+          <span className="g-row">
             <Badge
               variant={
                 f.severity === "error"
@@ -75,20 +128,23 @@ function Doctor() {
               label={f.severity}
             />
             <Text weight="semibold">{f.title}</Text>
-          </div>
+          </span>
           <Text color="secondary" size="sm">
             {f.fix}
           </Text>
         </div>
       ))}
-    </Card>
+    </div>
   );
 }
 
 export function Settings() {
-  const { state, act, call, computer } = useHuysync();
+  const { state, act, call, computer, changes } = useHuysync();
+  const { zones } = useZones();
   const [profiles, setProfiles] = useState<string[]>([]);
   const [name, setName] = useState("");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [findings, setFindings] = useState<number | null>(null);
   const refresh = useCallback(async () => {
     try {
       setProfiles(
@@ -106,172 +162,270 @@ export function Settings() {
     state?: string;
     problems?: string[];
   };
+  const fold = (id: string) => ({
+    id,
+    open: !!open[id],
+    onToggle: () => setOpen({ ...open, [id]: !open[id] }),
+  });
+
   return (
-    <div className="hs-masonry">
-      <Doctor />
-      <ShortcutsCard />
-      <ZonesCard />
-      <RemoteCard />
-      <ReceiversCard />
-      <HomeAssistantCard />
-      <Card padding={5}>
-        <Heading level={3}>Group</Heading>
-        <div style={{ margin: "12px 0" }}>
-          <SegmentedControl
-            label="Kind"
-            value={state.group.kind}
-            onChange={(v) =>
-              void act("group.configure", {
-                kind: v as "speakers" | "earphones",
-              })
-            }
-          >
-            <SegmentedControlItem value="speakers" label="Speakers" />
-            <SegmentedControlItem value="earphones" label="Earphones" />
-          </SegmentedControl>
-        </div>
-        <Switch
-          label="Measure when an output joins"
-          value={state.group.auto_calibrate}
-          onChange={(v) => void act("group.configure", { auto_calibrate: v })}
-        />
-        <Switch
-          label="Known outputs rejoin by themselves"
-          value={state.group.auto_join}
-          onChange={(v) => void act("group.configure", { auto_join: v })}
-        />
-        <div style={{ marginTop: 12 }}>
-          <Button
-            label="Measure latencies now"
-            variant="secondary"
-            clickAction={async () =>
-              void (await act("calibration.start", {}, "calibration started"))
-            }
-          />
-        </div>
-      </Card>
-      <Card padding={5}>
-        <Heading level={3}>Engine</Heading>
-        <div style={{ margin: "12px 0" }}>
-          <SegmentedControl
-            label="Latency"
-            value={state.engine.latency_mode}
-            onChange={(v) =>
-              void act("engine.set_latency_mode", {
-                mode: v as "low" | "balanced" | "safe",
-              })
-            }
-          >
-            <SegmentedControlItem value="low" label="Low" />
-            <SegmentedControlItem value="balanced" label="Balanced" />
-            <SegmentedControlItem value="safe" label="Safe" />
-          </SegmentedControl>
-        </div>
-        <SegmentedControl
-          label="Resampler"
-          value={state.engine.resampler_quality}
-          onChange={(v) =>
-            void act("engine.set_resampler_quality", {
-              quality: v as "fast" | "balanced" | "best",
-            })
+    <div className="g-home g-settings">
+      <div className="g-col">
+        <AppearanceCard />
+        <Fold
+          {...fold("group")}
+          title="Group"
+          summary={`${state.group.kind === "earphones" ? "Earphones" : "Speakers"}; measuring and rejoining`}
+        >
+          <div className="g-stack g-stack-tight">
+            <SegmentedControl
+              label="Kind"
+              size="sm"
+              value={state.group.kind}
+              onChange={(v) =>
+                void act("group.configure", {
+                  kind: v as "speakers" | "earphones",
+                })
+              }
+            >
+              <SegmentedControlItem value="speakers" label="Speakers" />
+              <SegmentedControlItem value="earphones" label="Earphones" />
+            </SegmentedControl>
+            <Switch
+              label="Measure when a speaker joins (a short sweep; the microphone listens)"
+              value={state.group.auto_calibrate}
+              onChange={(v) =>
+                void act("group.configure", { auto_calibrate: v })
+              }
+            />
+            <Switch
+              label="Known speakers rejoin by themselves"
+              value={state.group.auto_join}
+              onChange={(v) => void act("group.configure", { auto_join: v })}
+            />
+            <Button
+              label="Measure every speaker now"
+              size="sm"
+              variant="secondary"
+              clickAction={async () =>
+                void (await act("calibration.start", {}, "measuring"))
+              }
+            />
+          </div>
+        </Fold>
+        <Fold
+          {...fold("engine")}
+          title="Engine"
+          summary={`${state.engine.latency_mode} latency, ${state.engine.resampler_quality} quality, ${state.engine.group_latency_ms.toFixed(0)} ms in all`}
+        >
+          <div className="g-stack g-stack-tight">
+            <SegmentedControl
+              label="Latency: less delay, or more margin for Bluetooth hiccups"
+              size="sm"
+              value={state.engine.latency_mode}
+              onChange={(v) =>
+                void act("engine.set_latency_mode", {
+                  mode: v as "low" | "balanced" | "safe",
+                })
+              }
+            >
+              <SegmentedControlItem value="low" label="Low" />
+              <SegmentedControlItem value="balanced" label="Balanced" />
+              <SegmentedControlItem value="safe" label="Safe" />
+            </SegmentedControl>
+            <SegmentedControl
+              label="Resampler"
+              size="sm"
+              value={state.engine.resampler_quality}
+              onChange={(v) =>
+                void act("engine.set_resampler_quality", {
+                  quality: v as "fast" | "balanced" | "best",
+                })
+              }
+            >
+              <SegmentedControlItem value="fast" label="Fast" />
+              <SegmentedControlItem value="balanced" label="Balanced" />
+              <SegmentedControlItem value="best" label="Best" />
+            </SegmentedControl>
+            <EngineCard />
+          </div>
+        </Fold>
+        <Fold
+          {...fold("profiles")}
+          title="Profiles"
+          summary={
+            profiles.length
+              ? `${profiles.length} saved: who plays, with their settings`
+              : "Who plays, with their settings; none saved"
           }
         >
-          <SegmentedControlItem value="fast" label="Fast" />
-          <SegmentedControlItem value="balanced" label="Balanced" />
-          <SegmentedControlItem value="best" label="Best" />
-        </SegmentedControl>
-        <Text color="secondary">{`group latency ${state.engine.group_latency_ms.toFixed(0)} ms`}</Text>
-      </Card>
-      <Card padding={5}>
-        <Heading level={3}>Profiles</Heading>
-        <Text color="secondary">
-          A profile is who plays: the members and their settings.
-        </Text>
-        <div className="hs-row" style={{ margin: "10px 0" }}>
-          {profiles.map((p) => (
-            <Button
-              key={p}
-              label={p}
-              variant="secondary"
-              size="sm"
-              clickAction={async () =>
-                void (await act(
-                  "group.load_profile",
-                  { name: p },
-                  `loaded ${p}`,
-                ))
-              }
-            />
-          ))}
-        </div>
-        <div className="hs-row" style={{ alignItems: "flex-end" }}>
-          <TextInput
-            label="Save the group as"
-            value={name}
-            onChange={setName}
-          />
-          <Button
-            label="Save"
-            variant="primary"
-            isDisabled={!name.trim()}
-            clickAction={async () => {
-              await act(
-                "group.save_profile",
-                { name: name.trim() },
-                "profile saved",
+          <div className="g-chips">
+            {profiles.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className="g-chip"
+                onClick={() =>
+                  void act("group.load_profile", { name: p }, `loaded ${p}`)
+                }
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+          <form
+            className="g-scene-save"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const n = name.trim();
+              if (!n) return;
+              void act("group.save_profile", { name: n }, "profile saved").then(
+                () => {
+                  setName("");
+                  void refresh();
+                },
               );
-              setName("");
-              await refresh();
             }}
-          />
-        </div>
-      </Card>
-      <Card padding={5}>
-        <Heading level={3}>Outputs</Heading>
-        {own.available === false ? (
-          <Text color="secondary">
-            This daemon does not take outputs from the desktop.
+          >
+            <TextInput
+              label="Save the group as"
+              value={name}
+              onChange={setName}
+            />
+            <button
+              type="submit"
+              className="g-btn g-btn-primary g-btn-md"
+              disabled={!name.trim()}
+            >
+              Save
+            </button>
+          </form>
+        </Fold>
+        <Fold
+          {...fold("zones")}
+          title="Zones"
+          summary={`${Math.max(1, zones.length)} ${zones.length === 1 ? "zone" : "zones"}, each with its own speakers and source`}
+        >
+          <ZonesCard />
+        </Fold>
+        <Fold
+          {...fold("remote")}
+          title="Phone remote"
+          summary="Pairing, guests' phones and silent disco"
+        >
+          <RemoteCard />
+        </Fold>
+        <Fold
+          {...fold("receivers")}
+          title="Receivers"
+          summary="AirPlay and Spotify Connect, playing into HuygenSync"
+        >
+          <ReceiversCard />
+        </Fold>
+        <Fold
+          {...fold("mqtt")}
+          title="Home Assistant"
+          summary="Through an MQTT broker; off unless you set it up"
+        >
+          <HomeAssistantCard />
+        </Fold>
+        <Fold
+          {...fold("keys")}
+          title="Keyboard shortcuts"
+          summary="Choose your own keys"
+        >
+          <ShortcutsCard />
+        </Fold>
+        <Fold
+          {...fold("outputs")}
+          title="Outputs"
+          summary={
+            own.available === false
+              ? "This daemon does not take outputs from the desktop"
+              : own.state === "owned"
+                ? "Held by HuygenSync"
+                : "With the desktop"
+          }
+        >
+          {own.available !== false && (
+            <>
+              {(own.problems ?? []).map((p) => (
+                <Text key={p} color="secondary">
+                  {p}
+                </Text>
+              ))}
+              {computer ? (
+                <div className="g-chips">
+                  <Button
+                    label="Take over"
+                    size="sm"
+                    variant="secondary"
+                    clickAction={async () =>
+                      void (await act("ownership.takeover", {}))
+                    }
+                  />
+                  <Button
+                    label="Give back"
+                    size="sm"
+                    variant="ghost"
+                    clickAction={async () =>
+                      void (await act("ownership.release", {}))
+                    }
+                  />
+                </div>
+              ) : (
+                <Text color="tertiary" size="sm">
+                  Only the computer itself takes or gives back its outputs.
+                </Text>
+              )}
+            </>
+          )}
+        </Fold>
+        <Fold
+          {...fold("health")}
+          title="Health check"
+          summary={
+            findings === null
+              ? "What is wrong, if anything"
+              : findings === 0
+                ? "Nothing wrong found"
+                : `${findings} ${findings === 1 ? "thing" : "things"} to look at`
+          }
+        >
+          <Doctor onCount={setFindings} />
+        </Fold>
+        {computer && (
+          <Fold
+            {...fold("config")}
+            title="Configuration"
+            summary="The saved settings, as the file has them"
+          >
+            <ConfigCard />
+          </Fold>
+        )}
+      </div>
+      <aside className="g-card g-inspector" aria-label="Recent changes">
+        <span className="g-label">Recent changes</span>
+        {changes.length === 0 ? (
+          <Text color="tertiary" size="sm">
+            Nothing changed yet. Every change applies at once and is saved.
           </Text>
         ) : (
-          <>
-            <Badge
-              variant={own.state === "owned" ? "success" : "neutral"}
-              label={
-                own.state === "owned"
-                  ? "held by HuygenSync"
-                  : "with the desktop"
-              }
-            />
-            {(own.problems ?? []).map((p) => (
-              <Text key={p} color="secondary">
-                {p}
-              </Text>
+          <div className="g-meta-list" data-testid="recent-changes">
+            {changes.slice(0, 12).map((c) => (
+              <div key={c.at + c.text}>
+                <span className="g-change">{c.text}</span>
+                <b className="g-num">
+                  {new Date(c.at).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </b>
+              </div>
             ))}
-            <div
-              className="hs-row"
-              style={{ marginTop: 10, display: computer ? undefined : "none" }}
-            >
-              <Button
-                label="Take over"
-                size="sm"
-                variant="secondary"
-                clickAction={async () =>
-                  void (await act("ownership.takeover", {}))
-                }
-              />
-              <Button
-                label="Give back"
-                size="sm"
-                variant="ghost"
-                clickAction={async () =>
-                  void (await act("ownership.release", {}))
-                }
-              />
-            </div>
-          </>
+          </div>
         )}
-      </Card>
-      <AdvancedCards />
+      </aside>
     </div>
   );
 }

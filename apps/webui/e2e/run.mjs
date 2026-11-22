@@ -218,6 +218,22 @@ try {
     );
     await sleep(200);
   };
+  // Settings' folding sections (U6) are closed until opened; their parts are hidden meanwhile.
+  const openSection = async (...ids) => {
+    for (const id of ids) {
+      const sel = `[data-testid="section-${id}"]`;
+      await page.waitForSelector(sel, { timeout: 5000 });
+      if (
+        (await page.$eval(sel, (b) => b.getAttribute("aria-expanded"))) !==
+        "true"
+      )
+        await page.$eval(sel, (b) => b.click());
+      await page.waitForSelector(`${sel}[aria-expanded="true"]`, {
+        timeout: 5000,
+      });
+    }
+    await sleep(200);
+  };
   // On a phone the areas are in the tab bar; on a computer, in the sidebar.
   const area = async (pg, name) => {
     const bar = await pg.$(`[data-testid="tabbar-${name}"]`);
@@ -534,6 +550,15 @@ try {
   );
   await shot("7-tune");
   await tab("settings");
+  await openSection(
+    "receivers",
+    "mqtt",
+    "profiles",
+    "engine",
+    "config",
+    "health",
+    "zones",
+  );
   // P25: the simulated daemon's receivers (made up: it never reads the session bus) and what plays.
   await until(
     "the receivers card fills",
@@ -755,6 +780,7 @@ try {
   // The phone remote: pair a second page (a "phone") with the code the computer shows; it gets its own
   // token, sees the group, may not stop the daemon, and is shut out when revoked.
   await tab("settings");
+  await openSection("remote");
   await page.waitForSelector('[data-testid="pair-phone"]', { timeout: 5000 });
   await page.$eval('[data-testid="pair-phone"]', (b) => b.click());
   await page.waitForSelector('[data-testid="pairing-code"]', { timeout: 5000 });

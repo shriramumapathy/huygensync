@@ -2473,3 +2473,71 @@ textarea {
     justify-self: center;
   }
 }
+
+/* Settings (U6): folding sections; the cards inside them lose their own frame. */
+.g-fold {
+  padding: 0;
+}
+.g-fold-head {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 22px;
+  border-radius: inherit;
+}
+.g-fold-head:hover {
+  background: var(--g-hover);
+}
+.g-fold-head:focus-visible {
+  outline: 2px solid var(--g-acc);
+  outline-offset: -2px;
+}
+.g-fold-title {
+  font-size: 15px;
+  font-weight: 650;
+}
+.g-fold-body {
+  padding: 0 22px 20px;
+  animation: g-fade 0.3s ease both;
+}
+.g-fold-body[hidden] {
+  display: none;
+}
+.g-fold-body .g-card {
+  background: none;
+  box-shadow: none;
+  border: 0;
+  padding: 0 !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.g-fold-body .g-card + .g-card {
+  margin-top: 18px;
+}
+.g-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 0;
+}
+.g-finding + .g-finding {
+  box-shadow: inset 0 1px 0 var(--g-line);
+}
+.g-change {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.g-meta-list b {
+  white-space: nowrap;
+}
+.g-meta-list > div {
+  gap: 12px;
+}

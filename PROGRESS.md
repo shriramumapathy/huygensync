@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (U5), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 492/492 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (U6), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 492/492 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -648,6 +648,21 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 4, U6: Settings to the board
+Built: Settings as the board draws it: Appearance first, then a folding section per part of the setup,
+each with a line saying how it stands: Group (kind, measure when a speaker joins, rejoin, measure now),
+Engine (latency, resampler, the engine's status, what was taken from the desktop, stop the daemon),
+Profiles, Zones, Phone remote (pairing, guests, silent disco), Receivers, Home Assistant, Keyboard
+shortcuts, Outputs (take over, give back: the computer only), Health check (how many findings), and on
+the computer Configuration. Beside them, Recent changes: this session's changes the daemon confirmed,
+with their time (kept by the connection, newest first, at most 30). Closed sections stay on the page,
+hidden, so what they loaded stays. The cards inside a section lose their own frame.
+Deviations: the board's Preview card (sample controls in the chosen look) is not drawn; the page itself
+shows the look as it changes. Recent changes has no Undo: not every change has an inverse in the API.
+Tests: browser run (sections opened before their parts are used: receivers, Home Assistant, profiles,
+engine, configuration, health check, zones, phone remote; a phone still sees none of the computer's own
+controls).
 
 ### Part 4, U5: Room and Tune by ear to the board
 Built: Room. Measure the room: idle text and Start measuring, a progress bar with the step and Stop while

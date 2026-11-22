@@ -7,7 +7,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { onThisComputer } from "./api/client";
 import { useHuysync } from "./api/HuysyncContext";
 import { useAppearance } from "./ui/ThemeProvider";
-import { AppearanceCard } from "./ui/Appearance";
 import { BrandMark } from "./ui/BrandMark";
 import { Banner } from "./ui/kit";
 import { CommandBar } from "./views/CommandBar";
@@ -73,12 +72,7 @@ export const TABS: AreaDef[] = [
     label: "Settings",
     subtitle: "Changes apply at once and are saved for you",
     icon: "M4 8h9M17 8h3M4 16h3M11 16h9M15 6a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM9 14a2 2 0 1 0 0 4 2 2 0 1 0 0-4z",
-    view: () => (
-      <>
-        <AppearanceCard />
-        <Settings />
-      </>
-    ),
+    view: () => <Settings />,
   },
 ];
 

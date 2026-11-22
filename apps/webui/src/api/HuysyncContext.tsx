@@ -55,6 +55,8 @@ export interface Huysync {
     zone?: string,
   ): Promise<unknown>;
   say(text: string, tone?: Notice["tone"]): void;
+  /** This session's changes the daemon confirmed, newest first (at most 30): Settings shows them. */
+  changes: Notice[];
   events: Record<string, unknown>[];
   zone: string;
   /** Talk to another zone from now on: its state, its telemetry, its events. */
@@ -99,6 +101,7 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [syncHistory, setHistory] = useState(new Map<string, number[]>());
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [changes, setChanges] = useState<Notice[]>([]);
   const [events, setEvents] = useState<Record<string, unknown>[]>([]);
   const clientRef = useRef<HuysyncClient | null>(null);
   const stateRef = useRef<DaemonState | null>(null);
@@ -108,11 +111,11 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   const [guest, setGuest] = useState<Huysync["guest"]>(null);
   const zoneRef = useRef("main");
 
-  const say = useCallback(
-    (text: string, tone: Notice["tone"] = "info") =>
-      setNotice({ text, tone, at: Date.now() }),
-    [],
-  );
+  const say = useCallback((text: string, tone: Notice["tone"] = "info") => {
+    const n = { text, tone, at: Date.now() };
+    setNotice(n);
+    if (tone === "success") setChanges((c) => [n, ...c].slice(0, 30));
+  }, []);
 
   const reload = useCallback(async () => {
     const c = clientRef.current;
@@ -309,6 +312,7 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
       call,
       act,
       say,
+      changes,
       events,
       zone,
       setZone,
@@ -325,6 +329,7 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
       call,
       act,
       say,
+      changes,
       events,
       zone,
       setZone,
