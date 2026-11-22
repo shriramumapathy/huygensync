@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (U1), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 489/489 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (U2), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 489/489 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -648,6 +648,21 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 4, U2: Home to the board
+Built: Home as the board draws it. The sync halo (halo.ts, pure: a bead per speaker on its own ring,
+turned 75° · tanh(error / 4 ms), off when more than 1 ms from the middle speaker; the tone from ok to amber
+by 3 ms to bad by 8 ms; the figure is how far apart they are), with the status ("In sync", "Drifting",
+"Out of sync"), what plays and the scene, the together-zone legend, what video players are told, and the
+group volume. Speakers in this zone as rows that fold (volume, lag, clock, how it was measured, mute,
+re-measure, remove with a confirmation); Open all / Fold all; Available (outputs no zone plays, with
+Add). The inspector for the selected speaker: its state, its timing over the last minute with the
+together zone dotted, lag, measured, clock, battery, and in its details everything the old mixer had for
+one output (solo, polarity, balance, channels, the custom matrix: the parity check caught it missing) and its spectrum; Re-measure, Tune by ear, Remove. The
+first-run wizard stays for an empty zone. What plays (the test sources, Stop, the inputs' levels) moved to
+Sound; the old Overview and Mixer screens are gone, their parts placed as above.
+Tests: halo (4: angles and the cap, off beads, the verdicts, the tone), browser run (the source chosen on
+Sound; the sync figure and what video is told on Home; a speaker's volume from its folding row by keys).
 
 ### Part 4, U1: the web frame to the boards
 Built: the look of the "App, every screen" boards: a mode (auto, dark, light), six accents (sand, glacier,

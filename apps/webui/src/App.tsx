@@ -14,8 +14,6 @@ import { CommandBar } from "./views/CommandBar";
 import { Devices } from "./views/Devices";
 import { Equalizer } from "./views/Equalizer";
 import { Listener } from "./views/Listener";
-import { Mixer } from "./views/Mixer";
-import { Overview } from "./views/Overview";
 import { PairForm } from "./views/PairForm";
 import { Room } from "./views/Room";
 import { Settings } from "./views/Settings";
@@ -23,24 +21,10 @@ import { runShortcut, useShortcutTable } from "./views/Shortcuts";
 import { Sound } from "./views/Sound";
 import { Speaker } from "./views/Speaker";
 import { Tune } from "./views/Tune";
+import { Home } from "./views/home/Home";
+import { NavContext } from "./views/nav";
+import { SourceCard } from "./views/Source";
 import { useZones } from "./views/Zones";
-import { GainSlider } from "./views/controls";
-
-// "Volume, all speakers": the group's volume, on Home.
-function GroupVolume() {
-  const { state, act } = useHuysync();
-  if (!state) return null;
-  return (
-    <section className="g-card" style={{ padding: "18px 24px" }}>
-      <GainSlider
-        label="Volume, all speakers"
-        gain={state.engine.volume}
-        onSend={(g) => void act("group.set_volume", { gain: g })}
-        testId="master-volume"
-      />
-    </section>
-  );
-}
 
 interface AreaDef {
   value: string;
@@ -56,13 +40,7 @@ export const TABS: AreaDef[] = [
     label: "Home",
     subtitle: "",
     icon: "M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z",
-    view: () => (
-      <>
-        <GroupVolume />
-        <Overview />
-        <Mixer />
-      </>
-    ),
+    view: () => <Home />,
   },
   {
     value: "speakers",
@@ -78,6 +56,7 @@ export const TABS: AreaDef[] = [
     icon: "M3 12h2l2-5 3 10 3-14 3 12 2-3h3",
     view: () => (
       <>
+        <SourceCard />
         <Equalizer />
         <Sound />
       </>
@@ -263,246 +242,253 @@ export function App() {
           : "var(--g-ink-3)";
 
   return (
-    <div className="g-app" data-sidebar={look.sidebar ? "open" : "closed"}>
-      <nav className="g-sidebar g-thick" aria-label="Zones and setup">
-        <div className="g-brand">
-          <BrandMark />
-          <span className="g-wide">HuygenSync</span>
-        </div>
-        {!guest && (
-          <>
-            <div className="g-label g-side-label">Zones</div>
-            <div
-              role="radiogroup"
-              aria-label="Zones"
-              data-testid="zone-switcher"
-            >
-              {(zones.length
-                ? zones
-                : [{ name: zone, members: [], source: "", playing: false }]
-              ).map((z) => {
-                const on = z.name === zone && tab === "home";
-                return (
-                  <button
-                    key={z.name}
-                    type="button"
-                    role="radio"
-                    aria-checked={z.name === zone}
-                    aria-current={on ? "page" : undefined}
-                    className="g-nav-item"
-                    data-testid={
-                      z.name === zone ? "tab-home" : `zone-${z.name}`
-                    }
-                    data-zone={z.name}
-                    onClick={() => {
-                      setZone(z.name);
-                      setTab("home");
-                    }}
-                  >
-                    <Icon
-                      d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"
-                      active={on}
-                    />
-                    <span>{z.name === "main" ? "Main zone" : z.name}</span>
-                    <span className="g-nav-count">
-                      {z.members.length}
-                      <i
-                        style={{
-                          background:
-                            z.name === zone
-                              ? syncTone
-                              : z.playing
-                                ? "var(--g-ok)"
-                                : "var(--g-ink-3)",
-                        }}
+    <NavContext.Provider value={go}>
+      <div className="g-app" data-sidebar={look.sidebar ? "open" : "closed"}>
+        <nav className="g-sidebar g-thick" aria-label="Zones and setup">
+          <div className="g-brand">
+            <BrandMark />
+            <span className="g-wide">HuygenSync</span>
+          </div>
+          {!guest && (
+            <>
+              <div className="g-label g-side-label">Zones</div>
+              <div
+                role="radiogroup"
+                aria-label="Zones"
+                data-testid="zone-switcher"
+              >
+                {(zones.length
+                  ? zones
+                  : [{ name: zone, members: [], source: "", playing: false }]
+                ).map((z) => {
+                  const on = z.name === zone && tab === "home";
+                  return (
+                    <button
+                      key={z.name}
+                      type="button"
+                      role="radio"
+                      aria-checked={z.name === zone}
+                      aria-current={on ? "page" : undefined}
+                      className="g-nav-item"
+                      data-testid={
+                        z.name === zone ? "tab-home" : `zone-${z.name}`
+                      }
+                      data-zone={z.name}
+                      onClick={() => {
+                        setZone(z.name);
+                        setTab("home");
+                      }}
+                    >
+                      <Icon
+                        d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"
+                        active={on}
                       />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                      <span>{z.name === "main" ? "Main zone" : z.name}</span>
+                      <span className="g-nav-count">
+                        {z.members.length}
+                        <i
+                          style={{
+                            background:
+                              z.name === zone
+                                ? syncTone
+                                : z.playing
+                                  ? "var(--g-ok)"
+                                  : "var(--g-ink-3)",
+                          }}
+                        />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                className="g-nav-item"
+                onClick={() => setTab("settings")}
+                data-testid="new-zone"
+              >
+                <Icon d="M12 6v12M6 12h12" />
+                New zone
+              </button>
+              <div className="g-label g-side-label">Setup</div>
+              {TABS.filter((t) => t.value !== "home").map((t) => (
+                <button
+                  key={t.value}
+                  type="button"
+                  className="g-nav-item"
+                  aria-current={t.value === current.value ? "page" : undefined}
+                  data-testid={`tab-${t.value}`}
+                  onClick={() => setTab(t.value)}
+                >
+                  <Icon d={t.icon} active={t.value === current.value} />
+                  {t.label}
+                </button>
+              ))}
+            </>
+          )}
+          <div className="g-side-foot g-thin">
+            <Icon d="M10 3h4a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM12 17h.01" />
+            <span className="g-side-foot-text">
+              <span style={{ fontWeight: 550 }}>
+                {guest ? "Guest" : "Phone remote"}
+              </span>
+              <span className="g-c-tertiary g-s-sm" data-testid="connection">
+                {c.text}
+                {!guest && paired !== null ? ` · ${paired} paired` : ""}
+              </span>
+            </span>
+            <span
+              className={`g-led g-led-${c.tone}`}
+              role="img"
+              aria-label={c.text}
+            />
+          </div>
+        </nav>
+
+        <div className="g-page">
+          <header className="g-hdr">
             <button
               type="button"
-              className="g-nav-item"
-              onClick={() => setTab("settings")}
-              data-testid="new-zone"
+              className="g-chev"
+              aria-label={
+                look.sidebar ? "Hide the sidebar" : "Show the sidebar"
+              }
+              aria-expanded={look.sidebar}
+              onClick={() => look.set({ sidebar: !look.sidebar })}
             >
-              <Icon d="M12 6v12M6 12h12" />
-              New zone
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" />
+                <path d="M9.5 4.5v15" />
+              </svg>
             </button>
-            <div className="g-label g-side-label">Setup</div>
-            {TABS.filter((t) => t.value !== "home").map((t) => (
+            <div className="g-ttl">
+              <h1 className="g-wide">{title}</h1>
+              <span className="g-c-tertiary g-s-sm">{subtitle}</span>
+            </div>
+            <div className="g-hc">
+              {!guest && <CommandBar areas={TABS} go={go} />}
+            </div>
+            <div className="g-hr">
+              {state?.group.self_heal?.listening && (
+                <span
+                  className="g-pill g-pill-info"
+                  data-testid="mic-listening"
+                >
+                  Microphone listening
+                </span>
+              )}
+              {state && !guest && (
+                <>
+                  <button
+                    type="button"
+                    className="g-btn g-btn-secondary g-btn-md"
+                    aria-pressed={state.group.night}
+                    data-testid="header-night"
+                    onClick={() =>
+                      void act("group.night_mode", { on: !state.group.night })
+                    }
+                  >
+                    <Icon d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z" />
+                    Night
+                  </button>
+                  <button
+                    type="button"
+                    className="g-btn g-btn-secondary g-btn-md"
+                    aria-pressed={sleeping}
+                    data-testid="header-sleep"
+                    onClick={() =>
+                      void act("group.sleep", { minutes: nextSleep() })
+                    }
+                  >
+                    <Icon d="M12 5.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 1 0 0-15zM12 9.5V13l2.5 1.5" />
+                    {sleeping
+                      ? `Sleep ${Math.ceil(state.group.sleep_minutes)} min`
+                      : "Sleep"}
+                  </button>
+                </>
+              )}
+            </div>
+          </header>
+          {(connection === "refused" || connection === "no-token") &&
+            !onThisComputer() && <PairForm />}
+          {(connection === "refused" || connection === "no-token") &&
+            onThisComputer() && (
+              <Banner
+                status="error"
+                title={
+                  connection === "no-token"
+                    ? "No session token"
+                    : "Cannot reach the daemon"
+                }
+                description="Open the address huysyncd printed when it started (it carries a one-session token). If the daemon is running, this token may be from an earlier start."
+              />
+            )}
+          {/* Keyed by zone: a screen's own state (a selection, an open wizard) belongs to one zone. */}
+          <main
+            key={zone}
+            className="g-content"
+            data-testid={`view-${current.value}`}
+          >
+            {state ? (
+              guest?.kind === "listener" && guest.output ? (
+                <Listener output={guest.output} />
+              ) : guest?.kind === "speaker" ? (
+                <Speaker />
+              ) : (
+                current.view()
+              )
+            ) : null}
+          </main>
+        </div>
+
+        {!guest && (
+          <nav className="g-tabbar g-thick" aria-label="Areas">
+            {TABS.map((t) => (
               <button
                 key={t.value}
                 type="button"
-                className="g-nav-item"
                 aria-current={t.value === current.value ? "page" : undefined}
-                data-testid={`tab-${t.value}`}
+                data-testid={`tabbar-${t.value}`}
                 onClick={() => setTab(t.value)}
               >
                 <Icon d={t.icon} active={t.value === current.value} />
-                {t.label}
+                <span>{t.value === "tune" ? "Tune" : t.label}</span>
               </button>
             ))}
-          </>
+          </nav>
         )}
-        <div className="g-side-foot g-thin">
-          <Icon d="M10 3h4a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM12 17h.01" />
-          <span className="g-side-foot-text">
-            <span style={{ fontWeight: 550 }}>
-              {guest ? "Guest" : "Phone remote"}
-            </span>
-            <span className="g-c-tertiary g-s-sm" data-testid="connection">
-              {c.text}
-              {!guest && paired !== null ? ` · ${paired} paired` : ""}
-            </span>
-          </span>
-          <span
-            className={`g-led g-led-${c.tone}`}
-            role="img"
-            aria-label={c.text}
-          />
-        </div>
-      </nav>
 
-      <div className="g-page">
-        <header className="g-hdr">
-          <button
-            type="button"
-            className="g-chev"
-            aria-label={look.sidebar ? "Hide the sidebar" : "Show the sidebar"}
-            aria-expanded={look.sidebar}
-            onClick={() => look.set({ sidebar: !look.sidebar })}
+        {shownNotice && (
+          <div
+            className="g-toast"
+            role={shownNotice.tone === "error" ? "alert" : "status"}
+            data-testid="notice"
           >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
+            <span
+              className={`g-led g-led-${shownNotice.tone === "error" ? "bad" : shownNotice.tone === "warning" ? "warn" : "ok"}`}
               aria-hidden="true"
-            >
-              <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" />
-              <path d="M9.5 4.5v15" />
-            </svg>
-          </button>
-          <div className="g-ttl">
-            <h1 className="g-wide">{title}</h1>
-            <span className="g-c-tertiary g-s-sm">{subtitle}</span>
-          </div>
-          <div className="g-hc">
-            {!guest && <CommandBar areas={TABS} go={go} />}
-          </div>
-          <div className="g-hr">
-            {state?.group.self_heal?.listening && (
-              <span className="g-pill g-pill-info" data-testid="mic-listening">
-                Microphone listening
-              </span>
-            )}
-            {state && !guest && (
-              <>
-                <button
-                  type="button"
-                  className="g-btn g-btn-secondary g-btn-md"
-                  aria-pressed={state.group.night}
-                  data-testid="header-night"
-                  onClick={() =>
-                    void act("group.night_mode", { on: !state.group.night })
-                  }
-                >
-                  <Icon d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z" />
-                  Night
-                </button>
-                <button
-                  type="button"
-                  className="g-btn g-btn-secondary g-btn-md"
-                  aria-pressed={sleeping}
-                  data-testid="header-sleep"
-                  onClick={() =>
-                    void act("group.sleep", { minutes: nextSleep() })
-                  }
-                >
-                  <Icon d="M12 5.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 1 0 0-15zM12 9.5V13l2.5 1.5" />
-                  {sleeping
-                    ? `Sleep ${Math.ceil(state.group.sleep_minutes)} min`
-                    : "Sleep"}
-                </button>
-              </>
-            )}
-          </div>
-        </header>
-        {(connection === "refused" || connection === "no-token") &&
-          !onThisComputer() && <PairForm />}
-        {(connection === "refused" || connection === "no-token") &&
-          onThisComputer() && (
-            <Banner
-              status="error"
-              title={
-                connection === "no-token"
-                  ? "No session token"
-                  : "Cannot reach the daemon"
-              }
-              description="Open the address huysyncd printed when it started (it carries a one-session token). If the daemon is running, this token may be from an earlier start."
             />
-          )}
-        {/* Keyed by zone: a screen's own state (a selection, an open wizard) belongs to one zone. */}
-        <main
-          key={zone}
-          className="g-content"
-          data-testid={`view-${current.value}`}
-        >
-          {state ? (
-            guest?.kind === "listener" && guest.output ? (
-              <Listener output={guest.output} />
-            ) : guest?.kind === "speaker" ? (
-              <Speaker />
-            ) : (
-              current.view()
-            )
-          ) : null}
-        </main>
-      </div>
-
-      {!guest && (
-        <nav className="g-tabbar g-thick" aria-label="Areas">
-          {TABS.map((t) => (
+            <span>{shownNotice.text}</span>
             <button
-              key={t.value}
               type="button"
-              aria-current={t.value === current.value ? "page" : undefined}
-              data-testid={`tabbar-${t.value}`}
-              onClick={() => setTab(t.value)}
+              className="g-icon-btn"
+              aria-label="Dismiss"
+              onClick={() => setShownNotice(null)}
             >
-              <Icon d={t.icon} active={t.value === current.value} />
-              <span>{t.value === "tune" ? "Tune" : t.label}</span>
+              ×
             </button>
-          ))}
-        </nav>
-      )}
-
-      {shownNotice && (
-        <div
-          className="g-toast"
-          role={shownNotice.tone === "error" ? "alert" : "status"}
-          data-testid="notice"
-        >
-          <span
-            className={`g-led g-led-${shownNotice.tone === "error" ? "bad" : shownNotice.tone === "warning" ? "warn" : "ok"}`}
-            aria-hidden="true"
-          />
-          <span>{shownNotice.text}</span>
-          <button
-            type="button"
-            className="g-icon-btn"
-            aria-label="Dismiss"
-            onClick={() => setShownNotice(null)}
-          >
-            ×
-          </button>
-        </div>
-      )}
-    </div>
+          </div>
+        )}
+      </div>
+    </NavContext.Provider>
   );
 }

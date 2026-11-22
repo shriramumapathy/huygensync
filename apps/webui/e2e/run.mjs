@@ -244,8 +244,11 @@ try {
   await shot("0-wizard-filled");
   await page.click('[data-testid="wizard-done"]');
   await page.waitForSelector('[data-testid="sync-hero"]', { timeout: 5000 });
+  // What plays is chosen on Sound (U2): the board's Home has no source buttons.
+  await tab("sound");
   await page.waitForSelector('[data-testid="source-tone"]', { timeout: 5000 });
   await page.click('[data-testid="source-tone"]');
+  await tab("home");
   await until(
     "the tone plays",
     async () => (await api.call("engine.status")).result.source_active === true,
