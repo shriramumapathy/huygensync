@@ -427,7 +427,9 @@ try {
   await tab("room");
   await page.waitForSelector('[data-testid="calibration"]', { timeout: 5000 });
   check(
-    (await text()).includes("Latency calibration"),
+    (await page.$$('[data-testid="calibration"] [role="row"]')).length ===
+      outputs.length + 1 &&
+      (await page.$eval('[data-testid="room-seat"]', (b) => b.disabled)),
     "the room tab has latency calibration with a row per output",
   );
   await page.click('[data-testid="room-measure"]');
@@ -517,6 +519,13 @@ try {
   );
   await api.call("lipsync.set_trim", { trim_ms: 0 });
   await tab("tune");
+  // Line the first speaker up against the second: the second is the reference, the first is moved.
+  await page.$eval(`[data-testid="tune-ref-${outputs[1]}"]`, (b) => b.click());
+  await page.$eval(`[data-testid="tune-adjust-${first}"]`, (b) => b.click());
+  await page.waitForSelector(`[data-testid="trim-${first}"]`, {
+    timeout: 5000,
+  });
+  await shot("7b-tune");
   await page.focus(`[data-testid="trim-${first}"]`);
   for (let i = 0; i < 4; ++i) await page.keyboard.press("ArrowRight");
   await until(
@@ -857,8 +866,10 @@ try {
   await area(phone, "room");
   await sleep(300);
   check(
-    !!(await phone.$('[data-testid="room-seat"]')) &&
-      !!(await phone.$('[data-testid="seat"]')),
+    (await phone.$eval(
+      '[data-testid="room-seat"]',
+      (b) => !b.disabled && b.getAttribute("aria-checked") === "true",
+    )) === true,
     "a paired phone offers to measure from where it is",
   );
   await area(phone, "settings");

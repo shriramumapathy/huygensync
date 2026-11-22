@@ -1,143 +1,207 @@
-// Each output's lag, by ear: for earphones, which the microphone cannot measure. Play test ticks, then
-// raise the lag of the output you hear last until both land together.
+// Tune by ear, as the board draws it: pick the speaker you line up against (Reference) and the one you
+// move (Adjust); play the test clicks; move the slider (or nudge it) until the two clicks merge into one.
+// The slider is the adjusted speaker's fine trim; its lag (for earphones, which no microphone measures)
+// is under it. Every change applies at once and is saved per device. Beside it, every speaker's trim.
+import { useState } from "react";
+
 import { useHuysync } from "../api/HuysyncContext";
 import { outputName } from "../api/store";
-import { Button, Card, Heading, Text } from "../ui/kit";
+import { Text } from "../ui/kit";
 import { seriesVar } from "../ui/themes";
 import { LiveSlider } from "./controls";
 
-const STEPS = [-10, -1, 1, 10];
+const NUDGES = [-10, -1, 1, 10];
+const TRIM = 50; // output.set_trim's range, either side
 
 export function Tune() {
   const { state, act } = useHuysync();
+  const ids = state?.group.members ?? [];
+  const [ref, setRef] = useState<string | null>(null);
+  const [adj, setAdj] = useState<string | null>(null);
   if (!state) return null;
-  const ids = state.group.members;
+  const reference = ref && ids.includes(ref) ? ref : (ids[0] ?? null);
+  const adjusted =
+    adj && ids.includes(adj) && adj !== reference
+      ? adj
+      : (ids.find((id) => id !== reference) ?? null);
+  const clicking = state.source.kind === "click";
+  const o = adjusted ? state.outputs[adjusted] : undefined;
+  const r = reference ? state.outputs[reference] : undefined;
+  const name = (id: string | null) =>
+    id ? outputName(id, state.outputs[id]) : "–";
+  const setTrim = (v: number) => {
+    if (!adjusted) return;
+    void act("output.set_trim", {
+      id: adjusted,
+      trim_ms: Math.min(TRIM, Math.max(-TRIM, Math.round(v * 2) / 2)),
+    });
+  };
+  // Each speaker's measured lag is already made up for; what the ear changes is the trims' difference.
+  // A larger trim says the speaker is slower, so it is fed sooner: it sounds earlier.
+  const offset = o && r ? o.trim_ms - r.trim_ms : 0;
+
   return (
-    <>
-      <Card padding={4}>
-        <div className="hs-panel-title">
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <Heading level={3}>Tune by ear</Heading>
-            <Text color="secondary" size="sm">
-              Play the ticks, then raise the lag of the output you hear last
-              until both land together. Values are saved per device.
-            </Text>
+    <div className="g-home">
+      <section className="g-card g-pad g-tune" aria-label="Tune">
+        <div className="g-tune-pick">
+          <span className="g-label">Reference</span>
+          <div className="g-chips" role="radiogroup" aria-label="Reference">
+            {ids.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                className="g-chip"
+                aria-checked={id === reference}
+                data-testid={`tune-ref-${id}`}
+                onClick={() => {
+                  setRef(id);
+                  if (id === adjusted) setAdj(reference);
+                }}
+              >
+                {name(id)}
+              </button>
+            ))}
           </div>
-          <Button
-            label="Play test ticks"
-            variant="primary"
-            clickAction={async () =>
-              void (await act(
-                "source.select",
-                { kind: "click" },
-                "ticks playing",
-              ))
-            }
-          />
+          <span className="g-label">Adjust</span>
+          <div className="g-chips" role="radiogroup" aria-label="Adjust">
+            {ids
+              .filter((id) => id !== reference)
+              .map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  className="g-chip"
+                  aria-checked={id === adjusted}
+                  data-testid={`tune-adjust-${id}`}
+                  onClick={() => setAdj(id)}
+                >
+                  {name(id)}
+                </button>
+              ))}
+          </div>
         </div>
-      </Card>
-      <Card padding={0}>
-        <div className="g-scroll">
-          <table className="g-table" style={{ minWidth: 980 }}>
-            <thead>
-              <tr>
-                <th>Output</th>
-                <th className="g-right">Lag</th>
-                <th>Adjust</th>
-                <th />
-                <th>Fine trim</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ids.map((id, i) => {
-                const o = state.outputs[id];
-                if (!o) return null;
-                const set = (v: number) =>
+
+        {adjusted && o ? (
+          <>
+            <div className="g-tune-figure">
+              <span className="g-tune-end">
+                <i
+                  style={{
+                    background: seriesVar(ids.indexOf(reference ?? "")),
+                  }}
+                />
+                {name(reference)}
+              </span>
+              <span className="g-tune-mid">
+                <span className="g-num g-tune-ms">{`${offset > 0 ? "+" : ""}${offset.toFixed(1)} ms`}</span>
+                <span className="g-c-tertiary g-s-sm">
+                  {Math.abs(offset) < 0.5
+                    ? "together"
+                    : offset > 0
+                      ? `${name(adjusted)} plays earlier`
+                      : `${name(adjusted)} plays later`}
+                </span>
+              </span>
+              <span className="g-tune-end">
+                <i style={{ background: seriesVar(ids.indexOf(adjusted)) }} />
+                {name(adjusted)}
+              </span>
+            </div>
+            <LiveSlider
+              label={`Fine trim of ${name(adjusted)}`}
+              value={o.trim_ms}
+              min={-TRIM}
+              max={TRIM}
+              step={0.5}
+              format={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} ms`}
+              onSend={setTrim}
+              testId={`trim-${adjusted}`}
+            />
+            <div
+              className="g-tune-scale g-c-tertiary g-s-sm"
+              aria-hidden="true"
+            >
+              <span>{`${TRIM} ms later`}</span>
+              <span>0</span>
+              <span>{`${TRIM} ms earlier`}</span>
+            </div>
+            <div className="g-chips g-tune-nudges">
+              {NUDGES.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className="g-btn g-btn-secondary g-btn-sm g-num"
+                  aria-label={`${s > 0 ? "Earlier" : "Later"} by ${Math.abs(s)} ms`}
+                  onClick={() => setTrim(o.trim_ms + s)}
+                >
+                  {`${s > 0 ? "+" : ""}${s}`}
+                </button>
+              ))}
+            </div>
+            <details className="g-insp-more">
+              <summary>{`Its lag: ${o.latency_ms.toFixed(0)} ms (for earphones, set by ear)`}</summary>
+              <LiveSlider
+                label={`Lag of ${name(adjusted)}`}
+                value={o.latency_ms}
+                min={0}
+                max={1000}
+                step={1}
+                format={(v) => `${v.toFixed(0)} ms`}
+                onSend={(v) =>
                   void act("output.set_latency", {
-                    id,
+                    id: adjusted,
                     latency_ms: Math.min(2000, Math.max(0, v)),
-                  });
-                const name = outputName(id, o);
-                return (
-                  <tr key={id} data-testid={`tune-${id}`}>
-                    <td>
-                      <div
-                        className="hs-row"
-                        style={{ gap: 12, flexWrap: "nowrap" }}
-                      >
-                        <span
-                          className="g-series"
-                          style={{ background: seriesVar(i) }}
-                        />
-                        <span
-                          style={{ display: "flex", flexDirection: "column" }}
-                        >
-                          <span style={{ fontWeight: 600 }}>{name}</span>
-                          <span className="g-label">{`from ${o.latency_source}`}</span>
-                        </span>
-                      </div>
-                    </td>
-                    <td className="g-right">
-                      <span
-                        className="g-kpi-value"
-                        style={{ justifyContent: "flex-end", fontSize: 22 }}
-                      >
-                        {o.latency_ms.toFixed(0)}
-                        <span className="g-kpi-unit">ms</span>
-                      </span>
-                    </td>
-                    <td style={{ minWidth: 220 }}>
-                      <LiveSlider
-                        label={`Lag of ${name}`}
-                        inline
-                        value={o.latency_ms}
-                        min={0}
-                        max={1000}
-                        step={1}
-                        format={(v) => `${v.toFixed(0)} ms`}
-                        onSend={set}
-                      />
-                    </td>
-                    <td>
-                      <div
-                        className="hs-row"
-                        style={{ gap: 4, flexWrap: "nowrap" }}
-                      >
-                        {STEPS.map((s) => (
-                          <button
-                            key={s}
-                            type="button"
-                            className="g-toggle"
-                            aria-label={`${s > 0 ? "Raise" : "Lower"} the lag of ${name} by ${Math.abs(s)} ms`}
-                            onClick={() => set(o.latency_ms + s)}
-                          >
-                            {`${s > 0 ? "+" : ""}${s}`}
-                          </button>
-                        ))}
-                      </div>
-                    </td>
-                    <td style={{ minWidth: 220 }}>
-                      <LiveSlider
-                        label={`Fine trim of ${name}`}
-                        inline
-                        value={o.trim_ms}
-                        min={-50}
-                        max={50}
-                        step={0.5}
-                        format={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} ms`}
-                        onSend={(v) =>
-                          void act("output.set_trim", { id, trim_ms: v })
-                        }
-                        testId={`trim-${id}`}
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                  })
+                }
+              />
+            </details>
+          </>
+        ) : (
+          <Text color="tertiary">Tuning needs two speakers in this zone.</Text>
+        )}
+        <div className="g-tune-actions">
+          <button
+            type="button"
+            className="g-btn g-btn-primary g-btn-big"
+            aria-pressed={clicking}
+            data-testid="tune-clicks"
+            onClick={() =>
+              void (clicking
+                ? act("source.stop", {}, "clicks stopped")
+                : act("source.select", { kind: "click" }, "clicks playing"))
+            }
+          >
+            {clicking ? "Stop the clicks" : "Play test clicks"}
+          </button>
+          <Text color="tertiary" size="sm">
+            Saved as you go, for each speaker.
+          </Text>
         </div>
-      </Card>
-    </>
+      </section>
+      <aside className="g-card g-inspector" aria-label="Current trims">
+        <span className="g-label">Current trims</span>
+        <div className="g-meta-list">
+          {ids.map((id, i) => {
+            const x = state.outputs[id];
+            if (!x) return null;
+            return (
+              <div key={id} data-testid={`tune-${id}`}>
+                <span className="g-tune-end">
+                  <i style={{ background: seriesVar(i) }} />
+                  {name(id)}
+                </span>
+                <b className="g-num">{`${x.trim_ms > 0 ? "+" : ""}${x.trim_ms.toFixed(1)} ms, lag ${x.latency_ms.toFixed(0)}`}</b>
+              </div>
+            );
+          })}
+        </div>
+        <Text color="tertiary" size="sm">
+          Listen for one click. If you hear two close together, move the slider
+          until they merge into one.
+        </Text>
+      </aside>
+    </div>
   );
 }

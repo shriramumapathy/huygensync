@@ -1,23 +1,39 @@
-// Room correction: measure every speaker at the listening position, see each one before and after the
-// proposed equaliser, apply it, compare, undo.
+// Room, as the board draws it. Measure the room: each speaker plays a short sweep in turn and the
+// microphone times it (its lag is set from that); then a row per speaker, and Verify for one. Room
+// correction: the same sweeps, heard for what the room does to each speaker's sound; a proposal flattens
+// it (100 Hz to 10 kHz, at most +6 dB) and evens the levels; the switch applies it or puts it back;
+// before and after drawn for the speaker picked. Beside them: which microphone (on a phone over HTTPS, the
+// phone's own, at the seat), checking timing while music plays, and what was measured last.
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Badge,
-  Banner,
-  Button,
-  Card,
-  Heading,
-  ProgressBar,
-  Text,
-} from "../ui/kit";
 
 import { useHuysync } from "../api/HuysyncContext";
 import { outputName } from "../api/store";
 import { Curve } from "../charts/Curve";
 import { fitRange } from "../charts/scale";
-import { CalibrationCard } from "./Calibration";
+import { ProgressBar, Switch, Text } from "../ui/kit";
 import { canMeasureHere, useSeatMic } from "./Seat";
 
+interface ReportRow {
+  id: string;
+  ok: boolean;
+  measured_ms?: number;
+  error_ms?: number;
+  spread_ms?: number;
+  reason?: string;
+}
+interface Report {
+  ok?: boolean;
+  kind?: string;
+  mic?: string;
+  anchored?: boolean;
+  anchor?: string;
+  devices?: ReportRow[];
+}
+interface JobStatus {
+  state: string;
+  progress?: number;
+  message?: string;
+}
 interface ProposalDevice {
   id: string;
   ok: boolean;
@@ -26,34 +42,35 @@ interface ProposalDevice {
   before_db?: number[];
   after_db?: number[];
   gain_db?: number;
-  eq?: unknown[];
   deviation_before_db?: number;
   deviation_after_db?: number;
 }
+type Mic = "computer" | "phone";
+
+const finished = (s: string) =>
+  s === "done" || s === "failed" || s === "cancelled";
 
 export function Room() {
   const { call, act, events, state, computer } = useHuysync();
+  const phoneHere = canMeasureHere(computer);
+  const [mic, setMic] = useState<Mic>(phoneHere ? "phone" : "computer");
+  const [report, setReport] = useState<Report | null>(null);
   const [proposal, setProposal] = useState<ProposalDevice[] | null>(null);
-  const [job, setJob] = useState<number | null>(null);
-  const [progress, setProgress] = useState(0);
+  const [calJob, setCalJob] = useState<number | null>(null);
+  const [calStatus, setCalStatus] = useState<JobStatus | null>(null);
+  const [roomJob, setRoomJob] = useState<number | null>(null);
+  const [roomProgress, setRoomProgress] = useState(0);
+  const [shown, setShown] = useState<string | null>(null);
   const seatJob = useRef<number | null>(null);
-  const seat = useSeatMic(async () => {
-    const r = (await act("room.measure", { mic: "phone" })) as {
-      job?: number;
-    } | null;
-    if (!r?.job) throw new Error("not started");
-    seatJob.current = r.job;
-    setJob(r.job);
-    setProgress(0);
-  });
-  const stopSeat = seat.stop;
-  useEffect(() => {
-    if (job === null && seatJob.current !== null) {
-      seatJob.current = null;
-      stopSeat();
+
+  const loadReport = useCallback(async () => {
+    try {
+      setReport((await call("calibration.report", {})) as Report);
+    } catch {
+      setReport(null);
     }
-  }, [job, stopSeat]);
-  const load = useCallback(async () => {
+  }, [call]);
+  const loadProposal = useCallback(async () => {
     try {
       setProposal(
         ((await call("room.proposal", {})) as { devices: ProposalDevice[] })
@@ -63,165 +80,423 @@ export function Room() {
       setProposal(null);
     }
   }, [call]);
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    void loadReport();
+    void loadProposal();
+  }, [loadReport, loadProposal]);
+
+  // The calibration job's own state, asked for directly: events may have been missed meanwhile.
+  const poll = useCallback(async () => {
+    if (calJob === null) return;
+    try {
+      const s = (await call("job.status", { job: calJob })) as JobStatus;
+      setCalStatus(s);
+      if (finished(s.state)) {
+        setCalJob(null);
+        void loadReport();
+      }
+    } catch {
+      setCalJob(null);
+    }
+  }, [call, calJob, loadReport]);
   const last = events[0];
   useEffect(() => {
     if (!last) return;
-    if (last.type === "room") void load();
-    if (last.type === "job" && last.job === job) {
-      setProgress(Number(last.progress ?? 0));
+    if (last.type === "calibration_applied") void loadReport();
+    if (last.type === "room") void loadProposal();
+    if (last.type === "job" && last.kind === "calibration") {
       if (
-        last.state === "done" ||
-        last.state === "failed" ||
-        last.state === "cancelled"
+        calJob === null &&
+        (last.state === "queued" || last.state === "running")
       )
-        setJob(null);
+        setCalJob(Number(last.job));
+      if (Number(last.job) === calJob) void poll();
     }
-  }, [last, job, load]);
+    if (last.type === "job" && Number(last.job) === roomJob) {
+      setRoomProgress(Number(last.progress ?? 0));
+      if (finished(String(last.state))) setRoomJob(null);
+    }
+  }, [last, calJob, roomJob, loadReport, loadProposal, poll]);
+
+  // On a phone: its microphone streams while the job runs, and stops when it ends.
+  const seat = useSeatMic(async () => {
+    const r = (await act(
+      "calibration.start",
+      { mic: "phone" },
+      "measuring from here",
+    )) as { job?: number } | null;
+    if (!r?.job) throw new Error("not started");
+    seatJob.current = r.job;
+    setCalJob(r.job);
+    setCalStatus({ state: "queued", progress: 0 });
+  });
+  const seatRoom = useSeatMic(async () => {
+    const r = (await act("room.measure", { mic: "phone" })) as {
+      job?: number;
+    } | null;
+    if (!r?.job) throw new Error("not started");
+    seatJob.current = r.job;
+    setRoomJob(r.job);
+    setRoomProgress(0);
+  });
+  const stopSeat = seat.stop;
+  const stopSeatRoom = seatRoom.stop;
+  useEffect(() => {
+    if (calJob === null && roomJob === null && seatJob.current !== null) {
+      seatJob.current = null;
+      stopSeat();
+      stopSeatRoom();
+    }
+  }, [calJob, roomJob, stopSeat, stopSeatRoom]);
+
+  const startTiming = async () => {
+    if (mic === "phone") return seat.start();
+    const r = (await act("calibration.start", {}, "measuring")) as {
+      job?: number;
+    } | null;
+    if (r?.job) {
+      setCalJob(r.job);
+      setCalStatus({ state: "queued", progress: 0 });
+    }
+  };
+  const startRoom = async () => {
+    if (mic === "phone") return seatRoom.start();
+    const r = (await act("room.measure", {})) as { job?: number } | null;
+    if (r?.job) {
+      setRoomJob(r.job);
+      setRoomProgress(0);
+    }
+  };
+
+  if (!state) return null;
+  const members = state.group.members;
+  const name = (id: string) => outputName(id, state.outputs[id]);
+  const applied = state.group.room.applied;
+  const measured = (proposal ?? []).filter(
+    (d) => d.ok && d.hz && d.before_db && d.after_db,
+  );
+  const pick = measured.find((d) => d.id === shown) ?? measured[0];
+  const range = pick
+    ? fitRange([...(pick.before_db ?? []), ...(pick.after_db ?? [])])
+    : null;
+  const heal = state.group.self_heal;
+  const seatError = seat.error || seatRoom.error;
+
   return (
-    <div className="hs-grid">
-      <CalibrationCard />
-      <Card padding={5} className="hs-wide">
-        <div className="hs-panel-title">
-          <Heading level={3}>Room correction</Heading>
-          <div className="hs-row">
-            {state?.group.room.applied && (
-              <Badge variant="success" label="applied" />
-            )}
-            <Button
-              label="Measure the room"
-              variant="primary"
-              isLoading={job !== null}
-              data-testid="room-measure"
-              clickAction={async () => {
-                const r = (await act("room.measure", {})) as {
-                  job?: number;
-                } | null;
-                if (r?.job) {
-                  setJob(r.job);
-                  setProgress(0);
-                }
-              }}
-            />
-            {job !== null && (
-              <Button
-                label="Stop"
-                variant="ghost"
-                clickAction={async () =>
-                  void (await act("job.cancel", { job }, "measurement stopped"))
-                }
+    <div className="g-home">
+      <div className="g-col">
+        <section
+          className="g-card g-pad"
+          aria-label="Measure the room"
+          data-testid="calibration"
+        >
+          <div className="g-eq-head">
+            <span className="g-wide g-eq-title">Measure the room</span>
+            <span className="g-c-tertiary g-s-sm">
+              {report?.devices
+                ? report.ok
+                  ? "timing measured"
+                  : "the last try failed"
+                : "not measured yet"}
+            </span>
+          </div>
+          {calJob === null ? (
+            <>
+              <Text color="secondary">
+                Each speaker plays a short sweep in turn while the microphone
+                listens; its lag is set from when the sweep arrives. It takes
+                about 20 seconds.
+              </Text>
+              <div className="g-room-actions">
+                <button
+                  type="button"
+                  className="g-btn g-btn-primary g-btn-big"
+                  data-testid="calibrate"
+                  disabled={roomJob !== null}
+                  onClick={() => void startTiming()}
+                >
+                  Start measuring
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="g-room-running">
+              <ProgressBar
+                label={calStatus?.message || "Measuring"}
+                value={(calStatus?.progress ?? 0) * 100}
+                max={100}
+                hasValueLabel
               />
-            )}
-            {canMeasureHere(computer) && (
-              <Button
-                label={
-                  seat.phase === "idle" || seat.phase === "error"
-                    ? "Measure from here"
-                    : "Measuring…"
+              <button
+                type="button"
+                className="g-btn g-btn-secondary g-btn-sm"
+                onClick={() =>
+                  void act(
+                    "calibration.cancel",
+                    { job: calJob },
+                    "measuring stopped; what it changed is put back",
+                  )
                 }
-                variant="secondary"
-                isLoading={seat.phase !== "idle" && seat.phase !== "error"}
-                data-testid="room-seat"
-                clickAction={seat.start}
+              >
+                Stop
+              </button>
+            </div>
+          )}
+          <div
+            className="g-room-table"
+            role="table"
+            aria-label="Timing of each speaker"
+          >
+            <div className="g-room-row g-label" role="row">
+              <span role="columnheader">Speaker</span>
+              <span role="columnheader">Lag</span>
+              <span role="columnheader">Spread</span>
+              <span role="columnheader">Result</span>
+              <span />
+            </div>
+            {members.map((id) => {
+              const row = report?.devices?.find((d) => d.id === id);
+              return (
+                <div key={id} className="g-room-row" role="row">
+                  <span role="cell" className="g-room-name">
+                    {name(id)}
+                  </span>
+                  <span role="cell" className="g-num">
+                    {row?.ok ? `${(row.measured_ms ?? 0).toFixed(1)} ms` : "–"}
+                  </span>
+                  <span role="cell" className="g-num g-c-secondary">
+                    {row?.ok ? `${(row.spread_ms ?? 0).toFixed(2)} ms` : "–"}
+                  </span>
+                  <span
+                    role="cell"
+                    className={row && !row.ok ? "g-c-warn" : ""}
+                  >
+                    {row
+                      ? row.ok
+                        ? report?.kind === "verify"
+                          ? `off by ${(row.error_ms ?? 0).toFixed(2)} ms`
+                          : "set"
+                        : row.reason || "failed"
+                      : "not measured"}
+                  </span>
+                  <button
+                    type="button"
+                    className="g-btn g-btn-ghost g-btn-sm"
+                    disabled={calJob !== null}
+                    onClick={() =>
+                      void act(
+                        "calibration.verify",
+                        { id },
+                        `checking ${name(id)}`,
+                      ).then((r) => {
+                        const j = (r as { job?: number } | null)?.job;
+                        if (j) {
+                          setCalJob(j);
+                          setCalStatus({ state: "queued", progress: 0 });
+                        }
+                      })
+                    }
+                  >
+                    Verify
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          {report?.mic === "phone" && (
+            <Text color="tertiary" size="sm">
+              {report.anchored
+                ? `Measured at the seat; set against ${name(report.anchor ?? "")}, whose delay was known.`
+                : "Measured at the seat. No speaker had a known delay, so lip sync keeps its previous figure."}
+            </Text>
+          )}
+        </section>
+
+        <section
+          className="g-card g-pad"
+          aria-label="Room correction"
+          data-testid="room"
+        >
+          <div className="g-eq-head">
+            <span className="g-wide g-eq-title">Room correction</span>
+            <span className="g-c-tertiary g-s-sm">
+              evens out what the room adds
+            </span>
+            <span className="g-eq-on">
+              <Switch
+                label="On"
+                value={applied}
+                onChange={(on) =>
+                  void (on
+                    ? act("room.apply", {}, "room correction applied")
+                    : act("room.undo", {}, "put back as it was"))
+                }
+                data-testid="room-on"
               />
-            )}
-            <Button
-              label="Apply"
-              variant="secondary"
-              isDisabled={!proposal}
-              clickAction={async () =>
-                void (await act("room.apply", {}, "room correction applied"))
-              }
-            />
-            <Button
-              label="Undo"
-              variant="ghost"
-              isDisabled={!state?.group.room.applied}
-              clickAction={async () =>
-                void (await act("room.undo", {}, "put back"))
-              }
-            />
+            </span>
           </div>
-        </div>
-        <Text color="secondary">
-          Put the laptop where you listen. Each speaker plays a short sweep; the
-          microphone hears what the room does to it. The proposal flattens 100
-          Hz to 10 kHz (boosting at most 6 dB) and turns the louder speakers
-          down to match.
-        </Text>
-        {job !== null && (
-          <div style={{ marginTop: 12 }}>
-            <ProgressBar
-              label="Measuring"
-              value={progress * 100}
-              max={100}
-              hasValueLabel
-            />
-          </div>
-        )}
-        {!proposal && job === null && (
-          <div style={{ marginTop: 12 }}>
-            <Banner
-              status="info"
-              title="Not measured yet"
-              description="Measure the room to see a proposal."
-            />
-          </div>
-        )}
-      </Card>
-      {proposal?.map((d) => {
-        if (!d.ok || !d.hz || !d.before_db || !d.after_db) {
-          return (
-            <Card key={d.id} padding={4}>
-              <Heading level={4}>
-                {outputName(d.id, state?.outputs[d.id])}
-              </Heading>
-              <Text color="secondary">{`Not measured: ${d.reason ?? "unknown"}`}</Text>
-            </Card>
-          );
-        }
-        const range = fitRange([...d.before_db, ...d.after_db]);
-        return (
-          <Card key={d.id} padding={4} data-testid={`room-${d.id}`}>
-            <div className="hs-panel-title">
-              <Heading level={4}>
-                {outputName(d.id, state?.outputs[d.id])}
-              </Heading>
-              <div className="hs-row">
-                <Badge
-                  variant="neutral"
-                  label={`±${(d.deviation_before_db ?? 0).toFixed(1)} → ±${(d.deviation_after_db ?? 0).toFixed(1)} dB`}
-                />
-                <Badge
-                  variant="info"
-                  label={`${(d.gain_db ?? 0).toFixed(1)} dB`}
+          {roomJob !== null ? (
+            <div className="g-room-running">
+              <ProgressBar
+                label="Measuring the room"
+                value={roomProgress * 100}
+                max={100}
+                hasValueLabel
+              />
+              <button
+                type="button"
+                className="g-btn g-btn-secondary g-btn-sm"
+                onClick={() =>
+                  void act("job.cancel", { job: roomJob }, "measuring stopped")
+                }
+              >
+                Stop
+              </button>
+            </div>
+          ) : (
+            <div className="g-room-actions">
+              <button
+                type="button"
+                className="g-btn g-btn-secondary g-btn-md"
+                data-testid="room-measure"
+                disabled={calJob !== null}
+                onClick={() => void startRoom()}
+              >
+                {proposal ? "Measure again" : "Measure the room's sound"}
+              </button>
+              <Text color="tertiary" size="sm">
+                The proposal flattens 100 Hz to 10 kHz (boosting at most 6 dB)
+                and turns the louder speakers down to match.
+              </Text>
+            </div>
+          )}
+          {pick && range ? (
+            <>
+              <div className="g-chips" role="radiogroup" aria-label="Drawn for">
+                {measured.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    role="radio"
+                    className="g-chip"
+                    aria-checked={d.id === pick.id}
+                    onClick={() => setShown(d.id)}
+                  >
+                    {name(d.id)}
+                  </button>
+                ))}
+              </div>
+              <div
+                className="g-eq-curve g-thin"
+                data-testid={`room-${pick.id}`}
+              >
+                <Curve
+                  ariaLabel={`what the room does to ${name(pick.id)}, and with correction`}
+                  top={range.top}
+                  bottom={range.bottom}
+                  height={180}
+                  series={[
+                    {
+                      hz: pick.hz!,
+                      db: pick.before_db!,
+                      color: "var(--g-ink-3)",
+                      label: "Measured",
+                      dashed: true,
+                    },
+                    {
+                      hz: pick.hz!,
+                      db: pick.after_db!,
+                      color: "var(--g-acc)",
+                      label: "With correction",
+                    },
+                  ]}
                 />
               </div>
-            </div>
-            <Curve
-              ariaLabel={`room response of ${d.id}`}
-              top={range.top}
-              bottom={range.bottom}
-              height={180}
-              series={[
-                {
-                  hz: d.hz,
-                  db: d.before_db,
-                  color: "var(--g-ink-3)",
-                  label: "before",
-                  dashed: true,
-                },
-                {
-                  hz: d.hz,
-                  db: d.after_db,
-                  color: "var(--g-ok)",
-                  label: "after",
-                },
-              ]}
-            />
-          </Card>
-        );
-      })}
+              <div className="g-meta-list">
+                <div>
+                  <span>Unevenness</span>
+                  <b className="g-num">{`±${(pick.deviation_before_db ?? 0).toFixed(1)} → ±${(pick.deviation_after_db ?? 0).toFixed(1)} dB`}</b>
+                </div>
+                <div>
+                  <span>Level</span>
+                  <b className="g-num">{`${(pick.gain_db ?? 0).toFixed(1)} dB`}</b>
+                </div>
+              </div>
+            </>
+          ) : (
+            proposal !== null &&
+            proposal.length > 0 && (
+              <Text color="tertiary" size="sm">
+                {`Not measured: ${proposal.map((d) => `${name(d.id)} (${d.reason ?? "no result"})`).join(", ")}`}
+              </Text>
+            )
+          )}
+        </section>
+      </div>
+
+      <aside className="g-card g-inspector" aria-label="Microphone">
+        <span className="g-label">Microphone</span>
+        <div className="g-chips" role="radiogroup" aria-label="Microphone">
+          <button
+            type="button"
+            role="radio"
+            className="g-chip"
+            aria-checked={mic === "computer"}
+            onClick={() => setMic("computer")}
+          >
+            The computer&apos;s
+          </button>
+          <button
+            type="button"
+            role="radio"
+            className="g-chip"
+            aria-checked={mic === "phone"}
+            disabled={!phoneHere}
+            data-testid="room-seat"
+            onClick={() => setMic("phone")}
+          >
+            This phone, at the seat
+          </button>
+        </div>
+        <Text color="tertiary" size="sm">
+          {seatError ||
+            (phoneHere
+              ? "Sit where you listen and hold the phone still."
+              : "Hold the microphone where you usually listen. To measure at the seat, open this page on a paired phone over HTTPS.")}
+        </Text>
+        <span className="g-label g-insp-label">While music plays</span>
+        <Switch
+          label="Check timing quietly (the microphone listens)"
+          value={heal?.enabled ?? false}
+          onChange={(v) => void act("group.configure", { self_heal: v })}
+        />
+        <Text color="tertiary" size="sm">
+          {heal?.listening
+            ? `Listening to ${name(heal.listening)} now.`
+            : heal?.last
+              ? `Last: ${name(heal.last.id)}, ${heal.last.corrected_ms !== undefined ? `corrected by ${heal.last.corrected_ms.toFixed(1)} ms` : (heal.last.reason ?? "fine")}.`
+              : "Nothing checked yet."}
+        </Text>
+        <span className="g-label g-insp-label">Earlier measurements</span>
+        <div className="g-meta-list">
+          <div>
+            <span>Timing</span>
+            <b>
+              {report?.devices
+                ? `${report.kind === "verify" ? "a check" : "all speakers"}, ${report.mic === "phone" ? "at the seat" : "computer"}, ${report.ok ? "fine" : "failed"}`
+                : "none"}
+            </b>
+          </div>
+          <div>
+            <span>The room&apos;s sound</span>
+            <b>
+              {proposal
+                ? `${measured.length} of ${proposal.length} speakers${applied ? ", applied" : ""}`
+                : "none"}
+            </b>
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }

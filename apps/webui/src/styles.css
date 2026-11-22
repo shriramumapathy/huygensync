@@ -2344,3 +2344,132 @@ textarea {
     display: none;
   }
 }
+
+/* Room and Tune by ear (U5). */
+.g-room-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.g-room-actions .g-text {
+  flex: 1 1 240px;
+}
+.g-room-running {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 14px;
+}
+.g-room-running .g-progress {
+  flex: 1;
+}
+.g-room-table {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+}
+.g-room-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) 80px 80px minmax(0, 1.4fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+}
+.g-room-row + .g-room-row {
+  box-shadow: inset 0 1px 0 var(--g-line);
+}
+.g-room-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.g-c-warn {
+  color: var(--g-warn);
+}
+.g-tune {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.g-tune-pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 16px;
+  align-items: center;
+}
+.g-tune-pick .g-chips {
+  margin-top: 0;
+}
+.g-tune-figure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 18px 0 6px;
+}
+.g-tune-figure > .g-tune-end:last-child {
+  justify-self: end;
+}
+.g-tune-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  min-width: 0;
+}
+.g-tune-end > i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.g-tune-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.g-tune-ms {
+  font: 600 40px/1 var(--g-mono);
+  letter-spacing: -0.02em;
+}
+.g-tune-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -6px;
+}
+.g-tune-nudges {
+  justify-content: center;
+}
+.g-tune-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.g-meta-list .g-tune-end {
+  color: var(--g-ink);
+}
+@media (max-width: 860px) {
+  .g-room-row {
+    grid-template-columns: minmax(0, 1fr) 72px auto;
+  }
+  .g-room-row > :nth-child(3),
+  .g-room-row > :nth-child(4) {
+    display: none;
+  }
+  .g-tune-pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .g-tune-figure {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .g-tune-figure > .g-tune-end:last-child {
+    justify-self: center;
+  }
+}

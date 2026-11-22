@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (U4), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 492/492 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (U5), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 492/492 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -648,6 +648,23 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 4, U5: Room and Tune by ear to the board
+Built: Room. Measure the room: idle text and Start measuring, a progress bar with the step and Stop while
+it runs, then a row per speaker (lag, spread, result: set, off by N ms for a check, or why it failed) with
+Verify; the seat note when a phone measured. Room correction: an On switch (apply, or put back as it was),
+Measure the room's sound / Measure again, the speaker drawn picked by chips, measured and with correction,
+its unevenness before and after and its level. Beside them: the microphone (the computer's, or this phone
+at the seat on a paired phone over HTTPS), checking timing while music plays and its last check, and the
+earlier measurements. Tune by ear: Reference and Adjust chips, the two speakers either side of the figure
+(the trims' difference: lag is already made up for), the adjusted speaker's fine trim with a scale and
+nudges (a larger trim plays earlier), its lag for earphones folded under it, Play test clicks / Stop the
+clicks, and every speaker's trim beside it. The old Calibration card is gone, its parts placed above.
+Deviations: the board's live input-level meter is not drawn (the daemon reports no microphone level
+outside a measurement); the board's single Start measuring is two here, timing and the room's sound,
+because they are two jobs with two results.
+Tests: browser run (a row per speaker plus the header; the seat choice disabled on the computer and chosen
+on a paired phone; a trim moved by keys from Tune after picking reference and adjust).
 
 ### Part 4, U4: Sound to the board
 Built: Sound as tabs (Equalizer, Listening, Scenes, Lip sync, What plays). Equalizer as the board draws
