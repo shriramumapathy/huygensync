@@ -3,8 +3,8 @@
 UI (which is also the Windows app). Fails, naming what is missing, when one cannot.
 
 A method counts as reached when its full name appears as a string literal in that interface's sources, so
-method names are never built from pieces there. The terminal UI also reaches everything the CLI reaches
-through its command line (':'), which runs the CLI's own parser; that is checked, not assumed."""
+method names are never built from pieces there. Since U10 the terminal UI's command line (':', the CLI's
+own parser) no longer counts: every method has a screen, a key or a form of its own there."""
 import glob
 import json
 import re
@@ -51,7 +51,6 @@ def main():
     cli = sources(["apps/huysyncctl/cli*.cpp", "apps/huysyncctl/main.cpp"])
     tui = sources(["apps/huysyncctl/ui_*.cpp", "apps/huysyncctl/tune*.cpp"])
     web = sources(["apps/webui/src/**/*.ts", "apps/webui/src/**/*.tsx"])
-    tui_has_command_line = "parse_command(" in tui
     failed = False
     reached = {}
     for name, text in (("cli", cli), ("tui", tui), ("web", web)):
@@ -60,19 +59,16 @@ def main():
             if m in INTERNAL or m in ELSEWHERE[name]:
                 continue
             ok = literal(text, m)
-            if not ok and name == "tui" and tui_has_command_line:
-                ok = literal(cli, m)
             if not ok:
                 missing.append(m)
         reached[name] = len(methods) - len(INTERNAL) - len(ELSEWHERE[name]) - len(missing)
         if missing:
             failed = True
             print(f"check_parity: the {name} cannot reach: {' '.join(missing)}")
-    on_screens = [m for m in methods if m not in INTERNAL and literal(tui, m)]
     if failed:
         return 1
     print(f"check_parity: OK ({len(methods) - len(INTERNAL)} user-facing methods; cli {reached['cli']}, "
-          f"tui {reached['tui']} ({len(on_screens)} on its screens, the rest from its command line), "
+          f"tui {reached['tui']} (screens, keys and forms; ':' not counted), "
           f"web {reached['web']} + {len(ELSEWHERE['web'])} done in the browser)")
     return 0
 

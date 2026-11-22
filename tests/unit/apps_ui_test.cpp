@@ -3,6 +3,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 
@@ -1347,5 +1348,105 @@ TEST_CASE("ui_snapshots_every_section_at_three_sizes", "[apps][ui][view]") {
             << d.frame();
       }
     }
+  }
+}
+
+TEST_CASE("ui_forms_o_lists_a_sections_actions_and_a_form_sends_its_method", "[apps][ui][forms]") {
+  UiModel m = two_outputs();
+  m.take_requests(0);
+  m.on_input("o");  // Now's further actions
+  REQUIRE(m.form().listing());
+  m.on_input("n");  // rename: the selected speaker filled in
+  REQUIRE(m.form().editing());
+  REQUIRE(m.form().form()->method == "device.rename");
+  REQUIRE(m.form().form()->fields[0].value == "bt:A");
+  m.on_input("\t");
+  m.on_input("Kitchen ♪");
+  m.on_input("\x7f");  // the note goes, whole
+  m.on_input("\r");
+  auto reqs = m.take_requests(10);
+  REQUIRE(reqs.size() == 1);
+  REQUIRE(reqs[0].method == "device.rename");
+  REQUIRE(reqs[0].params == Json{{"id", "bt:A"}, {"name", "Kitchen "}});
+  m.on_reply(reqs[0], "", 10);
+  m.on_result(reqs[0], Json{{"id", "bt:A"}, {"name", "Kitchen "}});
+  REQUIRE(m.form().result()[0] == "id: bt:A");
+  Drawn d;
+  draw(m, 124, 40, d);
+  REQUIRE(d.has("Rename the speaker"));
+  if (const char* dir = std::getenv("HUYSYNC_UI_SNAPSHOTS"))
+    std::ofstream(std::string(dir) + "/form-reply-124x40.txt") << d.frame();
+  m.on_input("x");  // any key closes the reply, and does nothing else
+  REQUIRE_FALSE(m.form().open());
+  REQUIRE(m.take_requests(20).empty());
+  REQUIRE_FALSE(m.confirming_remove());
+}
+
+TEST_CASE("ui_forms_check_what_is_typed_and_send_numbers_choices_and_json", "[apps][ui][forms]") {
+  UiModel m = two_outputs();
+  m.take_requests(0);
+  m.on_input("3");  // Sound
+  m.on_input("o");
+  m.on_input("l");  // layout: a choice, an optional number, an optional id
+  m.on_input("\x1b[C\x1b[C");
+  REQUIRE(m.form().form()->fields[0].value == "pair");
+  m.on_input("\t");
+  m.on_input("eighty");
+  m.on_input("\r");
+  REQUIRE(m.form().error() == "crossover, Hz: not a number");
+  REQUIRE(m.take_requests(10).empty());
+  for (int i = 0; i < 6; ++i) m.on_input("\x7f");
+  m.on_input("80");
+  m.on_input("\r");
+  auto reqs = m.take_requests(20);
+  REQUIRE(reqs[0].method == "group.set_layout");
+  REQUIRE(reqs[0].params == Json{{"layout", "pair"}, {"crossover_hz", 80.0}});
+  m.on_reply(reqs[0], "a pair needs two outputs", 20);
+  REQUIRE(m.form().result()[0] == "refused: a pair needs two outputs");
+  m.on_input(" ");
+  // JSON fields are checked; a required field left empty is said.
+  m.on_input("o");
+  m.on_input("v");  // save a hearing profile
+  m.on_input("\r");
+  REQUIRE(m.form().error() == "profile name: needed");
+  m.on_input("Mum\t[{\"hz\":1000");
+  m.on_input("\r");
+  REQUIRE(m.form().error().find("not JSON") != std::string::npos);
+  m.on_input(",\"level_db\":-40}]\r");
+  reqs = m.take_requests(30);
+  REQUIRE(reqs[0].method == "hearing.save");
+  REQUIRE(reqs[0].params["points"][0]["level_db"] == -40);
+  m.on_input("\x1b");
+  REQUIRE_FALSE(m.form().open());
+}
+
+TEST_CASE("ui_forms_stopping_the_daemon_asks_twice_and_a_list_is_shown_whole", "[apps][ui][forms]") {
+  UiModel m = two_outputs();
+  m.take_requests(0);
+  m.on_input("6");  // System
+  m.on_input("o");
+  m.on_input("Q");
+  m.on_input("\r");
+  REQUIRE(m.form().confirming());
+  for (const auto& r : m.take_requests(10)) REQUIRE(r.method != "engine.shutdown");  // not yet
+  m.on_input("\r");
+  auto sent = m.take_requests(20);
+  REQUIRE(std::any_of(sent.begin(), sent.end(), [](const auto& r) { return r.method == "engine.shutdown"; }));
+  m.on_input("\x1b");  // the reply on show: a key closes it and does nothing else
+  REQUIRE_FALSE(m.form().open());
+  m.on_input("o");
+  m.on_input("a");  // receivers: nothing to fill in, sent at once
+  auto reqs = m.take_requests(30);
+  REQUIRE(reqs.size() == 1);
+  REQUIRE(reqs[0].method == "receivers.list");
+  m.on_result(reqs[0],
+              Json{{"receivers", Json::array({Json{{"kind", "airplay"}}, Json{{"kind", "spotify"}}})}});
+  REQUIRE(m.form().result().size() == 3);
+  REQUIRE(m.form().result()[0] == "receivers:");
+  // Every section has its list, and every action names a method of the API.
+  for (const char* section : {"Now", "Speakers", "Sound", "Room", "Tune", "System"}) {
+    const auto actions = ctl::FormModel::catalogue(section);
+    REQUIRE_FALSE(actions.empty());
+    for (const auto& a : actions) REQUIRE(a.method.find('.') != std::string::npos);
   }
 }

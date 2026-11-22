@@ -35,6 +35,8 @@ ftxui::Element eq_screen(const UiModel& m, const Palette& p, UiHits& hits);
 ftxui::Element devices_screen(const UiModel& m, const Palette& p, UiHits& hits);
 ftxui::Element room_screen(const UiModel& m, const Palette& p, UiHits& hits);
 ftxui::Element system_screen(const UiModel& m, const Palette& p);
+// A section's further actions (o): its list, an action's form, or the reply.
+ftxui::Element form_area(const FormModel& f, const std::string& section, const Palette& p);
 // Lines of text in a titled panel; `empty` while there are none.
 ftxui::Element text_panel(const std::string& title, const std::vector<std::string>& lines, const char* empty,
                           const Palette& p);

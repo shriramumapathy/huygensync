@@ -154,6 +154,7 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"0", "zero"},
                  {"u", "undo"},
                  {"c", "clicks"},
+                 {"o", "more"},
                  {":", "command"},
                  {"q", "quit"}},
                 p);
@@ -172,6 +173,7 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"h l x r", "crossover"},
                  {"j k", "speaker"},
                  {"s", "next scene"},
+                 {"o", "more"},
                  {"q", "quit"}},
                 p);
   } else if (m.screen() == UiScreen::kSpeakers) {
@@ -186,6 +188,7 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"S", "self-heal"},
                  {"A", "auto-join"},
                  {"g", "refresh"},
+                 {"o", "more"},
                  {"q", "quit"}},
                 p);
   } else if (m.screen() == UiScreen::kRoom) {
@@ -197,6 +200,7 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"a u", "apply undo"},
                  {"j k", "speaker"},
                  {"r", "refresh"},
+                 {"o", "more"},
                  {":", "command"},
                  {"q", "quit"}},
                 p);
@@ -209,6 +213,7 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"s", "stop source"},
                  {"w", "next zone"},
                  {"r", "refresh"},
+                 {"o", "more"},
                  {":", "command"},
                  {"q", "quit"}},
                 p);
@@ -238,6 +243,7 @@ Element footer(const UiModel& m, const Palette& p) {
                  {m.shortcut("sleep", "z"), "sleep"},
                  {m.shortcut("dialogue", "D"), "dialogue"},
                  {m.shortcut("mono", "M"), "mono"},
+                 {"o", "more"},
                  {":", "command"},
                  {"q", "quit"}},
                 p);
@@ -298,8 +304,12 @@ ftxui::Element render_ui(const UiModel& m, const Palette& p, UiHits& hits) {
     body = vbox({text(""), text("  no speakers in this zone: add some on Speakers (2)") | color(p.warn)});
   }
   // The screen gives way first: the command line and the keys stay when the terminal is short.
-  return vbox({view::top_bar(m, p, hits), separator() | color(p.faint), std::move(body) | yflex_shrink | flex,
-               view::command_area(m, p), view::footer(m, p)});
+  return vbox(
+      {view::top_bar(m, p, hits), separator() | color(p.faint), std::move(body) | yflex_shrink | flex,
+       view::command_area(m, p),
+       view::form_area(
+           m.form(), std::string(to_string(m.screen() == UiScreen::kMixer ? UiScreen::kNow : m.screen())), p),
+       view::footer(m, p)});
 }
 
 bool on_mouse(UiModel& m, const UiHits& h, const ftxui::Mouse& mouse) {

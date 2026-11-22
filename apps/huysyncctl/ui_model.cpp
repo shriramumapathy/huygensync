@@ -232,8 +232,14 @@ void UiModel::on_input(std::string_view bytes) {
 
 void UiModel::on_token(std::string_view token) {
   if (command_.on_key(token)) return;
+  if (form_.on_key(token)) return;  // an open list or form takes every key, q and the digits included
   if (token == ":") {
     command_.open();
+    return;
+  }
+  if (token == "o") {
+    const UiScreen section = screen_ == UiScreen::kMixer ? UiScreen::kNow : screen_;
+    form_.open_list(to_string(section), selected_ < outputs_.size() ? outputs_[selected_].id : std::string());
     return;
   }
   if (on_global(token)) return;
@@ -394,6 +400,7 @@ std::vector<TuneRequest> UiModel::take_requests(std::int64_t now_ms) {
   for (auto& r : devices_.take_requests(now_ms)) out.push_back(std::move(r));
   for (auto& r : sound_.take_requests()) out.push_back(std::move(r));
   for (auto& r : command_.take_requests()) out.push_back(std::move(r));
+  for (auto& r : form_.take_requests()) out.push_back(std::move(r));
   for (auto& r : room_.take_requests()) out.push_back(std::move(r));
   for (auto& r : system_.take_requests()) out.push_back(std::move(r));
   const bool due = now_ms - last_send_ms_ >= kSendEveryMs;
@@ -431,11 +438,14 @@ void UiModel::on_reply(const TuneRequest& request, const std::string& error, std
   devices_.on_reply(request, error);
   sound_.on_reply(request, error);
   command_.on_reply(request, error);
+  form_.on_reply(request, error);
   room_.on_reply(request, error);
   system_.on_reply(request, error);
   if (error.empty()) return;
   // The panels and the command line show their own refusals.
-  if (screen_ == UiScreen::kRoom || screen_ == UiScreen::kSystem || !command_.output().empty()) return;
+  if (screen_ == UiScreen::kRoom || screen_ == UiScreen::kSystem || !command_.output().empty() ||
+      form_.open())
+    return;
   message_ = error;
   // Refused: show what the daemon really has again, from the next telemetry frame on.
   if (request.method == "group.set_volume") master_hold_until_ms_ = now_ms;
@@ -459,6 +469,7 @@ void UiModel::on_result(const TuneRequest& request, const Json& result) {
   }
   sound_.on_result(request, result);
   command_.on_result(request, result);
+  form_.on_result(request, result);
   room_.on_result(request, result);
   system_.on_result(request, result);
 }

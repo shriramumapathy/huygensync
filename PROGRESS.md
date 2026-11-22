@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (U8), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 493/493 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (U9), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 496/496 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -648,6 +648,25 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 4, U9: every feature in the terminal without ':'
+Built: o in every section opens its further actions (a letter or Enter picks one) and the action's form:
+labelled fields, text, numbers, choices (←→) and JSON, Tab between them, Enter sends, Esc closes; the
+selected speaker filled in where one is asked for; the reply under it, a line per member; stopping the
+daemon asks for a second Enter. Now: rename, fine trim, hearing profile, the compressor, a source's level
+in the mix, profiles (save, load, list), the saved members. Speakers: rename, pair, connect, disconnect,
+trust, forget. Sound: scenes (save, schedule), the layout, copy an equalizer, a response, the presets, the
+hearing check (tone, save, list), lip sync (correction, check). Room: a job's state, cancel it. Tune: fine
+trim. System: the configuration (read, change), zones (new, remove), the phone remote (status, pair, invite,
+revoke), the web address, receivers, Home Assistant, keys (change, reset), stop the daemon.
+check_parity.py no longer counts the terminal's ':' command line: all 88 methods are named in the
+terminal's own sources (U10's rule, in force from here).
+Tests: the list and a form (rename with the speaker filled in, a UTF-8 name and Backspace), checks of what
+is typed (a number, a needed field, JSON), a refusal shown, the second Enter for stopping the daemon, a
+list reply shown whole, every section's list naming API methods.
+Not done: Speakers, Sound, Room, Tune and System keep their earlier layouts inside the new shell; drawing
+each as the terminal board does (folding zones with an inspector, the four-band equalizer with block
+figures, the measuring steps, the click lanes, the health and sources tables) is left to do.
 
 ### Part 4, U8: the terminal's shell and Now
 Built: the terminal board's six sections, Now, Speakers, Sound, Room, Tune, System (Tab and Shift-Tab, 1 to

@@ -23,6 +23,7 @@
 #include "ui_command_model.hpp"
 #include "ui_devices_model.hpp"
 #include "ui_eq_model.hpp"
+#include "ui_form_model.hpp"
 #include "ui_panels_model.hpp"
 #include "ui_sound_model.hpp"
 
@@ -136,6 +137,8 @@ class UiModel {
   // The key an action of the dashboard has now (the daemon's shortcut table; the default until it answers).
   [[nodiscard]] std::string shortcut(std::string_view action, std::string_view fallback) const;
   [[nodiscard]] const CommandLine& command() const { return command_; }
+  // A section's further actions (o): the list, a form, its reply.
+  [[nodiscard]] const FormModel& form() const { return form_; }
   [[nodiscard]] const RoomModel& room() const { return room_; }
   [[nodiscard]] const SystemModel& system_panel() const { return system_; }
   [[nodiscard]] const std::string& zone() const { return zone_; }
@@ -203,6 +206,7 @@ class UiModel {
   DevicesModel devices_;
   SoundModel sound_;
   CommandLine command_;
+  FormModel form_;
   RoomModel room_;
   SystemModel system_;
   std::string zone_ = "main";
