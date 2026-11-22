@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (U7), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 492/492 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (U8), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 493/493 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -648,6 +648,29 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 4, U8: the terminal's shell and Now
+Built: the terminal board's six sections, Now, Speakers, Sound, Room, Tune, System (Tab and Shift-Tab, 1 to
+6, F1 to F6; the old seven tabs are gone). The header: the mark, the sections with their glyphs, the live
+figure (✓ 0.42 ms, ⚠ or ✗ by the spread), and under it the zone, how many speakers, what plays, the scene
+and the volume. Now: a Sync box with the halo in braille (a ring per speaker, its bead turned by its error,
+the together zone on top), the verdict and who is off, the spread over the last minute as a braille
+sparkline (the worst of each half second); a Source and engine box (source, scene, listening, latency,
+ingest, lip sync, sleep); Speakers in the zone with each one's link, lag, offset, a −5..+5 ms lane with
+the together zone heavier, volume and battery; the selected one opens with its clock and how it was
+measured, and r measures it, x removes it from the zone (x again; any other key keeps it), Enter opens its
+details (the old Mixer: volume, balance, matrix, route, polarity, mute, solo, meters, spectrum; Esc back).
+Sound is the equalizer with the scene and listening line; s applies the next scene (the digits are the
+sections now). Tune's step is , and . (the digits are the sections). The footer gives each section's keys.
+Tests: navigation (Tab, Shift-Tab, digits, F-keys, Enter and Esc, Enter as FTXUI passes it: "\n"), Now
+drawn at 124x40 (the header, the figure, the halo text, the engine, the lane, the opened row), every
+section and the details drawn at 1x1 to 200x60 with hostile names, the next-scene key (first, next, wrap,
+none, refused), the listening line on Now and Sound; a snapshot test that writes every section at 80x24,
+124x40 and 200x60 to HUYSYNC_UI_SNAPSHOTS; the pty tests drive Enter, 5 and 3 in a real terminal. Tests
+changed with the design, none loosened: the screens and keys they named are the ones that moved.
+Seen by me: the snapshots at 80x24 and 124x40. Not seen in the owner's terminal emulator.
+Deviations: the board's big block figures are not used on Now (the figure sits under the halo); the link
+column says bt, wired or phone, not the codec (telemetry has no codec; Speakers shows it).
 
 ### Part 4, U7: the phone's five tabs
 Built: at phone width the tab bar is the board's: Now (Home), Speakers, Sound, Send, More; Room, Tune by

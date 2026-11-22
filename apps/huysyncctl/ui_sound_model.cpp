@@ -1,5 +1,6 @@
 #include "ui_sound_model.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 
@@ -72,6 +73,11 @@ std::vector<TuneRequest> SoundModel::take_requests() {
   return out;
 }
 
+void SoundModel::next_scene() {
+  pending_scene_ = kNextScene;
+  immediate_.push_back({"scene.list", Json::object()});
+}
+
 void SoundModel::on_reply(const TuneRequest& request, const std::string& error) {
   if (error.empty()) return;
   if (request.method == "scene.list") {
@@ -91,6 +97,11 @@ void SoundModel::on_result(const TuneRequest& request, const Json& result) {
   scenes_.clear();
   for (const auto& s : result.value("scenes", Json::array())) {
     if (const std::string n = json_text(s, "name"); !n.empty()) scenes_.push_back(n);
+  }
+  if (pending_scene_ == kNextScene) {
+    const auto at = std::find(scenes_.begin(), scenes_.end(), scene_);
+    const auto index = static_cast<std::size_t>(at - scenes_.begin());
+    pending_scene_ = at == scenes_.end() ? 0 : static_cast<int>((index + 1) % scenes_.size());
   }
   if (pending_scene_ < 0) return;
   const auto i = static_cast<std::size_t>(pending_scene_);

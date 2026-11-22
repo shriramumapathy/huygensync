@@ -61,39 +61,55 @@ std::string volume_text(double gain) {
 
 namespace {
 
-Element sync_summary(const UiModel& m, const Palette& p) {
-  const api::Json sync = json_object(m.group(), "sync");
-  const std::string verdict = json_text(sync, "verdict", "idle");
-  // While a quiet check runs the microphone is listening: always shown.
+// The live figure: how far apart the speakers are, with its sign, and the microphone while it listens.
+Element sync_figure(const UiModel& m, const Palette& p) {
+  std::vector<double> errors;
+  for (const auto& o : m.outputs()) errors.push_back(o.error_ms);
+  const double spread = spread_of(errors);
   const api::Json heal = json_object(m.group(), "self_heal");
   const Element mic = heal.contains("listening") && heal["listening"].is_string()
                           ? text("  ◉ mic listening") | color(p.accent)
                           : text("");
-  if (verdict == "idle") return hbox({text("● ") | color(p.dim), label("idle", p), mic});
-  const Color c = verdict == "in_sync" ? p.good : verdict == "acceptable" ? p.warn : p.bad;
-  return hbox({text("● ") | color(c), text(fixed(json_number(sync, "skew_ms"), 2) + " ms"), mic});
+  if (errors.empty()) return hbox({text("· ") | color(p.dim), label("no speakers", p), mic});
+  const Color c = spread <= 1.0 ? p.good : spread <= 3.0 ? p.warn : p.bad;
+  const char* sym = spread <= 1.0 ? "✓ " : spread <= 3.0 ? "⚠ " : "✗ ";
+  return hbox({text(sym + fixed(spread, 2) + " ms") | bold | color(c), mic});
 }
 
+// The board's header: the mark, the six sections, the live figure and the volume; under it the zone,
+// how many speakers, what plays and the scene.
 Element top_bar(const UiModel& m, const Palette& p, UiHits& hits) {
-  Elements row{text(" HuygenSync ") | bold | color(p.value)};
-  for (std::size_t i = 0; i < kUiScreens; ++i) {
+  static constexpr const char* kGlyphs[kUiTabs] = {"⌂", "◉", "≋", "⨀", "⇥", "⊛"};
+  Elements row{text(" ┣━┫ ") | bold | color(p.value), text("huygensync ") | bold | color(p.value)};
+  const UiScreen at = m.screen() == UiScreen::kMixer ? UiScreen::kNow : m.screen();
+  for (std::size_t i = 0; i < kUiTabs; ++i) {
     const auto screen = static_cast<UiScreen>(i);
-    Element tab = text(" " + std::string(to_string(screen)) + " ");
-    // The current tab is the accent, bold and underlined: the place the keys act on.
-    tab = screen == m.screen() ? std::move(tab) | bold | underlined | color(p.accent)
-                               : std::move(tab) | color(p.dim);
+    Element tab = text(" " + std::string(kGlyphs[i]) + " " + std::string(to_string(screen)) + " ");
+    // The current section is the accent, bold and underlined: the place the keys act on.
+    tab = screen == at ? std::move(tab) | bold | underlined | color(p.accent) : std::move(tab) | color(p.dim);
     row.push_back(std::move(tab) | reflect(hits.tabs[i]));
   }
   row.push_back(filler());
-  // The tabs fill most of 80 columns; the zone, the sync figure and the volume go on a line of their own.
-  Elements second{text(" zone ") | color(p.dim),
-                  text(clean(m.zone())) | bold | color(p.value),
-                  filler(),
-                  sync_summary(m, p),
-                  label("   vol ", p),
-                  slider(volume_fraction(m.master_gain()), 8, p.accent, p) | reflect(hits.master),
-                  right(volume_text(m.master_gain()), 8),
-                  text(" ")};
+  row.push_back(sync_figure(m, p));
+  row.push_back(text(" "));
+  const std::size_t n = m.outputs().size();
+  const SoundModel& s = m.sound();
+  std::string about = std::to_string(n) + (n == 1 ? " speaker" : " speakers");
+  if (const std::string src = json_text(m.engine(), "source"); !src.empty()) about += ", " + clean(src);
+  if (!s.scene().empty()) about += ", " + clean(s.scene()) + " scene";
+  if (m.screen() == UiScreen::kMixer && m.selected() < n) {
+    const UiOutput& o = m.outputs()[m.selected()];
+    about += "   ▸ details of " + shown_name(o.name, o.id, 30) + " (Esc: back)";
+  }
+  Elements second{
+      text("     ◫ ") | color(p.dim),
+      text(m.zone() == "main" ? std::string("Main zone") : clean(m.zone())) | bold | color(p.value),
+      label("  " + about, p),
+      filler(),
+      label("vol ", p),
+      slider(volume_fraction(m.master_gain()), 10, p.accent, p) | reflect(hits.master),
+      right(volume_text(m.master_gain()), 9),
+      text(" ")};
   return vbox({hbox(std::move(row)), hbox(std::move(second))});
 }
 
@@ -128,46 +144,43 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"help", "every command"}},
                 p);
   } else if (m.screen() == UiScreen::kTune) {
-    help = keys({{"←→", "lag"},
-                 {"⇧←→", "×5"},
-                 {"↑↓", "output"},
-                 {"1-4", "step"},
+    help = keys({{"tab 1-6", "section"},
+                 {"j k", "speaker"},
+                 {"h l", "lag"},
+                 {"H L", "×5"},
+                 {", .", "step"},
                  {"m", "mute"},
                  {"s", "solo"},
                  {"0", "zero"},
                  {"u", "undo"},
-                 {"c", "click"},
-                 {"Tab", "screen"},
+                 {"c", "clicks"},
+                 {":", "command"},
                  {"q", "quit"}},
                 p);
-  } else if (m.screen() == UiScreen::kEq) {
-    help = keys({{"←→", "band"},
+  } else if (m.screen() == UiScreen::kSound) {
+    help = keys({{"tab 1-6", "section"},
+                 {"←→", "band"},
                  {"↑↓", "gain"},
                  {", .", "frequency"},
                  {"w n", "width"},
                  {"t", "type"},
-                 {"a", "add"},
-                 {"d", "delete"},
+                 {"a d", "add delete"},
                  {"p", "preset"},
                  {"space", "A/B"},
                  {"c v", "copy paste"},
                  {"g", "group"},
-                 {"h l", "crossover"},
-                 {"x", "slope"},
-                 {"r", "role"},
-                 {"j k", "output"},
+                 {"h l x r", "crossover"},
+                 {"j k", "speaker"},
+                 {"s", "next scene"},
                  {"q", "quit"}},
                 p);
-  } else if (m.screen() == UiScreen::kDevices) {
-    help = keys({{"↑↓", "device"},
-                 {"a", "add"},
-                 {"r", "remove"},
-                 {"s", "scan"},
-                 {"p", "pair"},
-                 {"c", "connect"},
-                 {"d", "disconnect"},
-                 {"t", "trust"},
-                 {"f", "forget"},
+  } else if (m.screen() == UiScreen::kSpeakers) {
+    help = keys({{"tab 1-6", "section"},
+                 {"↑↓", "speaker"},
+                 {"a r", "add remove"},
+                 {"s", "find"},
+                 {"p c d", "pair connect disconnect"},
+                 {"t f", "trust forget"},
                  {"v", "codec"},
                  {"C", "codecs auto"},
                  {"S", "self-heal"},
@@ -176,21 +189,21 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"q", "quit"}},
                 p);
   } else if (m.screen() == UiScreen::kRoom) {
-    help = keys({{"c", "calibrate"},
-                 {"v", "verify output"},
+    help = keys({{"tab 1-6", "section"},
+                 {"c", "measure timing"},
+                 {"v", "verify"},
                  {"x", "stop"},
                  {"m", "measure room"},
-                 {"a", "apply"},
-                 {"u", "undo"},
-                 {"j k", "output"},
+                 {"a u", "apply undo"},
+                 {"j k", "speaker"},
                  {"r", "refresh"},
                  {":", "command"},
                  {"q", "quit"}},
                 p);
   } else if (m.screen() == UiScreen::kSystem) {
-    help = keys({{"d", "check"},
-                 {"t", "take over"},
-                 {"g", "give back"},
+    help = keys({{"tab 1-6", "section"},
+                 {"d", "check"},
+                 {"t g", "take over, give back"},
                  {"l", "latency"},
                  {"e", "resampler"},
                  {"s", "stop source"},
@@ -200,32 +213,31 @@ Element footer(const UiModel& m, const Palette& p) {
                  {"q", "quit"}},
                 p);
   } else if (m.screen() == UiScreen::kMixer) {
-    help = keys({{"←→", "adjust"},
+    help = keys({{"esc", "back"},
+                 {"←→", "adjust"},
                  {"⇧←→", "×5"},
-                 {"↑↓", "output"},
-                 {"v", "volume"},
-                 {"b", "balance"},
-                 {"x", "matrix"},
+                 {"↑↓", "speaker"},
+                 {"v b x", "volume balance matrix"},
                  {"r", "route"},
                  {"i", "polarity"},
-                 {"m", "mute"},
-                 {"s", "solo"},
+                 {"m s", "mute solo"},
                  {"0", "reset"},
                  {"q", "quit"}},
                 p);
   } else {
-    help = keys({{"↑↓", "output"},
+    help = keys({{"tab 1-6", "section"},
+                 {"↑↓", "speaker"},
                  {"←→", "volume"},
+                 {"[ ]", "all"},
                  {"m", "mute"},
-                 {"s", "solo"},
-                 {"[ ]", "volume"},
-                 {"1-9", "scene"},
+                 {"r", "measure"},
+                 {"x", "remove"},
+                 {"enter", "details"},
                  {m.shortcut("night", "n"), "night"},
                  {m.shortcut("loudness", "u"), "loudness"},
                  {m.shortcut("sleep", "z"), "sleep"},
                  {m.shortcut("dialogue", "D"), "dialogue"},
                  {m.shortcut("mono", "M"), "mono"},
-                 {"Tab F1-F7", "screen"},
                  {":", "command"},
                  {"q", "quit"}},
                 p);
@@ -274,17 +286,16 @@ ftxui::Element render_ui(const UiModel& m, const Palette& p, UiHits& hits) {
   hits.outputs.assign(m.outputs().size(), empty);
   hits.bands.clear();
   hits.devices.clear();
-  Element body = m.screen() == UiScreen::kMixer     ? view::mixer_screen(m, p, hits)
-                 : m.screen() == UiScreen::kTune    ? view::tune_screen(m, p, hits)
-                 : m.screen() == UiScreen::kEq      ? view::eq_screen(m, p, hits)
-                 : m.screen() == UiScreen::kDevices ? view::devices_screen(m, p, hits)
-                 : m.screen() == UiScreen::kRoom    ? view::room_screen(m, p, hits)
-                 : m.screen() == UiScreen::kSystem  ? view::system_screen(m, p)
-                                                    : view::dashboard_screen(m, p, hits);
-  if (m.outputs().empty() && m.screen() != UiScreen::kDevices && m.screen() != UiScreen::kSystem &&
-      m.screen() != UiScreen::kRoom) {
-    body = vbox(
-        {text(""), text("  no outputs in the group: add some on the Devices screen (F5)") | color(p.warn)});
+  Element body = m.screen() == UiScreen::kMixer      ? view::details_screen(m, p, hits)
+                 : m.screen() == UiScreen::kTune     ? view::tune_screen(m, p, hits)
+                 : m.screen() == UiScreen::kSound    ? view::sound_screen(m, p, hits)
+                 : m.screen() == UiScreen::kSpeakers ? view::devices_screen(m, p, hits)
+                 : m.screen() == UiScreen::kRoom     ? view::room_screen(m, p, hits)
+                 : m.screen() == UiScreen::kSystem   ? view::system_screen(m, p)
+                                                     : view::now_screen(m, p, hits);
+  if (m.outputs().empty() && m.screen() != UiScreen::kSpeakers && m.screen() != UiScreen::kSystem &&
+      m.screen() != UiScreen::kRoom && m.screen() != UiScreen::kNow) {
+    body = vbox({text(""), text("  no speakers in this zone: add some on Speakers (2)") | color(p.warn)});
   }
   // The screen gives way first: the command line and the keys stay when the terminal is short.
   return vbox({view::top_bar(m, p, hits), separator() | color(p.faint), std::move(body) | yflex_shrink | flex,

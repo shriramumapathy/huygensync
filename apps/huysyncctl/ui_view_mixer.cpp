@@ -111,4 +111,6 @@ Element mixer_screen(const UiModel& m, const Palette& p, UiHits& hits) {
   return hbox(std::move(columns));
 }
 
+Element details_screen(const UiModel& m, const Palette& p, UiHits& hits) { return mixer_screen(m, p, hits); }
+
 }  // namespace huysync::ctl::view

@@ -24,8 +24,12 @@ std::string signed_fixed(double value, int decimals);
 double volume_fraction(double gain);
 std::string volume_text(double gain);
 
-ftxui::Element dashboard_screen(const UiModel& m, const Palette& p, UiHits& hits);
+ftxui::Element now_screen(const UiModel& m, const Palette& p, UiHits& hits);
 ftxui::Element mixer_screen(const UiModel& m, const Palette& p, UiHits& hits);
+// The selected speaker's details (Enter on Now): the mixer, with its meter and spectrum.
+ftxui::Element details_screen(const UiModel& m, const Palette& p, UiHits& hits);
+// Sound: the equalizer, then the scenes and what listening has on.
+ftxui::Element sound_screen(const UiModel& m, const Palette& p, UiHits& hits);
 ftxui::Element tune_screen(const UiModel& m, const Palette& p, UiHits& hits);
 ftxui::Element eq_screen(const UiModel& m, const Palette& p, UiHits& hits);
 ftxui::Element devices_screen(const UiModel& m, const Palette& p, UiHits& hits);

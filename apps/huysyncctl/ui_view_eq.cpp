@@ -134,4 +134,20 @@ Element eq_screen(const UiModel& m, const Palette& p, UiHits& hits) {
   return hbox(std::move(columns));
 }
 
+Element sound_screen(const UiModel& m, const Palette& p, UiHits& hits) {
+  const SoundModel& s = m.sound();
+  std::string scenes;
+  for (const auto& n : s.scenes()) scenes += (scenes.empty() ? "" : "  ") + clean(n);
+  const auto on_off = [&](bool on) { return on ? text("on") | color(p.good) : label("off", p); };
+  Element listening =
+      hbox({label(" scene ", p),
+            text(s.scene().empty() ? std::string("-") : clip(clean(s.scene()), 20)) | bold |
+                color(s.crossfading() ? p.warn : p.value),
+            label("  (s: next" + (scenes.empty() ? std::string(")") : ": " + clip(scenes, 40) + ")"), p),
+            filler(), label("night ", p), on_off(s.night()), label("  loudness ", p), on_off(s.loudness()),
+            label("  dialogue ", p), on_off(s.dialogue()), label("  mono ", p), on_off(s.mono()), text(" ")});
+  // One line above the equalizer, so it stays when the terminal is short.
+  return vbox({std::move(listening), eq_screen(m, p, hits)});
+}
+
 }  // namespace huysync::ctl::view

@@ -307,4 +307,118 @@ std::string hz_text(double hz) {
   return fixed(hz / 1000.0, hz < 10000.0 ? 2 : 1) + " kHz";
 }
 
+std::string lane_text(double error_ms, int width) {
+  if (width < 5) return {};
+  const int mid = width / 2;
+  const double per = mid / 5.0;  // cells per millisecond
+  std::string out;
+  const auto at = static_cast<int>(std::lround(mid + std::clamp(error_ms, -5.4, 5.4) * per));
+  const int knob = std::clamp(at, 0, width - 1);
+  for (int i = 0; i < width; ++i) {
+    if (i == knob) {
+      out += "◉";
+    } else if (i == mid) {
+      out += "┼";
+    } else {
+      out += std::abs((i - mid) / per) <= 1.0 ? "━" : "─";
+    }
+  }
+  if (error_ms > 5.0) out += "▸";
+  if (error_ms < -5.0) out = "◂" + out;
+  return out;
+}
+
+ftxui::Element sync_lane(double error_ms, int width, ftxui::Color off, const Palette& p) {
+  using namespace ftxui;
+  // Drawn piece by piece so the zone, the rest of the track and the knob each take their colour.
+  const int mid = width / 2;
+  const double per = mid / 5.0;
+  const int knob =
+      std::clamp(static_cast<int>(std::lround(mid + std::clamp(error_ms, -5.4, 5.4) * per)), 0, width - 1);
+  Elements cells;
+  if (error_ms < -5.0) cells.push_back(text("◂") | color(off));
+  for (int i = 0; i < width; ++i) {
+    const bool zone = std::abs((i - mid) / per) <= 1.0;
+    if (i == knob) {
+      cells.push_back(text("◉") | bold | color(std::abs(error_ms) > 1.0 ? off : p.value));
+    } else if (i == mid) {
+      cells.push_back(text("┼") | color(p.dim));
+    } else {
+      cells.push_back(text(zone ? "━" : "─") | color(zone ? p.good : p.faint));
+    }
+  }
+  if (error_ms > 5.0) cells.push_back(text("▸") | color(off));
+  return hbox(std::move(cells));
+}
+
+double spread_of(const std::vector<double>& errors_ms) {
+  if (errors_ms.size() < 2) return 0.0;
+  const auto [lo, hi] = std::minmax_element(errors_ms.begin(), errors_ms.end());
+  return *hi - *lo;
+}
+
+ftxui::Element braille_halo(const std::vector<double>& errors_ms, ftxui::Color tone, int cols, int rows,
+                            const Palette& p) {
+  using namespace ftxui;
+  const int w = cols * 2;
+  const int h = rows * 4;
+  Canvas c(w, h);
+  // A terminal cell is about twice as tall as wide; a braille dot is square-ish: no correction needed
+  // beyond keeping the rings inside the shorter side.
+  const double cx = w / 2.0;
+  const double cy = h - 2.0;  // the halo is the top half of a circle, sitting on the bottom
+  const double outer = std::min(cx - 2.0, cy - 2.0);
+  std::vector<double> sorted = errors_ms;
+  std::sort(sorted.begin(), sorted.end());
+  const double middle = sorted.empty() ? 0.0 : sorted[sorted.size() / 2];
+  const auto n = errors_ms.size();
+  const auto ring = [&](std::size_t i) {
+    return n <= 1 ? outer * 0.7 : outer * (0.95 - 0.5 * static_cast<double>(i) / static_cast<double>(n - 1));
+  };
+  constexpr double kPi = 3.14159265358979323846;
+  const auto put = [&](double r, double deg, const Color& col) {
+    const double rad = deg * kPi / 180.0;
+    c.DrawPoint(static_cast<int>(std::lround(cx + std::sin(rad) * r)),
+                static_cast<int>(std::lround(cy - std::cos(rad) * r)), true, col);
+  };
+  for (std::size_t i = 0; i < n; ++i) {
+    for (int a = -88; a <= 88; a += 4) put(ring(i), a, p.faint);
+  }
+  // The together zone: ±1 ms on the outer ring, as the beads would sit.
+  const double zone = 75.0 * std::tanh(1.0 / 4.0);
+  for (double a = -zone; a <= zone; a += 1.5) {
+    put(outer + 1.5, a, p.good);
+    put(outer + 2.5, a, p.good);
+  }
+  for (std::size_t i = 0; i < n; ++i) {
+    const double deg = 75.0 * std::tanh(errors_ms[i] / 4.0);
+    const Color col = std::abs(errors_ms[i] - middle) > 1.0 ? tone : p.value;
+    for (int dy = -1; dy <= 1; ++dy) {
+      for (int dx = -1; dx <= 1; ++dx) {
+        const double rad = deg * kPi / 180.0;
+        c.DrawPoint(static_cast<int>(std::lround(cx + std::sin(rad) * ring(i))) + dx,
+                    static_cast<int>(std::lround(cy - std::cos(rad) * ring(i))) + dy, true, col);
+      }
+    }
+  }
+  return canvas(std::move(c));
+}
+
+ftxui::Element braille_spread(const std::deque<double>& spread_ms, int cols, int rows, double full_ms,
+                              const Palette& p) {
+  using namespace ftxui;
+  const int w = cols * 2;
+  const int h = rows * 4;
+  Canvas c(w, h);
+  const auto count = std::min<std::size_t>(spread_ms.size(), static_cast<std::size_t>(w));
+  for (std::size_t k = 0; k < count; ++k) {
+    const double v = std::clamp(spread_ms[spread_ms.size() - count + k], 0.0, full_ms);
+    const int x = w - static_cast<int>(count) + static_cast<int>(k);
+    const int top = h - 1 - static_cast<int>(std::lround(v / full_ms * (h - 1)));
+    const Color col = v <= 1.0 ? p.good : v <= 3.0 ? p.warn : p.bad;
+    for (int y = top; y < h; ++y) c.DrawPoint(x, y, true, y == top ? col : p.faint);
+  }
+  return canvas(std::move(c));
+}
+
 }  // namespace huysync::ctl

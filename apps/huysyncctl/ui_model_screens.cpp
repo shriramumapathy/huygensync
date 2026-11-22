@@ -4,27 +4,28 @@
 namespace huysync::ctl {
 
 bool UiModel::on_global(std::string_view t) {
-  const auto count = static_cast<int>(kUiScreens);
-  const int at = static_cast<int>(screen_);
+  const auto count = static_cast<int>(kUiTabs);
+  // The details are Now's: Tab from them goes on from Now.
+  const int at = screen_ == UiScreen::kMixer ? 0 : static_cast<int>(screen_);
   if (t == "q" || t == "\x03" || t == "\x04") {
     quit_ = true;
   } else if (t == "\t") {
     show(static_cast<UiScreen>((at + 1) % count));
   } else if (t == "\x1b[Z") {  // Shift-Tab
     show(static_cast<UiScreen>((at + count - 1) % count));
+  } else if (t.size() == 1 && t[0] >= '1' && t[0] <= '6') {
+    show(static_cast<UiScreen>(t[0] - '1'));
   } else if (t == "\x1bOP" || t == "\x1b[11~") {
-    show(UiScreen::kDashboard);
+    show(UiScreen::kNow);
   } else if (t == "\x1bOQ" || t == "\x1b[12~") {
-    show(UiScreen::kMixer);
+    show(UiScreen::kSpeakers);
   } else if (t == "\x1bOR" || t == "\x1b[13~") {
-    show(UiScreen::kTune);
+    show(UiScreen::kSound);
   } else if (t == "\x1bOS" || t == "\x1b[14~") {
-    show(UiScreen::kEq);
-  } else if (t == "\x1b[15~") {
-    show(UiScreen::kDevices);
-  } else if (t == "\x1b[17~") {
     show(UiScreen::kRoom);
-  } else if (t == "\x1b[18~") {
+  } else if (t == "\x1b[15~") {
+    show(UiScreen::kTune);
+  } else if (t == "\x1b[17~") {
     show(UiScreen::kSystem);
   } else if (t == "[") {
     adjust_master(-1);
@@ -44,7 +45,8 @@ void UiModel::show(UiScreen screen) {
   if (screen == screen_) return;
   screen_ = screen;
   message_.clear();
-  devices_.set_visible(screen == UiScreen::kDevices);
+  confirm_remove_ = false;
+  devices_.set_visible(screen == UiScreen::kSpeakers);
   room_.set_visible(screen == UiScreen::kRoom);
   system_.set_visible(screen == UiScreen::kSystem);
 }

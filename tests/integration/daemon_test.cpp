@@ -64,6 +64,21 @@ Child spawn(const std::vector<std::string>& argv) {
 
 // `argv` with a pseudo-terminal of `cols` x `rows` as its stdin, stdout and stderr. `out` of the result is
 // the terminal's other end: what the program draws is read from it and keys are written to it.
+// The last `n` bytes a terminal was sent, without its CSI sequences: what a failing check shows.
+std::string plain_tail(const std::string& screen, std::size_t n) {
+  const std::string tail = screen.substr(screen.size() > n ? screen.size() - n : 0);
+  std::string out;
+  for (std::size_t i = 0; i < tail.size(); ++i) {
+    if (tail[i] == '\x1b' && i + 1 < tail.size() && tail[i + 1] == '[') {
+      i += 2;
+      while (i < tail.size() && !(tail[i] >= '@' && tail[i] <= '~')) ++i;
+      continue;
+    }
+    out += tail[i];
+  }
+  return out;
+}
+
 Child spawn_on_terminal(const std::vector<std::string>& argv, unsigned short cols, unsigned short rows) {
   const int master = ::posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
   REQUIRE(master >= 0);
@@ -314,7 +329,8 @@ class UiSession {
  public:
   explicit UiSession(DaemonFixture& d) : d_(d) {
     ui_ = spawn_on_terminal({HUYSYNCCTL, "--socket", d.socket(), "ui"}, 110, 30);
-    screen_ = read_all(ui_.out, 20s, "LEVEL");  // the table of outputs: the first frame with telemetry in it
+    // The selected speaker's keys on Now ("[r]" is drawn whole): the first frame with a speaker in it.
+    screen_ = read_all(ui_.out, 20s, "[r]");
   }
   ~UiSession() {
     if (ui_.pid > 0) {
@@ -361,11 +377,17 @@ TEST_CASE("ui_19_keys_typed_into_a_terminal_change_the_daemon_and_quitting_puts_
   DaemonFixture d;
   for (const char* id : {"fake-0", "fake-1"}) REQUIRE(d.ctl({"group", "add", id, "120"}).code == 0);
   UiSession ui(d);
-  REQUIRE(ui.screen().find("LEVEL") != std::string::npos);
+  REQUIRE(ui.screen().find("OFFSET") != std::string::npos);       // Now's speaker table
   REQUIRE(ui.screen().find("\x1b[?1049h") != std::string::npos);  // on the alternate screen
-  ui.type("\x1bOQ");                                              // F2: Mixer
-  ui.type("hhh");                                                 // the first output 3 dB down
-  REQUIRE(ui.reaches("fake-0", "\"gain\":0.70794"));
+  // Enter opens the selected speaker's details, once telemetry has drawn a speaker to open.
+  const bool named = ui.until([&] { return ui.screen().find("[r]") != std::string::npos; });
+  INFO(plain_tail(ui.screen(), 3000));
+  REQUIRE(named);
+  ui.type("\r");
+  ui.type("hhh");  // the first output 3 dB down
+  const bool down = ui.reaches("fake-0", "\"gain\":0.70794");
+  INFO(plain_tail(ui.screen(), 2500));
+  REQUIRE(down);
   ui.type("j");
   ui.type("m");
   REQUIRE(ui.reaches("fake-1", "\"muted\":true"));
@@ -381,10 +403,10 @@ TEST_CASE("ui_19_keys_typed_into_a_terminal_change_the_daemon_and_quitting_puts_
   REQUIRE(ui.reaches("fake-1", "\"route\":\"custom\""));
   ui.type("i");
   REQUIRE(ui.reaches("fake-1", "\"inverted\":true"));
-  ui.type("\x1b[13~");  // F3: Tune
-  ui.type("\x1b[C");    // the lag of the selected output one step (25 ms) up
+  ui.type("5");       // Tune
+  ui.type("\x1b[C");  // the lag of the selected output one step (25 ms) up
   REQUIRE(ui.reaches("fake-1", "\"latency_ms\":145.0"));
-  ui.type("\x1bOS");  // F4: EQ
+  ui.type("3");       // Sound: the equalizer
   ui.type("a");       // a band at 1 kHz
   ui.type("\x1b[A");  // half a decibel up, twice
   ui.type("\x1b[A");
@@ -415,8 +437,8 @@ TEST_CASE("ui_21_the_command_line_the_system_screen_and_zones_work_in_a_terminal
   // Any CLI command, from inside the interface.
   ui.type(":output gain fake-0 0.5\r");
   REQUIRE(ui.reaches("fake-0", "\"gain\":0.5"));
-  // System (F7): the latency mode steps on from what the daemon has.
-  ui.type("\x1b[18~");
+  // System (6): the latency mode steps on from what the daemon has.
+  ui.type("6");
   REQUIRE(ui.until([&] { return ui.screen().find("Health") != std::string::npos; }));
   REQUIRE(ui.until([&] { return ui.screen().find("balanced") != std::string::npos; }));
   ui.type("l");

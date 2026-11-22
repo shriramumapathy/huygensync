@@ -86,6 +86,7 @@ class TuneModel {
   [[nodiscard]] const std::vector<TuneOutput>& outputs() const { return outputs_; }
   [[nodiscard]] std::size_t selected() const { return selected_; }
   [[nodiscard]] double step_ms() const { return kSteps[step_]; }
+  [[nodiscard]] std::size_t step_index() const { return step_; }
   [[nodiscard]] bool quit() const { return quit_; }
   [[nodiscard]] const std::string& message() const { return message_; }
   [[nodiscard]] const api::Json& engine() const { return engine_; }

@@ -1,11 +1,13 @@
 // 'huysyncctl ui': the full-screen terminal interface. This header is the part with no terminal and no
 // drawing in it: telemetry and keys in, API requests out. It is pure and unit-tested; ui_view.hpp draws it
 // and ui_app.hpp connects the two to a terminal and the daemon.
-// Screens: Dashboard (what the group is doing), Mixer (volume, balance, matrix, polarity, mute, solo, with
-// meters and a spectrum), Tune (the lag of each output, by ear: the model of 'huysyncctl tune'), EQ (the
-// equaliser and crossover of each output and the group's equaliser: ui_eq_model.hpp), Devices (outputs and
-// Bluetooth devices: add, remove, scan, pair, connect; ui_devices_model.hpp), Room (calibration and room
-// correction) and System (health, ownership, latency, resampler, source, zones; ui_panels_model.hpp).
+// Sections, as the terminal board draws them (Tab, 1 to 6, F1 to F6): Now (how in sync the zone is, what
+// plays, every speaker with its lane; Enter opens the selected speaker's details: volume, balance, matrix,
+// polarity, mute, solo, with meters and a spectrum), Speakers (outputs and Bluetooth devices: add, remove,
+// find, pair, connect; ui_devices_model.hpp), Sound (the equaliser and crossover of each output and the
+// group's equaliser, ui_eq_model.hpp; s applies the next scene), Room (calibration and room correction),
+// Tune (the lag of each output, by ear: the model of 'huysyncctl tune') and System (health, ownership,
+// latency, resampler, source, zones; ui_panels_model.hpp).
 // ':' opens a command line that takes every 'huysyncctl' command (ui_command_model.hpp).
 // Thread-safety: none; one thread. Not real-time safe.
 #pragma once
@@ -31,8 +33,10 @@ double json_number(const api::Json& j, const char* key, double fallback = 0.0);
 std::string json_text(const api::Json& j, const char* key, std::string fallback = {});
 api::Json json_object(const api::Json& j, const char* key);
 
-enum class UiScreen { kDashboard, kMixer, kTune, kEq, kDevices, kRoom, kSystem };
-inline constexpr std::size_t kUiScreens = 7;
+// The six sections of the terminal board (Tab, 1 to 6, F1 to F6), and the selected speaker's details
+// (Enter on Now), which is not a section of its own.
+enum class UiScreen { kNow, kSpeakers, kSound, kRoom, kTune, kSystem, kMixer };
+inline constexpr std::size_t kUiTabs = 6;
 std::string_view to_string(UiScreen screen);
 
 // What the left and right keys change on the Mixer screen.
@@ -63,6 +67,7 @@ struct UiOutput {
   double lag_ms = 0.0;
   double trim_ppm = 0.0;
   double rate_hz = 0.0;
+  int battery = -1;  // percent; -1: mains, or not reported
   std::int64_t xruns = 0;
   std::int64_t resyncs = 0;
   std::int64_t reconnects = 0;
@@ -93,7 +98,7 @@ class UiModel {
   void select(std::size_t output);
   void focus(MixControl control);
   // Changes what the current screen adjusts by `steps`: the focused control on the Mixer, the lag on Tune,
-  // the group's volume on the Dashboard, the gain of the selected band on EQ.
+  // the group's volume on Now, the gain of the selected band on Sound.
   void adjust(int steps);
   void toggle_mute();
   void toggle_solo();
@@ -122,6 +127,8 @@ class UiModel {
   [[nodiscard]] const api::Json& engine() const { return engine_; }
   [[nodiscard]] const api::Json& group() const { return group_; }
   [[nodiscard]] const std::vector<double>& spectrum_hz() const { return spectrum_hz_; }
+  // How far apart the speakers were over the last minute: the worst of each half second, the newest last.
+  [[nodiscard]] const std::deque<double>& spread_history() const { return spread_history_; }
   [[nodiscard]] const TuneModel& tune() const { return tune_; }
   [[nodiscard]] const EqModel& eq() const { return eq_; }
   [[nodiscard]] const DevicesModel& devices() const { return devices_; }
@@ -132,6 +139,8 @@ class UiModel {
   [[nodiscard]] const RoomModel& room() const { return room_; }
   [[nodiscard]] const SystemModel& system_panel() const { return system_; }
   [[nodiscard]] const std::string& zone() const { return zone_; }
+  // x pressed once on Now: the next x removes the selected speaker from the zone.
+  [[nodiscard]] bool confirming_remove() const { return confirm_remove_; }
   void open_command_line() { command_.open(); }
   // A zone asked for from the command line ('use') or the System screen ('w'), once. The caller points
   // the link at it and then calls enter_zone.
@@ -155,6 +164,7 @@ class UiModel {
   bool on_global(std::string_view token);
   void on_mixer_key(std::string_view token);
   void on_eq_key(std::string_view token);
+  bool on_now_key(std::string_view token);
   void adjust_control(UiOutput& o, int steps);
   void reset_control(UiOutput& o);
   void cycle_route(UiOutput& o);
@@ -162,7 +172,8 @@ class UiModel {
   void sync_selection();
   UiOutput* current();
 
-  UiScreen screen_ = UiScreen::kDashboard;
+  UiScreen screen_ = UiScreen::kNow;
+  bool confirm_remove_ = false;  // x on Now asks once, x again removes
   MixControl control_ = MixControl::kVolume;
   std::vector<UiOutput> outputs_;
   std::size_t selected_ = 0;
@@ -185,6 +196,8 @@ class UiModel {
   api::Json engine_ = api::Json::object();
   api::Json group_ = api::Json::object();
   std::vector<double> spectrum_hz_;
+  std::deque<double> spread_history_;
+  std::int64_t spread_at_ms_ = 0;
   TuneModel tune_;
   EqModel eq_;
   DevicesModel devices_;

@@ -106,7 +106,7 @@ TEST_CASE("ui_panels_02_completion_history_and_editing", "[apps][ui]") {
 TEST_CASE("ui_panels_03_room_screen_reads_and_acts", "[apps][ui]") {
   UiModel m;
   m.update(Json{{"devices", Json::array({Json{{"id", "spk0"}, {"name", "Left"}}})}}, 0);
-  m.on_input("\x1b[17~");  // F6
+  m.on_input("\x1bOS");  // F6
   REQUIRE(m.screen() == UiScreen::kRoom);
   auto rs = m.take_requests(0);
   REQUIRE(has_request(rs, "calibration.report"));
@@ -137,7 +137,7 @@ TEST_CASE("ui_panels_03_room_screen_reads_and_acts", "[apps][ui]") {
 
 TEST_CASE("ui_panels_04_system_screen_steps_settings_and_zones", "[apps][ui]") {
   UiModel m;
-  m.on_input("\x1b[18~");  // F7
+  m.on_input("\x1b[17~");  // F7
   REQUIRE(m.screen() == UiScreen::kSystem);
   auto rs = m.take_requests(0);
   for (const char* r : {"system.doctor", "ownership.get", "zone.list", "source.list", "engine.status"}) {
@@ -182,7 +182,7 @@ TEST_CASE("ui_panels_05_every_screen_draws_in_80_columns_with_the_command_line_o
   UiModel m;
   m.update(Json{{"devices", Json::array({Json{{"id", "spk0"}}})}}, 0);
   m.on_input(":help\r");
-  for (const char* key : {"\x1bOP", "\x1bOQ", "\x1b[13~", "\x1bOS", "\x1b[15~", "\x1b[17~", "\x1b[18~"}) {
+  for (const char* key : {"\x1bOP", "\x1bOP\r", "\x1b[15~", "\x1bOR", "\x1bOQ", "\x1bOS", "\x1b[17~"}) {
     m.on_input(key);
     m.on_input(":zo");
     const std::string d = drawn(m, 80, 24);

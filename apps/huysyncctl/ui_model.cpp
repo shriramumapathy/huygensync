@@ -75,6 +75,7 @@ void read_measurements(UiOutput& o, const Json& d, double seconds) {
   o.error_ms = number(d, "sync_error_ms");
   o.queued_ms = number(d, "queued_ms");
   o.lag_ms = number(d, "latency_ms");
+  o.battery = d.contains("battery") && d["battery"].is_number() ? static_cast<int>(number(d, "battery")) : -1;
   o.trim_ppm = number(d, "trim_ppm");
   o.rate_hz = number(d, "rate");
   o.xruns = static_cast<std::int64_t>(number(d, "xruns"));
@@ -104,16 +105,16 @@ Json json_object(const Json& j, const char* key) {
 
 std::string_view to_string(UiScreen screen) {
   switch (screen) {
-    case UiScreen::kDashboard:
-      return "Dashboard";
+    case UiScreen::kNow:
+      return "Now";
     case UiScreen::kMixer:
-      return "Mixer";
+      return "Details";
     case UiScreen::kTune:
       return "Tune";
-    case UiScreen::kEq:
-      return "EQ";
-    case UiScreen::kDevices:
-      return "Devices";
+    case UiScreen::kSound:
+      return "Sound";
+    case UiScreen::kSpeakers:
+      return "Speakers";
     case UiScreen::kRoom:
       return "Room";
     case UiScreen::kSystem:
@@ -135,7 +136,7 @@ double UiModel::step_gain(double gain, int steps) {
 
 const std::string& UiModel::message() const {
   // The Devices screen keeps its own: it hears the outcome of its requests, refusals included.
-  if (screen_ == UiScreen::kDevices && !devices_.message().empty()) return devices_.message();
+  if (screen_ == UiScreen::kSpeakers && !devices_.message().empty()) return devices_.message();
   if (!message_.empty()) return message_;
   switch (screen_) {
     case UiScreen::kRoom:
@@ -144,11 +145,11 @@ const std::string& UiModel::message() const {
       return system_.message();
     case UiScreen::kTune:
       return tune_.message();
-    case UiScreen::kEq:
-      return eq_.message();
-    case UiScreen::kDevices:
+    case UiScreen::kSound:
+      return !sound_.message().empty() && eq_.message().empty() ? sound_.message() : eq_.message();
+    case UiScreen::kSpeakers:
       return devices_.message();
-    case UiScreen::kDashboard:
+    case UiScreen::kNow:
       return sound_.message();
     default:
       return message_;
@@ -193,6 +194,21 @@ void UiModel::update(const Json& t, std::int64_t now_ms) {
     next.push_back(std::move(o));
   }
   outputs_ = std::move(next);
+  double lo = 0.0;
+  double hi = 0.0;
+  for (std::size_t i = 0; i < outputs_.size(); ++i) {
+    lo = i == 0 ? outputs_[i].error_ms : std::min(lo, outputs_[i].error_ms);
+    hi = i == 0 ? outputs_[i].error_ms : std::max(hi, outputs_[i].error_ms);
+  }
+  // One value per half second, the worst in it: 120 make a minute.
+  if (spread_history_.empty() || now_ms - spread_at_ms_ >= 500) {
+    spread_history_.push_back(hi - lo);
+    spread_at_ms_ = now_ms;
+  } else {
+    spread_history_.back() = std::max(spread_history_.back(), hi - lo);
+  }
+  constexpr std::size_t kSpreadValues = 120;
+  while (spread_history_.size() > kSpreadValues) spread_history_.pop_front();
   const auto keep =
       std::find_if(outputs_.begin(), outputs_.end(), [&](const auto& o) { return o.id == selected_id; });
   selected_ = keep != outputs_.end() ? static_cast<std::size_t>(keep - outputs_.begin())
@@ -236,26 +252,75 @@ void UiModel::on_token(std::string_view token) {
     return;
   }
   if (screen_ == UiScreen::kTune) {
+    // The digits are the sections here as everywhere; the step is , (smaller) and . (larger).
+    if (token == "," || token == ".") {
+      const std::size_t at = tune_.step_index();
+      const std::size_t to = token == "," ? (at > 0 ? at - 1 : 0) : std::min<std::size_t>(at + 1, 3);
+      constexpr Key kStepKeys[] = {Key::kStep1, Key::kStep2, Key::kStep3, Key::kStep4};
+      tune_.on_key(kStepKeys[to]);
+      return;
+    }
     for (const auto key : decode_keys(token)) tune_.on_key(key);
     sync_selection();
     return;
   }
-  if (screen_ == UiScreen::kEq) {
+  if (screen_ == UiScreen::kSound) {
+    if (token == "s") {
+      sound_.next_scene();
+      message_.clear();
+      return;
+    }
     on_eq_key(token);
     return;
   }
-  if (screen_ == UiScreen::kDevices) {
+  if (screen_ == UiScreen::kSpeakers) {
     devices_.on_key(token);
     return;
   }
-  const std::string translated =
-      screen_ == UiScreen::kDashboard ? translate_shortcut(token) : std::string(token);
-  if (screen_ == UiScreen::kDashboard && translated.empty()) return;
-  if (screen_ == UiScreen::kDashboard && sound_.on_key(translated)) {
-    message_.clear();  // what the key did is the sound model's message now
+  if (screen_ == UiScreen::kMixer && (token == "\x1b" || token == "\r" || token == "\n")) {
+    show(UiScreen::kNow);  // back from the details
     return;
   }
+  if (screen_ == UiScreen::kNow) {
+    if (on_now_key(token)) return;
+    const std::string translated = translate_shortcut(token);
+    if (translated.empty()) return;
+    if (sound_.on_key(translated)) {
+      message_.clear();  // what the key did is the sound model's message now
+      return;
+    }
+  }
   on_mixer_key(token);
+}
+
+// Now's own keys: Enter opens the selected speaker's details, r measures it, x removes it from the zone
+// (asked once: x again removes, any other key keeps it). The digits are the sections, not scenes.
+bool UiModel::on_now_key(std::string_view t) {
+  const bool again = confirm_remove_;
+  confirm_remove_ = false;
+  UiOutput* o = current();
+  if (t.size() == 1 && t[0] >= '0' && t[0] <= '9') return t != "0";  // 0 resets the volume below
+  if (t == "\r" || t == "\n") {  // Enter, as a terminal sends it and as FTXUI passes it on
+    if (o) show(UiScreen::kMixer);
+    return true;
+  }
+  if (t == "r" && o) {
+    immediate_.push_back({"calibration.start", api::Json{{"devices", api::Json::array({o->id})}}});
+    message_ = "measuring " + (o->name.empty() ? o->id : o->name) + ": a sweep plays";
+    return true;
+  }
+  if (t == "x" && o) {
+    if (again) {
+      immediate_.push_back({"group.remove", api::Json{{"id", o->id}}});
+      message_ = (o->name.empty() ? o->id : o->name) + " leaves the zone; it stays paired";
+    } else {
+      confirm_remove_ = true;
+      message_ =
+          "x again removes " + (o->name.empty() ? o->id : o->name) + " from the zone; any other key keeps it";
+    }
+    return true;
+  }
+  return false;
 }
 
 // The arrows belong to the bands here; the output is chosen with j and k.
@@ -278,7 +343,7 @@ void UiModel::select(std::size_t output) {
 
 void UiModel::focus(MixControl control) {
   control_ = control;
-  if (screen_ == UiScreen::kDashboard) screen_ = UiScreen::kMixer;
+  if (screen_ == UiScreen::kNow) screen_ = UiScreen::kMixer;
 }
 
 void UiModel::select_band(std::size_t band) { eq_.select_band(band, selected_); }
@@ -287,9 +352,9 @@ void UiModel::adjust(int steps) {
   if (steps == 0) return;
   if (screen_ == UiScreen::kTune) {
     for (int i = 0; i < std::abs(steps); ++i) tune_.on_key(steps > 0 ? Key::kMore : Key::kLess);
-  } else if (screen_ == UiScreen::kDashboard) {
+  } else if (screen_ == UiScreen::kNow) {
     adjust_master(steps);
-  } else if (screen_ == UiScreen::kEq) {
+  } else if (screen_ == UiScreen::kSound) {
     eq_.adjust_gain(steps, selected_);
   } else if (auto* o = current()) {
     adjust_control(*o, steps);

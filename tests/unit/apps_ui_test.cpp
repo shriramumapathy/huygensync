@@ -3,6 +3,9 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdlib>
+#include <fstream>
+
 #include <ftxui/screen/screen.hpp>
 
 #include "ui_layout_map.hpp"
@@ -76,6 +79,12 @@ struct Drawn {
     }
     return false;
   }
+  // The whole frame, for a failing check to show (INFO).
+  [[nodiscard]] std::string frame() const {
+    std::string out;
+    for (const auto& r : rows) out += r + "\n";
+    return out;
+  }
 };
 // A cell nothing was drawn in holds no character; a terminal shows a space there.
 std::string shown(const ftxui::Pixel& pixel) { return pixel.character.empty() ? " " : pixel.character; }
@@ -136,43 +145,43 @@ TEST_CASE("ui_01_telemetry_fills_the_model_and_a_malformed_frame_is_survived", "
 
 TEST_CASE("ui_02_keys_switch_screens_and_quit_and_junk_is_dropped", "[apps][ui]") {
   UiModel m = two_outputs();
-  REQUIRE(m.screen() == UiScreen::kDashboard);
-  m.on_input("\t");
-  REQUIRE(m.screen() == UiScreen::kMixer);
-  m.on_input("\t");
-  REQUIRE(m.screen() == UiScreen::kTune);
-  m.on_input("\t");
-  REQUIRE(m.screen() == UiScreen::kEq);
-  m.on_input("\t");
-  REQUIRE(m.screen() == UiScreen::kDevices);
-  m.on_input("\t");
-  REQUIRE(m.screen() == UiScreen::kRoom);
-  m.on_input("\t");
-  REQUIRE(m.screen() == UiScreen::kSystem);
-  m.on_input("\t");
-  REQUIRE(m.screen() == UiScreen::kDashboard);
+  // The board's six sections, in order, with Tab and Shift-Tab, the digits and F1 to F6.
+  REQUIRE(m.screen() == UiScreen::kNow);
+  for (const auto next : {UiScreen::kSpeakers, UiScreen::kSound, UiScreen::kRoom, UiScreen::kTune,
+                          UiScreen::kSystem, UiScreen::kNow}) {
+    m.on_input("\t");
+    REQUIRE(m.screen() == next);
+  }
   m.on_input("\x1b[Z");  // Shift-Tab
   REQUIRE(m.screen() == UiScreen::kSystem);
   m.on_input("\x1b[Z");
-  REQUIRE(m.screen() == UiScreen::kRoom);
-  m.on_input("\x1b[Z");
-  REQUIRE(m.screen() == UiScreen::kDevices);
-  m.on_input("\x1b[Z");
-  REQUIRE(m.screen() == UiScreen::kEq);
-  m.on_input("\x1b[Z");
   REQUIRE(m.screen() == UiScreen::kTune);
+  m.on_input("2");
+  REQUIRE(m.screen() == UiScreen::kSpeakers);
+  m.on_input("6");
+  REQUIRE(m.screen() == UiScreen::kSystem);
+  m.on_input("3");
+  REQUIRE(m.screen() == UiScreen::kSound);
   m.on_input("\x1bOS");  // F4
-  REQUIRE(m.screen() == UiScreen::kEq);
-  m.on_input("\x1b[13~");
+  REQUIRE(m.screen() == UiScreen::kRoom);
   m.on_input("\x1b[14~");  // F4 as other terminals send it
-  REQUIRE(m.screen() == UiScreen::kEq);
+  REQUIRE(m.screen() == UiScreen::kRoom);
   m.on_input("\x1b[15~");  // F5
-  REQUIRE(m.screen() == UiScreen::kDevices);
+  REQUIRE(m.screen() == UiScreen::kTune);
   m.on_input("\x1bOQ");  // F2
-  REQUIRE(m.screen() == UiScreen::kMixer);
+  REQUIRE(m.screen() == UiScreen::kSpeakers);
   m.on_input("\x1b[11~");  // F1 as other terminals send it
-  REQUIRE(m.screen() == UiScreen::kDashboard);
-  m.on_input("\x1b[13~");
+  REQUIRE(m.screen() == UiScreen::kNow);
+  // The selected speaker's details: Enter on Now, Esc back; Tab from them goes on from Now.
+  m.on_input("\r");
+  REQUIRE(m.screen() == UiScreen::kMixer);
+  m.on_input("\x1b");
+  REQUIRE(m.screen() == UiScreen::kNow);
+  m.on_input("\n");  // Enter as FTXUI passes it on
+  REQUIRE(m.screen() == UiScreen::kMixer);
+  m.on_input("\t");
+  REQUIRE(m.screen() == UiScreen::kSpeakers);
+  m.on_input("\x1b[15~");
   REQUIRE(m.screen() == UiScreen::kTune);
 
   m.on_input("\x1b[5~\x1b[12;40R\x1b[1;zZ\x1b");  // PgUp, a cursor report, half a sequence, a lone ESC
@@ -198,7 +207,7 @@ TEST_CASE("ui_03_volume_moves_in_decibels_within_the_limits_of_the_api", "[apps]
   REQUIRE(UiModel::step_gain(0.0, 1) == Approx(std::pow(10.0, -59.0 / 20.0)));
 
   UiModel m = two_outputs();
-  m.on_input("\x1bOQ");              // Mixer
+  m.on_input("\x1bOP\r");            // Mixer
   m.on_input("\x1b[D\x1b[D\x1b[D");  // three steps down
   auto sent = m.take_requests(1000);
   REQUIRE(sent.size() == 1);
@@ -217,7 +226,7 @@ TEST_CASE("ui_03_volume_moves_in_decibels_within_the_limits_of_the_api", "[apps]
 
 TEST_CASE("ui_04_a_held_key_sends_at_most_every_60_ms_and_the_last_value_always_goes_out", "[apps][ui]") {
   UiModel m = two_outputs();
-  m.on_input("\x1bOQ");
+  m.on_input("\x1bOP\r");
   int sent = 0;
   double last = 1.0;
   for (std::int64_t t = 1000; t < 1300; t += 10) {  // a key repeating every 10 ms for 300 ms
@@ -241,7 +250,7 @@ TEST_CASE("ui_04_a_held_key_sends_at_most_every_60_ms_and_the_last_value_always_
 
 TEST_CASE("ui_05_a_value_set_here_is_not_overwritten_by_older_telemetry", "[apps][ui]") {
   UiModel m = two_outputs();
-  m.on_input("\x1bOQ");
+  m.on_input("\x1bOP\r");
   m.on_input("hh");
   const double set = m.outputs()[0].gain;
   m.update(frame(Json::array({device("bt:A", "Rockerz", 1.0), device("bt:B", "Buds")})), 1010);
@@ -260,7 +269,7 @@ TEST_CASE("ui_05_a_value_set_here_is_not_overwritten_by_older_telemetry", "[apps
 
 TEST_CASE("ui_06_a_refused_change_shows_why_and_the_daemons_value_comes_back", "[apps][ui]") {
   UiModel m = two_outputs();
-  m.on_input("\x1bOQ");
+  m.on_input("\x1bOP\r");
   m.on_input("l");
   const auto sent = m.take_requests(1000);
   REQUIRE(sent.size() == 1);
@@ -274,7 +283,7 @@ TEST_CASE("ui_06_a_refused_change_shows_why_and_the_daemons_value_comes_back", "
 
 TEST_CASE("ui_07_balance_and_each_cell_of_the_matrix_are_set_and_reset", "[apps][ui]") {
   UiModel m = two_outputs();
-  m.on_input("\x1bOQ");
+  m.on_input("\x1bOP\r");
   m.on_input("b");
   REQUIRE(m.control() == MixControl::kBalance);
   m.on_input("lll");
@@ -318,7 +327,7 @@ TEST_CASE("ui_07_balance_and_each_cell_of_the_matrix_are_set_and_reset", "[apps]
 
 TEST_CASE("ui_08_route_presets_replace_a_matrix_that_was_still_waiting", "[apps][ui]") {
   UiModel m = two_outputs();
-  m.on_input("\x1bOQ");
+  m.on_input("\x1bOP\r");
   m.on_input("x");
   m.on_input("h");  // a matrix change, not sent yet
   m.on_input("r");
@@ -374,7 +383,7 @@ TEST_CASE("ui_10_the_groups_volume_is_set_from_every_screen", "[apps][ui]") {
   REQUIRE(sent.size() == 1);
   REQUIRE(sent[0].method == "group.set_volume");
   REQUIRE(sent[0].params["gain"].get<double>() == Approx(std::pow(10.0, -3.0 / 20.0)));
-  m.on_input("\x1b[13~");  // Tune
+  m.on_input("\x1b[15~");  // Tune
   m.on_input("}");
   REQUIRE(UiModel::gain_to_db(m.master_gain()) == Approx(2.0));
   m.on_input("\x1bOP");  // Dashboard: left and right are the group's volume
@@ -393,7 +402,7 @@ TEST_CASE("ui_11_the_tune_screen_gets_its_keys_and_shares_the_selection", "[apps
   UiModel m = two_outputs();
   m.on_input("j");
   REQUIRE(m.selected() == 1);
-  m.on_input("\x1b[13~");
+  m.on_input("\x1b[15~");
   REQUIRE(m.tune().selected() == 1);
   m.on_input("\x1b[C");  // lag up by the step
   REQUIRE(m.tune().outputs()[1].shown_ms() == Approx(180.0 + m.tune().step_ms()));
@@ -426,36 +435,48 @@ TEST_CASE("ui_12_the_peak_hold_falls_slowly_and_the_selection_follows_its_output
   m.update(frame(Json::array({device("bt:C", "Jack")})), 62'000);
   REQUIRE(m.selected() == 0);
   m.update(frame(Json::array()), 63'000);
-  m.on_input("\x1bOQ");
-  m.on_input("mslr0ibx\x1b[C");  // nothing to act on: nothing happens
+  m.on_input("\x1bOP\r");
+  REQUIRE(m.screen() == UiScreen::kNow);  // no speaker: no details to open
+  m.on_input("msr0ibxx");  // nothing to act on: nothing happens (h and l are the zone volume here)
   REQUIRE(m.take_requests(64'000).empty());
 }
 
-TEST_CASE("ui_13_the_dashboard_shows_the_group_and_every_output", "[apps][ui][view]") {
-  const UiModel m = two_outputs();
+TEST_CASE("ui_13_now_shows_the_halo_the_engine_and_every_speaker", "[apps][ui][view]") {
+  UiModel m = two_outputs();
   Drawn d;
-  draw(m, 110, 30, d);
-  REQUIRE(d.has("HuygenSync"));
-  REQUIRE(d.has(" Dashboard  Mixer  Tune "));
+  draw(m, 124, 40, d);
+  REQUIRE(d.has("huygensync"));
+  REQUIRE(d.has(" ⌂ Now  ◉ Speakers  ≋ Sound  ⨀ Room  ⇥ Tune  ⊛ System "));
+  REQUIRE(d.has("✓ 0.00 ms"));      // the live figure: both are 0.4 ms off, so 0 ms apart
+  REQUIRE(d.has("0.00 ms apart"));  // under the halo
+  REQUIRE(d.has("✓ In sync"));
+  REQUIRE(d.has("together zone"));
+  REQUIRE(d.has("spread, last minute"));
   REQUIRE(d.has("capture:HuygenSync"));
   REQUIRE(d.has("playing"));
   REQUIRE(d.has("balanced"));
-  REQUIRE(d.has("90 ms"));
-  REQUIRE(d.has("in sync"));
-  REQUIRE(d.has("0.52 ms apart"));
+  REQUIRE(d.has("group 90 ms"));
   REQUIRE(d.has("-3.2 ppm"));
+  REQUIRE(d.has("Speakers in the main zone"));
   REQUIRE(d.has("Rockerz"));
   REQUIRE(d.has("Buds"));
-  REQUIRE(d.has("locked"));
   REQUIRE(d.has("+0.40"));
-  REQUIRE(d.has("Spectrum · Rockerz"));
-  REQUIRE(d.has("1k"));
+  INFO(d.frame());
+  REQUIRE(d.has("━━┼◉━"));       // the lane: the knob inside the together zone, right of the middle
+  REQUIRE(d.has("[r]measure"));  // the selected speaker opens with its keys
+  REQUIRE(d.has("[⏎]details"));
   REQUIRE(d.has("quit"));
+  // The selected speaker's details: the mixer, with its spectrum.
+  m.on_input("\r");
+  draw(m, 124, 40, d);
+  REQUIRE(d.has("details of Rockerz"));
+  REQUIRE(d.has("matrix"));
+  REQUIRE(d.has("1k"));
 }
 
 TEST_CASE("ui_14_the_mixer_shows_every_control_of_the_selected_output", "[apps][ui][view]") {
   UiModel m = two_outputs();
-  m.on_input("\x1bOQ");
+  m.on_input("\x1bOP\r");
   m.on_input("j");
   m.on_input("m");
   m.on_input("b");
@@ -486,7 +507,7 @@ TEST_CASE("ui_14_the_mixer_shows_every_control_of_the_selected_output", "[apps][
 
 TEST_CASE("ui_15_the_tune_screen_shows_each_lag", "[apps][ui][view]") {
   UiModel m = two_outputs();
-  m.on_input("\x1b[13~");
+  m.on_input("\x1b[15~");
   m.on_input("\x1b[C");
   Drawn d;
   draw(m, 110, 30, d);
@@ -509,6 +530,11 @@ TEST_CASE("ui_16_the_pointer_selects_what_it_clicks_and_the_wheel_adjusts_it", "
   REQUIRE(UiModel::gain_to_db(m.master_gain()) == Approx(-1.0));
   REQUIRE_FALSE(ctl::on_mouse(m, d.hits, at(d.hits.controls[0], ftxui::Mouse::Left)));  // not on this screen
   REQUIRE(ctl::on_mouse(m, d.hits, at(d.hits.tabs[1], ftxui::Mouse::Left)));
+  REQUIRE(m.screen() == UiScreen::kSpeakers);
+  draw(m, 110, 30, d);
+  REQUIRE(ctl::on_mouse(m, d.hits, at(d.hits.tabs[0], ftxui::Mouse::Left)));
+  REQUIRE(m.screen() == UiScreen::kNow);
+  m.on_input("\r");  // the selected speaker's details
   REQUIRE(m.screen() == UiScreen::kMixer);
 
   draw(m, 110, 30, d);
@@ -544,7 +570,12 @@ TEST_CASE("ui_17_any_terminal_size_and_any_device_name_can_be_drawn", "[apps][ui
   Json odd = device("bt:\x1b[31mX", "Evil\x1b[2J\tname that goes on and on and on and on and on and on");
   m.update(frame(Json::array({odd, device("bt:B", "Büds ♪")})), 0);
   Drawn d;
-  for (const auto screen : {"\x1bOP", "\x1bOQ", "\x1b[13~", "\x1bOS"}) {
+  // Every section and the details; the ones drawn from telemetry name the speakers (Speakers, Room and
+  // System list what the daemon answers, which this test does not give them).
+  for (const auto& [screen, names] :
+       {std::pair{"\x1bOP", true}, std::pair{"\x1bOP\r", true}, std::pair{"\x1bOQ", false},
+        std::pair{"\x1bOR", true}, std::pair{"\x1bOS", false}, std::pair{"\x1b[15~", true},
+        std::pair{"\x1b[17~", false}}) {
     m.on_input(screen);
     for (const auto& [cols, rows] :
          {std::pair{1, 1}, std::pair{20, 5}, std::pair{80, 24}, std::pair{200, 60}}) {
@@ -553,14 +584,17 @@ TEST_CASE("ui_17_any_terminal_size_and_any_device_name_can_be_drawn", "[apps][ui
     }
     draw(m, 80, 24, d);
     REQUIRE(d.has("quit"));  // the keys stay on the screen when the rest does not fit
-    REQUIRE(d.has(" Dashboard  Mixer  Tune  EQ  Devices  Room  System "));  // whole words in 80 columns
+    REQUIRE(d.has(" ⌂ Now  ◉ Speakers  ≋ Sound  ⨀ Room  ⇥ Tune  ⊛ System "));  // whole words in 80 columns
+    INFO(screen << "\n" << d.frame());
+    if (!names) continue;
     REQUIRE(d.has("Büds ♪"));
     REQUIRE(d.has("Evil?[2J?name"));
   }
   UiModel none;
   none.update(frame(Json::array()), 0);
   draw(none, 80, 24, d);
-  REQUIRE(d.has("no outputs in the group"));
+  REQUIRE(d.has("No speakers"));
+  REQUIRE(d.has("add a speaker"));
 }
 
 TEST_CASE("ui_18_the_drawn_pieces_show_their_numbers", "[apps][ui][view]") {
@@ -621,7 +655,7 @@ Json eq_frame(Json first_bands = Json::array({band("peaking", 1000.0, 3.0)}), bo
 UiModel on_eq_screen() {
   UiModel m;
   m.update(eq_frame(), 0);
-  m.on_input("\x1bOS");
+  m.on_input("\x1bOR");
   return m;
 }
 constexpr const char* kUp = "\x1b[A";
@@ -957,7 +991,7 @@ TEST_CASE("ui_devices_the_list_is_asked_for_when_the_screen_opens_and_when_devic
           "[apps][ui][devices]") {
   UiModel m = two_outputs();
   REQUIRE_FALSE(asks(serve(m, 0, device_list()), "device.list"));  // not while another screen is shown
-  m.on_input("\x1b[15~");
+  m.on_input("\x1bOQ");
   REQUIRE(asks(serve(m, 10, device_list()), "device.list"));
   REQUIRE(m.devices().rows().size() == 4);
   REQUIRE_FALSE(asks(serve(m, 500, device_list()), "device.list"));
@@ -981,7 +1015,7 @@ TEST_CASE("ui_devices_the_list_is_asked_for_when_the_screen_opens_and_when_devic
 
 TEST_CASE("ui_devices_keys_add_remove_and_drive_bluetooth", "[apps][ui][devices]") {
   UiModel m = two_outputs();
-  m.on_input("\x1b[15~");
+  m.on_input("\x1bOQ");
   serve(m, 0, device_list());
   const auto& rows = m.devices().rows();
   REQUIRE(rows[0].kind == ctl::DeviceRow::Kind::kOutput);
@@ -1028,7 +1062,7 @@ TEST_CASE("ui_devices_keys_add_remove_and_drive_bluetooth", "[apps][ui][devices]
 
 TEST_CASE("ui_devices_scan_and_auto_join_toggle_and_put_back_a_refusal", "[apps][ui][devices]") {
   UiModel m = two_outputs();
-  m.on_input("\x1b[15~");
+  m.on_input("\x1bOQ");
   serve(m, 0, device_list());
   m.on_input("s");
   auto reqs = m.take_requests(100);
@@ -1099,7 +1133,7 @@ TEST_CASE("ui_battery_events_say_what_the_daemon_says_on_any_screen", "[apps][ui
 
 TEST_CASE("ui_devices_v_switches_to_the_next_codec_the_speaker_offers", "[apps][ui][devices]") {
   UiModel m = two_outputs();
-  m.on_input("\x1b[15~");
+  m.on_input("\x1bOQ");
   serve(m, 0, device_list());
   const auto& rows = m.devices().rows();
   REQUIRE(rows[0].codec == "sbc");
@@ -1157,7 +1191,7 @@ TEST_CASE("ui_devices_v_switches_to_the_next_codec_the_speaker_offers", "[apps][
 
 TEST_CASE("ui_devices_screen_draws_rows_battery_and_hostile_names", "[apps][ui][view][devices]") {
   UiModel m = two_outputs();
-  m.on_input("\x1b[15~");
+  m.on_input("\x1bOQ");
   Drawn d;
   draw(m, 120, 30, d);
   REQUIRE(d.has("asking the daemon"));
@@ -1175,39 +1209,58 @@ TEST_CASE("ui_devices_screen_draws_rows_battery_and_hostile_names", "[apps][ui][
   REQUIRE(d.has("sbc +2"));
   REQUIRE(d.has("HDMI ?[2J"));
   REQUIRE(d.has("auto-join on"));
-  REQUIRE(d.has("scan"));
+  REQUIRE(d.has("s find"));
   REQUIRE(d.hits.devices.size() == 4);
   // A click on a row selects it.
   REQUIRE(ctl::on_mouse(m, d.hits, at(d.hits.devices[3], ftxui::Mouse::Left)));
   REQUIRE(m.devices().selected() == 3);
 }
 
-TEST_CASE("ui_sound_scene_keys_ask_for_the_list_then_apply_the_scene_by_number", "[apps][ui][sound]") {
+TEST_CASE("ui_sound_s_asks_for_the_scenes_then_applies_the_next_one", "[apps][ui][sound]") {
   UiModel m = two_outputs();
-  m.on_input("2");
+  m.on_input("3");  // Sound
+  REQUIRE(m.screen() == UiScreen::kSound);
+  m.take_requests(0);
+  m.on_input("s");
   auto reqs = m.take_requests(0);
   REQUIRE(reqs.size() == 1);
   REQUIRE(reqs[0].method == "scene.list");
   m.on_reply(reqs[0], "", 0);
-  m.on_result(reqs[0], Json{{"scenes", Json::array({Json{{"name", "Day"}}, Json{{"name", "Movie"}}})}});
+  const Json both{{"scenes", Json::array({Json{{"name", "Day"}}, Json{{"name", "Movie"}}})}};
+  m.on_result(reqs[0], both);
   reqs = m.take_requests(10);
   REQUIRE(reqs.size() == 1);
   REQUIRE(reqs[0].method == "scene.apply");
-  REQUIRE(reqs[0].params["name"] == "Movie");
-  REQUIRE(m.message() == "crossfading to Movie…");
-  m.on_input("5");
-  reqs = m.take_requests(20);
-  m.on_result(reqs[0], Json{{"scenes", Json::array({Json{{"name", "Day"}}})}});
-  REQUIRE(m.take_requests(30).empty());
-  REQUIRE(m.message() == "only 1 scenes saved");
-  m.on_input("1");
-  reqs = m.take_requests(40);
-  m.on_reply(reqs[0], "scenes are not available", 40);
-  REQUIRE(m.take_requests(50).empty());
+  REQUIRE(reqs[0].params["name"] == "Day");  // none in use: the first
+  REQUIRE(m.message() == "crossfading to Day…");
+  // With Day in use, the next is Movie, and after Movie Day again.
+  Json f = frame(Json::array({device("bt:A", "Rockerz"), device("bt:B", "Buds")}));
+  f["group"]["scene"] = {{"current", "Day"}, {"crossfading", false}};
+  m.update(f, 20);
+  m.on_input("s");
+  reqs = m.take_requests(30);
+  m.on_result(reqs[0], both);
+  REQUIRE(m.take_requests(40)[0].params["name"] == "Movie");
+  f["group"]["scene"] = {{"current", "Movie"}, {"crossfading", false}};
+  m.update(f, 50);
+  m.on_input("s");
+  reqs = m.take_requests(60);
+  m.on_result(reqs[0], both);
+  REQUIRE(m.take_requests(70)[0].params["name"] == "Day");
+  // None saved, and a refusal: said, nothing applied.
+  m.on_input("s");
+  reqs = m.take_requests(80);
+  m.on_result(reqs[0], Json{{"scenes", Json::array()}});
+  REQUIRE(m.take_requests(90).empty());
+  REQUIRE(m.message() == "no scenes saved: huysyncctl scene save NAME");
+  m.on_input("s");
+  reqs = m.take_requests(100);
+  m.on_reply(reqs[0], "scenes are not available", 100);
+  REQUIRE(m.take_requests(110).empty());
   REQUIRE(m.message() == "scenes are not available");
 }
 
-TEST_CASE("ui_sound_night_loudness_and_sleep_toggle_and_show_on_the_dashboard", "[apps][ui][sound][view]") {
+TEST_CASE("ui_sound_night_loudness_and_sleep_toggle_and_show_on_now", "[apps][ui][sound][view]") {
   UiModel m;
   Json f = frame(Json::array({device("bt:A", "Rockerz")}));
   f["group"]["night"] = false;
@@ -1245,13 +1298,20 @@ TEST_CASE("ui_sound_night_loudness_and_sleep_toggle_and_show_on_the_dashboard", 
   f["group"]["sleep_remaining_s"] = 25.0 * 60.0 + 10.0;
   m.update(f, 70);
   Drawn d;
-  draw(m, 100, 30, d);
+  draw(m, 124, 40, d);
+  INFO(d.frame());
+  REQUIRE(d.has("Movie"));
+  REQUIRE(d.has("crossfading"));
+  REQUIRE(d.has("loudness +4.5 dB"));
+  REQUIRE(d.has("26 min"));
+  REQUIRE(d.has("picture waits 263 ms"));
+  REQUIRE(d.has("n night"));
+  REQUIRE(d.has("Movie scene"));  // and in the header
+  // Sound names the scene too, with how to go to the next.
+  m.on_input("3");
+  draw(m, 124, 40, d);
   REQUIRE(d.has("scene Movie"));
-  REQUIRE(d.has("loudness on +4.5 dB"));
-  REQUIRE(d.has("sleep 26 min"));
-  REQUIRE(d.has("lip-sync 263 ms"));
-  REQUIRE(d.has("night"));
-  REQUIRE(d.has("1-9"));
+  REQUIRE(d.has("s: next"));
 }
 
 TEST_CASE("ui_layout_map_draws_where_the_speakers_stand", "[apps][ui][surround]") {
@@ -1263,4 +1323,29 @@ TEST_CASE("ui_layout_map_draws_where_the_speakers_stand", "[apps][ui][surround]"
   REQUIRE(m[2] == "RL                      RR");
   const auto party = huysync::ctl::layout_map({"centre", "centre", "centre"});
   REQUIRE(party[0] == "            Mx3");
+}
+
+TEST_CASE("ui_snapshots_every_section_at_three_sizes", "[apps][ui][view]") {
+  // Every section and the details at 80x24, 124x40 (the board's) and 200x60. With HUYSYNC_UI_SNAPSHOTS
+  // set to a folder, the frames are written there as text, for a person to look at; either way every one
+  // draws with the keys and the six sections in view.
+  UiModel m = two_outputs();
+  const char* dir = std::getenv("HUYSYNC_UI_SNAPSHOTS");
+  Drawn d;
+  for (const auto& [key, name] :
+       {std::pair{"1", "now"}, std::pair{"\n", "details"}, std::pair{"2", "speakers"},
+        std::pair{"3", "sound"}, std::pair{"4", "room"}, std::pair{"5", "tune"}, std::pair{"6", "system"}}) {
+    m.on_input(key);
+    for (const auto& [cols, rows] : {std::pair{80, 24}, std::pair{124, 40}, std::pair{200, 60}}) {
+      draw(m, cols, rows, d);
+      INFO(name << " " << cols << "x" << rows << "\n" << d.frame());
+      REQUIRE(d.has("quit"));
+      REQUIRE(d.has("⊛ System"));
+      if (dir != nullptr) {
+        std::ofstream(std::string(dir) + "/" + name + "-" + std::to_string(cols) + "x" +
+                      std::to_string(rows) + ".txt")
+            << d.frame();
+      }
+    }
+  }
 }

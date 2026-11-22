@@ -67,4 +67,18 @@ ftxui::Element response_curve(const std::vector<double>& db, double top_db, doub
 // "250 Hz", "1.25 kHz".
 std::string hz_text(double hz);
 
+// A sync lane: -5 ms to +5 ms across `width` cells, the together zone (±1 ms) heavier, the middle marked,
+// the speaker's error as ◉, and an arrow at the end past ±5 ms. Pure, so the frame can be checked.
+std::string lane_text(double error_ms, int width);
+ftxui::Element sync_lane(double error_ms, int width, ftxui::Color off, const Palette& p);
+// The halo in braille: a ring per speaker, a bead turned by its error (75° · tanh(error / 4 ms)), the
+// together zone at the top; beads more than 1 ms from the middle speaker in `tone`. `cols` x `rows` cells.
+ftxui::Element braille_halo(const std::vector<double>& errors_ms, ftxui::Color tone, int cols, int rows,
+                            const Palette& p);
+// The spread over time as braille columns, the newest at the right, 0 to `full_ms` bottom to top.
+ftxui::Element braille_spread(const std::deque<double>& spread_ms, int cols, int rows, double full_ms,
+                              const Palette& p);
+// How far apart the speakers are: the largest error minus the smallest.
+double spread_of(const std::vector<double>& errors_ms);
+
 }  // namespace huysync::ctl
