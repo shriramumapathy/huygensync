@@ -12,7 +12,6 @@ import { BrandMark } from "./ui/BrandMark";
 import { Banner } from "./ui/kit";
 import { CommandBar } from "./views/CommandBar";
 import { Speakers } from "./views/Speakers";
-import { Equalizer } from "./views/Equalizer";
 import { Listener } from "./views/Listener";
 import { PairForm } from "./views/PairForm";
 import { Room } from "./views/Room";
@@ -23,7 +22,6 @@ import { Speaker } from "./views/Speaker";
 import { Tune } from "./views/Tune";
 import { Home } from "./views/home/Home";
 import { NavContext } from "./views/nav";
-import { SourceCard } from "./views/Source";
 import { useZones } from "./views/Zones";
 
 interface AreaDef {
@@ -52,15 +50,9 @@ export const TABS: AreaDef[] = [
   {
     value: "sound",
     label: "Sound",
-    subtitle: "Equalizer, listening, scenes",
+    subtitle: "Equalizer, listening, scenes, lip sync",
     icon: "M3 12h2l2-5 3 10 3-14 3 12 2-3h3",
-    view: () => (
-      <>
-        <SourceCard />
-        <Equalizer />
-        <Sound />
-      </>
-    ),
+    view: () => <Sound />,
   },
   {
     value: "room",

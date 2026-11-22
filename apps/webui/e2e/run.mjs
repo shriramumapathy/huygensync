@@ -209,6 +209,15 @@ try {
     });
     await sleep(400);
   };
+  // Sound's own tabs (U4): eq, listening, scenes, lip, source.
+  const soundTab = async (id, pg = page) => {
+    await pg.$eval(`[data-testid="sound-tab-${id}"]`, (e) => e.click());
+    await pg.waitForSelector(
+      `[data-testid="sound-tab-${id}"][aria-selected="true"]`,
+      { timeout: 5000 },
+    );
+    await sleep(200);
+  };
   // On a phone the areas are in the tab bar; on a computer, in the sidebar.
   const area = async (pg, name) => {
     const bar = await pg.$(`[data-testid="tabbar-${name}"]`);
@@ -249,6 +258,7 @@ try {
   await page.waitForSelector('[data-testid="sync-hero"]', { timeout: 5000 });
   // What plays is chosen on Sound (U2): the board's Home has no source buttons.
   await tab("sound");
+  await soundTab("source");
   await page.waitForSelector('[data-testid="source-tone"]', { timeout: 5000 });
   await page.click('[data-testid="source-tone"]');
   await tab("home");
@@ -285,13 +295,13 @@ try {
   await shot("2-mixer");
 
   // Equalizer: a band added to the first output; the drawn curve is the daemon's response.
-  await tab("eq");
-  const name = (await api.call("state.get")).result.outputs[first].name;
-  const target = await page.$$('[role="radio"]');
-  for (const t of target) {
-    if ((await t.evaluate((e) => e.textContent)) === name) await t.click();
-  }
-  await sleep(300);
+  await tab("sound");
+  await soundTab("eq");
+  await page.$eval(`[data-testid="eq-target-${first}"]`, (e) => e.click());
+  await page.waitForSelector(
+    `[data-testid="eq-target-${first}"][aria-checked="true"]`,
+    { timeout: 5000 },
+  );
   await page.click('[data-testid="add-band"]');
   await until(
     "the band reached the daemon",
@@ -332,10 +342,8 @@ try {
   await sleep(500);
   await shot("3-equalizer");
   // The whole group: a layout sets every output at once (party: everything mono).
-  for (const t of await page.$$('[role="radio"]')) {
-    if ((await t.evaluate((e) => e.textContent)) === "Whole group")
-      await t.click();
-  }
+  await page.$eval('[data-testid="eq-target-group"]', (e) => e.click());
+  await soundTab("listening");
   await page.waitForSelector('[data-testid="layout"]', { timeout: 5000 });
   for (const t of await page.$$('[data-testid="layout"] [role="radio"]')) {
     if ((await t.evaluate((e) => e.textContent)) === "Party") await t.click();
@@ -384,6 +392,7 @@ try {
 
   // Scenes and sound: save a scene, night mode on, apply it again.
   await tab("sound");
+  await soundTab("scenes");
   await page.type('input[placeholder="Movie, Party, Night…"]', "Evening");
   await page.$eval('[data-testid="save-scene"]', (b) => b.click()); // notices may lie over it
   await until("the scene was saved", async () =>
@@ -391,6 +400,7 @@ try {
       (s) => s.name === "Evening",
     ),
   );
+  await soundTab("listening");
   await page.$eval('[data-testid="night"]', (e) =>
     (e.matches('[role="switch"]')
       ? e
@@ -401,6 +411,7 @@ try {
     "night mode reached the daemon",
     async () => (await api.call("state.get")).result.group.night === true,
   );
+  await soundTab("scenes");
   await page.waitForSelector('[data-testid="scene-Evening"]', {
     timeout: 5000,
   });
@@ -469,6 +480,19 @@ try {
     "tune shows each output",
   );
   // P24: the computer shows the lip-sync test page full screen, and the correction can be nudged by hand.
+  await tab("sound");
+  await soundTab("lip");
+  check(
+    (
+      await page.$eval('[data-testid="lipsync-figure"]', (e) => e.textContent)
+    ).includes(
+      String(
+        Math.round((await api.call("state.get")).result.engine.lipsync_ms),
+      ),
+    ),
+    "Sound's lip sync shows what video players are told",
+  );
+  await shot("4b-lipsync");
   await page.click('[data-testid="lipsync-show"]');
   await page.waitForSelector('[data-testid="lipsync-test-page"]', {
     timeout: 5000,
@@ -492,6 +516,7 @@ try {
       (await api.call("state.get")).result.engine.lipsync_trim_ms === 10,
   );
   await api.call("lipsync.set_trim", { trim_ms: 0 });
+  await tab("tune");
   await page.focus(`[data-testid="trim-${first}"]`);
   for (let i = 0; i < 4; ++i) await page.keyboard.press("ArrowRight");
   await until(
@@ -822,8 +847,8 @@ try {
     "a paired phone reads the engine",
   );
   // P24: a paired phone on HTTPS offers to film the screen for the lip-sync check.
-  await area(phone, "tune");
-  await sleep(300);
+  await area(phone, "sound");
+  await soundTab("lip", phone);
   check(
     !!(await phone.$('[data-testid="lipsync-film"]')),
     "a paired phone offers to film the screen",

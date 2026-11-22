@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (U3), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 492/492 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (U4), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 492/492 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -648,6 +648,25 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 4, U4: Sound to the board
+Built: Sound as tabs (Equalizer, Listening, Scenes, Lip sync, What plays). Equalizer as the board draws
+it: the target named in the title, an On switch (off compares with it bypassed), the presets as chips
+(the one in use marked), the curve on ±12 dB (deeper when a crossover cuts), a row per band (kind,
+frequency, a gain slider; picked: kind, frequency, width, remove), Add a band; beside it Applies to (all
+speakers, each speaker, with what each has: flat, a preset, custom, off) and night mode and even loudness;
+under it, for one speaker, copy its equalizer and its crossover and role. Listening: night mode with the
+compressor, loudness with its target, dialogue and mono, the sleep timer, the layout with surround and its
+plan, the hearing check. Scenes: each with Apply (In use when it is), its daily time edited in place, Save
+the current sound; the active scene and what it holds. Lip sync: what video is delayed by, large, Copy the
+figure, how it is made (slowest speaker with margin, read-ahead, the correction), then the test page, the
+phone's film and the correction by hand (moved here from Tune by ear). What plays: the source card. A solid
+base colour under the wallpaper for pages longer than the window.
+Deviations: the board's Players list is not drawn (the daemon does not know which players listen); the
+text names the ones that ask it. The board's band handles on the curve are marks, not draggable.
+Tests: browser run through the tabs (source from What plays, the equalizer target from Applies to, the
+layout from Listening, scenes saved and applied, night mode, the lip-sync figure equal to what players are
+told, the phone's Film on Sound's Lip sync).
 
 ### Part 4, U3: Speakers to the board
 Built: Speakers as the board draws it: every output by zone in folding sections (this zone first, other

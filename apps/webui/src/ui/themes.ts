@@ -210,6 +210,7 @@ export function theme(mode: Mode, accent: AccentId, frost: number): Theme {
   const vars: Record<string, string> = {
     ...common,
     wall,
+    wallBase: base, // under the wallpaper, where a long page outgrows its fixed gradients
     acc: a.acc,
     g2: a.g2,
     warn: a.warn,

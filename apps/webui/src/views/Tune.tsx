@@ -5,7 +5,6 @@ import { outputName } from "../api/store";
 import { Button, Card, Heading, Text } from "../ui/kit";
 import { seriesVar } from "../ui/themes";
 import { LiveSlider } from "./controls";
-import { LipsyncCard } from "./Lipsync";
 
 const STEPS = [-10, -1, 1, 10];
 
@@ -139,7 +138,6 @@ export function Tune() {
           </table>
         </div>
       </Card>
-      <LipsyncCard />
     </>
   );
 }
