@@ -6,6 +6,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <vector>
@@ -27,14 +28,18 @@ class FakeProvider final : public device::DeviceProvider {
 
   void add(FakeOutputConfig config);
   void remove(const DeviceId& id);
-  // The FakeOutput most recently created for `id` (owned by whoever holds the unique_ptr).
+  // The FakeOutput most recently created for `id` (owned by whoever holds the unique_ptr); null once that
+  // owner let it go.
   [[nodiscard]] FakeOutput* last_created(const DeviceId& id);
+  // The same, shared: it lives on while the caller holds it, after the engine let it go. For a simulated
+  // room that hears the outputs from another thread (FakeMic, RoomSource::keep).
+  [[nodiscard]] std::shared_ptr<const FakeOutput> holding(const DeviceId& id);
 
  private:
   util::Clock& clock_;
   std::mutex mutex_;
   std::map<DeviceId, FakeOutputConfig> configs_;
-  std::map<DeviceId, FakeOutput*> created_;
+  std::map<DeviceId, std::weak_ptr<FakeOutput>> created_;
   std::map<int, device::DeviceCallback> callbacks_;
   int next_cb_ = 0;
 };

@@ -31,6 +31,7 @@ Json config_to_json(const Config& c) {
                 {"battery_leave", c.battery_leave},
                 {"battery_rejoin", c.battery_rejoin}}},
               {"shortcuts", c.shortcuts},
+              {"names", c.names},
               {"mqtt",
                {{"enabled", c.mqtt_enabled},
                 {"host", c.mqtt_host},
@@ -47,6 +48,7 @@ Result<Config> config_from_json(const Json& j) {
   const auto controller = top.object("controller");
   const auto group = top.object("group");
   const auto shortcuts = top.object("shortcuts", false);
+  const auto names = top.object("names", false);
   const auto mqtt = top.object("mqtt", false);
   if (auto s = top.finish(); !s) return s.error();
   Config c;
@@ -92,6 +94,12 @@ Result<Config> config_from_json(const Json& j) {
     for (const auto& [name, key] : shortcuts->items()) {
       if (!key.is_string()) return Error{ErrorCode::kInvalidArgument, "shortcuts are strings"};
       c.shortcuts[name] = key.get<std::string>();
+    }
+  }
+  if (names) {
+    for (const auto& [id, name] : names->items()) {
+      if (!name.is_string()) return Error{ErrorCode::kInvalidArgument, "names are strings"};
+      c.names[id] = name.get<std::string>();
     }
   }
   if (mqtt) {
@@ -158,9 +166,15 @@ Result<Json> FileConfigService::set(const Json& patch) {
       return Error{ErrorCode::kInvalidArgument, "unknown config section '" + section + "'"};
     }
     for (const auto& [key, v] : values.items()) {
-      // Shortcuts are an open table (one entry per changed key); the configuration checks their shape.
-      if (section != "shortcuts" && !merged[section].contains(key))
+      // Shortcuts and names are open tables (one entry per changed key or renamed output); the
+      // configuration checks their shape. An empty name removes the entry: the output's own name again.
+      const bool open = section == "shortcuts" || section == "names";
+      if (!open && !merged[section].contains(key))
         return Error{ErrorCode::kInvalidArgument, "unknown config key '" + key + "'"};
+      if (section == "names" && v.is_string() && v.get<std::string>().empty()) {
+        merged[section].erase(key);
+        continue;
+      }
       merged[section][key] = v;
     }
   }

@@ -88,6 +88,7 @@ std::string usage() {
          "not\n"
          "  codec ID sbc|aac|aptx|aptx_hd|ldac   switch a Bluetooth speaker's codec (devices lists its "
          "choices)\n"
+         "  rename ID NAME                       the name every interface shows (\"\": its own again)\n"
          "  scan on|off | pair|trust|connect|disconnect|forget ADDRESS [--no-wait]\n"
          "  ownership                       what the daemon has taken from the desktop, and any problem\n"
          "  takeover | release [--no-wait]  take the outputs from the desktop | give them back\n"
@@ -396,6 +397,13 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
       return c;
     }
     return usage_error("lipsync trim MS | lipsync check JSON");
+  }
+  if (cmd == "rename") {
+    if (args.size() != 2) return usage_error("rename ID NAME   (\"\" gives it back its own name)");
+    c.method = "device.rename";
+    c.params["id"] = std::string(args[0]);
+    c.params["name"] = std::string(args[1]);
+    return c;
   }
   if (cmd == "codec") {
     if (args.size() != 2) return usage_error("codec ID sbc|aac|aptx|aptx_hd|ldac");

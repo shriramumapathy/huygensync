@@ -400,6 +400,30 @@ TEST_CASE("shortcuts are read, changed, refused and reset through the API", "[ap
   REQUIRE(h.call("shortcuts.get")["result"]["actions"][0]["web"] == "n");
 }
 
+TEST_CASE("device.rename names an output everywhere and gives it back its own", "[api]") {
+  ApiHarness h;
+  const auto id = h.call("device.list")["result"]["outputs"][0]["id"].get<std::string>();
+  const auto own = h.call("device.list")["result"]["outputs"][0]["name"].get<std::string>();
+  REQUIRE(kind(h.call("group.add", {{"id", id}, {"latency_ms", 40}, {"calibrate", false}})) == "ok");
+  const auto r = h.call("device.rename", {{"id", id}, {"name", "Kitchen"}});
+  REQUIRE(r["result"]["name"] == "Kitchen");
+  REQUIRE(r["result"]["own_name"] == own);
+  const auto listed = h.call("device.list")["result"]["outputs"][0];
+  REQUIRE(listed["name"] == "Kitchen");
+  REQUIRE(listed["own_name"] == own);
+  REQUIRE(h.call("state.get")["result"]["outputs"][id]["name"] == "Kitchen");
+  bool told = false;
+  for (const auto& e : h.events())
+    told = told || (e["method"] == "event" && e["params"]["type"] == "device_changed" &&
+                    e["params"]["change"] == "renamed");
+  REQUIRE(told);
+  REQUIRE(h.call("device.rename", {{"id", id}, {"name", ""}})["result"]["name"] == own);
+  REQUIRE_FALSE(h.call("device.list")["result"]["outputs"][0].contains("own_name"));
+  REQUIRE(kind(h.call("device.rename", {{"id", "nope"}, {"name", "x"}})) == "not_found");
+  REQUIRE(kind(h.call("device.rename", {{"id", id}, {"name", std::string(65, 'x')}})) != "ok");
+  REQUIRE(kind(h.call("device.rename", {{"id", id}, {"name", "a\nb"}})) == "invalid_argument");
+}
+
 TEST_CASE("finding_01_no_shell", "[api][regression]") {
   // v12 pasted the argument of ADD into system("bluetoothctl pair %s") as root. Here a hostile address is
   // rejected by the API before any backend sees it, and no backend shells out (check_forbidden.sh).

@@ -83,14 +83,15 @@ function startDaemon() {
       const m = /http:\/\/127\.0\.0\.1:(\d+)\/#token=([0-9a-f]{64})/.exec(text);
       if (m) {
         clearTimeout(timer);
-        ok({ child, port: Number(m[1]), token: m[2] });
+        ok({ child, port: Number(m[1]), token: m[2], log: () => text });
       }
     };
     child.stdout.on("data", read);
     child.stderr.on("data", read);
-    child.on("exit", (code) =>
-      fail(new Error(`huysyncd exited (${code}):\n${text}`)),
-    );
+    child.on("exit", (code, signal) => {
+      text += `\n[huysyncd exited: code ${code}, signal ${signal}]\n`;
+      fail(new Error(`huysyncd exited (${code}):\n${text}`));
+    });
   });
 }
 
@@ -138,6 +139,8 @@ async function until(what, f, ms = 10000) {
 
 let daemon;
 let browser;
+let page; // the page under test, kept for a last picture when the run stops
+const problems = []; // console errors, page errors, outside requests
 try {
   daemon = await startDaemon();
   const { port, token } = daemon;
@@ -158,9 +161,8 @@ try {
     // never been told to trust; the certificate chain itself is checked by tests/integration (remote_05).
     acceptInsecureCerts: true,
   });
-  const page = await browser.newPage();
+  page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 900 });
-  const problems = [];
   page.on("console", (m) => {
     if (m.type() === "error" || m.type() === "warning")
       problems.push(`console ${m.type()}: ${m.text()}`);
@@ -180,7 +182,8 @@ try {
   await page.setRequestInterception(true);
   page.on("request", (r) => {
     const u = new URL(r.url());
-    if (u.hostname === "127.0.0.1") r.continue();
+    // data: is the fonts inlined into style.css (the page's policy allows them and nothing else).
+    if (u.hostname === "127.0.0.1" || u.protocol === "data:") r.continue();
     else {
       problems.push(`request outside the machine: ${r.url()}`);
       r.abort();
@@ -611,6 +614,73 @@ try {
   check(true, "back in main, its group is there");
   await sleep(500);
 
+  // Speakers (U3): rename one from its inspector, move one to the other zone and back, filter the list.
+  await tab("speakers");
+  const moved = outputs.at(-1);
+  await page.waitForSelector(`[data-testid="device-${first}"]`, {
+    timeout: 5000,
+  });
+  await page.$eval(`[data-testid="device-${first}"]`, (e) => e.click());
+  await page.$eval('[data-testid="rename"]', (e) => e.click());
+  await page.waitForSelector('[data-testid="rename-input"]', { timeout: 5000 });
+  await page.$eval('[data-testid="rename-input"]', (e) => {
+    e.select();
+  });
+  await page.type('[data-testid="rename-input"]', "Kitchen");
+  await page.keyboard.press("Enter");
+  await until(
+    "the rename reached the daemon",
+    async () =>
+      (await api.call("device.list")).result.outputs.find((o) => o.id === first)
+        ?.name === "Kitchen",
+  );
+  await until("the page shows the new name", async () =>
+    (
+      await page.$eval(`[data-testid="device-${first}"]`, (e) => e.textContent)
+    ).includes("Kitchen"),
+  );
+  await shot("6b-speakers-renamed");
+  await api.call("device.rename", { id: first, name: "" });
+  await page.$eval(`[data-testid="device-${moved}"]`, (e) => e.click());
+  await page.waitForSelector('[data-testid="move-patio"]', { timeout: 5000 });
+  await page.$eval('[data-testid="move-patio"]', (e) => e.click());
+  await until("the speaker moved to the patio", async () => {
+    const z = (await api.call("zone.list")).result.zones;
+    return (
+      z.find((x) => x.name === "patio")?.members.includes(moved) &&
+      !z.find((x) => x.name === "main")?.members.includes(moved)
+    );
+  });
+  await page.waitForSelector(
+    '[data-testid="move-patio"][aria-checked="true"]',
+    {
+      timeout: 5000,
+    },
+  );
+  await page.$eval('[data-testid="move-main"]', (e) => e.click());
+  await until("and back to the main zone", async () =>
+    (await api.call("zone.list")).result.zones
+      .find((x) => x.name === "main")
+      ?.members.includes(moved),
+  );
+  await page.$eval(
+    '[data-testid="speaker-filter"] [role="radio"]:nth-child(4)',
+    (e) => e.click(),
+  );
+  await sleep(200);
+  const firstKind = (await api.call("device.list")).result.outputs.find(
+    (o) => o.id === first,
+  )?.kind;
+  check(
+    !!(await page.$(`[data-testid="device-${first}"]`)) ===
+      (firstKind === "hdmi"),
+    `the HDMI filter shows ${first} (${firstKind}) only if it is HDMI`,
+  );
+  await page.$eval(
+    '[data-testid="speaker-filter"] [role="radio"]:nth-child(1)',
+    (e) => e.click(),
+  );
+
   // The look (U1): each mode and accent applies (its scheme on <html>, its text colour on the page), and
   // the screens are photographed in dark and light.
   const pick = async (sel) => page.$eval(sel, (e) => e.click());
@@ -894,6 +964,23 @@ try {
   api.close();
 } catch (e) {
   check(false, `run: ${e instanceof Error ? e.stack : String(e)}`);
+  // What the page showed when it stopped: its last notice, and a picture with --shots.
+  const said = await page
+    ?.$eval('[data-testid="notice"]', (n) => n.textContent)
+    .catch(() => null);
+  if (said) console.log(`  the page said: ${said}`);
+  for (const p of problems.slice(-8)) console.log(`  ${p}`);
+  const log = daemon?.log?.() ?? "";
+  if (log)
+    console.log(
+      `  huysyncd's last words:\n${log.split("\n").slice(-140).join("\n")}`,
+    );
+  if (page && shots) {
+    mkdirSync(shots, { recursive: true });
+    await page
+      .screenshot({ path: join(shots, "zz-stopped.png"), fullPage: true })
+      .catch(() => {});
+  }
 } finally {
   await browser?.close();
   daemon?.child.kill("SIGTERM");

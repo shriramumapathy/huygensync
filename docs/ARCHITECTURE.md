@@ -618,8 +618,8 @@ is stale), so a call the daemon would refuse by name or type does not compile. T
 with `state.get` and the `state` events' merge patches (asking again when a revision is missed) and
 draws telemetry at 12 Hz. The equaliser curve is computed in the browser with the same filter designs as
 the daemon; the browser test checks it against `output.response` (equal to 3e-10 dB). The page runs under
-the daemon's content security policy (`default-src 'self'`): no inline script or style, nothing fetched
-from another machine.
+the daemon's content security policy (`default-src 'self'`, plus `font-src data:` for the two fonts inlined into the stylesheet): no inline
+script or style, nothing fetched from another machine.
 
 ### Glaze: the look of the web UI and the terminal UI
 

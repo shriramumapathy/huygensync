@@ -10,6 +10,7 @@ namespace {
 constexpr Duration kFade = std::chrono::seconds(3);
 
 std::string name_of(const ServerContext& ctx, const DeviceId& id) {
+  if (const auto n = ctx.names.find(id.str()); n != ctx.names.end()) return n->second;
   if (const auto o = ctx.engine.output(id); o && !o->name.empty()) return o->name;
   if (const auto r = ctx.remembered.find(id.str()); r != ctx.remembered.end() && r->second.contains("name"))
     return r->second["name"].get<std::string>();

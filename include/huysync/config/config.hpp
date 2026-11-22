@@ -30,6 +30,8 @@
 //   battery_rejoin = 30            # percent: one that left comes back, charged
 //   [shortcuts]                    # keys changed from their defaults (api/shortcuts.hpp)
 //   web_night = "N"                # <web|tui>_<action> = one printable character
+//   [names]                        # outputs the owner renamed (device.rename)
+//   "bluealsa:AA:BB:CC:DD:EE:FF" = "Kitchen"
 //
 // Schema 1 (the first draft) had [audio] latency / quality and no [controller]; it is migrated.
 // Thread-safety: value type. Not real-time safe.
@@ -80,6 +82,7 @@ struct Config {
   int battery_leave = 5;
   int battery_rejoin = 30;
   std::map<std::string, std::string> shortcuts;  // checked for shape here; for meaning by the API
+  std::map<std::string, std::string> names;      // output id -> the name the owner gave it
   bool operator==(const Config&) const = default;
 };
 

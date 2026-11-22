@@ -82,6 +82,15 @@ Status validate(const Config& c) {
       return Error{ErrorCode::kInvalidArgument,
                    "[shortcuts] entries are <web|tui>_<action> = one printable character"};
   }
+  for (const auto& [id, name] : c.names) {
+    const auto printable = [](const std::string& s) {
+      return std::none_of(s.begin(), s.end(), [](char ch) { return static_cast<unsigned char>(ch) < 0x20; });
+    };
+    if (id.empty() || id.size() > 256 || name.empty() || name.size() > 64 || !printable(id) ||
+        !printable(name))
+      return Error{ErrorCode::kInvalidArgument,
+                   "[names] entries are \"<output id>\" = a name of 1 to 64 characters"};
+  }
   if (c.codec_policy != "fixed" && c.codec_policy != "auto")
     return Error{ErrorCode::kInvalidArgument, "codec policy must be \"fixed\" or \"auto\""};
   return ok_status();
@@ -133,8 +142,9 @@ Result<Config> parse_config(std::string_view text) {
       }
     }
   } else if (v == kConfigSchema) {
-    if (auto s = only_keys(root, {"schema", "engine", "api", "controller", "group", "shortcuts", "mqtt"},
-                           "the file");
+    if (auto s =
+            only_keys(root, {"schema", "engine", "api", "controller", "group", "shortcuts", "names", "mqtt"},
+                      "the file");
         !s)
       return s.error();
     if (const auto* sc = root.get_as<toml::table>("shortcuts")) {
@@ -142,6 +152,13 @@ Result<Config> parse_config(std::string_view text) {
         const auto* str = key.as_string();
         if (str == nullptr) return Error{ErrorCode::kCorrupt, "[shortcuts] values must be strings"};
         c.shortcuts[std::string(name.str())] = str->get();
+      }
+    }
+    if (const auto* nm = root.get_as<toml::table>("names")) {
+      for (const auto& [id, name] : *nm) {
+        const auto* str = name.as_string();
+        if (str == nullptr) return Error{ErrorCode::kCorrupt, "[names] values must be strings"};
+        c.names[std::string(id.str())] = str->get();
       }
     }
     if (const auto* e = root.get_as<toml::table>("engine")) {
@@ -294,6 +311,9 @@ std::string serialize_config(const Config& c) {
   toml::table shortcuts;
   for (const auto& [k, v] : c.shortcuts) shortcuts.insert(k, v);
   if (!shortcuts.empty()) root.insert("shortcuts", shortcuts);
+  toml::table names;
+  for (const auto& [id, name] : c.names) names.insert(id, name);
+  if (!names.empty()) root.insert("names", names);
   if (c.mqtt_enabled || !c.mqtt_host.empty() || !c.mqtt_user.empty() || c.mqtt_node != "huysync" ||
       c.mqtt_prefix != "homeassistant" || c.mqtt_port != 1883)
     root.insert("mqtt", toml::table{{"enabled", c.mqtt_enabled},

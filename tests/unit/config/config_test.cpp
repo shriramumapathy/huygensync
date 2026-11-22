@@ -34,6 +34,7 @@ TEST_CASE("config round-trips through TOML", "[config]") {
   c.battery_warn = 25;
   c.battery_leave = 0;
   c.shortcuts = {{"web_night", "N"}, {"tui_mono", "O"}};
+  c.names = {{"bluealsa:AA:BB:CC:DD:EE:FF", "Kitchen"}, {"alsa:hw:1,0", "Desk \"left\""}};
   const auto text = serialize_config(c);
   const auto back = parse_config(text);
   REQUIRE(back.ok());
@@ -93,6 +94,8 @@ TEST_CASE("corrupt, truncated and invalid configs are rejected with a clear erro
   REQUIRE_FALSE(parse_config("schema = 2\n[shortcuts]\nweb_night = \"NN\"\n").ok());
   REQUIRE_FALSE(parse_config("schema = 2\n[shortcuts]\nnight = \"n\"\n").ok());
   REQUIRE_FALSE(parse_config("schema = 2\n[shortcuts]\nweb_night = 3\n").ok());
+  REQUIRE_FALSE(parse_config("schema = 2\n[names]\n\"spk\" = \"\"\n").ok());  // a name is never empty
+  REQUIRE_FALSE(parse_config("schema = 2\n[names]\n\"spk\" = 3\n").ok());
 }
 
 TEST_CASE("config service never overwrites a corrupt file and saves atomically", "[config]") {
@@ -118,6 +121,21 @@ TEST_CASE("config service never overwrites a corrupt file and saves atomically",
   REQUIRE(
       again.set(api::Json{{"engine", {{"latency_mode", "low"}}}}).ok());  // leaving custom drops latency_ms
   REQUIRE_FALSE(again.current().latency_ms.has_value());
+}
+
+TEST_CASE("config service keeps renamed outputs and forgets one renamed back", "[config]") {
+  test::TempDir dir;
+  auto fs = make_std_filesystem();
+  FileStore store(*fs, dir.path());
+  FileConfigService svc(store);
+  REQUIRE(svc.set(api::Json{{"names", {{"bluealsa:AA:BB:CC:DD:EE:FF", "Kitchen"}, {"spk1", "Desk"}}}}).ok());
+  FileConfigService again(store);
+  REQUIRE(again.load().ok());
+  REQUIRE(again.current().names.at("bluealsa:AA:BB:CC:DD:EE:FF") == "Kitchen");
+  REQUIRE(again.set(api::Json{{"names", {{"spk1", ""}}}}).ok());  // empty: its own name again
+  REQUIRE_FALSE(again.current().names.contains("spk1"));
+  REQUIRE(again.current().names.size() == 1);
+  REQUIRE_FALSE(again.set(api::Json{{"names", {{"spk2", std::string(65, 'x')}}}}).ok());
 }
 
 TEST_CASE("XDG paths follow the environment", "[config]") {

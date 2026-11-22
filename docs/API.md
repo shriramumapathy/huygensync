@@ -96,6 +96,15 @@ Bluetooth: pair the device with this address. Returns a job.
 | --- | --- | --- | --- | --- |
 | `address` | string | yes | at most 17 bytes | AA:BB:CC:DD:EE:FF |
 
+### `device.rename`
+
+Gives an output the name every interface shows for it; an empty name gives it back its own. Saved in the configuration.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | device_id | yes | 1 to 128 printable characters |  |
+| `name` | string | yes | at most 64 bytes | empty: its own name again |
+
 ### `device.scan`
 
 Starts or stops looking for Bluetooth devices. Returns a job.
@@ -762,7 +771,7 @@ Sent to every client as `event` notifications; `type` says which.
 | `group_changed` | An output was added (auto: true when a known output joined by itself) or removed, the group was configured, or a profile was loaded. |
 | `source_changed` | Another source was selected. |
 | `device_state` | One output changed state (starting, locked, degraded, ...). |
-| `device_changed` | A device appeared, went away or changed: {change, id, name, kind, known, in_group}. Known devices were in the group before and join again by themselves; unknown ones are only announced. |
+| `device_changed` | A device appeared, went away, changed or was renamed: {change, id, name, kind, known, in_group}. Known devices were in the group before and join again by themselves; unknown ones are only announced. |
 | `job` | A job was queued, made progress, or ended; its result is in the last one. |
 | `codec_changed` | A Bluetooth speaker now plays another codec ({id, codec}). In the group, it takes the delay measured before with that codec ({latency_ms}), or is measured again ({job}), or, when the group does not measure by itself, the event says it should be ({measure}). |
 | `battery` | A speaker's battery crossed a threshold ({id, percent, change: warn | low | leave | charged, level, minutes_left, text}). At leave it fades out of the group when another output keeps playing; at charged it joins again. |

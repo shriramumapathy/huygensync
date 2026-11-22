@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { HuysyncProvider } from './api/HuysyncContext';
 import { App } from './App';
 import { ThemeProvider } from './ui/ThemeProvider';
+import './fonts.css';
 import './styles.css';
 
 const root = document.getElementById('root');

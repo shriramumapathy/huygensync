@@ -6,6 +6,7 @@
 // Thread-safety: deterministic tests only (reads the FakeOutputs' logs on the same thread that steps them).
 #pragma once
 
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -23,6 +24,9 @@ struct RoomPath {
 
 struct RoomSource {
   const FakeOutput* output = nullptr;
+  // Keeps `output` alive while the microphone records, when its owner may let it go meanwhile (the
+  // daemon's engine removing an output during a measurement). Tests that own their outputs leave it empty.
+  std::shared_ptr<const FakeOutput> keep;
   double distance_m = 2.0;          // 2.9 ms per metre
   std::vector<RoomPath> paths{{}};  // the direct path first; add reflections after it
   // The speaker's and the room's frequency response, as filters (a bass hump, a dull top); none: flat.

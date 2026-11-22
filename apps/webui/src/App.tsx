@@ -11,7 +11,7 @@ import { AppearanceCard } from "./ui/Appearance";
 import { BrandMark } from "./ui/BrandMark";
 import { Banner } from "./ui/kit";
 import { CommandBar } from "./views/CommandBar";
-import { Devices } from "./views/Devices";
+import { Speakers } from "./views/Speakers";
 import { Equalizer } from "./views/Equalizer";
 import { Listener } from "./views/Listener";
 import { PairForm } from "./views/PairForm";
@@ -47,7 +47,7 @@ export const TABS: AreaDef[] = [
     label: "Speakers",
     subtitle: "Every output, found and paired",
     icon: "M10 3h4a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 11.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6zM12 7.5h.01",
-    view: () => <Devices />,
+    view: () => <Speakers />,
   },
   {
     value: "sound",

@@ -23,8 +23,14 @@ Status ServerContext::adopt_estimate(const DeviceId& id) {
   return apply_latency(id);
 }
 
+std::string ServerContext::name_of(const DeviceId& id, const std::string& own) const {
+  const auto it = names.find(id.str());
+  return it == names.end() ? own : it->second;
+}
+
 Json ServerContext::describe(const engine::OutputStatus& o) const {
   Json j = to_json(o);
+  j["name"] = name_of(o.id, o.name);
   if (const auto e = estimator.estimate(o.id)) {
     j["latency_source"] = std::string(sync::to_string(e->source));
     j["latency_confidence"] = e->confidence;

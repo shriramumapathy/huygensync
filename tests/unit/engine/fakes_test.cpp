@@ -127,12 +127,26 @@ TEST_CASE("FakeProvider enumerates, creates and notifies", "[fake]") {
   FakeOutputConfig c;
   c.info.id = DeviceId{"jack"};
   c.info.kind = device::DeviceKind::kJack;
+  c.probe = std::make_shared<FakeOutputProbe>();
   p.add(c);
   REQUIRE(p.enumerate().size() == 1);
   auto dev = p.create(DeviceId{"jack"});
   REQUIRE(dev != nullptr);
-  REQUIRE(p.last_created(DeviceId{"jack"}) == dev.get());
+  // The device handed out is the FakeOutput behind last_created (the same object answers info()).
+  REQUIRE(p.last_created(DeviceId{"jack"}) != nullptr);
+  REQUIRE(&p.last_created(DeviceId{"jack"})->info() == &dev->info());
   REQUIRE(p.create(DeviceId{"nope"}) == nullptr);
+  {
+    // A simulated room may hold it past its owner; it goes when both have let go.
+    auto held = p.holding(DeviceId{"jack"});
+    const auto probe = c.probe;
+    dev.reset();
+    REQUIRE_FALSE(probe->destroyed.load());
+    REQUIRE(held->info().id == DeviceId{"jack"});
+    held.reset();
+    REQUIRE(probe->destroyed.load());
+    REQUIRE(p.last_created(DeviceId{"jack"}) == nullptr);
+  }
   p.remove(DeviceId{"jack"});
   REQUIRE(added == 1);
   REQUIRE(removed == 1);

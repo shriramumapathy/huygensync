@@ -319,9 +319,10 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
       backends::fake::FakeMicConfig mc;
       mc.wait_for_outputs = true;  // the outputs play on their own threads, which may run late under load
       for (const auto& o2 : p.engine->outputs()) {
-        if (const auto* f = p.fake_provider->last_created(o2.id)) {
+        if (auto f = p.fake_provider->holding(o2.id)) {
           backends::fake::RoomSource src;
-          src.output = f;
+          src.output = f.get();
+          src.keep = std::move(f);
           src.distance_m = 2.0;
           src.paths.assign(
               1, backends::fake::RoomPath{std::chrono::milliseconds(0),

@@ -219,6 +219,9 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"group", "heal", "on"})->params["self_heal"] == true);
   REQUIRE(cmd({"lipsync", "trim", "-12.5"})->params["trim_ms"] == -12.5);
   REQUIRE(cmd({"receivers"})->method == "receivers.list");
+  REQUIRE(cmd({"rename", "spk0", "Kitchen"})->method == "device.rename");
+  REQUIRE(cmd({"rename", "spk0", "Kitchen"})->params["name"] == "Kitchen");
+  REQUIRE_FALSE(cmd({"rename", "spk0"}));
   REQUIRE(cmd({"mqtt"})->method == "mqtt.status");
   REQUIRE(cmd({"lipsync", "check", R"({"video":[],"audio":[]})"})->method == "lipsync.check");
   REQUIRE_FALSE(cmd({"lipsync", "check", "not json"}));

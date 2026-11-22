@@ -164,6 +164,8 @@ arithmetic; unvalidated external input.
   GPL or LGPL code compiled into `libhuysync`. A backend may link dynamically to an LGPL library installed on
   the system (for example `libsbc`); it is never vendored or linked statically. Record each added dependency
   and its licence in `PROGRESS.md`. The same licence rule applies to every package shipped in the web bundle.
+  One exception, approved by the owner on 2026-11-22: the fonts Mona Sans and JetBrains Mono (SIL OFL 1.1)
+  may ship in the web bundle, with their licence text installed beside it.
 
 ## Testing
 

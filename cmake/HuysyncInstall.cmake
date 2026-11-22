@@ -26,6 +26,7 @@ if(TARGET huysyncd)
   install(TARGETS huysyncd huysyncctl RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
   install(FILES ${PROJECT_SOURCE_DIR}/apps/webui/dist/index.html ${PROJECT_SOURCE_DIR}/apps/webui/dist/app.js
                 ${PROJECT_SOURCE_DIR}/apps/webui/dist/style.css ${PROJECT_SOURCE_DIR}/apps/webui/dist/favicon.svg
+                ${PROJECT_SOURCE_DIR}/apps/webui/dist/fonts-LICENSE.txt
           DESTINATION ${CMAKE_INSTALL_DATADIR}/huysync/webui COMPONENT runtime)
   install(FILES ${PROJECT_SOURCE_DIR}/packaging/systemd/huysyncd.service
           DESTINATION lib/systemd/user COMPONENT runtime)

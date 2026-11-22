@@ -14,6 +14,7 @@ export interface Methods {
   "device.forget": { "address": string };
   "device.list": {  };
   "device.pair": { "address": string };
+  "device.rename": { "id": string; "name": string };
   "device.scan": { "on"?: boolean };
   "device.set_codec": { "id": string; "codec": "sbc" | "aac" | "aptx" | "aptx_hd" | "ldac" };
   "device.trust": { "address": string };

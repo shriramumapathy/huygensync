@@ -86,7 +86,7 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
             Json rates = Json::array();
             for (auto rate : d.rates) rates.push_back(rate);
             Json j{{"id", d.id.str()},
-                   {"name", d.name},
+                   {"name", ctx.name_of(d.id, d.name)},
                    {"kind", std::string(device::to_string(d.kind))},
                    {"backend", std::string(prov->name())},
                    {"rates", rates},
@@ -102,6 +102,7 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
                 j["codec_reason"] = why->second;  // the governor's: "weak signal: a lighter codec", ...
             }
             if (d.reported_latency) j["reported_latency_ms"] = to_ms(*d.reported_latency);
+            if (ctx.names.contains(d.id.str())) j["own_name"] = d.name;  // what it calls itself
             out.push_back(std::move(j));
           }
         }
@@ -191,6 +192,42 @@ void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {
           out["policy"] = "auto";
         }
         return out;
+      });
+
+  ex.register_method(
+      {"device.rename",
+       "Gives an output the name every interface shows for it; an empty name gives it back its own. Saved in "
+       "the configuration.",
+       {param::device_id(), param::string("name", 64).note("empty: its own name again")}},
+      [&ctx](const Args& a, const CallContext&) -> Result<Json> {
+        const DeviceId id = a.id();
+        std::string own;
+        bool found = false;
+        for (auto* prov : ctx.services.providers) {
+          for (const auto& d : prov->enumerate()) {
+            if (d.id == id) own = d.name, found = true;
+          }
+        }
+        if (const auto o = ctx.engine.output(id); !found && o) own = o->name, found = true;
+        if (!found) return Error{ErrorCode::kNotFound, "no such output"};
+        const std::string& name = a.str("name");
+        if (std::any_of(name.begin(), name.end(),
+                        [](char ch) { return static_cast<unsigned char>(ch) < 0x20; }))
+          return Error{ErrorCode::kInvalidArgument, "a name has no control characters"};
+        const bool reset = name.empty() || name == own;
+        if (ctx.services.config) {
+          auto saved = ctx.services.config->set(Json{{"names", {{id.str(), reset ? "" : name}}}});
+          if (!saved) return saved.error();
+        }
+        if (reset)
+          ctx.names.erase(id.str());
+        else
+          ctx.names[id.str()] = name;
+        const std::string shown = ctx.name_of(id, own);
+        ctx.broadcast(
+            make_event("device_changed", Json{{"change", "renamed"}, {"id", id.str()}, {"name", shown}}));
+        ctx.publish_state();
+        return Json{{"id", id.str()}, {"name", shown}, {"own_name", own}};
       });
 }
 

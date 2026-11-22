@@ -167,6 +167,9 @@ TEST_CASE("web UI: static files, tokens, origins and telemetry", "[webui][integr
     REQUIRE(status_of(r) == 200);
     REQUIRE(r.find("Content-Security-Policy: default-src 'self'") != std::string::npos);
     REQUIRE(r.find("X-Content-Type-Options: nosniff") != std::string::npos);
+    // Fonts are inlined into style.css; nothing else may come from a data: URI.
+    REQUIRE(r.find("font-src 'self' data:;") != std::string::npos);
+    REQUIRE(r.find("script-src") == std::string::npos);
   }
   const auto index = get(port, "/");
   REQUIRE(index.find("text/html") != std::string::npos);

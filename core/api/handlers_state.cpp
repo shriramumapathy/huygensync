@@ -18,7 +18,8 @@ const std::vector<EventSpec>& event_catalogue() {
       {"source_changed", "Another source was selected."},
       {"device_state", "One output changed state (starting, locked, degraded, ...)."},
       {"device_changed",
-       "A device appeared, went away or changed: {change, id, name, kind, known, in_group}. Known devices "
+       "A device appeared, went away, changed or was renamed: {change, id, name, kind, known, in_group}. "
+       "Known devices "
        "were in the group before and join again by themselves; unknown ones are only announced."},
       {"job", "A job was queued, made progress, or ended; its result is in the last one."},
       {"codec_changed",
@@ -59,7 +60,7 @@ Json ServerContext::build_state() const {
   for (const auto& o : all) {
     members.push_back(o.id.str());
     const auto e = estimator.estimate(o.id);
-    Json out{{"name", o.name},
+    Json out{{"name", name_of(o.id, o.name)},
              {"state", std::string(engine::to_string(o.state))},
              {"gain", o.params.gain},
              {"muted", o.params.muted},

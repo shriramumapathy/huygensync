@@ -380,8 +380,8 @@ function SilentDisco({
 }
 
 // Guests' phones as speakers (P21): a link that turns a phone into one of the group's speakers. Once it
-// joins, it is listed in Devices like any output and is added to the group from there.
-function GuestSpeakerLink({
+// joins, it is listed in Speakers like any output and is added to a zone from there.
+export function GuestSpeakerLink({
   hasAddress,
   onInvited,
 }: {
@@ -405,7 +405,7 @@ function GuestSpeakerLink({
       >
         <Text color="secondary" size="sm">
           A guest scans the code and taps Join; their phone then appears in
-          Devices, where you add it to the group. Up to eight phones; the link
+          Speakers, where you add it to a zone. Up to eight phones; the link
           works for 12 hours.
         </Text>
         <Button

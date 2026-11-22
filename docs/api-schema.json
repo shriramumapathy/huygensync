@@ -17,7 +17,7 @@
       "type": "device_state"
     },
     {
-      "summary": "A device appeared, went away or changed: {change, id, name, kind, known, in_group}. Known devices were in the group before and join again by themselves; unknown ones are only announced.",
+      "summary": "A device appeared, went away, changed or was renamed: {change, id, name, kind, known, in_group}. Known devices were in the group before and join again by themselves; unknown ones are only announced.",
       "type": "device_changed"
     },
     {
@@ -223,6 +223,25 @@
         }
       ],
       "summary": "Bluetooth: pair the device with this address. Returns a job."
+    },
+    {
+      "feature": "device",
+      "name": "device.rename",
+      "params": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "device_id"
+        },
+        {
+          "doc": "empty: its own name again",
+          "max_bytes": 64,
+          "name": "name",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Gives an output the name every interface shows for it; an empty name gives it back its own. Saved in the configuration."
     },
     {
       "feature": "device",

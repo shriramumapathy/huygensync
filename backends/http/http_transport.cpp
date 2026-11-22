@@ -235,7 +235,7 @@ std::string HttpTransport::security_headers(const Conn& c) const {
   const std::string connect = c.remote && c.request ? (c.tls ? "wss://" : "ws://") + c.request->header("host")
                                                     : "ws://127.0.0.1:" + p + " ws://localhost:" + p;
   return "Content-Security-Policy: default-src 'self'; connect-src 'self' " + connect +
-         "; frame-ancestors 'none'\r\n"
+         "; font-src 'self' data:; frame-ancestors 'none'\r\n"
          "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\n";
 }
 

@@ -112,7 +112,10 @@ struct ServerContext {
   std::optional<Json> room_proposal;  // the last room measurement's proposal (room.cpp)
   // What room.apply replaced, by output: its equaliser and gain. Empty when nothing is applied.
   std::map<std::string, std::pair<dsp::EqSettings, float>> room_undo;
-  std::string source_kind;                // what source.select last chose; empty until then
+  std::string source_kind;                   // what source.select last chose; empty until then
+  std::map<std::string, std::string> names;  // [names]: outputs the owner renamed (device.rename)
+  // The name to show for an output: the owner's, else what its backend calls it.
+  [[nodiscard]] std::string name_of(const DeviceId& id, const std::string& own) const;
   Json published_state = Json::object();  // what clients were last told (state.get, "state" events)
   std::uint64_t revision = 0;             // goes up with every "state" event
 

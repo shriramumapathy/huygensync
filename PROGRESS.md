@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (U2), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 489/489 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (U3), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 492/492 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -649,6 +649,28 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 4, U3: Speakers to the board
+Built: Speakers as the board draws it: every output by zone in folding sections (this zone first, other
+zones, not in a zone), a filter (All, Bluetooth, Wired, HDMI), Find speakers (a spinner while it looks),
+Nearby not paired (Pair), Bluetooth speakers paired but not connected; the inspector: name (Rename, new
+method `device.rename`, saved in the config's [names], shown by every interface; an empty name gives it
+back its own), the zone as chips (moving a speaker takes it out of one zone and adds it to the other:
+`act`/`call` take a zone for one request), connection, codec (the choice when it has several; why, when
+codecs are automatic), lag, measured, clock, battery; Re-measure, Trust, Disconnect, Forget (confirmed).
+Under the list the group's switches (automatic codecs, rejoin, self-heal) and guests' phones as speakers
+(listed with Revoke, and the link to make). The old Devices screen is gone. The boards' fonts, Mona Sans
+and JetBrains Mono, now ship inlined (owner approved, OFL; CSP `font-src 'self' data:`).
+Found and fixed: removing a speaker while the room was measured crashed `huysyncd --backend fake` (the
+simulated room's microphone read the freed output: ASan heap-use-after-free, found by the new browser
+check moving a speaker between zones). The fake provider now hands the engine a handle around a shared
+FakeOutput and the room holds what it hears. Real microphones never pointed at outputs.
+Tests: device.rename through the API (state, list, event, back to its own, refusals), the config's
+[names] (round trip, an empty name drops it, limits), the CLI's rename, a speaker removed mid-measurement
+(the regression), the fake provider's shared ownership, one request to another zone (client), CSP allows
+data: fonts and no scripts; browser run (rename from the inspector, move to the patio zone and back,
+the filter), and it now prints the page's errors, its last notice and the daemon's last lines when it stops.
+Also: the man page no longer says no backend can switch codecs (P14 made it possible).
+
 ### Part 4, U2: Home to the board
 Built: Home as the board draws it. The sync halo (halo.ts, pure: a bead per speaker on its own ring,
 turned 75° · tanh(error / 4 ms), off when more than 1 ms from the middle speaker; the tone from ok to amber
@@ -681,28 +703,8 @@ accent standing out, text on the accent), browser run (each mode and accent appl
 dark and light; zones by their own attribute; the phone through its tab bar).
 Deviations from the boards, on purpose: three shades nudged to pass AA (dark ink3 0.58 to 0.63, light ok
 #1F7A52 to #1A6C48, light sand warn #B4542A to #A34820); system fonts instead of Mona Sans and JetBrains
-Mono (their OFL licence is not on CLAUDE.md's list; see Needs a human); a sync pill and a microphone pill
+Mono until the owner approved them (added in U3); a sync pill and a microphone pill
 in the header where the boards have none.
-
-### Part 4, U1: the web frame to the boards
-Built: the look of the "App, every screen" boards: a mode (auto, dark, light), six accents (sand, glacier,
-lilac, sage, rose, graphite) and a frost level make every token (themes.ts), replacing the six Glaze
-themes; thick, regular and thin glass over a wallpaper tinted by the accent. The frame: a sidebar with
-the mark (the two pendulums), the zones with their count and state, New zone, the setup areas and the
-phone remote's card; a header per page with the sidebar button, the title, the command bar (an area's
-name goes there; any API method runs with key=value parameters, suggested from api.schema), Night and
-Sleep; toasts at the foot of the page; at phone width a tab bar of the six areas. Areas: Home (the zone),
-Speakers, Sound, Room, Tune by ear, Settings (1 to 6), with the old screens inside them until U2-U6 redraw
-each; old ?tab= addresses still land. Appearance moved to Settings: mode, accent, frost, sidebar, reduced
-motion (also the system's), compact tables. The kit (cards, buttons, segments, switches, sliders, fields,
-badges, tables) in the boards' shapes. The group volume ("Volume, all speakers") on Home.
-Tests: themes (171: every mode and accent at both frost ends, text on cards and the sidebar at AA, the
-accent standing out, text on the accent), browser run (each mode and accent applies; every area shot in
-dark and light; zones by their own attribute; the phone through its tab bar).
-Deviations from the boards, on purpose: three shades nudged to pass AA (dark ink3 0.58 to 0.63, light ok
-#1F7A52 to #1A6C48, light sand warn #B4542A to #A34820); system fonts instead of Mona Sans and JetBrains
-Mono (their OFL licence is not on CLAUDE.md's list; see Needs a human); a microphone pill in the header
-where the boards have none.
 
 ### Part 4, U0: the blank web page
 Found: every build directory had cached the pre-P7 web UI folder (`apps/webui`, the sources), so huysyncd
@@ -1077,6 +1079,11 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- U3: Mona Sans and JetBrains Mono (SIL OFL 1.1; the owner approved them on 2026-11-22, an exception to
+  CLAUDE.md's licence list for these two fonts) are inlined into style.css, Latin only (138 kB of woff2),
+  because the daemon serves three files; the CSP gains `font-src 'self' data:` and nothing else; the
+  licence text is installed beside the bundle (fonts-LICENSE.txt). npm packages @fontsource-variable/
+  mona-sans and jetbrains-mono 5.3.0, installed with --ignore-scripts.
 - P27: the bridge is an API transport with a restricted client, so Home Assistant can do no more than a
   paired phone, and every command goes through the same validation as any other client's.
 - P27: the broker password lives in its own owner-only file, never in the configuration TOML, which is
@@ -1501,10 +1508,6 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
-- U1: may the web UI bundle Mona Sans and JetBrains Mono (both SIL OFL 1.1, the boards' fonts)? CLAUDE.md
-  lists MIT, BSD, Apache-2.0, zlib and MPL-2.0 only; until then the system's fonts stand in.
-- U1: may the web UI bundle Mona Sans and JetBrains Mono (both SIL OFL 1.1, the boards' fonts)? CLAUDE.md
-  lists MIT, BSD, Apache-2.0, zlib and MPL-2.0 only; until then the system's fonts stand in.
 - P28: run the Auracast spike: `ctest --preset debug -L hardware -R auracast --output-on-failure -V` and
   send the "auracast:" lines. If it fails, P28 stops with that finding; if it passes, say so and the
   broadcast is built next.
@@ -1552,9 +1555,6 @@ scan the QR code with the phone (same Wi-Fi).
 - P14, on a real speaker with BlueALSA 4+: `huysyncctl devices` shows the CODEC column; `huysyncctl codec
   bluealsa:AA:.. aac` (a codec the list offers) switches it, the speaker drops out for a moment and comes
   back in sync after the re-measurement. Say whether the speaker kept playing.
-- Fonts for the web UI: allow SIL OFL-1.1 for font files (Onest, JetBrains Mono)? They would be shipped as
-  files next to style.css (the page's policy forbids fonts from elsewhere). Until then the system fonts
-  are used.
 - Look at the redesign (P13) in a real browser, in a dark and a light theme, and say what to change.
 - On real hardware after this change: `amixer -c0 sget Master` / `Speaker` / `Capture` while the daemon
   runs (switches on, capture near 60 %) and again after `shutdown` (as before); adding outputs to a speakers

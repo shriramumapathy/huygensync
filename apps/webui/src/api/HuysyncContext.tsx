@@ -1,8 +1,17 @@
 // The daemon, for React: one connection per page, the state as the daemon publishes it, the latest
 // telemetry, and `act` for anything that changes something (errors become the page's message).
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
-import { BridgeSocket, webview } from './bridge';
+import { BridgeSocket, webview } from "./bridge";
 import {
   ApiError,
   deviceName,
@@ -14,13 +23,18 @@ import {
   readToken,
   type ConnectionState,
   type SocketLike,
-} from './client';
-import type { MethodName, Methods } from './methods.gen';
-import { appendHistory, applyStateEvent, type DaemonState, type Telemetry } from './store';
+} from "./client";
+import type { MethodName, Methods } from "./methods.gen";
+import {
+  appendHistory,
+  applyStateEvent,
+  type DaemonState,
+  type Telemetry,
+} from "./store";
 
 export interface Notice {
   text: string;
-  tone: 'info' | 'warning' | 'error' | 'success';
+  tone: "info" | "warning" | "error" | "success";
   at: number;
 }
 
@@ -32,9 +46,15 @@ export interface Huysync {
   notice: Notice | null;
   /** A request whose reply the caller wants; a refusal throws. */
   call<M extends MethodName>(method: M, params: Methods[M]): Promise<unknown>;
-  /** A change made from a control: a refusal is shown, not thrown. Returns the reply, or null. */
-  act<M extends MethodName>(method: M, params: Methods[M], done?: string): Promise<unknown>;
-  say(text: string, tone?: Notice['tone']): void;
+  /** A change made from a control: a refusal is shown, not thrown. Returns the reply, or null. `zone`: made
+   * in another zone than the one shown (moving a speaker between zones). */
+  act<M extends MethodName>(
+    method: M,
+    params: Methods[M],
+    done?: string,
+    zone?: string,
+  ): Promise<unknown>;
+  say(text: string, tone?: Notice["tone"]): void;
   events: Record<string, unknown>[];
   zone: string;
   /** Talk to another zone from now on: its state, its telemetry, its events. */
@@ -44,14 +64,14 @@ export interface Huysync {
   /** This page is on the computer itself (the daemon says so), not a paired phone. */
   computer: boolean;
   /** A guest (P20): a listener changes only their own output; null for a phone or the computer. */
-  guest: { kind: 'listener' | 'speaker'; output?: string } | null;
+  guest: { kind: "listener" | "speaker"; output?: string } | null;
 }
 
 const Ctx = createContext<Huysync | null>(null);
 
 export function useHuysync(): Huysync {
   const v = useContext(Ctx);
-  if (!v) throw new Error('useHuysync outside HuysyncProvider');
+  if (!v) throw new Error("useHuysync outside HuysyncProvider");
   return v;
 }
 
@@ -64,17 +84,17 @@ function storage(): Storage | null {
 }
 
 // A paired phone's device token lasts across browser restarts (the computer's session token does not).
-const DEVICE_TOKEN = 'huysync-device-token';
+const DEVICE_TOKEN = "huysync-device-token";
 function deviceToken(): string {
   try {
-    return window.localStorage.getItem(DEVICE_TOKEN) ?? '';
+    return window.localStorage.getItem(DEVICE_TOKEN) ?? "";
   } catch {
-    return '';
+    return "";
   }
 }
 
 export function HuysyncProvider({ children }: { children: ReactNode }) {
-  const [connection, setConnection] = useState<ConnectionState>('connecting');
+  const [connection, setConnection] = useState<ConnectionState>("connecting");
   const [state, setState] = useState<DaemonState | null>(null);
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [syncHistory, setHistory] = useState(new Map<string, number[]>());
@@ -82,27 +102,38 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   const [events, setEvents] = useState<Record<string, unknown>[]>([]);
   const clientRef = useRef<HuysyncClient | null>(null);
   const stateRef = useRef<DaemonState | null>(null);
-  const [zone, setZoneState] = useState('main');
+  const [zone, setZoneState] = useState("main");
   // Until the daemon says, the page's own address decides (a phone never uses loopback).
   const [computer, setComputer] = useState(onThisComputer);
-  const [guest, setGuest] = useState<Huysync['guest']>(null);
-  const zoneRef = useRef('main');
+  const [guest, setGuest] = useState<Huysync["guest"]>(null);
+  const zoneRef = useRef("main");
 
-  const say = useCallback((text: string, tone: Notice['tone'] = 'info') => setNotice({ text, tone, at: Date.now() }), []);
+  const say = useCallback(
+    (text: string, tone: Notice["tone"] = "info") =>
+      setNotice({ text, tone, at: Date.now() }),
+    [],
+  );
 
   const reload = useCallback(async () => {
     const c = clientRef.current;
     if (!c) return;
-    const s = (await c.call('state.get', {})) as DaemonState;
+    const s = (await c.call("state.get", {})) as DaemonState;
     stateRef.current = s;
     setState(s);
   }, []);
 
   const pairWith = useCallback(async (code: string): Promise<string | null> => {
-    const r = await pairDevice(code.trim(), deviceName(navigator.userAgent), (body) =>
-      fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }),
+    const r = await pairDevice(
+      code.trim(),
+      deviceName(navigator.userAgent),
+      (body) =>
+        fetch("/api/pair", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        }),
     );
-    if ('error' in r) return r.error;
+    if ("error" in r) return r.error;
     try {
       window.localStorage.setItem(DEVICE_TOKEN, r.token);
     } catch {
@@ -116,21 +147,28 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
     // Inside the Windows app the API arrives through WebView2, not a WebSocket, and needs no token.
     const wv = webview();
     const client = new HuysyncClient(
-      (t) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws?token=${t}`,
+      (t) =>
+        `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws?token=${t}`,
       {
         onState: (s) => {
           setConnection(s);
-          if (s === 'open') {
+          if (s === "open") {
             void client
-              .call('telemetry.subscribe', { rate_hz: 12, spectrum: true })
+              .call("telemetry.subscribe", { rate_hz: 12, spectrum: true })
               .then(() => reload())
-              .catch((e: Error) => say(e.message, 'error'));
+              .catch((e: Error) => say(e.message, "error"));
             void client
-              .call('remote.status', {})
+              .call("remote.status", {})
               .then((r) => {
                 const who = r as { caller?: string; output?: string };
-                setComputer(who.caller === 'computer' || who.caller === undefined);
-                setGuest(who.caller === 'listener' || who.caller === 'speaker' ? { kind: who.caller, output: who.output } : null);
+                setComputer(
+                  who.caller === "computer" || who.caller === undefined,
+                );
+                setGuest(
+                  who.caller === "listener" || who.caller === "speaker"
+                    ? { kind: who.caller, output: who.output }
+                    : null,
+                );
               })
               .catch(() => {});
           }
@@ -142,12 +180,16 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
           setHistory((h) => appendHistory(h, frame));
         },
         onEvent: (e) => {
-          if (typeof e.zone === 'string' && e.zone !== zoneRef.current) return; // another zone's
+          if (typeof e.zone === "string" && e.zone !== zoneRef.current) return; // another zone's
           setEvents((list) => [e, ...list].slice(0, 50));
           // A speaker running down, leaving to charge, or back: the daemon says it in words.
-          if (e.type === 'battery' && typeof e.text === 'string') say(e.text, e.change === 'charged' ? 'success' : 'warning');
-          if (e.type === 'state') {
-            const r = applyStateEvent(stateRef.current, e as unknown as { revision: number; patch: unknown });
+          if (e.type === "battery" && typeof e.text === "string")
+            say(e.text, e.change === "charged" ? "success" : "warning");
+          if (e.type === "state") {
+            const r = applyStateEvent(
+              stateRef.current,
+              e as unknown as { revision: number; patch: unknown },
+            );
             if (r.stale) {
               void reload();
             } else if (r.state !== stateRef.current) {
@@ -161,13 +203,13 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
     );
     clientRef.current = client;
     if (wv) {
-      client.connect('bridge');
+      client.connect("bridge");
       return () => client.close();
     }
     // A guest link: its key is this device's token from now on.
     const invited = guestToken(location.hash);
     if (invited) {
-      window.history.replaceState(null, '', location.pathname);
+      window.history.replaceState(null, "", location.pathname);
       try {
         window.localStorage.setItem(DEVICE_TOKEN, invited);
       } catch {
@@ -179,43 +221,52 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
     // A phone opened the pairing address: trade the code for this device's own token first.
     const code = pairCode(location.hash);
     if (code) {
-      window.history.replaceState(null, '', location.pathname);
+      window.history.replaceState(null, "", location.pathname);
       void pairWith(code).then((why) => {
-        if (why) say(why, 'error');
+        if (why) say(why, "error");
       });
       return () => client.close();
     }
     const { token, fromHash } = readToken(location.hash, storage());
-    if (fromHash) window.history.replaceState(null, '', location.pathname); // keep the token out of the address bar
+    if (fromHash) window.history.replaceState(null, "", location.pathname); // keep the token out of the address bar
     client.connect(token || deviceToken());
     const onHash = () => {
       const t = readToken(location.hash, storage());
       if (t.fromHash) {
-        window.history.replaceState(null, '', location.pathname);
+        window.history.replaceState(null, "", location.pathname);
         client.connect(t.token);
       }
     };
-    window.addEventListener('hashchange', onHash);
+    window.addEventListener("hashchange", onHash);
     return () => {
-      window.removeEventListener('hashchange', onHash);
+      window.removeEventListener("hashchange", onHash);
       client.close();
     };
   }, [reload, say, pairWith]);
 
-  const call = useCallback(<M extends MethodName>(method: M, params: Methods[M]) => {
-    const c = clientRef.current;
-    if (!c) return Promise.reject(new ApiError('disconnected', 'not connected'));
-    return c.call(method, params);
-  }, []);
+  const call = useCallback(
+    <M extends MethodName>(method: M, params: Methods[M], zone?: string) => {
+      const c = clientRef.current;
+      if (!c)
+        return Promise.reject(new ApiError("disconnected", "not connected"));
+      return c.call(method, params, zone);
+    },
+    [],
+  );
 
   const act = useCallback(
-    async <M extends MethodName>(method: M, params: Methods[M], done?: string) => {
+    async <M extends MethodName>(
+      method: M,
+      params: Methods[M],
+      done?: string,
+      zone?: string,
+    ) => {
       try {
-        const r = await call(method, params);
-        if (done) say(done, 'success');
+        const r = await call(method, params, zone);
+        if (done) say(done, "success");
         return r;
       } catch (e) {
-        say(e instanceof Error ? e.message : String(e), 'error');
+        say(e instanceof Error ? e.message : String(e), "error");
         return null;
       }
     },
@@ -227,8 +278,8 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
       const c = clientRef.current;
       if (!c || next === zoneRef.current) return;
       void (async () => {
-        await c.call('telemetry.unsubscribe', {}).catch(() => null); // from the zone being left
-        c.zone = next === 'main' ? '' : next;
+        await c.call("telemetry.unsubscribe", {}).catch(() => null); // from the zone being left
+        c.zone = next === "main" ? "" : next;
         zoneRef.current = next;
         // Nothing of the old zone stays on screen: the screens wait for the new zone's state.
         stateRef.current = null;
@@ -238,10 +289,10 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
         setHistory(new Map());
         setEvents([]);
         try {
-          await c.call('telemetry.subscribe', { rate_hz: 12, spectrum: true });
+          await c.call("telemetry.subscribe", { rate_hz: 12, spectrum: true });
           await reload();
         } catch (e) {
-          say(e instanceof Error ? e.message : String(e), 'error');
+          say(e instanceof Error ? e.message : String(e), "error");
         }
       })();
     },
@@ -249,8 +300,38 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ connection, state, telemetry, history: syncHistory, notice, call, act, say, events, zone, setZone, pair: pairWith, computer, guest }),
-    [connection, state, telemetry, syncHistory, notice, call, act, say, events, zone, setZone, pairWith, computer, guest],
+    () => ({
+      connection,
+      state,
+      telemetry,
+      history: syncHistory,
+      notice,
+      call,
+      act,
+      say,
+      events,
+      zone,
+      setZone,
+      pair: pairWith,
+      computer,
+      guest,
+    }),
+    [
+      connection,
+      state,
+      telemetry,
+      syncHistory,
+      notice,
+      call,
+      act,
+      say,
+      events,
+      zone,
+      setZone,
+      pairWith,
+      computer,
+      guest,
+    ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

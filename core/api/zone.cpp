@@ -40,6 +40,11 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
       }
       ctx_.shortcuts.from_flat(flat);
     }
+    if (const auto nm = stored.find("names"); nm != stored.end() && nm->is_object()) {
+      for (const auto& [id, given] : nm->items()) {
+        if (given.is_string()) ctx_.names[id] = given.get<std::string>();
+      }
+    }
   }
   register_engine_commands(executor_, ctx_);
   register_source_commands(executor_, ctx_);

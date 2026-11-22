@@ -97,3 +97,45 @@ TEST_CASE("a failed calibration leaves every estimate in place", "[api][calibrat
   const auto members = h.call("group.list")["result"]["members"];
   REQUIRE(members[1]["latency_source"] == "delay_report");
 }
+
+TEST_CASE("a speaker removed while the room is measured is not heard after it is gone",
+          "[api][calibration]") {
+  // The daemon's simulated room (huysyncd --backend fake) hears the outputs from the job's thread; an
+  // output removed meanwhile (moved to another zone) was freed under it. The room now shares it.
+  std::unique_ptr<api::AcousticCalibrator> calibrator;
+  int steps = 0;
+  ApiHarness h({}, [&](ApiHarness& hh, api::Services& s) {
+    auto mic = [&hh](std::string_view) -> Result<std::unique_ptr<device::CaptureDevice>> {
+      backends::fake::FakeMicConfig cfg;
+      for (const auto& o : hh.engine().outputs()) {
+        backends::fake::RoomSource src;
+        src.keep = hh.provider().holding(o.id);
+        src.output = src.keep.get();
+        src.paths.assign(1, backends::fake::RoomPath{0ms, 0.5F});
+        cfg.sources.push_back(src);
+      }
+      return std::unique_ptr<device::CaptureDevice>(
+          std::make_unique<backends::fake::FakeMic>(cfg, hh.rig().clock()));
+    };
+    calibrator = std::make_unique<api::AcousticCalibrator>(
+        hh.engine(), hh.rig().clock(), mic, engine::CalibrationPlan{}, [&hh, &steps](Duration d) {
+          if (++steps == 3) REQUIRE(hh.engine().remove_output(DeviceId{"spk1"}).ok());  // mid-measurement
+          hh.rig().run_for(d);
+        });
+    s.calibration = calibrator.get();
+  });
+  for (const char* id : {"spk0", "spk1", "spk2"})
+    REQUIRE(ApiHarness::error_kind(h.call("group.add", {{"id", id}, {"latency_ms", 100}})) == "ok");
+  REQUIRE(ApiHarness::error_kind(h.call("source.select", {{"kind", "ramp"}})) == "ok");
+  h.run(5s);
+  const auto start = h.call("calibration.start");
+  REQUIRE(ApiHarness::error_kind(start) == "ok");
+  h.server().run_pending();
+  REQUIRE(steps >= 3);
+  REQUIRE_FALSE(h.engine().output(DeviceId{"spk1"}));
+  REQUIRE(h.provider().last_created(DeviceId{"spk1"}) == nullptr);  // the room let it go too
+  const auto state = h.call("job.status", {{"job", start["result"]["job"]}})["result"]["state"];
+  INFO(state);
+  REQUIRE((state == "done" || state == "failed"));
+  REQUIRE(h.engine().output(DeviceId{"spk0"}));
+}

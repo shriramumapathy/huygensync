@@ -21,19 +21,52 @@ device::Subscription FakeProvider::on_change(device::DeviceCallback cb) {
   });
 }
 
+namespace {
+
+// What the engine owns: a FakeOutput it may share with a simulated room (FakeMic), so the room never hears
+// an output the engine has already destroyed.
+class SharedOutput final : public device::OutputDevice {
+ public:
+  explicit SharedOutput(std::shared_ptr<FakeOutput> out) : out_(std::move(out)) {}
+  [[nodiscard]] const device::DeviceInfo& info() const noexcept override { return out_->info(); }
+  Result<device::StreamFormat> open(const device::StreamRequest& request) override {
+    return out_->open(request);
+  }
+  device::WaitResult wait_writable(Duration timeout) override {
+    return out_->wait_writable(timeout);
+  }  // HUYSYNC_RT
+  [[nodiscard]] device::TimingSnapshot timing() override { return out_->timing(); }  // HUYSYNC_RT
+  Result<std::size_t> write(std::span<const float> frames) override {
+    return out_->write(frames);
+  }  // HUYSYNC_RT
+  void close() override { out_->close(); }
+  void interrupt() noexcept override { out_->interrupt(); }
+
+ private:
+  std::shared_ptr<FakeOutput> out_;
+};
+
+}  // namespace
+
 std::unique_ptr<device::OutputDevice> FakeProvider::create(const DeviceId& id) {
   const std::lock_guard lock(mutex_);
   const auto it = configs_.find(id);
   if (it == configs_.end()) return nullptr;
-  auto out = std::make_unique<FakeOutput>(it->second, clock_);
-  created_[id] = out.get();
-  return out;
+  auto out = std::make_shared<FakeOutput>(it->second, clock_);
+  created_[id] = out;
+  return std::make_unique<SharedOutput>(std::move(out));
 }
 
 FakeOutput* FakeProvider::last_created(const DeviceId& id) {
   const std::lock_guard lock(mutex_);
   const auto it = created_.find(id);
-  return it == created_.end() ? nullptr : it->second;
+  return it == created_.end() ? nullptr : it->second.lock().get();
+}
+
+std::shared_ptr<const FakeOutput> FakeProvider::holding(const DeviceId& id) {
+  const std::lock_guard lock(mutex_);
+  const auto it = created_.find(id);
+  return it == created_.end() ? nullptr : it->second.lock();
 }
 
 void FakeProvider::add(FakeOutputConfig config) {

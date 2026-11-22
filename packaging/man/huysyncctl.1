@@ -67,7 +67,13 @@ Measure each speaker's delay with the microphone; \fB\-\-wait\fR prints the repo
 Stop a running calibration; what it changed is put back.
 .TP
 .BI "codec " "id " sbc|aac|aptx|aptx_hd|ldac
-Choose a speaker's Bluetooth codec. No backend can do this yet; the daemon says so.
+Choose a speaker's Bluetooth codec, one of those
+.B devices
+lists for it. The speaker drops out for a moment while it switches.
+.TP
+.BI "rename " "id name"
+The name every interface shows for an output; saved in the configuration. An empty name gives it back its
+own.
 .TP
 .BI "scan on|off, pair|trust|connect|disconnect|forget " address
 Bluetooth. Each waits for the operation and reports how it ended; \fB\-\-no\-wait\fR returns at once.
