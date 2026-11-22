@@ -1,54 +1,142 @@
-// The page: a glass sidebar (areas, zone, connection, appearance) and a glass toolbar (where you are, the
-// group's sync and its volume) floating over the theme's wallpaper; the screen below on solid material.
+// The page, as the design canvas's "App, every screen" draws it: a thick-glass sidebar (the mark, the
+// zones, New zone, the setup areas, the phone remote) beside the page; each page has a header (the
+// sidebar button, its title, the command bar, Night and Sleep) over its content. At phone width a tab bar
+// takes the sidebar's place.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { onThisComputer } from "./api/client";
 import { useHuysync } from "./api/HuysyncContext";
-import { Badge, Banner, StatusDot } from "./ui/kit";
-import { Appearance } from "./ui/Appearance";
-import { GainSlider, SYNC_WORDS } from "./views/controls";
+import { useAppearance } from "./ui/ThemeProvider";
+import { AppearanceCard } from "./ui/Appearance";
+import { BrandMark } from "./ui/BrandMark";
+import { Banner } from "./ui/kit";
+import { CommandBar } from "./views/CommandBar";
 import { Devices } from "./views/Devices";
 import { Equalizer } from "./views/Equalizer";
+import { Listener } from "./views/Listener";
 import { Mixer } from "./views/Mixer";
 import { Overview } from "./views/Overview";
+import { PairForm } from "./views/PairForm";
 import { Room } from "./views/Room";
 import { Settings } from "./views/Settings";
-import { Listener } from "./views/Listener";
-import { Speaker } from "./views/Speaker";
 import { runShortcut, useShortcutTable } from "./views/Shortcuts";
 import { Sound } from "./views/Sound";
+import { Speaker } from "./views/Speaker";
 import { Tune } from "./views/Tune";
-import { ZoneSwitcher } from "./views/Zones";
-import { PairForm } from "./views/PairForm";
+import { useZones } from "./views/Zones";
+import { GainSlider } from "./views/controls";
 
-export const TABS: { value: string; label: string; view: () => ReactNode }[] = [
-  { value: "overview", label: "Overview", view: () => <Overview /> },
-  { value: "mixer", label: "Mixer", view: () => <Mixer /> },
-  { value: "eq", label: "Equalizer", view: () => <Equalizer /> },
-  { value: "sound", label: "Scenes & sound", view: () => <Sound /> },
-  { value: "room", label: "Room", view: () => <Room /> },
-  { value: "devices", label: "Devices", view: () => <Devices /> },
-  { value: "tune", label: "Tune", view: () => <Tune /> },
-  { value: "settings", label: "Settings", view: () => <Settings /> },
+// "Volume, all speakers": the group's volume, on Home.
+function GroupVolume() {
+  const { state, act } = useHuysync();
+  if (!state) return null;
+  return (
+    <section className="g-card" style={{ padding: "18px 24px" }}>
+      <GainSlider
+        label="Volume, all speakers"
+        gain={state.engine.volume}
+        onSend={(g) => void act("group.set_volume", { gain: g })}
+        testId="master-volume"
+      />
+    </section>
+  );
+}
+
+interface AreaDef {
+  value: string;
+  label: string;
+  subtitle: string;
+  icon: string; // a stroke path, 24x24
+  view: () => ReactNode;
+}
+
+export const TABS: AreaDef[] = [
+  {
+    value: "home",
+    label: "Home",
+    subtitle: "",
+    icon: "M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z",
+    view: () => (
+      <>
+        <GroupVolume />
+        <Overview />
+        <Mixer />
+      </>
+    ),
+  },
+  {
+    value: "speakers",
+    label: "Speakers",
+    subtitle: "Every output, found and paired",
+    icon: "M10 3h4a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 11.5a3 3 0 1 0 0 6 3 3 0 1 0 0-6zM12 7.5h.01",
+    view: () => <Devices />,
+  },
+  {
+    value: "sound",
+    label: "Sound",
+    subtitle: "Equalizer, listening, scenes",
+    icon: "M3 12h2l2-5 3 10 3-14 3 12 2-3h3",
+    view: () => (
+      <>
+        <Equalizer />
+        <Sound />
+      </>
+    ),
+  },
+  {
+    value: "room",
+    label: "Room",
+    subtitle: "Measure with a microphone",
+    icon: "M12 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM12 5.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM12 2v2M12 20v2M2 12h2M20 12h2",
+    view: () => <Room />,
+  },
+  {
+    value: "tune",
+    label: "Tune by ear",
+    subtitle: "Line speakers up by listening",
+    icon: "M5 18a9 9 0 1 1 14 0M12 13l4-5M12 11.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 1 0 0-2.8z",
+    view: () => <Tune />,
+  },
+  {
+    value: "settings",
+    label: "Settings",
+    subtitle: "Changes apply at once and are saved for you",
+    icon: "M4 8h9M17 8h3M4 16h3M11 16h9M15 6a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM9 14a2 2 0 1 0 0 4 2 2 0 1 0 0-4z",
+    view: () => (
+      <>
+        <AppearanceCard />
+        <Settings />
+      </>
+    ),
+  },
 ];
 
 const CONNECTION: Record<
   string,
-  { variant: "success" | "warning" | "error" | "neutral"; text: string }
+  { tone: "ok" | "warn" | "bad"; text: string }
 > = {
-  open: { variant: "success", text: "connected" },
-  connecting: { variant: "warning", text: "connecting…" },
-  closed: { variant: "warning", text: "reconnecting…" },
-  refused: { variant: "error", text: "not connected" },
-  "no-token": { variant: "error", text: "no session token" },
+  open: { tone: "ok", text: "connected" },
+  connecting: { tone: "warn", text: "connecting…" },
+  closed: { tone: "warn", text: "reconnecting…" },
+  refused: { tone: "bad", text: "not connected" },
+  "no-token": { tone: "bad", text: "no session token" },
+};
+
+// Old addresses (?tab=mixer) still land somewhere sensible.
+const OLD_TABS: Record<string, string> = {
+  overview: "home",
+  mixer: "home",
+  eq: "sound",
+  devices: "speakers",
 };
 
 function initialTab(): string {
-  const t = new URLSearchParams(location.search).get("tab");
-  return TABS.some((x) => x.value === t) ? (t as string) : "overview";
+  const raw = new URLSearchParams(location.search).get("tab") ?? "";
+  const t = OLD_TABS[raw] ?? raw;
+  return TABS.some((x) => x.value === t) ? t : "home";
 }
 
-// 1 to 8 open the areas, unless a field or a slider has the keys.
+// 1 to 6 open the areas, unless a field or a slider has the keys.
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el) return false;
@@ -57,16 +145,48 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
+function Icon({ d, active }: { d: string; active?: boolean }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={active ? "var(--g-acc)" : "currentColor"}
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+const SLEEP_STEPS = [0, 15, 30, 60];
+
 export function App() {
-  const { connection, telemetry, state, act, call, notice, zone, guest } =
-    useHuysync();
+  const {
+    connection,
+    telemetry,
+    state,
+    act,
+    call,
+    notice,
+    zone,
+    setZone,
+    guest,
+  } = useHuysync();
+  const look = useAppearance();
   const shortcuts = useShortcutTable();
+  const { zones } = useZones();
   // The key handler reads these when a key comes, not when it was set up.
   const live = useRef({ shortcuts, state, act, call, guest });
   useEffect(() => {
     live.current = { shortcuts, state, act, call, guest };
   });
   const [tab, setTab] = useState(initialTab);
+  const [paired, setPaired] = useState<number | null>(null);
   const [shownNotice, setShownNotice] = useState(notice);
   useEffect(() => {
     setShownNotice(notice);
@@ -99,31 +219,119 @@ export function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // The phone remote's card at the foot of the sidebar.
+  useEffect(() => {
+    if (connection !== "open" || guest) return;
+    const load = () =>
+      call("remote.status", {})
+        .then((r) =>
+          setPaired(((r as { devices?: unknown[] }).devices ?? []).length),
+        )
+        .catch(() => setPaired(null));
+    void load();
+    const t = window.setInterval(load, 15000);
+    return () => window.clearInterval(t);
+  }, [call, connection, guest]);
+
   const c = CONNECTION[connection] ?? {
-    variant: "neutral" as const,
+    tone: "warn" as const,
     text: connection,
   };
-  const sync = telemetry?.group.sync;
-  const verdict = sync?.verdict ?? "idle";
   const current = TABS.find((t) => t.value === tab) ?? TABS[0]!;
+  const sync = telemetry?.group.sync;
+  const zoneTitle = zone === "main" ? "Main zone" : zone;
+  const members = state?.group.members.length ?? 0;
+  const sleeping = (state?.group.sleep_minutes ?? 0) > 0;
+  const nextSleep = () => {
+    const now = state?.group.sleep_minutes ?? 0;
+    const i = SLEEP_STEPS.findIndex((m) => m >= Math.round(now));
+    return SLEEP_STEPS[(i + 1) % SLEEP_STEPS.length] ?? 0;
+  };
+  const title = current.value === "home" ? zoneTitle : current.label;
+  const subtitle =
+    current.value === "home"
+      ? `${members} ${members === 1 ? "speaker" : "speakers"}${state?.source?.name ? `, ${state.source.name}` : ""}`
+      : current.subtitle;
+  const go = (v: string) => setTab(v);
+  const syncTone =
+    sync?.verdict === "in_sync"
+      ? "var(--g-ok)"
+      : sync?.verdict === "acceptable"
+        ? "var(--g-warn)"
+        : sync?.verdict === "out_of_sync"
+          ? "var(--g-bad)"
+          : "var(--g-ink-3)";
+
   return (
-    <div className="g-shell">
-      <nav className="g-sidebar g-chrome" aria-label="Areas">
+    <div className="g-app" data-sidebar={look.sidebar ? "open" : "closed"}>
+      <nav className="g-sidebar g-thick" aria-label="Zones and setup">
         <div className="g-brand">
-          <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true">
-            <path
-              d="M3 13 C 6 4, 10 4, 13 13 S 20 22, 23 13"
-              fill="none"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-            />
-          </svg>
-          HuygenSync
+          <BrandMark />
+          <span className="g-wide">HuygenSync</span>
         </div>
-        {!guest && <ZoneSwitcher />}
-        <div className="g-nav">
-          {!guest &&
-            TABS.map((t, i) => (
+        {!guest && (
+          <>
+            <div className="g-label g-side-label">Zones</div>
+            <div
+              role="radiogroup"
+              aria-label="Zones"
+              data-testid="zone-switcher"
+            >
+              {(zones.length
+                ? zones
+                : [{ name: zone, members: [], source: "", playing: false }]
+              ).map((z) => {
+                const on = z.name === zone && tab === "home";
+                return (
+                  <button
+                    key={z.name}
+                    type="button"
+                    role="radio"
+                    aria-checked={z.name === zone}
+                    aria-current={on ? "page" : undefined}
+                    className="g-nav-item"
+                    data-testid={
+                      z.name === zone ? "tab-home" : `zone-${z.name}`
+                    }
+                    data-zone={z.name}
+                    onClick={() => {
+                      setZone(z.name);
+                      setTab("home");
+                    }}
+                  >
+                    <Icon
+                      d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"
+                      active={on}
+                    />
+                    <span>{z.name === "main" ? "Main zone" : z.name}</span>
+                    <span className="g-nav-count">
+                      {z.members.length}
+                      <i
+                        style={{
+                          background:
+                            z.name === zone
+                              ? syncTone
+                              : z.playing
+                                ? "var(--g-ok)"
+                                : "var(--g-ink-3)",
+                        }}
+                      />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="g-nav-item"
+              onClick={() => setTab("settings")}
+              data-testid="new-zone"
+            >
+              <Icon d="M12 6v12M6 12h12" />
+              New zone
+            </button>
+            <div className="g-label g-side-label">Setup</div>
+            {TABS.filter((t) => t.value !== "home").map((t) => (
               <button
                 key={t.value}
                 type="button"
@@ -132,74 +340,98 @@ export function App() {
                 data-testid={`tab-${t.value}`}
                 onClick={() => setTab(t.value)}
               >
+                <Icon d={t.icon} active={t.value === current.value} />
                 {t.label}
-                <span className="g-kbd" aria-hidden="true">
-                  {i + 1}
-                </span>
               </button>
             ))}
-        </div>
-        <div className="g-side-foot">
-          <div className="g-wide-only">
-            <Appearance />
-          </div>
-          <span
-            className="hs-row hs-muted"
-            data-testid="connection"
-            style={{ padding: "0 8px", gap: 8 }}
-          >
-            <StatusDot
-              variant={c.variant}
-              label={c.text}
-              isPulsing={connection === "connecting" || connection === "closed"}
-            />
-            {c.text}
+          </>
+        )}
+        <div className="g-side-foot g-thin">
+          <Icon d="M10 3h4a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM12 17h.01" />
+          <span className="g-side-foot-text">
+            <span style={{ fontWeight: 550 }}>
+              {guest ? "Guest" : "Phone remote"}
+            </span>
+            <span className="g-c-tertiary g-s-sm" data-testid="connection">
+              {c.text}
+              {!guest && paired !== null ? ` · ${paired} paired` : ""}
+            </span>
           </span>
+          <span
+            className={`g-led g-led-${c.tone}`}
+            role="img"
+            aria-label={c.text}
+          />
         </div>
       </nav>
 
-      <div className="g-main">
-        <header className="g-toolbar g-chrome">
-          <div className="g-crumb">
-            <span className="g-label">
-              {zone === "main" ? "Main zone" : zone}
-            </span>
-            <span className="g-label" aria-hidden="true">
-              /
-            </span>
-            <h1>{current.label}</h1>
+      <div className="g-page">
+        <header className="g-hdr">
+          <button
+            type="button"
+            className="g-chev"
+            aria-label={look.sidebar ? "Hide the sidebar" : "Show the sidebar"}
+            aria-expanded={look.sidebar}
+            onClick={() => look.set({ sidebar: !look.sidebar })}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" />
+              <path d="M9.5 4.5v15" />
+            </svg>
+          </button>
+          <div className="g-ttl">
+            <h1 className="g-wide">{title}</h1>
+            <span className="g-c-tertiary g-s-sm">{subtitle}</span>
           </div>
-          {sync && verdict !== "idle" && (
-            <Badge
-              variant={
-                verdict === "in_sync"
-                  ? "success"
-                  : verdict === "acceptable"
-                    ? "warning"
-                    : verdict === "out_of_sync"
-                      ? "error"
-                      : "neutral"
-              }
-              label={`${SYNC_WORDS[verdict] ?? verdict} · ${sync.skew_ms.toFixed(2)} ms`}
-            />
-          )}
-          {state?.group.self_heal?.listening && (
-            <Badge
-              variant="info"
-              label="Microphone listening"
-              data-testid="mic-listening"
-            />
-          )}
-          {state && !guest && (
-            <div style={{ width: 260 }}>
-              <GainSlider
-                label="Volume"
-                gain={state.engine.volume}
-                onSend={(g) => void act("group.set_volume", { gain: g })}
-                testId="master-volume"
-              />
-            </div>
-          )}
+          <div className="g-hc">
+            {!guest && <CommandBar areas={TABS} go={go} />}
+          </div>
+          <div className="g-hr">
+            {state?.group.self_heal?.listening && (
+              <span className="g-pill g-pill-info" data-testid="mic-listening">
+                Microphone listening
+              </span>
+            )}
+            {state && !guest && (
+              <>
+                <button
+                  type="button"
+                  className="g-btn g-btn-secondary g-btn-md"
+                  aria-pressed={state.group.night}
+                  data-testid="header-night"
+                  onClick={() =>
+                    void act("group.night_mode", { on: !state.group.night })
+                  }
+                >
+                  <Icon d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z" />
+                  Night
+                </button>
+                <button
+                  type="button"
+                  className="g-btn g-btn-secondary g-btn-md"
+                  aria-pressed={sleeping}
+                  data-testid="header-sleep"
+                  onClick={() =>
+                    void act("group.sleep", { minutes: nextSleep() })
+                  }
+                >
+                  <Icon d="M12 5.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 1 0 0-15zM12 9.5V13l2.5 1.5" />
+                  {sleeping
+                    ? `Sleep ${Math.ceil(state.group.sleep_minutes)} min`
+                    : "Sleep"}
+                </button>
+              </>
+            )}
+          </div>
         </header>
         {(connection === "refused" || connection === "no-token") &&
           !onThisComputer() && <PairForm />}
@@ -231,28 +463,44 @@ export function App() {
             )
           ) : null}
         </main>
-        <footer className="g-footer">
-          HuygenSync · served by your own computer · no account, no cloud
-        </footer>
       </div>
 
+      {!guest && (
+        <nav className="g-tabbar g-thick" aria-label="Areas">
+          {TABS.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              aria-current={t.value === current.value ? "page" : undefined}
+              data-testid={`tabbar-${t.value}`}
+              onClick={() => setTab(t.value)}
+            >
+              <Icon d={t.icon} active={t.value === current.value} />
+              <span>{t.value === "tune" ? "Tune" : t.label}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+
       {shownNotice && (
-        <div className="g-notices">
-          <Banner
-            status={
-              shownNotice.tone === "error"
-                ? "error"
-                : shownNotice.tone === "warning"
-                  ? "warning"
-                  : shownNotice.tone === "success"
-                    ? "success"
-                    : "info"
-            }
-            title={shownNotice.text}
-            isDismissable
-            onDismiss={() => setShownNotice(null)}
-            data-testid="notice"
+        <div
+          className="g-toast"
+          role={shownNotice.tone === "error" ? "alert" : "status"}
+          data-testid="notice"
+        >
+          <span
+            className={`g-led g-led-${shownNotice.tone === "error" ? "bad" : shownNotice.tone === "warning" ? "warn" : "ok"}`}
+            aria-hidden="true"
           />
+          <span>{shownNotice.text}</span>
+          <button
+            type="button"
+            className="g-icon-btn"
+            aria-label="Dismiss"
+            onClick={() => setShownNotice(null)}
+          >
+            ×
+          </button>
         </div>
       )}
     </div>

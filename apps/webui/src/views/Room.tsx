@@ -207,7 +207,7 @@ export function Room() {
                 {
                   hz: d.hz,
                   db: d.before_db,
-                  color: "var(--g-text-3)",
+                  color: "var(--g-ink-3)",
                   label: "before",
                   dashed: true,
                 },

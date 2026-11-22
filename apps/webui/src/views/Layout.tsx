@@ -121,7 +121,7 @@ function Plan({
       {placed.map((p) => (
         <g key={p.id} transform={`translate(${p.x} ${p.y})`}>
           <title>{`${speakers.find((s) => s.id === p.id)?.name ?? p.id}: ${p.role}`}</title>
-          <circle r="0.11" fill="var(--g-accent, #4f7cff)" opacity="0.85" />
+          <circle r="0.11" fill="var(--g-acc, #4f7cff)" opacity="0.85" />
           <text y="0.035" textAnchor="middle" fontSize="0.1" fill="#fff">
             {SHORT[p.role] ?? "?"}
           </text>

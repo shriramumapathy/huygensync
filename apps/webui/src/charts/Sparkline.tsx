@@ -5,7 +5,7 @@ export function Sparkline({ values, limit = 5, height = 36 }: { values: readonly
   const ref = useCanvas((ctx, w, h) => {
     const n = values.length;
     const mid = h / 2;
-    ctx.strokeStyle = token('--g-line2', 'rgba(127,127,127,0.25)');
+    ctx.strokeStyle = token('--g-ring', 'rgba(127,127,127,0.25)');
     ctx.beginPath();
     ctx.moveTo(0, mid);
     ctx.lineTo(w, mid);

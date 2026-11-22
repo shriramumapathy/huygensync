@@ -16,7 +16,6 @@ import {
 import { useHuysync } from "../api/HuysyncContext";
 import { ShortcutsCard } from "./Shortcuts";
 import { AdvancedCards } from "./Advanced";
-import { Appearance } from "../ui/Appearance";
 import { RemoteCard } from "./Remote";
 import { ReceiversCard } from "./Receivers";
 import { HomeAssistantCard } from "./HomeAssistant";
@@ -109,12 +108,6 @@ export function Settings() {
   };
   return (
     <div className="hs-masonry">
-      <div
-        className="g-narrow-only g-card"
-        style={{ padding: 0, border: 0, background: "transparent" }}
-      >
-        <Appearance />
-      </div>
       <Doctor />
       <ShortcutsCard />
       <ZonesCard />

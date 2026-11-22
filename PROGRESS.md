@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (U0), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 489/489 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-22 (U1), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 489/489 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -648,6 +648,46 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 4, U1: the web frame to the boards
+Built: the look of the "App, every screen" boards: a mode (auto, dark, light), six accents (sand, glacier,
+lilac, sage, rose, graphite) and a frost level make every token (themes.ts), replacing the six Glaze
+themes; thick, regular and thin glass over a wallpaper tinted by the accent. The frame: a sidebar with
+the mark (the two pendulums), the zones with their count and state, New zone, the setup areas and the
+phone remote's card; a header per page with the sidebar button, the title, the command bar (an area's
+name goes there; any API method runs with key=value parameters, suggested from api.schema), Night and
+Sleep; toasts at the foot of the page; at phone width a tab bar of the six areas. Areas: Home (the zone),
+Speakers, Sound, Room, Tune by ear, Settings (1 to 6), with the old screens inside them until U2-U6 redraw
+each; old ?tab= addresses still land. Appearance moved to Settings: mode, accent, frost, sidebar, reduced
+motion (also the system's), compact tables. The kit (cards, buttons, segments, switches, sliders, fields,
+badges, tables) in the boards' shapes. The group volume ("Volume, all speakers") on Home.
+Tests: themes (171: every mode and accent at both frost ends, text on cards and the sidebar at AA, the
+accent standing out, text on the accent), browser run (each mode and accent applies; every area shot in
+dark and light; zones by their own attribute; the phone through its tab bar).
+Deviations from the boards, on purpose: three shades nudged to pass AA (dark ink3 0.58 to 0.63, light ok
+#1F7A52 to #1A6C48, light sand warn #B4542A to #A34820); system fonts instead of Mona Sans and JetBrains
+Mono (their OFL licence is not on CLAUDE.md's list; see Needs a human); a sync pill and a microphone pill
+in the header where the boards have none.
+
+### Part 4, U1: the web frame to the boards
+Built: the look of the "App, every screen" boards: a mode (auto, dark, light), six accents (sand, glacier,
+lilac, sage, rose, graphite) and a frost level make every token (themes.ts), replacing the six Glaze
+themes; thick, regular and thin glass over a wallpaper tinted by the accent. The frame: a sidebar with
+the mark (the two pendulums), the zones with their count and state, New zone, the setup areas and the
+phone remote's card; a header per page with the sidebar button, the title, the command bar (an area's
+name goes there; any API method runs with key=value parameters, suggested from api.schema), Night and
+Sleep; toasts at the foot of the page; at phone width a tab bar of the six areas. Areas: Home (the zone),
+Speakers, Sound, Room, Tune by ear, Settings (1 to 6), with the old screens inside them until U2-U6 redraw
+each; old ?tab= addresses still land. Appearance moved to Settings: mode, accent, frost, sidebar, reduced
+motion (also the system's), compact tables. The kit (cards, buttons, segments, switches, sliders, fields,
+badges, tables) in the boards' shapes. The group volume ("Volume, all speakers") on Home.
+Tests: themes (171: every mode and accent at both frost ends, text on cards and the sidebar at AA, the
+accent standing out, text on the accent), browser run (each mode and accent applies; every area shot in
+dark and light; zones by their own attribute; the phone through its tab bar).
+Deviations from the boards, on purpose: three shades nudged to pass AA (dark ink3 0.58 to 0.63, light ok
+#1F7A52 to #1A6C48, light sand warn #B4542A to #A34820); system fonts instead of Mona Sans and JetBrains
+Mono (their OFL licence is not on CLAUDE.md's list; see Needs a human); a microphone pill in the header
+where the boards have none.
 
 ### Part 4, U0: the blank web page
 Found: every build directory had cached the pre-P7 web UI folder (`apps/webui`, the sources), so huysyncd
@@ -1446,6 +1486,10 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- U1: may the web UI bundle Mona Sans and JetBrains Mono (both SIL OFL 1.1, the boards' fonts)? CLAUDE.md
+  lists MIT, BSD, Apache-2.0, zlib and MPL-2.0 only; until then the system's fonts stand in.
+- U1: may the web UI bundle Mona Sans and JetBrains Mono (both SIL OFL 1.1, the boards' fonts)? CLAUDE.md
+  lists MIT, BSD, Apache-2.0, zlib and MPL-2.0 only; until then the system's fonts stand in.
 - P28: run the Auracast spike: `ctest --preset debug -L hardware -R auracast --output-on-failure -V` and
   send the "auracast:" lines. If it fails, P28 stops with that finding; if it passes, say so and the
   broadcast is built next.

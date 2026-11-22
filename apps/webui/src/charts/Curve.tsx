@@ -28,8 +28,8 @@ export function Curve({ series, top, bottom, height = 220, marks = [], ariaLabel
     const ph = h - pad.t - pad.b;
     const X = (hz: number) => pad.l + xOfHz(hz, pw, F_MIN, F_MAX);
     const Y = (db: number) => pad.t + yOfDb(db, ph, top, bottom);
-    const grid = token('--g-line2', 'rgba(127,127,127,0.25)');
-    const text = token('--g-text-3', '#8a8f9c');
+    const grid = token('--g-ring', 'rgba(127,127,127,0.25)');
+    const text = token('--g-ink-3', '#8a8f9c');
     ctx.font = `11px ${token('--g-mono', 'monospace')}`;
     ctx.lineWidth = 1;
     ctx.strokeStyle = grid;
@@ -81,8 +81,8 @@ export function Curve({ series, top, bottom, height = 220, marks = [], ariaLabel
     for (const m of marks) {
       ctx.beginPath();
       ctx.arc(X(m.hz), Y(m.db), m.active ? 6 : 4, 0, Math.PI * 2);
-      ctx.fillStyle = m.active ? token('--g-accent', '#7fa6ff') : token('--g-raised', '#222');
-      ctx.strokeStyle = m.active ? token('--g-text', '#fff') : token('--g-text-2', '#aaa');
+      ctx.fillStyle = m.active ? token('--g-acc', '#7fa6ff') : token('--g-thin', '#222');
+      ctx.strokeStyle = m.active ? token('--g-ink', '#fff') : token('--g-ink-2', '#aaa');
       ctx.lineWidth = 2;
       ctx.fill();
       ctx.stroke();

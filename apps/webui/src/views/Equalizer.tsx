@@ -109,8 +109,8 @@ export function Equalizer() {
           bottom={-30}
           height={260}
           series={[
-            ...(isGroup ? [] : [{ hz: HZ, db: curve.total, color: 'var(--g-text-2)', label: 'as it plays', dashed: true }]),
-            { hz: HZ, db: curve.own, color: 'var(--g-accent)', label: 'this equaliser', fill: true },
+            ...(isGroup ? [] : [{ hz: HZ, db: curve.total, color: 'var(--g-ink-2)', label: 'as it plays', dashed: true }]),
+            { hz: HZ, db: curve.own, color: 'var(--g-acc)', label: 'this equaliser', fill: true },
           ]}
           marks={bands.map((b) => ({ hz: b.frequency_hz, db: eqDb(bypass ? [] : bands, b.frequency_hz) }))}
         />

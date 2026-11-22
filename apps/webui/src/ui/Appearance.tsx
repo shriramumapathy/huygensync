@@ -1,48 +1,96 @@
-// The appearance settings in the sidebar: the theme (or Auto, which follows the system's light or dark),
-// how much glass, and how dense the tables are.
-import { useAppearance, type Glass } from './ThemeProvider';
-import { SegmentedControl, SegmentedControlItem, Switch } from './kit';
-import { THEME_IDS, THEMES } from './themes';
+// Appearance, as the Settings board has it: the mode, the accent, how frosted the glass is, whether the
+// sidebar is shown, reduced motion, and (kept from before) compact tables. Remembered in this browser.
+import { useAppearance } from "./ThemeProvider";
+import {
+  Card,
+  Heading,
+  SegmentedControl,
+  SegmentedControlItem,
+  Slider,
+  Switch,
+  Text,
+} from "./kit";
+import { ACCENTS, ACCENT_IDS, type ModeChoice } from "./themes";
 
-export function Appearance() {
-  const { choice, theme, glass, density, setChoice, setGlass, setDensity } = useAppearance();
+export function AppearanceCard() {
+  const a = useAppearance();
   return (
-    <div className="g-panel-inset" data-testid="appearance">
-      <div className="g-row-between">
-        <span style={{ fontSize: 12.5, fontWeight: 600 }}>Appearance</span>
-        <span className="g-label">{choice === 'auto' ? `Auto · ${theme.name}` : theme.name}</span>
-      </div>
-      <div className="g-swatches">
-        <button
-          type="button"
-          className="g-swatch"
-          aria-label="Theme: auto, follows the system"
-          aria-pressed={choice === 'auto'}
-          title="Auto: Dusk when the system is dark, Porcelain when light"
-          style={{ background: 'linear-gradient(135deg, #3A2A78 0 50%, #EEF1F6 50% 100%)' }}
-          onClick={() => setChoice('auto')}
-          data-testid="theme-auto"
+    <Card padding={5} data-testid="appearance">
+      <Heading level={3}>Appearance</Heading>
+      <Text color="secondary" size="sm">
+        Changes apply at once and are saved for you, in this browser.
+      </Text>
+      <div className="g-stack">
+        <SegmentedControl
+          label="Mode"
+          value={a.mode}
+          onChange={(m) => a.set({ mode: m as ModeChoice })}
+          data-testid="mode"
+        >
+          <SegmentedControlItem value="auto" label="Auto" />
+          <SegmentedControlItem value="dark" label="Dark" />
+          <SegmentedControlItem value="light" label="Light" />
+        </SegmentedControl>
+        <div>
+          <span className="g-label">Accent</span>
+          <div
+            className="g-accents"
+            role="radiogroup"
+            aria-label="Accent colour"
+          >
+            {ACCENT_IDS.map((id) => {
+              const tone = ACCENTS[id][a.theme.mode];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={a.accent === id}
+                  className="g-accent"
+                  data-testid={`accent-${id}`}
+                  onClick={() => a.set({ accent: id })}
+                >
+                  <span
+                    className="g-accent-dot"
+                    style={{
+                      background: `radial-gradient(circle at 35% 30%, ${tone.acc}, ${tone.g2})`,
+                    }}
+                  />
+                  <span>{ACCENTS[id].label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <Slider
+          label="Frost"
+          value={a.frost}
+          min={0}
+          max={100}
+          step={5}
+          formatValue={(v) =>
+            v < 34 ? "clearer" : v > 66 ? "frostier" : "between"
+          }
+          onChange={(v) => a.set({ frost: v })}
+          onChangeEnd={(v) => a.set({ frost: v })}
+          data-testid="frost"
         />
-        {THEME_IDS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            className="g-swatch"
-            aria-label={`Theme: ${THEMES[id].name}`}
-            aria-pressed={choice === id}
-            title={THEMES[id].name}
-            style={{ background: THEMES[id].vars.wall }}
-            onClick={() => setChoice(id)}
-            data-testid={`theme-${id}`}
-          />
-        ))}
+        <Switch
+          label="Sidebar (also the button beside every page title)"
+          value={a.sidebar}
+          onChange={(v) => a.set({ sidebar: v })}
+        />
+        <Switch
+          label="Reduce motion (also follows your system setting)"
+          value={a.reduceMotion}
+          onChange={(v) => a.set({ reduceMotion: v })}
+        />
+        <Switch
+          label="Compact tables"
+          value={a.density === "compact"}
+          onChange={(v) => a.set({ density: v ? "compact" : "comfortable" })}
+        />
       </div>
-      <SegmentedControl label="Glass" size="sm" value={glass} onChange={(g) => setGlass(g as Glass)}>
-        <SegmentedControlItem value="full" label="Full" />
-        <SegmentedControlItem value="reduced" label="Reduced" />
-        <SegmentedControlItem value="off" label="Off" />
-      </SegmentedControl>
-      <Switch label="Compact tables" value={density === 'compact'} onChange={(v) => setDensity(v ? 'compact' : 'comfortable')} />
-    </div>
+    </Card>
   );
 }

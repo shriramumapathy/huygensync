@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 
-import { THEME_IDS, THEMES, cssVar, resolveTheme } from './themes';
+import { ACCENT_IDS, cssVar, resolveMode, theme } from "./themes";
 
 type Rgb = [number, number, number];
 
@@ -12,7 +12,7 @@ function parse(c: string): { rgb: Rgb; a: number } {
   }
   const m = /^rgba?\(([^)]+)\)$/.exec(c);
   if (!m) throw new Error(`not a colour: ${c}`);
-  const p = m[1]!.split(',').map((x) => parseFloat(x));
+  const p = m[1]!.split(",").map((x) => parseFloat(x));
   return { rgb: [p[0]!, p[1]!, p[2]!], a: p[3] ?? 1 };
 }
 
@@ -35,44 +35,68 @@ function contrast(a: Rgb, b: Rgb): number {
   return (x! + 0.05) / (y! + 0.05);
 }
 
-describe('Glaze themes', () => {
-  for (const id of THEME_IDS) {
-    const t = THEMES[id];
-    const v = t.vars;
-    // Material and glass over both extremes of the wallpaper: its base and its strongest tint.
-    for (const under of [t.wallBase, t.wallPeak]) {
-      const ground = parse(under).rgb;
-      const mat = over(v.mat, ground);
-      const glass = over(v.glass, ground);
-      it(`${t.name}: text on material passes AA over ${under}`, () => {
-        for (const k of ['text', 'text2', 'text3', 'ok', 'warn', 'bad'] as const) {
-          expect(contrast(parse(v[k]).rgb, mat), `${k} ${v[k]}`).toBeGreaterThanOrEqual(4.5);
+describe("the look from the design canvas", () => {
+  for (const mode of ["dark", "light"] as const) {
+    for (const accent of ACCENT_IDS) {
+      for (const frost of [0, 100]) {
+        const t = theme(mode, accent, frost);
+        const v = t.vars as Record<string, string>;
+        const name = `${mode} ${accent} frost ${frost}`;
+        // Cards over both extremes of the wallpaper: its base and its strongest tint.
+        for (const under of [t.wallBase, t.wallPeak]) {
+          const card = over(v.regular!, parse(under).rgb);
+          const chrome = over(v.thick!, parse(under).rgb);
+          it(`${name}: text on a card passes AA over ${under}`, () => {
+            for (const k of [
+              "ink",
+              "ink2",
+              "ink3",
+              "ok",
+              "warn",
+              "bad",
+            ] as const) {
+              expect(
+                contrast(over(v[k]!, card), card),
+                `${k} ${v[k]}`,
+              ).toBeGreaterThanOrEqual(4.5);
+            }
+          });
+          it(`${name}: text on the sidebar passes AA over ${under}`, () => {
+            for (const k of ["ink", "ink2", "ink3"] as const) {
+              expect(
+                contrast(over(v[k]!, chrome), chrome),
+                `${k} ${v[k]}`,
+              ).toBeGreaterThanOrEqual(4.5);
+            }
+          });
+          it(`${name}: the accent stands out from a card over ${under}`, () => {
+            expect(contrast(parse(v.acc!).rgb, card)).toBeGreaterThanOrEqual(3);
+          });
         }
-      });
-      it(`${t.name}: text on glass passes AA over ${under}`, () => {
-        for (const k of ['text', 'text2', 'text3'] as const) {
-          expect(contrast(parse(v[k]).rgb, glass), `${k} ${v[k]}`).toBeGreaterThanOrEqual(4.5);
-        }
-      });
-      it(`${t.name}: the accent stands out from material over ${under}`, () => {
-        expect(contrast(parse(v.accent).rgb, mat)).toBeGreaterThanOrEqual(3);
-      });
+        it(`${name}: text on the accent passes AA`, () => {
+          expect(
+            contrast(parse(v.onAcc!).rgb, parse(v.acc!).rgb),
+          ).toBeGreaterThanOrEqual(4.5);
+        });
+      }
     }
-    it(`${t.name}: text on the accent passes AA`, () => {
-      expect(contrast(parse(v.onAccent).rgb, parse(v.accent).rgb)).toBeGreaterThanOrEqual(4.5);
-    });
   }
 
-  it('auto follows the system: Dusk when dark, Porcelain when light', () => {
-    expect(resolveTheme('auto', true).id).toBe('dusk');
-    expect(resolveTheme('auto', false).id).toBe('porcelain');
-    expect(resolveTheme('moss', false).id).toBe('moss');
-    expect(THEMES.porcelain.scheme).toBe('light');
+  it("auto follows the system", () => {
+    expect(resolveMode("auto", true)).toBe("dark");
+    expect(resolveMode("auto", false)).toBe("light");
+    expect(resolveMode("light", true)).toBe("light");
   });
 
-  it('names tokens as CSS variables', () => {
-    expect(cssVar('accentSoft')).toBe('--g-accent-soft');
-    expect(cssVar('s1')).toBe('--g-s-1');
-    expect(cssVar('glassSolid')).toBe('--g-glass-solid');
+  it("frost thickens the glass", () => {
+    expect(theme("dark", "sand", 0).vars.thick).not.toBe(
+      theme("dark", "sand", 100).vars.thick,
+    );
+  });
+
+  it("names tokens as CSS variables", () => {
+    expect(cssVar("accSoft")).toBe("--g-acc-soft");
+    expect(cssVar("s1")).toBe("--g-s-1");
+    expect(cssVar("ink2")).toBe("--g-ink-2");
   });
 });

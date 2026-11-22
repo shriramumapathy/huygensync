@@ -22,9 +22,9 @@ export function SyncChart({
     const Y = (v: number) => pad.t + ph / 2 - (Math.max(-span, Math.min(span, v)) / span) * (ph / 2);
     ctx.fillStyle = token('--g-ok-soft', 'rgba(0,200,100,0.08)');
     ctx.fillRect(pad.l, Y(limit), pw, Y(-limit) - Y(limit));
-    ctx.strokeStyle = token('--g-line2', 'rgba(127,127,127,0.25)');
+    ctx.strokeStyle = token('--g-ring', 'rgba(127,127,127,0.25)');
     ctx.lineWidth = 1;
-    ctx.fillStyle = token('--g-text-3', '#8a8f9c');
+    ctx.fillStyle = token('--g-ink-3', '#8a8f9c');
     ctx.font = `11px ${token('--g-mono', 'monospace')}`;
     ctx.textAlign = 'right';
     for (const v of [limit, 0, -limit]) {

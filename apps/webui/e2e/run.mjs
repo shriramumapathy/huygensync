@@ -191,12 +191,27 @@ try {
     mkdirSync(shots, { recursive: true });
     await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true });
   };
+  // The areas since U1: the old names land where their screens went.
+  const AREA = {
+    overview: "home",
+    mixer: "home",
+    eq: "sound",
+    devices: "speakers",
+  };
   const tab = async (name) => {
-    await page.click(`[data-testid="tab-${name}"]`);
-    await page.waitForSelector(`[data-testid="view-${name}"]`, {
+    const area = AREA[name] ?? name;
+    await page.click(`[data-testid="tab-${area}"]`);
+    await page.waitForSelector(`[data-testid="view-${area}"]`, {
       timeout: 5000,
     });
     await sleep(400);
+  };
+  // On a phone the areas are in the tab bar; on a computer, in the sidebar.
+  const area = async (pg, name) => {
+    const bar = await pg.$(`[data-testid="tabbar-${name}"]`);
+    const shown = bar && (await bar.evaluate((e) => e.offsetParent !== null));
+    await pg.click(`[data-testid="${shown ? "tabbar" : "tab"}-${name}"]`);
+    await pg.waitForSelector(`[data-testid="view-${name}"]`, { timeout: 5000 });
   };
   const text = () => page.evaluate(() => document.body.innerText);
 
@@ -551,18 +566,24 @@ try {
   await until("the zone exists", async () =>
     (await api.call("zone.list")).result.zones.some((z) => z.name === "patio"),
   );
-  await page.waitForSelector('[data-testid="zone-switcher"]', {
-    timeout: 5000,
-  });
+  await page.waitForSelector(
+    '[data-testid="zone-switcher"] [data-zone="patio"]',
+    {
+      timeout: 5000,
+    },
+  );
   await page.evaluate(() =>
     [
       ...document.querySelectorAll(
         '[data-testid="zone-switcher"] [role="radio"]',
       ),
     ]
-      .find((b) => b.textContent === "patio")
+      .find((b) => b.dataset.zone === "patio")
       ?.click(),
   );
+  await page.waitForSelector('[data-zone="patio"][aria-checked="true"]', {
+    timeout: 5000,
+  });
   await tab("overview");
   await page.waitForSelector('[data-testid="wizard"]', { timeout: 5000 });
   check(true, "a new zone starts empty: its overview is the set-up wizard");
@@ -572,14 +593,14 @@ try {
       ...document.querySelectorAll(
         '[data-testid="zone-switcher"] [role="radio"]',
       ),
-    ].find((x) => x.textContent === "main");
+    ].find((x) => x.dataset.zone === "main");
     b?.click();
     return [
       ...document.querySelectorAll(
         '[data-testid="zone-switcher"] [role="radio"]',
       ),
     ]
-      .map((x) => x.textContent)
+      .map((x) => x.dataset.zone)
       .join(",");
   });
   check(clicked === "main,patio", "the switcher lists both zones");
@@ -587,34 +608,42 @@ try {
   check(true, "back in main, its group is there");
   await sleep(500);
 
-  // Themes: every one applies (its scheme on <html>, its text colour on the page), dark and light; and
-  // the screens are photographed in one of each.
-  for (const id of ["dusk", "porcelain", "graphite", "moss", "ember", "sand"]) {
-    await page.click(`[data-testid="theme-${id}"]`);
-    const applied = await page.evaluate(() => ({
-      theme: document.documentElement.dataset.theme,
-      scheme: document.documentElement.dataset.scheme,
-      text: getComputedStyle(document.body).color,
-    }));
-    const light = id === "porcelain" || id === "sand";
-    check(
-      applied.theme === id && applied.scheme === (light ? "light" : "dark"),
-      `theme ${id} applies (${applied.scheme})`,
+  // The look (U1): each mode and accent applies (its scheme on <html>, its text colour on the page), and
+  // the screens are photographed in dark and light.
+  const pick = async (sel) => page.$eval(sel, (e) => e.click());
+  for (const [mode, accents] of [
+    ["dark", ["sand", "glacier", "lilac"]],
+    ["light", ["sage", "rose", "graphite"]],
+  ]) {
+    await tab("settings");
+    await pick(
+      `[data-testid="mode"] [role="radio"]:nth-child(${mode === "dark" ? 2 : 3})`,
     );
-    const [r, g, b] = (applied.text.match(/\d+/g) ?? []).map(Number);
-    check(
-      light ? r + g + b < 200 : r + g + b > 600,
-      `theme ${id}: the text is ${light ? "dark on light" : "light on dark"} (${applied.text})`,
-    );
-    if (id === "dusk" || id === "porcelain") {
-      for (const t of ["overview", "mixer", "eq", "settings"]) {
-        await tab(t);
-        await sleep(400);
-        await shot(`theme-${id}-${t}`);
-      }
+    for (const accent of accents) {
+      await pick(`[data-testid="accent-${accent}"]`);
+      const applied = await page.evaluate(() => ({
+        scheme: document.documentElement.dataset.scheme,
+        accent: document.documentElement.dataset.accent,
+        text: getComputedStyle(document.body).color,
+      }));
+      check(
+        applied.scheme === mode && applied.accent === accent,
+        `${mode} ${accent} applies`,
+      );
+      const [r, g, b] = (applied.text.match(/\d+/g) ?? []).map(Number);
+      check(
+        mode === "light" ? r + g + b < 200 : r + g + b > 600,
+        `${mode} ${accent}: the text is ${mode === "light" ? "dark on light" : "light on dark"} (${applied.text})`,
+      );
+    }
+    for (const t of ["home", "speakers", "sound", "room", "tune", "settings"]) {
+      await tab(t);
+      await sleep(400);
+      await shot(`look-${mode}-${t}`);
     }
   }
-  await page.click('[data-testid="theme-auto"]');
+  await tab("settings");
+  await pick('[data-testid="mode"] [role="radio"]:nth-child(1)');
 
   // The phone remote: pair a second page (a "phone") with the code the computer shows; it gets its own
   // token, sees the group, may not stop the daemon, and is shut out when revoked.
@@ -659,7 +688,7 @@ try {
         .catch(() => ""),
     ),
   );
-  await phone.waitForSelector('[data-testid="view-overview"]', {
+  await phone.waitForSelector('[data-testid="view-home"]', {
     timeout: 5000,
   });
   await phone.setViewport({ width: 390, height: 844 });
@@ -720,26 +749,21 @@ try {
     "a paired phone reads the engine",
   );
   // P24: a paired phone on HTTPS offers to film the screen for the lip-sync check.
-  await phone.click('[data-testid="tab-tune"]');
-  await phone.waitForSelector('[data-testid="view-tune"]', { timeout: 5000 });
+  await area(phone, "tune");
   await sleep(300);
   check(
     !!(await phone.$('[data-testid="lipsync-film"]')),
     "a paired phone offers to film the screen",
   );
   // P22: a paired phone on HTTPS offers to measure from its seat.
-  await phone.click('[data-testid="tab-room"]');
-  await phone.waitForSelector('[data-testid="view-room"]', { timeout: 5000 });
+  await area(phone, "room");
   await sleep(300);
   check(
     !!(await phone.$('[data-testid="room-seat"]')) &&
       !!(await phone.$('[data-testid="seat"]')),
     "a paired phone offers to measure from where it is",
   );
-  await phone.click('[data-testid="tab-settings"]');
-  await phone.waitForSelector('[data-testid="view-settings"]', {
-    timeout: 5000,
-  });
+  await area(phone, "settings");
   await sleep(600);
   const phoneText = await phone.evaluate(() => document.body.innerText);
   check(

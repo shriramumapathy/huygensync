@@ -1,101 +1,146 @@
-// Applies a Glaze theme to the page: every token as a CSS variable on <html>, plus how much glass and how
-// dense the rows are. The viewer's choice is remembered in this browser only (a convenience; nothing breaks
-// without it). 'auto' follows the system's light or dark setting as it changes.
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+// Applies the look to the page: every token as a CSS variable on <html>, the mode, how frosted the glass
+// is, whether the sidebar is open, reduced motion, and how dense the tables are. The viewer's choices are
+// remembered in this browser only (a convenience; nothing breaks without them). Mode 'auto' follows the
+// system's light or dark setting as it changes; reduced motion also follows the system's.
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 
-import { themeMessage, webview } from '../api/bridge';
-import { THEMES, cssVar, resolveTheme, type Theme, type ThemeChoice } from './themes';
+import { themeMessage, webview } from "../api/bridge";
+import {
+  ACCENT_IDS,
+  cssVar,
+  resolveMode,
+  theme as makeTheme,
+  type AccentId,
+  type ModeChoice,
+  type Theme,
+} from "./themes";
 
-export type Glass = 'full' | 'reduced' | 'off';
-export type Density = 'comfortable' | 'compact';
+export type Density = "comfortable" | "compact";
 
-interface Appearance {
-  choice: ThemeChoice;
-  theme: Theme;
-  glass: Glass;
+interface Saved {
+  mode: ModeChoice;
+  accent: AccentId;
+  frost: number;
+  sidebar: boolean;
+  reduceMotion: boolean;
   density: Density;
-  setChoice(c: ThemeChoice): void;
-  setGlass(g: Glass): void;
-  setDensity(d: Density): void;
+}
+
+interface Appearance extends Saved {
+  theme: Theme;
+  set(patch: Partial<Saved>): void;
 }
 
 const Ctx = createContext<Appearance | null>(null);
-const KEY = 'huysync.appearance';
+const KEY = "huysync.look";
+const DEFAULTS: Saved = {
+  mode: "auto",
+  accent: "sand",
+  frost: 50,
+  sidebar: true,
+  reduceMotion: false,
+  density: "comfortable",
+};
 
-function load(): { choice: ThemeChoice; glass: Glass; density: Density } {
-  const fallback = { choice: 'auto' as ThemeChoice, glass: 'full' as Glass, density: 'comfortable' as Density };
+function load(): Saved {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<typeof fallback> | null;
-    if (!raw) return fallback;
+    const raw = JSON.parse(
+      localStorage.getItem(KEY) ?? "null",
+    ) as Partial<Saved> | null;
+    if (!raw) return DEFAULTS;
     return {
-      choice: raw.choice === 'auto' || (raw.choice && raw.choice in THEMES) ? raw.choice : fallback.choice,
-      glass: raw.glass === 'reduced' || raw.glass === 'off' ? raw.glass : 'full',
-      density: raw.density === 'compact' ? 'compact' : 'comfortable',
+      mode: raw.mode === "dark" || raw.mode === "light" ? raw.mode : "auto",
+      accent:
+        raw.accent && ACCENT_IDS.includes(raw.accent)
+          ? raw.accent
+          : DEFAULTS.accent,
+      frost:
+        typeof raw.frost === "number" && raw.frost >= 0 && raw.frost <= 100
+          ? raw.frost
+          : DEFAULTS.frost,
+      sidebar: raw.sidebar !== false,
+      reduceMotion: raw.reduceMotion === true,
+      density: raw.density === "compact" ? "compact" : "comfortable",
     };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+function media(q: string, fallback: boolean): boolean {
+  try {
+    return window.matchMedia(q).matches;
   } catch {
     return fallback;
   }
 }
 
-function systemDark(): boolean {
-  try {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-  } catch {
-    return true;
-  }
-}
-
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [saved] = useState(load);
-  const [choice, setChoice] = useState<ThemeChoice>(saved.choice);
-  const [glass, setGlass] = useState<Glass>(saved.glass);
-  const [density, setDensity] = useState<Density>(saved.density);
-  const [dark, setDark] = useState(systemDark);
-
+function useMedia(q: string, fallback: boolean): boolean {
+  const [on, setOn] = useState(() => media(q, fallback));
   useEffect(() => {
     let mq: MediaQueryList | null = null;
     try {
-      mq = window.matchMedia('(prefers-color-scheme: dark)');
+      mq = window.matchMedia(q);
     } catch {
       return;
     }
-    const on = (e: MediaQueryListEvent) => setDark(e.matches);
-    mq.addEventListener('change', on);
-    return () => mq?.removeEventListener('change', on);
-  }, []);
+    const f = (e: MediaQueryListEvent) => setOn(e.matches);
+    mq.addEventListener("change", f);
+    return () => mq?.removeEventListener("change", f);
+  }, [q]);
+  return on;
+}
 
-  const theme = resolveTheme(choice, dark);
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [saved, setSaved] = useState<Saved>(load);
+  const systemDark = useMedia("(prefers-color-scheme: dark)", true);
+  const systemCalm = useMedia("(prefers-reduced-motion: reduce)", false);
+  const mode = resolveMode(saved.mode, systemDark);
+  const theme = useMemo(
+    () => makeTheme(mode, saved.accent, saved.frost),
+    [mode, saved.accent, saved.frost],
+  );
 
   // A layout effect: it runs before any passive effect, so canvases redraw with the new colours.
   useLayoutEffect(() => {
     const root = document.documentElement;
-    for (const [k, v] of Object.entries(theme.vars)) root.style.setProperty(cssVar(k), v);
-    // Less glass: the chrome takes the solid variant, and nothing behind it is blurred.
-    root.style.setProperty('--g-chrome', glass === 'full' ? theme.vars.glass : theme.vars.glassSolid);
-    root.style.setProperty('--g-blur', glass === 'full' ? 'blur(24px) saturate(160%)' : 'none');
-    root.style.colorScheme = theme.scheme;
-    root.dataset.theme = theme.id;
-    root.dataset.scheme = theme.scheme;
-    root.dataset.glass = glass;
-    root.dataset.density = density;
-    // Inside the Windows app: its title bar follows the theme.
-    webview()?.postMessage(themeMessage(theme.scheme, theme.wallBase, theme.vars.text));
+    for (const [k, v] of Object.entries(theme.vars))
+      root.style.setProperty(cssVar(k), v);
+    root.style.colorScheme = mode;
+    root.dataset.scheme = mode;
+    root.dataset.accent = saved.accent;
+    root.dataset.density = saved.density;
+    root.dataset.motion = saved.reduceMotion || systemCalm ? "reduced" : "full";
+    // Inside the Windows app: its title bar follows the mode.
+    webview()?.postMessage(themeMessage(mode, theme.wallBase, theme.vars.ink!));
     try {
-      localStorage.setItem(KEY, JSON.stringify({ choice, glass, density }));
+      localStorage.setItem(KEY, JSON.stringify(saved));
     } catch {
       // A private window: the choice lasts for this page only.
     }
-  }, [theme, glass, density, choice]);
+  }, [theme, mode, saved, systemCalm]);
 
-  const value = useMemo(
-    () => ({ choice, theme, glass, density, setChoice, setGlass, setDensity }),
-    [choice, theme, glass, density],
+  const value = useMemo<Appearance>(
+    () => ({
+      ...saved,
+      theme,
+      set: (patch) => setSaved((s) => ({ ...s, ...patch })),
+    }),
+    [saved, theme],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export function useAppearance(): Appearance {
   const a = useContext(Ctx);
-  if (!a) throw new Error('useAppearance outside ThemeProvider');
+  if (!a) throw new Error("useAppearance outside ThemeProvider");
   return a;
 }

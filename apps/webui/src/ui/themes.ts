@@ -1,293 +1,235 @@
-// Glaze themes. A theme is the whole environment: the wallpaper, the glass of the chrome (sidebar,
-// toolbar, popovers), the near-solid material under content, the text levels, one accent, and the state
-// colours re-tuned for its contrast. Every value here becomes a CSS variable (--g-<name>) on the root; the
-// stylesheet uses nothing else. themes.test.ts checks the contrast of each theme's text on its material.
+// The look from the design canvas ("App, every screen"): a mode (dark or light, or auto from the system),
+// one of six accents, and how frosted the glass is. Three glass layers sit over a wallpaper tinted by the
+// accent: thick (the sidebar and the chrome), regular (cards), thin (controls and wells). Every value
+// becomes a CSS variable (--g-<name>) on the root; the stylesheet uses nothing else. themes.test.ts
+// checks the contrast of every mode and accent.
 
-export type ThemeId = 'dusk' | 'porcelain' | 'graphite' | 'moss' | 'ember' | 'sand';
-export type ThemeChoice = ThemeId | 'auto';
+export type Mode = "dark" | "light";
+export type ModeChoice = Mode | "auto";
+export type AccentId =
+  "sand" | "glacier" | "lilac" | "sage" | "rose" | "graphite";
 
-export interface Theme {
-  id: ThemeId;
-  name: string;
-  scheme: 'dark' | 'light';
-  // For the contrast test: the wallpaper's base and its strongest tint, the two extremes under material.
-  wallBase: string;
-  wallPeak: string;
-  vars: {
-    wall: string;
-    glass: string;
-    glassSolid: string;
-    mat: string;
-    raised: string;
-    line: string;
-    line2: string;
-    hi: string;
-    text: string;
-    text2: string;
-    text3: string;
-    accent: string;
-    accentSoft: string;
-    onAccent: string;
-    ok: string;
-    okSoft: string;
-    warn: string;
-    warnSoft: string;
-    bad: string;
-    badSoft: string;
-    ctrl: string;
-    ctrlHover: string;
-    track: string;
-    seg: string;
-    field: string;
-    shadow: string;
-    s1: string;
-    s2: string;
-    s3: string;
-    s4: string;
-    s5: string;
-    s6: string;
-  };
+export const ACCENT_IDS: AccentId[] = [
+  "sand",
+  "glacier",
+  "lilac",
+  "sage",
+  "rose",
+  "graphite",
+];
+
+interface AccentTones {
+  acc: string;
+  g2: string;
+  warn: string;
+  blobs: [string, string, string, string];
 }
 
-const darkCommon = {
-  hi: 'rgba(255,255,255,0.10)',
-  line: 'rgba(255,255,255,0.09)',
-  line2: 'rgba(255,255,255,0.16)',
-  ctrl: 'rgba(255,255,255,0.07)',
-  ctrlHover: 'rgba(255,255,255,0.12)',
-  track: 'rgba(255,255,255,0.13)',
-  seg: 'rgba(255,255,255,0.15)',
-  field: 'rgba(255,255,255,0.06)',
-  shadow: '0 24px 48px rgba(0,0,0,0.45)',
-};
-
-const lightCommon = {
-  hi: 'rgba(255,255,255,0.90)',
-  ctrlHover: 'rgba(15,20,40,0.08)',
-  seg: '#FFFFFF',
-  field: 'rgba(15,20,40,0.035)',
-  shadow: '0 18px 40px rgba(20,24,40,0.16)',
-};
-
-export const THEMES: Record<ThemeId, Theme> = {
-  dusk: {
-    id: 'dusk',
-    name: 'Dusk',
-    scheme: 'dark',
-    wallBase: '#07080D',
-    wallPeak: '#3A2A78',
-    vars: {
-      ...darkCommon,
-      wall: 'radial-gradient(60% 55% at 12% 6%, #3A2A78 0%, transparent 60%), radial-gradient(50% 50% at 92% 14%, #0F4C6E 0%, transparent 60%), radial-gradient(60% 55% at 60% 100%, #5A1E48 0%, transparent 60%), #07080D',
-      glass: 'rgba(20,22,34,0.55)',
-      glassSolid: 'rgba(22,24,36,0.97)',
-      mat: 'rgba(14,15,24,0.78)',
-      raised: 'rgba(30,32,48,0.92)',
-      text: '#F2F3F8',
-      text2: '#B9BDCC',
-      text3: '#9398AC',
-      accent: '#A5B8FF',
-      accentSoft: 'rgba(165,184,255,0.16)',
-      onAccent: '#0B0D18',
-      ok: '#5BE49B',
-      okSoft: 'rgba(91,228,155,0.12)',
-      warn: '#FFC857',
-      warnSoft: 'rgba(255,200,87,0.12)',
-      bad: '#FF7A85',
-      badSoft: 'rgba(255,122,133,0.12)',
-      s1: '#7FD3FF',
-      s2: '#FFB3D9',
-      s3: '#C7F27A',
-      s4: '#FFD29A',
-      s5: '#B9A6FF',
-      s6: '#7FF0D4',
+export const ACCENTS: Record<
+  AccentId,
+  { label: string; dark: AccentTones; light: AccentTones }
+> = {
+  sand: {
+    label: "Sand",
+    dark: {
+      acc: "#DCC7A2",
+      g2: "#B9A078",
+      warn: "#F09A72",
+      blobs: ["#2A2925", "#222928", "#2D2928", "#212729"],
+    },
+    light: {
+      acc: "#86652E",
+      g2: "#B39462",
+      warn: "#A34820",
+      blobs: ["#E5E0D6", "#DBE2DF", "#E6DEDA", "#DCE2DF"],
     },
   },
-  porcelain: {
-    id: 'porcelain',
-    name: 'Porcelain',
-    scheme: 'light',
-    wallBase: '#EEF1F6',
-    wallPeak: '#D6E4FF',
-    vars: {
-      ...lightCommon,
-      wall: 'radial-gradient(60% 55% at 10% 0%, #D6E4FF 0%, transparent 60%), radial-gradient(50% 50% at 90% 10%, #FFE1EC 0%, transparent 60%), radial-gradient(60% 55% at 50% 100%, #DDF3EC 0%, transparent 60%), #EEF1F6',
-      glass: 'rgba(255,255,255,0.58)',
-      glassSolid: 'rgba(250,251,253,0.98)',
-      mat: 'rgba(255,255,255,0.82)',
-      raised: '#FFFFFF',
-      line: 'rgba(15,20,40,0.10)',
-      line2: 'rgba(15,20,40,0.18)',
-      text: '#0E1220',
-      text2: '#3F4659',
-      text3: '#596075',
-      accent: '#2F5BEA',
-      accentSoft: 'rgba(47,91,234,0.10)',
-      onAccent: '#FFFFFF',
-      ok: '#0D7F42',
-      okSoft: 'rgba(13,127,66,0.10)',
-      warn: '#8F5400',
-      warnSoft: 'rgba(143,84,0,0.10)',
-      bad: '#C42B2B',
-      badSoft: 'rgba(196,43,43,0.09)',
-      ctrl: 'rgba(15,20,40,0.05)',
-      track: 'rgba(15,20,40,0.12)',
-      s1: '#1F7FC9',
-      s2: '#C2417E',
-      s3: '#5E8A12',
-      s4: '#B4650A',
-      s5: '#6A4FD0',
-      s6: '#0E8C7E',
+  glacier: {
+    label: "Glacier",
+    dark: {
+      acc: "#8EC6EC",
+      g2: "#6A9FC4",
+      warn: "#E6BE7A",
+      blobs: ["#1E283A", "#182D36", "#232838", "#192729"],
+    },
+    light: {
+      acc: "#2F6E9E",
+      g2: "#6B9CC2",
+      warn: "#8E5A06",
+      blobs: ["#D7DFEA", "#D3E3E8", "#DCDDE8", "#D6E2E0"],
+    },
+  },
+  lilac: {
+    label: "Lilac",
+    dark: {
+      acc: "#C3B3EE",
+      g2: "#9886CC",
+      warn: "#E6BE7A",
+      blobs: ["#28243A", "#21263A", "#30263A", "#1F2830"],
+    },
+    light: {
+      acc: "#6A55B8",
+      g2: "#9A8AD6",
+      warn: "#8E5A06",
+      blobs: ["#DFDAEC", "#D8DDEA", "#E6DAE6", "#D6E2E2"],
+    },
+  },
+  sage: {
+    label: "Sage",
+    dark: {
+      acc: "#B4CBA8",
+      g2: "#8EA884",
+      warn: "#E6BE7A",
+      blobs: ["#242A24", "#1F2A29", "#2A2A26", "#1E2826"],
+    },
+    light: {
+      acc: "#4C6E42",
+      g2: "#86A27B",
+      warn: "#8E5A06",
+      blobs: ["#DEE4D8", "#D6E2DF", "#E4E2D8", "#D8E2DA"],
+    },
+  },
+  rose: {
+    label: "Rose",
+    dark: {
+      acc: "#E3B0B8",
+      g2: "#BC8A93",
+      warn: "#E6BE7A",
+      blobs: ["#2C2428", "#25252D", "#30262A", "#222729"],
+    },
+    light: {
+      acc: "#984657",
+      g2: "#C48691",
+      warn: "#8E5A06",
+      blobs: ["#EADCDF", "#DCDDE8", "#ECDCDC", "#DDE2E2"],
     },
   },
   graphite: {
-    id: 'graphite',
-    name: 'Graphite',
-    scheme: 'dark',
-    wallBase: '#0B0B0D',
-    wallPeak: '#1C1C22',
-    vars: {
-      ...darkCommon,
-      wall: 'radial-gradient(80% 60% at 50% 0%, #1C1C22 0%, transparent 70%), #0B0B0D',
-      glass: 'rgba(30,30,34,0.86)',
-      glassSolid: 'rgba(30,30,34,0.99)',
-      mat: 'rgba(22,22,26,0.96)',
-      raised: 'rgba(38,38,44,0.98)',
-      line: 'rgba(255,255,255,0.08)',
-      text: '#F5F5F7',
-      text2: '#BDBDC4',
-      text3: '#94949C',
-      accent: '#64D2FF',
-      accentSoft: 'rgba(100,210,255,0.14)',
-      onAccent: '#061820',
-      ok: '#30D158',
-      okSoft: 'rgba(48,209,88,0.12)',
-      warn: '#FFD60A',
-      warnSoft: 'rgba(255,214,10,0.10)',
-      bad: '#FF6961',
-      badSoft: 'rgba(255,105,97,0.12)',
-      s1: '#BF8CFF',
-      s2: '#FF8FAB',
-      s3: '#9FD8FF',
-      s4: '#FFC48C',
-      s5: '#A8E6A1',
-      s6: '#F5E07A',
+    label: "Graphite",
+    dark: {
+      acc: "#D4D7DE",
+      g2: "#9EA3B0",
+      warn: "#E6BE7A",
+      blobs: ["#262B3D", "#1E2C33", "#2C2633", "#1D2A27"],
     },
-  },
-  moss: {
-    id: 'moss',
-    name: 'Moss',
-    scheme: 'dark',
-    wallBase: '#0A120E',
-    wallPeak: '#1E4A33',
-    vars: {
-      ...darkCommon,
-      wall: 'radial-gradient(60% 55% at 15% 15%, #1E4A33 0%, transparent 60%), radial-gradient(50% 50% at 85% 85%, #3B4A1A 0%, transparent 60%), #0A120E',
-      glass: 'rgba(16,26,20,0.58)',
-      glassSolid: 'rgba(16,26,20,0.98)',
-      mat: 'rgba(11,19,15,0.80)',
-      raised: 'rgba(24,36,29,0.94)',
-      text: '#EEF4EF',
-      text2: '#B6C6BA',
-      text3: '#8FA294',
-      accent: '#E8C872',
-      accentSoft: 'rgba(232,200,114,0.15)',
-      onAccent: '#1B1606',
-      ok: '#7BE0A5',
-      okSoft: 'rgba(123,224,165,0.12)',
-      warn: '#FFB86B',
-      warnSoft: 'rgba(255,184,107,0.12)',
-      bad: '#FF7B7B',
-      badSoft: 'rgba(255,123,123,0.12)',
-      s1: '#8FD3FF',
-      s2: '#F7A8D8',
-      s3: '#C6B9FF',
-      s4: '#FFD29A',
-      s5: '#9FE8E0',
-      s6: '#E6F08A',
-    },
-  },
-  ember: {
-    id: 'ember',
-    name: 'Ember',
-    scheme: 'dark',
-    wallBase: '#100907',
-    wallPeak: '#6A2414',
-    vars: {
-      ...darkCommon,
-      wall: 'radial-gradient(60% 55% at 10% 10%, #6A2414 0%, transparent 60%), radial-gradient(50% 50% at 90% 30%, #4A2C10 0%, transparent 60%), radial-gradient(60% 55% at 50% 100%, #2E1450 0%, transparent 60%), #100907',
-      glass: 'rgba(30,18,14,0.58)',
-      glassSolid: 'rgba(30,18,14,0.98)',
-      mat: 'rgba(20,12,10,0.80)',
-      raised: 'rgba(40,26,21,0.94)',
-      text: '#FBF1EC',
-      text2: '#D6C2B9',
-      text3: '#AE978E',
-      accent: '#FF9F80',
-      accentSoft: 'rgba(255,159,128,0.15)',
-      onAccent: '#220C05',
-      ok: '#6EE7A8',
-      okSoft: 'rgba(110,231,168,0.12)',
-      warn: '#FFD166',
-      warnSoft: 'rgba(255,209,102,0.12)',
-      bad: '#FF6B81',
-      badSoft: 'rgba(255,107,129,0.12)',
-      s1: '#8EC9FF',
-      s2: '#F2B8FF',
-      s3: '#C4F08A',
-      s4: '#FFE08A',
-      s5: '#9FF0E0',
-      s6: '#B8B4FF',
-    },
-  },
-  sand: {
-    id: 'sand',
-    name: 'Sand',
-    scheme: 'light',
-    wallBase: '#F6F2EC',
-    wallPeak: '#F2DEC4',
-    vars: {
-      ...lightCommon,
-      wall: 'radial-gradient(60% 55% at 10% 10%, #F2DEC4 0%, transparent 60%), radial-gradient(50% 50% at 90% 20%, #E9E3F7 0%, transparent 60%), radial-gradient(60% 55% at 50% 100%, #DCEFE6 0%, transparent 60%), #F6F2EC',
-      glass: 'rgba(255,252,247,0.62)',
-      glassSolid: 'rgba(253,251,248,0.99)',
-      mat: 'rgba(255,253,250,0.86)',
-      raised: '#FFFFFF',
-      line: 'rgba(40,30,20,0.11)',
-      line2: 'rgba(40,30,20,0.19)',
-      text: '#1C1712',
-      text2: '#4C4339',
-      text3: '#655B50',
-      accent: '#5B47D6',
-      accentSoft: 'rgba(91,71,214,0.10)',
-      onAccent: '#FFFFFF',
-      ok: '#0F7A46',
-      okSoft: 'rgba(15,122,70,0.10)',
-      warn: '#8C5200',
-      warnSoft: 'rgba(140,82,0,0.10)',
-      bad: '#BF2F2F',
-      badSoft: 'rgba(191,47,47,0.09)',
-      ctrl: 'rgba(40,30,20,0.05)',
-      track: 'rgba(40,30,20,0.12)',
-      s1: '#1F78B4',
-      s2: '#B23A7A',
-      s3: '#4D7F0E',
-      s4: '#A8590C',
-      s5: '#5B47D6',
-      s6: '#0E8070',
+    light: {
+      acc: "#3A3F4E",
+      g2: "#7D8294",
+      warn: "#8E5A06",
+      blobs: ["#D9DCE8", "#D6E3E6", "#E6DDE6", "#D8E4DE"],
     },
   },
 };
 
-export const THEME_IDS = Object.keys(THEMES) as ThemeId[];
-
-/** The theme a choice stands for: 'auto' follows the system, Dusk when dark and Porcelain when light. */
-export function resolveTheme(choice: ThemeChoice, systemDark: boolean): Theme {
-  if (choice === 'auto') return systemDark ? THEMES.dusk : THEMES.porcelain;
-  return THEMES[choice] ?? THEMES.dusk;
+export interface Theme {
+  mode: Mode;
+  accent: AccentId;
+  frost: number;
+  // For the contrast test: the wallpaper's base and its strongest tint, the two extremes under material.
+  wallBase: string;
+  wallPeak: string;
+  vars: Record<string, string>;
 }
 
-/** camelCase token name to its CSS variable: accentSoft -> --g-accent-soft. */
+const alpha = (base: string, a: number) => `${base}${a.toFixed(3)})`;
+
+/** The whole palette for a mode, an accent and a frost level (0: clearer, 100: frostier). */
+export function theme(mode: Mode, accent: AccentId, frost: number): Theme {
+  const f = Math.min(100, Math.max(0, frost)) / 100;
+  const a = ACCENTS[accent][mode];
+  const dark = mode === "dark";
+  const base = dark ? "#0B0C10" : "#EDEEF2";
+  const wall =
+    `radial-gradient(40% 50% at 20% 22%, ${a.blobs[0]} 0%, transparent 72%), ` +
+    `radial-gradient(36% 46% at 70% 26%, ${a.blobs[1]} 0%, transparent 72%), ` +
+    `radial-gradient(42% 50% at 84% 78%, ${a.blobs[2]} 0%, transparent 72%), ` +
+    `radial-gradient(38% 44% at 30% 90%, ${a.blobs[3]} 0%, transparent 72%), ${base}`;
+  const common = dark
+    ? {
+        thick: alpha("rgba(14,15,19,", 0.48 + f * 0.36),
+        thickSolid: "rgba(14,15,19,0.97)",
+        rimThick: "rgba(255,255,255,0.06)",
+        hiThick: "rgba(255,255,255,0.04)",
+        regular: alpha("rgba(255,255,255,", 0.025 + f * 0.06),
+        rimReg: "rgba(255,255,255,0.09)",
+        hiReg: "rgba(255,255,255,0.12)",
+        lift: "rgba(0,0,0,0.22)",
+        thin: "rgba(255,255,255,0.06)",
+        rimThin: "rgba(255,255,255,0.08)",
+        hiThin: "rgba(255,255,255,0.08)",
+        ink: "#F2F3F6",
+        ink2: "rgba(238,240,246,0.72)",
+        ink3: "rgba(232,235,244,0.63)", // the board's 0.58 misses AA on a full-frost card
+        line: "rgba(255,255,255,0.07)",
+        hover: "rgba(255,255,255,0.05)",
+        ring: "rgba(255,255,255,0.14)",
+        well: "rgba(255,255,255,0.10)",
+        knob: "#F2F3F6",
+        shine: "rgba(255,255,255,0.06)",
+        selStrong: "rgba(255,255,255,0.12)",
+        amber: "#E2C27A",
+        ok: "#86D4AE",
+        okGlow: "rgba(134,212,174,0.14)",
+        bad: "#F08C84",
+        sel: "rgba(255,255,255,0.07)",
+        toast: "rgba(30,31,38,0.92)",
+      }
+    : {
+        thick: alpha("rgba(250,250,252,", 0.5 + f * 0.32),
+        thickSolid: "rgba(250,250,252,0.98)",
+        rimThick: "rgba(255,255,255,0.7)",
+        hiThick: "rgba(255,255,255,0.9)",
+        regular: alpha("rgba(255,255,255,", 0.28 + f * 0.36),
+        rimReg: "rgba(255,255,255,0.75)",
+        hiReg: "rgba(255,255,255,0.95)",
+        lift: "rgba(30,32,50,0.06)",
+        thin: "rgba(255,255,255,0.5)",
+        rimThin: "rgba(20,22,30,0.07)",
+        hiThin: "rgba(255,255,255,0.9)",
+        ink: "#15161C",
+        ink2: "rgba(21,22,28,0.74)",
+        ink3: "rgba(21,22,28,0.62)",
+        line: "rgba(21,22,28,0.08)",
+        hover: "rgba(21,22,28,0.04)",
+        ring: "rgba(21,22,28,0.16)",
+        well: "rgba(21,22,28,0.10)",
+        knob: "#FFFFFF",
+        shine: "rgba(255,255,255,0.55)",
+        selStrong: "rgba(255,255,255,0.9)",
+        amber: "#94610A",
+        ok: "#1A6C48", // the board's #1F7A52 misses AA on a light card
+        okGlow: "rgba(31,122,82,0.10)",
+        bad: "#B23A31",
+        sel: "rgba(21,22,28,0.05)",
+        toast: "rgba(255,255,255,0.94)",
+      };
+  // The six series colours (one per output in charts): the accents' tones in this mode, this accent first.
+  const series = [accent, ...ACCENT_IDS.filter((x) => x !== accent)].map(
+    (id) => ACCENTS[id][mode].acc,
+  );
+  const vars: Record<string, string> = {
+    ...common,
+    wall,
+    acc: a.acc,
+    g2: a.g2,
+    warn: a.warn,
+    onAcc: dark ? "#14151A" : "#FFFFFF",
+    accSoft: `${a.acc}33`,
+    selRingC: `${a.acc}66`,
+    okSoft: dark ? "rgba(134,212,174,0.14)" : "rgba(31,122,82,0.10)",
+    warnSoft: `${a.warn}22`,
+    badSoft: dark ? "rgba(240,140,132,0.14)" : "rgba(178,58,49,0.10)",
+  };
+  series.forEach((c, i) => (vars[`s${i + 1}`] = c));
+  return { mode, accent, frost, wallBase: base, wallPeak: a.blobs[0], vars };
+}
+
+/** The mode a choice stands for: auto follows the system. */
+export function resolveMode(choice: ModeChoice, systemDark: boolean): Mode {
+  return choice === "auto" ? (systemDark ? "dark" : "light") : choice;
+}
+
+/** camelCase token name to its CSS variable: accSoft -> --g-acc-soft. */
 export function cssVar(name: string): string {
   return `--g-${name.replace(/[A-Z0-9]/g, (c) => `-${c.toLowerCase()}`)}`;
 }
