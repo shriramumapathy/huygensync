@@ -36,6 +36,8 @@ export interface Notice {
   text: string;
   tone: "info" | "warning" | "error" | "success";
   at: number;
+  /** Puts back what the change did; the toast offers it as "Undo". */
+  undo?: () => void;
 }
 
 export interface Huysync {
@@ -54,7 +56,7 @@ export interface Huysync {
     done?: string,
     zone?: string,
   ): Promise<unknown>;
-  say(text: string, tone?: Notice["tone"]): void;
+  say(text: string, tone?: Notice["tone"], undo?: () => void): void;
   /** This session's changes the daemon confirmed, newest first (at most 30): Settings shows them. */
   changes: Notice[];
   events: Record<string, unknown>[];
@@ -111,8 +113,8 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   const [guest, setGuest] = useState<Huysync["guest"]>(null);
   const zoneRef = useRef("main");
 
-  const say = useCallback((text: string, tone: Notice["tone"] = "info") => {
-    const n = { text, tone, at: Date.now() };
+  const say = useCallback((text: string, tone: Notice["tone"] = "info", undo?: () => void) => {
+    const n: Notice = { text, tone, at: Date.now(), undo };
     setNotice(n);
     if (tone === "success") setChanges((c) => [n, ...c].slice(0, 30));
   }, []);

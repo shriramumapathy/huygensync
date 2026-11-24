@@ -64,6 +64,7 @@ export function ZonesCard() {
             {z.name !== 'main' && computer && (
               <Button
                 label="Remove"
+                singleFlight
                 size="sm"
                 variant="ghost"
                 isDisabled={z.name === zone}

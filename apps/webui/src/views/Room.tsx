@@ -6,6 +6,7 @@
 // phone's own, at the seat), checking timing while music plays, and what was measured last.
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { DataTable } from "../ui/DataTable";
 import { useHuysync } from "../api/HuysyncContext";
 import { outputName } from "../api/store";
 import { Curve } from "../charts/Curve";
@@ -242,53 +243,69 @@ export function Room() {
               </button>
             </div>
           )}
-          <div
-            className="g-room-table"
-            role="table"
-            aria-label="Timing of each speaker"
-          >
-            <div className="g-room-row g-label" role="row">
-              <span role="columnheader">Speaker</span>
-              <span role="columnheader">Lag</span>
-              <span role="columnheader">Spread</span>
-              <span role="columnheader">Result</span>
-              <span />
-            </div>
-            {members.map((id) => {
-              const row = report?.devices?.find((d) => d.id === id);
-              return (
-                <div key={id} className="g-room-row" role="row">
-                  <span role="cell" className="g-room-name">
-                    {name(id)}
-                  </span>
-                  <span role="cell" className="g-num">
-                    {row?.ok ? `${(row.measured_ms ?? 0).toFixed(1)} ms` : "–"}
-                  </span>
-                  <span role="cell" className="g-num g-c-secondary">
-                    {row?.ok ? `${(row.spread_ms ?? 0).toFixed(2)} ms` : "–"}
-                  </span>
-                  <span
-                    role="cell"
-                    className={row && !row.ok ? "g-c-warn" : ""}
-                  >
-                    {row
-                      ? row.ok
-                        ? report?.kind === "verify"
-                          ? `off by ${(row.error_ms ?? 0).toFixed(2)} ms`
-                          : "set"
-                        : row.reason || "failed"
-                      : "not measured"}
-                  </span>
+          <DataTable
+            label="Timing of each speaker"
+            data-testid="room-timing"
+            rows={members}
+            rowKey={(id) => id}
+            columns={[
+              {
+                key: "name",
+                label: "Speaker",
+                width: "minmax(0, 1.6fr)",
+                cell: (id) => <span className="g-room-name">{name(id)}</span>,
+                sortBy: (id) => name(id),
+              },
+              {
+                key: "lag",
+                label: "Lag",
+                width: "minmax(5.5em, 0.7fr)",
+                numeric: true,
+                cell: (id) => {
+                  const row = report?.devices?.find((d) => d.id === id);
+                  return row?.ok ? `${(row.measured_ms ?? 0).toFixed(1)} ms` : "–";
+                },
+                sortBy: (id) => report?.devices?.find((d) => d.id === id)?.measured_ms ?? -1,
+              },
+              {
+                key: "spread",
+                label: "Spread",
+                width: "minmax(5.5em, 0.7fr)",
+                numeric: true,
+                optional: true,
+                cell: (id) => {
+                  const row = report?.devices?.find((d) => d.id === id);
+                  return row?.ok ? `${(row.spread_ms ?? 0).toFixed(2)} ms` : "–";
+                },
+              },
+              {
+                key: "result",
+                label: "Result",
+                width: "minmax(0, 1.3fr)",
+                optional: true,
+                cell: (id) => {
+                  const row = report?.devices?.find((d) => d.id === id);
+                  const text = row
+                    ? row.ok
+                      ? report?.kind === "verify"
+                        ? `off by ${(row.error_ms ?? 0).toFixed(2)} ms`
+                        : "set"
+                      : row.reason || "failed"
+                    : "not measured";
+                  return <span className={row && !row.ok ? "g-c-warn" : "g-c-secondary"}>{text}</span>;
+                },
+              },
+              {
+                key: "verify",
+                label: "",
+                width: "auto",
+                cell: (id) => (
                   <button
                     type="button"
                     className="g-btn g-btn-ghost g-btn-sm"
                     disabled={calJob !== null}
                     onClick={() =>
-                      void act(
-                        "calibration.verify",
-                        { id },
-                        `checking ${name(id)}`,
-                      ).then((r) => {
+                      void act("calibration.verify", { id }, `checking ${name(id)}`).then((r) => {
                         const j = (r as { job?: number } | null)?.job;
                         if (j) {
                           setCalJob(j);
@@ -299,10 +316,10 @@ export function Room() {
                   >
                     Verify
                   </button>
-                </div>
-              );
-            })}
-          </div>
+                ),
+              },
+            ]}
+          />
           {report?.mic === "phone" && (
             <Text color="tertiary" size="sm">
               {report.anchored

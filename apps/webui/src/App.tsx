@@ -9,6 +9,8 @@ import { useHuysync } from "./api/HuysyncContext";
 import { useAppearance } from "./ui/ThemeProvider";
 import { BrandMark } from "./ui/BrandMark";
 import { Banner } from "./ui/kit";
+import { PageScrollbar, useScrollProgress } from "./ui/Scroll";
+import { useLiveValue } from "./api/actions";
 import { CommandBar } from "./views/CommandBar";
 import { Speakers } from "./views/Speakers";
 import { Listener } from "./views/Listener";
@@ -163,6 +165,7 @@ export function App() {
     zone,
     setZone,
     guest,
+    say,
   } = useHuysync();
   const look = useAppearance();
   const shortcuts = useShortcutTable();
@@ -173,6 +176,25 @@ export function App() {
     live.current = { shortcuts, state, act, call, guest };
   });
   const [tab, setTab] = useState(initialTab);
+  const header = useRef<HTMLElement>(null);
+  useScrollProgress(header);
+  const [nightPing, setNightPing] = useState(0);
+  const night = useLiveValue(
+    "group.night_mode",
+    state?.group.night ?? false,
+    (on: boolean) => call("group.night_mode", { on }),
+    (e) => say(e instanceof Error ? e.message : String(e), "error"),
+  );
+  const toggleNight = () => {
+    const on = !night.shown;
+    night.set(on);
+    if (on) setNightPing((n) => n + 1);
+    say(
+      on ? "Night mode on: quieter peaks, clearer voices" : "Night mode off",
+      "success",
+      () => night.set(!on),
+    );
+  };
   const [paired, setPaired] = useState<number | null>(null);
   const [shownNotice, setShownNotice] = useState(notice);
   useEffect(() => {
@@ -305,7 +327,9 @@ export function App() {
                         d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"
                         active={on}
                       />
-                      <span>{z.name === "main" ? "Main zone" : z.name}</span>
+                      <span className="g-nav-label">
+                        {z.name === "main" ? "Main zone" : z.name}
+                      </span>
                       <span className="g-nav-count">
                         {z.members.length}
                         <i
@@ -330,7 +354,7 @@ export function App() {
                 data-testid="new-zone"
               >
                 <Icon d="M12 6v12M6 12h12" />
-                New zone
+                <span className="g-nav-label">New zone</span>
               </button>
               <div className="g-label g-side-label">Setup</div>
               {DESK.filter((t) => t.value !== "home").map((t) => (
@@ -340,10 +364,11 @@ export function App() {
                   className="g-nav-item"
                   aria-current={t.value === current.value ? "page" : undefined}
                   data-testid={`tab-${t.value}`}
+                  title={t.label}
                   onClick={() => setTab(t.value)}
                 >
                   <Icon d={t.icon} active={t.value === current.value} />
-                  {t.label}
+                  <span className="g-nav-label">{t.label}</span>
                 </button>
               ))}
             </>
@@ -368,7 +393,8 @@ export function App() {
         </nav>
 
         <div className="g-page">
-          <header className="g-hdr">
+          <header className="g-hdr" ref={header}>
+            <div className="g-hdr-bg" aria-hidden="true" />
             <button
               type="button"
               className="g-chev"
@@ -412,14 +438,15 @@ export function App() {
                 <>
                   <button
                     type="button"
-                    className="g-btn g-btn-secondary g-btn-md"
-                    aria-pressed={state.group.night}
+                    className="g-btn g-btn-secondary g-btn-md g-night"
+                    aria-pressed={night.shown}
+                    aria-busy={night.pending || undefined}
                     data-testid="header-night"
-                    onClick={() =>
-                      void act("group.night_mode", { on: !state.group.night })
-                    }
+                    onClick={toggleNight}
                   >
-                    <Icon d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z" />
+                    <span className="g-night-icon" key={nightPing}>
+                      <Icon d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z" />
+                    </span>
                     Night
                   </button>
                   <button
@@ -495,6 +522,7 @@ export function App() {
           </nav>
         )}
 
+        <PageScrollbar />
         {shownNotice && (
           <div
             className="g-toast"
@@ -506,6 +534,19 @@ export function App() {
               aria-hidden="true"
             />
             <span>{shownNotice.text}</span>
+            {shownNotice.undo && (
+              <button
+                type="button"
+                className="g-toast-undo"
+                data-testid="notice-undo"
+                onClick={() => {
+                  shownNotice.undo?.();
+                  setShownNotice(null);
+                }}
+              >
+                Undo
+              </button>
+            )}
             <button
               type="button"
               className="g-icon-btn"

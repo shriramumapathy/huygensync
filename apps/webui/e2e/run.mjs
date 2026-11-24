@@ -558,6 +558,16 @@ try {
       (await page.$eval('[data-testid="room-seat"]', (b) => b.disabled)),
     "the room tab has latency calibration with a row per output",
   );
+  // Every figure sits under its heading: one column template for the heading and the rows.
+  const misaligned = await page.$$eval('[data-testid="room-timing"] [role="row"]', (rows) => {
+    const right = (row, i) => row.children[i]?.getBoundingClientRect().right ?? 0;
+    const head = rows[0];
+    return rows.slice(1).flatMap((r) => [1].map((i) => Math.abs(right(r, i) - right(head, i))));
+  });
+  check(
+    misaligned.length > 0 && misaligned.every((d) => d <= 1),
+    `Room's Lag column lines up with its heading (${misaligned.map((d) => d.toFixed(1)).join(", ")} px)`,
+  );
   await page.click('[data-testid="room-measure"]');
   await sleep(1000);
   check((await text()).length > 0, "the room tab renders");
@@ -659,7 +669,51 @@ try {
     async () => (await api.call("state.get")).result.outputs[first].trim_ms > 0,
   );
   await shot("7-tune");
+  // The whole trim range, not the old ±50 ms: 6 × 10 ms more is past it.
+  await page.focus(`[data-testid="trim-${first}"]`);
+  await page.keyboard.down("Shift");
+  for (let i = 0; i < 6; ++i) await page.keyboard.press("ArrowRight");
+  await page.keyboard.up("Shift");
+  await until(
+    "a trim past 50 ms reached the daemon",
+    async () => (await api.call("state.get")).result.outputs[first].trim_ms > 50,
+  );
+  await api.call("output.set_trim", { id: first, trim_ms: 0 });
+  const span = () => page.$eval('[data-testid="tune-span"]', (e) => e.textContent);
+  const spanBefore = await span();
+  await page.click('[data-testid="tune-zoom-in"]');
+  check((await span()) !== spanBefore, `the latency map zooms in (${spanBefore} to ${await span()})`);
+  for (let i = 0; i < 12; ++i) await page.click('[data-testid="tune-zoom-out"]');
+  check((await span()) === "±2 s", "the latency map zooms out to ±2 s");
+  // The page's own scrollbar is ours, not the browser's.
+  check(
+    await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth === "none"),
+    "the browser's scrollbar is hidden",
+  );
   await tab("settings");
+  // Scrolled, the header is opaque: nothing shows through under the title.
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await until(
+    "the header turns opaque when the page is scrolled",
+    async () => page.$eval(".g-hdr", (h) => h.hasAttribute("data-scrolled")),
+    3000,
+  );
+  check(
+    await page.$eval(".g-hdr-bg", (b) => Number(getComputedStyle(b).opacity) > 0.99),
+    "the header's bar is opaque once scrolled",
+  );
+  await page.evaluate(() => window.scrollTo(0, 0));
+  // The rail opens the section it names and goes to it.
+  await page.$$eval('[data-testid="settings-rail"] a', (as) =>
+    as.find((a) => a.textContent === "Outputs")?.click(),
+  );
+  await until(
+    "the rail opens Outputs",
+    async () =>
+      (await page.$eval('[data-testid="section-outputs"]', (b) => b.getAttribute("aria-expanded"))) === "true",
+    3000,
+  );
+  await page.evaluate(() => window.scrollTo(0, 0));
   await openSection(
     "receivers",
     "mqtt",

@@ -91,7 +91,7 @@ export function HearingCheck() {
       </div>
       {step < 0 && (
         <div style={{ marginTop: 12 }}>
-          <Button label="Start the check" variant="primary" isDisabled={!target} clickAction={async () => start()} data-testid="hearing-start" />
+          <Button label="Start the check" variant="primary" singleFlight isDisabled={!target} clickAction={async () => start()} data-testid="hearing-start" />
         </div>
       )}
       {running && (

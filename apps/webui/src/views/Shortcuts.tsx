@@ -166,6 +166,7 @@ export function ShortcutsCard() {
       <div style={{ marginTop: 12 }}>
         <Button
           label="Reset to the defaults"
+          singleFlight
           size="sm"
           variant="secondary"
           clickAction={async () =>

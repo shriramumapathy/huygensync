@@ -606,7 +606,8 @@ textarea {
   transition:
     background 0.16s var(--g-ease),
     border-color 0.16s var(--g-ease),
-    opacity 0.16s;
+    opacity 0.16s,
+    transform 0.16s var(--g-ease);
 }
 
 .g-btn-sm {
@@ -651,10 +652,34 @@ textarea {
   opacity: 0.45;
   cursor: default;
 }
-
-.g-btn.g-busy:disabled {
-  opacity: 0.7;
+.g-btn {
+  position: relative;
+}
+.g-btn:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: 0.06s;
+}
+/* Pending: the label steps aside for a spinner; the button keeps its size and stays clickable. */
+.g-btn.g-busy {
   cursor: progress;
+}
+.g-btn.g-busy .g-btn-label {
+  opacity: 0;
+}
+.g-btn.g-busy::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
+  animation: g-spin 0.75s linear infinite;
+}
+@keyframes g-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .g-icon-btn {
@@ -2582,4 +2607,1071 @@ textarea {
   outline: 2px solid var(--g-acc);
   outline-offset: 2px;
   border-radius: 10px;
+}
+
+/* ---------- App v2 foundation (U14): scrollbars, the shrinking header, feedback, the icon rail ---------- */
+
+/* The browser's scrollbar for the page is hidden; ui/Scroll.tsx draws a thin one in the theme. Boxes that
+   scroll inside the page get a thin bar in the theme too. High-contrast mode keeps the native bars. */
+html {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--g-ink-3) 55%, transparent) transparent;
+}
+.g-scrollbar {
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  right: 3px;
+  width: 6px;
+  height: 0;
+  border-radius: 4px;
+  background: var(--g-ink-3);
+  opacity: 0;
+  touch-action: none;
+  cursor: grab;
+  transition:
+    opacity 0.5s,
+    width 0.15s,
+    right 0.15s;
+}
+.g-scrollbar[data-has][data-on] {
+  opacity: 0.45;
+  transition:
+    opacity 0.12s,
+    width 0.15s;
+}
+.g-scrollbar[data-has]:hover,
+.g-scrollbar[data-has][data-drag] {
+  width: 10px;
+  opacity: 0.6;
+}
+.g-scrollbar[data-drag] {
+  cursor: grabbing;
+}
+@media (forced-colors: active) {
+  html {
+    scrollbar-width: auto;
+  }
+  html::-webkit-scrollbar {
+    display: block;
+  }
+  .g-scrollbar {
+    display: none;
+  }
+}
+
+/* The header: a large title that shrinks over the first 72 px of scroll, on a bar that turns opaque and
+   frosted as it does, so nothing scrolled under it shows through. --p (0 to 1) comes from Scroll.tsx. */
+.g-hdr {
+  --p: 0;
+  isolation: isolate;
+  min-height: 68px;
+}
+.g-hdr-bg {
+  position: absolute;
+  z-index: -1;
+  inset: -8px -16px 0 -12px;
+  background: color-mix(in srgb, var(--g-wall-base) 88%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  box-shadow: 0 1px 0 var(--g-line);
+  opacity: var(--p);
+  pointer-events: none;
+}
+.g-ttl {
+  width: clamp(180px, 22vw, 320px);
+}
+.g-ttl h1 {
+  font-size: 27px;
+  line-height: 1.15;
+  transform-origin: 0 50%;
+  transform: scale(calc(1 - var(--p) * 0.37));
+  will-change: transform;
+}
+.g-ttl > span {
+  opacity: calc(1 - var(--p) * 1.6);
+  transform: translateY(calc(var(--p) * -4px));
+}
+
+/* Night: on is unmistakable. The moon fills in the accent, the button takes the accent's tint, and a ring
+   pings out once when it turns on. */
+.g-night[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--g-acc) 20%, transparent);
+  border-color: color-mix(in srgb, var(--g-acc) 55%, transparent);
+  color: var(--g-ink);
+}
+.g-night-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+.g-night[aria-pressed="true"] .g-night-icon svg {
+  fill: var(--g-acc);
+  stroke: var(--g-acc);
+}
+.g-night[aria-pressed="true"] .g-night-icon {
+  animation: g-morph 0.5s cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+.g-night[aria-pressed="true"] .g-night-icon::after {
+  content: "";
+  position: absolute;
+  inset: -1px 5px -1px -1px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: g-ping 0.9s var(--g-ease) both;
+}
+@keyframes g-morph {
+  40% {
+    transform: scale(1.3) rotate(-18deg);
+  }
+}
+@keyframes g-ping {
+  from {
+    box-shadow: 0 0 0 0 var(--g-acc);
+    opacity: 0.8;
+  }
+  to {
+    box-shadow: 0 0 0 14px var(--g-acc);
+    opacity: 0;
+  }
+}
+
+.g-toast-undo {
+  all: unset;
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--g-acc);
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.g-toast-undo:hover {
+  background: var(--g-hover);
+}
+.g-toast-undo:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+
+/* Between a phone and a wide window the sidebar becomes a rail of icons; their names are tooltips. */
+@media (min-width: 861px) and (max-width: 1199px) {
+  .g-app {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .g-sidebar {
+    padding: 14px 8px 10px;
+  }
+  .g-sidebar .g-nav-label,
+  .g-sidebar .g-side-label,
+  .g-sidebar .g-nav-count,
+  .g-brand .g-wide,
+  .g-side-foot-text {
+    display: none;
+  }
+  .g-nav-item,
+  .g-brand,
+  .g-side-foot {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .g-nav-item {
+    height: 40px;
+  }
+  .g-side-foot {
+    padding: 10px 0;
+  }
+}
+
+@media (max-width: 860px) {
+  .g-ttl h1 {
+    font-size: 23px;
+  }
+  .g-hdr-bg {
+    inset: -8px -8px 0 -8px;
+  }
+}
+
+/* Data table: the heading and every row share --g-cols, so figures sit under their headings. */
+/* One grid for the whole table, each row a subgrid of it: a column is as wide in every row, whatever
+   its cells hold (a button in the rows and nothing in the heading). */
+.g-dt-wrap {
+  container-type: inline-size;
+}
+.g-dt {
+  display: grid;
+  grid-template-columns: var(--g-cols);
+  column-gap: 16px;
+  border-radius: var(--g-r-inner);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.g-dt > * {
+  grid-column: 1 / -1;
+}
+.g-dt-row {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 0 14px;
+  min-height: var(--g-row);
+  border-top: 1px solid var(--g-line);
+  transition: background-color 0.15s;
+}
+.g-dt-head {
+  min-height: 36px;
+  border-top: 0;
+  background: var(--g-hover);
+  font-size: 11.5px;
+  font-weight: 620;
+  letter-spacing: 0.03em;
+  color: var(--g-ink-3);
+}
+.g-dt-cell {
+  min-width: 0;
+}
+.g-dt-num {
+  text-align: right;
+  font-family: var(--g-mono);
+  font-variant-numeric: tabular-nums;
+}
+.g-dt-head .g-dt-num {
+  font-family: inherit;
+}
+.g-dt-pick {
+  cursor: pointer;
+}
+.g-dt-pick:hover {
+  background: var(--g-hover);
+}
+.g-dt-row.g-sel {
+  background: var(--g-sel);
+}
+.g-dt-pick:focus-visible {
+  outline: 2px solid var(--g-acc);
+  outline-offset: -2px;
+}
+.g-dt-sort {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 4px;
+  border-radius: 4px;
+}
+.g-dt-sort:hover,
+.g-dt-sort.g-on {
+  color: var(--g-ink);
+}
+.g-dt-sort:focus-visible {
+  outline: 2px solid var(--g-acc);
+  outline-offset: 2px;
+}
+@container (max-width: 560px) {
+  .g-dt {
+    grid-template-columns: var(--g-cols-narrow);
+  }
+  .g-dt-opt {
+    display: none;
+  }
+}
+/* A row whose output is settling again after a change: a quiet shimmer, the rest of the page stays live. */
+.g-relock {
+  position: relative;
+  overflow: hidden;
+}
+.g-relock::after,
+.g-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 25%, var(--g-shine) 50%, transparent 75%);
+  background-size: 240% 100%;
+  animation: g-shim 1.35s linear infinite;
+}
+@keyframes g-shim {
+  from {
+    background-position: 130% 0;
+  }
+  to {
+    background-position: -130% 0;
+  }
+}
+
+/* Stepper */
+.g-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  height: 36px;
+  border-radius: var(--g-r-ctrl);
+  background: var(--g-well);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+  overflow: hidden;
+}
+.g-stepper:focus-within {
+  box-shadow:
+    inset 0 0 0 1.5px var(--g-acc),
+    0 0 0 4px var(--g-acc-soft);
+}
+.g-stepper button {
+  all: unset;
+  width: 34px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--g-ink-2);
+  transition: background-color 0.15s;
+}
+.g-stepper button:hover {
+  background: var(--g-hover);
+  color: var(--g-ink);
+}
+.g-stepper button:active {
+  background: var(--g-sel);
+}
+.g-stepper-value {
+  all: unset;
+  width: 7ch;
+  text-align: right;
+  font-family: var(--g-mono);
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 1px 0 0 var(--g-line);
+  padding: 0 4px 0 8px;
+}
+.g-stepper-unit {
+  display: grid;
+  place-items: center;
+  padding: 0 8px 0 2px;
+  color: var(--g-ink-3);
+  font-size: 12px;
+  box-shadow: inset -1px 0 0 var(--g-line);
+}
+.g-stepper.g-pending .g-stepper-value {
+  color: var(--g-ink-2);
+}
+
+/* Loading and empty */
+.g-skel {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: var(--g-well);
+}
+.g-skel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.g-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 28px 16px;
+}
+.g-empty-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--g-well);
+  color: var(--g-ink-3);
+}
+.g-empty p {
+  margin: 0;
+  max-width: 36ch;
+  color: var(--g-ink-3);
+}
+.g-ring {
+  position: relative;
+  flex: none;
+}
+.g-ring svg {
+  transform: rotate(-90deg);
+}
+.g-ring-track,
+.g-ring-fill {
+  fill: none;
+  stroke-width: 5;
+}
+.g-ring-track {
+  stroke: var(--g-well);
+}
+.g-ring-fill {
+  stroke: var(--g-acc);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.5s var(--g-ease);
+}
+.g-ring-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--g-mono);
+  font-size: 20px;
+}
+
+/* Page grids follow the room the content column has, not the window: a card lays out the same wherever
+   it lands. */
+.g-content {
+  container: content / inline-size;
+}
+.g-grow {
+  flex: 1;
+}
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font: 500 11px var(--g-mono);
+  color: var(--g-ink-2);
+  background: var(--g-hover);
+  box-shadow:
+    inset 0 0 0 1px var(--g-line),
+    0 1px 0 var(--g-line);
+}
+
+/* Tune by ear: the latency map */
+.g-tune2 {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@container content (min-width: 1000px) {
+  .g-tune2 {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  }
+  .g-tune-bar {
+    grid-column: 1 / -1;
+  }
+  .g-tune-side {
+    position: sticky;
+    top: 84px;
+  }
+}
+.g-tune-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.g-tune-hint {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.g-click-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--g-ink-3);
+  flex: none;
+}
+.g-click-dot.g-on {
+  background: var(--g-acc);
+  animation: g-click 1s var(--g-ease) infinite;
+}
+@keyframes g-click {
+  0% {
+    box-shadow: 0 0 0 0 var(--g-acc);
+  }
+  60%,
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+.g-tune-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.g-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--g-r-ctrl);
+  background: var(--g-well);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.g-zoom-btn {
+  all: unset;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--g-ink-2);
+}
+.g-zoom-btn:hover {
+  background: var(--g-hover);
+  color: var(--g-ink);
+}
+.g-zoom-btn:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.g-zoom-fit {
+  font-size: 12.5px;
+}
+.g-zoom-label {
+  min-width: 70px;
+  text-align: center;
+  font-size: 12.5px;
+}
+.g-lmap {
+  --g-lane-name: clamp(140px, 32%, 260px);
+  border-radius: var(--g-r-inner);
+  background: var(--g-well);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+  overflow: hidden;
+}
+.g-lane {
+  display: grid;
+  grid-template-columns: var(--g-lane-name) minmax(0, 1fr);
+  border-top: 1px solid var(--g-line);
+}
+.g-lane-axis {
+  border-top: 0;
+}
+.g-lane-axis .g-lane-track {
+  min-height: 30px;
+  cursor: default;
+}
+.g-lane-axis .g-lane-name {
+  min-height: 30px;
+  padding-left: 14px;
+}
+.g-lane-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 8px 0 6px;
+  box-shadow: inset -1px 0 0 var(--g-line);
+}
+.g-lane.g-on .g-lane-name,
+.g-lane.g-on .g-lane-track {
+  background: var(--g-sel);
+}
+.g-lane-ref {
+  all: unset;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--g-ink-3);
+}
+.g-lane-ref svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.g-lane-ref:hover {
+  background: var(--g-hover);
+  color: var(--g-ink);
+}
+.g-lane-ref.g-on {
+  color: var(--g-acc);
+}
+.g-lane-ref.g-on svg {
+  fill: currentColor;
+}
+.g-lane-ref:focus-visible,
+.g-lane-pick:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.g-lane-pick {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 8px 0;
+  border-radius: 8px;
+}
+.g-lane-pick > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.g-lane-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.g-lane-text b {
+  font-weight: 580;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.g-lane-text small {
+  color: var(--g-ink-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.g-lane-track {
+  position: relative;
+  min-height: 58px;
+  overflow: hidden;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.g-lane-track.g-still {
+  cursor: default;
+}
+.g-lane-track:focus-visible {
+  outline: 2px solid var(--g-acc);
+  outline-offset: -2px;
+}
+.g-gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--g-line);
+  transition: left 0.35s var(--g-ease);
+}
+.g-gridline.g-major {
+  background: color-mix(in srgb, var(--g-ink-3) 30%, transparent);
+}
+.g-tick {
+  position: absolute;
+  top: 8px;
+  transform: translateX(-50%);
+  font: 500 11px var(--g-mono);
+  color: var(--g-ink-3);
+  white-space: nowrap;
+  transition: left 0.35s var(--g-ease);
+}
+.g-tick.g-major {
+  color: var(--g-ink-2);
+}
+.g-lane-zero {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--g-acc);
+  opacity: 0.55;
+  transition: left 0.35s var(--g-ease);
+}
+.g-lane-gap {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--g-acc);
+  opacity: 0.4;
+  transition:
+    left 0.2s var(--g-ease),
+    width 0.2s var(--g-ease);
+}
+.g-lane-mark {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--g-knob),
+    0 3px 8px rgba(0, 0, 0, 0.35);
+  transition:
+    left 0.2s var(--g-ease),
+    transform 0.2s cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+.g-lane.g-on .g-lane-mark {
+  transform: scale(1.25);
+}
+.g-lane-mark b {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 1px 6px;
+  border-radius: 6px;
+  font: 600 11px var(--g-mono);
+  white-space: nowrap;
+  color: var(--g-ink);
+  background: var(--g-wall-base);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.g-lane-mark.g-flip b {
+  left: auto;
+  right: calc(100% + 8px);
+}
+.g-lane-edge {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px 6px;
+  border-radius: 6px;
+  font: 600 11px var(--g-mono);
+  color: var(--g-acc);
+  background: var(--g-wall-base);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.g-lane-edge-l {
+  left: 6px;
+}
+.g-lane-edge-r {
+  right: 6px;
+}
+.g-lmap-foot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+}
+.g-minimap {
+  position: relative;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--g-well);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+  cursor: pointer;
+  overflow: hidden;
+}
+.g-minimap > i {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+}
+.g-minimap-win {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  min-width: 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--g-acc) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--g-acc);
+  transition:
+    left 0.35s var(--g-ease),
+    width 0.35s var(--g-ease);
+}
+.g-tune-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.g-tune-big {
+  font-size: clamp(30px, 3vw, 44px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.g-tune-nudge {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.g-tune-nudge .g-btn {
+  padding: 0;
+}
+.g-tune-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--g-line);
+}
+.g-tune-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--g-line);
+}
+@container content (max-width: 560px) {
+  .g-lmap {
+    --g-lane-name: 112px;
+  }
+  .g-lane-text small {
+    display: none;
+  }
+}
+
+/* Settings: a rail of its sections beside them; the one being read is marked as the page scrolls. */
+.g-settings2 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.g-settings2 > .g-inspector {
+  grid-column: auto;
+}
+.g-srail {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  position: sticky;
+  top: 72px;
+  z-index: 4;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  background: color-mix(in srgb, var(--g-wall-base) 88%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border-radius: 12px;
+}
+.g-srail::-webkit-scrollbar {
+  display: none;
+}
+.g-srail-item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  color: var(--g-ink-2);
+  font-weight: 540;
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+.g-srail-item:hover {
+  color: var(--g-ink);
+  background: var(--g-hover);
+}
+.g-srail-item[aria-current="true"] {
+  color: var(--g-ink);
+  background: var(--g-sel);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.g-fold,
+.g-sec-anchor {
+  scroll-margin-top: 130px;
+}
+@container content (min-width: 900px) {
+  .g-settings2 {
+    grid-template-columns: 190px minmax(0, 1fr);
+    align-items: start;
+  }
+  .g-settings2 > .g-inspector {
+    grid-column: 2;
+  }
+  .g-srail {
+    flex-direction: column;
+    top: 84px;
+    margin: 0;
+    padding: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .g-fold,
+  .g-sec-anchor {
+    scroll-margin-top: 92px;
+  }
+}
+@container content (min-width: 1400px) {
+  .g-settings2 {
+    grid-template-columns: 190px minmax(0, 1fr) minmax(260px, 320px);
+  }
+  .g-settings2 > .g-inspector {
+    grid-column: 3;
+    position: sticky;
+    top: 84px;
+  }
+}
+
+/* Phone remote and guests: pairing, inviting, and one list of who is connected. */
+.g-remote2 {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  margin-top: 12px;
+}
+.g-remote-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: var(--g-r-inner);
+  background: var(--g-hover);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.g-remote-wide {
+  grid-column: 1 / -1;
+}
+.g-remote-h {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 630;
+}
+.g-pair {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.g-pair svg[role="img"] {
+  width: min(180px, 100%);
+  height: auto;
+  flex: none;
+}
+.g-pair-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.g-pair-code {
+  font-size: clamp(26px, 3.2vw, 38px);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  line-height: 1.1;
+}
+.g-pair-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.g-pair-url,
+.g-fingerprint {
+  font-size: 12px;
+  word-break: break-all;
+}
+.g-remote-more summary {
+  cursor: pointer;
+  color: var(--g-ink-2);
+  font-size: 13px;
+}
+.g-remote-more[open] summary {
+  margin-bottom: 12px;
+}
+.g-countdown {
+  display: inline-grid;
+}
+.g-countdown svg {
+  transform: rotate(-90deg);
+}
+.g-countdown .g-ring-track,
+.g-countdown .g-ring-fill {
+  stroke-width: 3;
+}
+.g-linkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 4px 4px 10px;
+  border-radius: var(--g-r-ctrl);
+  background: var(--g-well);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.g-linkbox > .g-num {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.g-guests {
+  display: flex;
+  flex-direction: column;
+}
+.g-guest {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 58px;
+  animation: g-join 0.5s var(--g-ease) both;
+}
+.g-guest + .g-guest {
+  border-top: 1px solid var(--g-line);
+}
+@keyframes g-join {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.g-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 650;
+  font-size: 13px;
+  background: var(--g-acc-soft);
+  color: var(--g-ink);
+}
+.g-avatar-phone {
+  background: var(--g-well);
+}
+.g-guest-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.g-guest-name b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.g-guest-name small {
+  color: var(--g-ink-3);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.g-guest-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+@container content (max-width: 560px) {
+  .g-guest {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+  .g-guest-time {
+    display: none;
+  }
 }

@@ -2,7 +2,7 @@
 // with a line that says how it stands (Group, Engine, Profiles, Zones, Phone remote, Receivers, Home
 // Assistant, Keyboard shortcuts, Outputs, Health check, Configuration); beside them what was changed
 // this session. Closed sections stay on the page (hidden), so they keep what they loaded.
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useHuysync } from "../api/HuysyncContext";
 import { AppearanceCard } from "../ui/Appearance";
@@ -45,7 +45,7 @@ function Fold({
   children: ReactNode;
 }) {
   return (
-    <section className="g-card g-fold" aria-label={title}>
+    <section className="g-card g-fold" aria-label={title} id={`set-${id}`} data-sec={id}>
       <button
         type="button"
         className="g-fold-head"
@@ -138,6 +138,54 @@ function Doctor({ onCount }: { onCount: (n: number | null) => void }) {
   );
 }
 
+// The rail beside the sections, in the order the page shows them.
+const SECTIONS: [string, string][] = [
+  ["appearance", "Appearance"],
+  ["group", "Group"],
+  ["engine", "Engine"],
+  ["profiles", "Profiles"],
+  ["zones", "Zones"],
+  ["remote", "Phone remote"],
+  ["receivers", "Receivers"],
+  ["mqtt", "Home Assistant"],
+  ["keys", "Keys"],
+  ["outputs", "Outputs"],
+  ["health", "Health check"],
+  ["config", "Configuration"],
+];
+
+/** The section the reader is in: the last one whose top has passed under the header. */
+function useScrollSpy(ids: string[]): string {
+  const [at, setAt] = useState(ids[0] ?? "");
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      let cur = ids[0] ?? "";
+      for (const id of ids) {
+        const el = document.getElementById(`set-${id}`);
+        if (el && el.getBoundingClientRect().top < 140) cur = id;
+      }
+      const s = document.scrollingElement;
+      if (s && s.scrollTop + window.innerHeight >= s.scrollHeight - 4) {
+        const last = [...ids].reverse().find((id) => document.getElementById(`set-${id}`));
+        if (last) cur = last;
+      }
+      setAt(cur);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [ids]);
+  return at;
+}
+
 export function Settings() {
   const { state, act, call, computer, changes } = useHuysync();
   const { zones } = useZones();
@@ -145,6 +193,12 @@ export function Settings() {
   const [name, setName] = useState("");
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [findings, setFindings] = useState<number | null>(null);
+  const shownSections = useMemo(
+    () => SECTIONS.filter(([id]) => id !== "config" || computer),
+    [computer],
+  );
+  const sectionIds = useMemo(() => shownSections.map(([id]) => id), [shownSections]);
+  const spy = useScrollSpy(sectionIds);
   const refresh = useCallback(async () => {
     try {
       setProfiles(
@@ -173,10 +227,35 @@ export function Settings() {
     onToggle: () => setOpen({ ...open, [id]: !open[id] }),
   });
 
+  const goTo = (id: string) => {
+    if (id !== "appearance") setOpen((o) => ({ ...o, [id]: true }));
+    requestAnimationFrame(() =>
+      document.getElementById(`set-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  };
+
   return (
-    <div className="g-home g-settings">
+    <div className="g-home g-settings g-settings2">
+      <nav className="g-srail" aria-label="Settings sections" data-testid="settings-rail">
+        {shownSections.map(([id, label]) => (
+          <a
+            key={id}
+            href={`#set-${id}`}
+            className="g-srail-item"
+            aria-current={spy === id ? "true" : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              goTo(id);
+            }}
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
       <div className="g-col">
-        <AppearanceCard />
+        <div id="set-appearance" data-sec="appearance" className="g-sec-anchor">
+          <AppearanceCard />
+        </div>
         <Fold
           {...fold("group")}
           title="Group"
@@ -210,6 +289,7 @@ export function Settings() {
             />
             <Button
               label="Measure every speaker now"
+              singleFlight
               size="sm"
               variant="secondary"
               clickAction={async () =>
@@ -390,6 +470,7 @@ export function Settings() {
                 <div className="g-chips">
                   <Button
                     label="Take over"
+                    singleFlight
                     size="sm"
                     variant="secondary"
                     clickAction={async () =>
@@ -398,6 +479,7 @@ export function Settings() {
                   />
                   <Button
                     label="Give back"
+                    singleFlight
                     size="sm"
                     variant="ghost"
                     clickAction={async () =>

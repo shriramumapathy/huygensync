@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { actions } from "../api/actions";
 
 type Variant = "success" | "warning" | "error" | "neutral" | "info";
 
@@ -79,6 +80,9 @@ export function Text({
   );
 }
 
+// A button never locks the page while its request runs: it shows a spinner and stays clickable, and a
+// second click is queued behind the first (the latest wins). Only `singleFlight` actions, which must not
+// run twice (forget, give back), lock until they finish.
 export function Button({
   label,
   variant = "secondary",
@@ -87,6 +91,7 @@ export function Button({
   onClick,
   isDisabled,
   isLoading,
+  singleFlight,
   tooltip,
   ...rest
 }: {
@@ -97,9 +102,11 @@ export function Button({
   onClick?: () => void;
   isDisabled?: boolean;
   isLoading?: boolean;
+  singleFlight?: boolean;
   tooltip?: string;
   "data-testid"?: string;
 }) {
+  const key = useId();
   const [busy, setBusy] = useState(false);
   const loading = isLoading || busy;
   return (
@@ -111,7 +118,7 @@ export function Button({
         `g-btn-${size}`,
         loading && "g-busy",
       )}
-      disabled={isDisabled || loading}
+      disabled={isDisabled || (singleFlight && loading)}
       aria-busy={loading || undefined}
       title={tooltip}
       data-testid={rest["data-testid"]}
@@ -119,12 +126,13 @@ export function Button({
         if (onClick) onClick();
         if (!clickAction) return;
         setBusy(true);
-        void Promise.resolve()
-          .then(clickAction)
-          .finally(() => setBusy(false));
+        void actions
+          .run(`button:${key}`, () => Promise.resolve().then(clickAction))
+          .catch(() => undefined)
+          .finally(() => setBusy(actions.busy(`button:${key}`)));
       }}
     >
-      {label}
+      <span className="g-btn-label">{label}</span>
     </button>
   );
 }
