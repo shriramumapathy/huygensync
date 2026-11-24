@@ -105,7 +105,7 @@ say "building commit $(git -C "$SRC" rev-parse --short HEAD) ($VERSION)"
 
 conf=(--prefix=/usr --sysconfdir=/etc --localstatedir=/var
       --enable-aptx --enable-aptx-hd --with-libfreeaptx --enable-ldac --enable-lc3-swb
-      --enable-cli --enable-rfcomm --enable-systemd
+      --enable-cli --enable-systemd
       "--with-systemdbluealsaargs=-S -p a2dp-source -p hfp-ag")
 [ "$aac" = 1 ] && conf+=(--enable-aac)
 (cd "$SRC" && autoreconf --install --force >/dev/null && ./configure "${conf[@]}" >/dev/null)
