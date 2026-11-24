@@ -416,3 +416,52 @@ TEST_CASE("ownership_23_a_jack_that_cannot_be_switched_is_reported_and_the_rest_
   REQUIRE(own.release().ok());
   REQUIRE(platform.state() == before);
 }
+
+TEST_CASE("ownership_24_a_mixer_left_changed_is_put_back_once_the_card_is_taken_again", "[ownership]") {
+  // Seen on real hardware (2026-11-24): with independent headphones a codec refuses to change
+  // "Independent HP" while a stream is open. One release failed on it, the desktop took the card back
+  // and played on it, and every later start gave up because the old record could not be undone.
+  FakeTakeoverPlatform platform;
+  platform.state().busy_while_desktop_plays = {"0"};
+  const auto before = platform.state();
+  test::MemoryStore store;
+  {
+    OwnershipCoordinator first(platform, store);
+    REQUIRE(first.take_over().ok());
+    platform.fail_undo(ActionKind::kPrepareMixer, "Device or resource busy");
+    REQUIRE_FALSE(first.release().ok());
+  }
+  REQUIRE(platform.state().cards.at("0") == Holder::kDesktop);
+  REQUIRE(platform.state().mixers.at("0") == backends::fake::kPreparedMixer);
+
+  OwnershipCoordinator next(platform, store);
+  REQUIRE(next.take_over().ok());
+  REQUIRE(next.status().state == OwnershipState::kOwned);
+  REQUIRE(next.status().problems.empty());
+  // The mixer went back while the card was ours, then was prepared again; the new record holds the
+  // desktop's settings, so a release now leaves the desktop exactly as it was.
+  REQUIRE(platform.state().mixers.at("0") == backends::fake::kPreparedMixer);
+  REQUIRE(next.release().ok());
+  REQUIRE(platform.state() == before);
+}
+
+TEST_CASE("ownership_25_a_leftover_mixer_that_still_cannot_go_back_keeps_its_record", "[ownership]") {
+  FakeTakeoverPlatform platform;
+  const auto before = platform.state();
+  test::MemoryStore store;
+  {
+    OwnershipCoordinator first(platform, store);
+    REQUIRE(first.take_over().ok());
+    platform.fail_undo(ActionKind::kPrepareMixer, "Device or resource busy");
+    REQUIRE_FALSE(first.release().ok());
+  }
+  // Busy at start and still busy once the card is held: the rest is taken over, the old record (the
+  // desktop's settings) stays and is not overwritten by what the card shows now.
+  platform.fail_undo(ActionKind::kPrepareMixer, "Device or resource busy", 2);
+  OwnershipCoordinator next(platform, store);
+  REQUIRE(next.take_over().ok());
+  REQUIRE(next.status().state == OwnershipState::kOwned);
+  REQUIRE(contains(next.status().problems, "could not give back"));
+  REQUIRE(next.release().ok());
+  REQUIRE(platform.state() == before);
+}

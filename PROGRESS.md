@@ -649,6 +649,20 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 4, U12 (part 3): stopping with independent headphones left the desktop stuck (2026-11-24)
+- Owner's log: "did NOT take over ... cannot set the mixer control \"Independent HP\": Device or resource
+  busy". The kernel refuses to change Independent HP while a stream is open on the codec. At shutdown the
+  engine had stopped its threads but kept its devices open while the outputs were given back, so the
+  mixer could not be restored; the record stayed, PipeWire took the card back, and every later start gave
+  up on the old record. Fixed: `Engine::close_outputs()` before release; and when only mixer records are
+  left, the takeover takes the cards first (PipeWire lets go), puts the mixer back, reads it again and
+  records it afresh. Tests: ownership_24, ownership_25, close_outputs.
+- BlueALSA installer: libfdk-aac check failed under pipefail (fixed), systemd-dev was missing, the
+  rfcomm tool needed readline (dropped), and codecs beyond SBC/AAC need `-c` (added; `--service-only`).
+  Installed on the owner's machine; codecs not yet seen live (BlueALSA did not start, see above).
+- Gate 2026-11-24 18:3x: debug, asan, tsan, release, clang, layering, forbidden, format, parity,
+  packaging, webui: PASS.
+
 ### Part 4, U12 (part 2): the owner's first try of part 1 (2026-11-24)
 - Owner: Speakers and Headphones listed apart (the setup script worked: "Alt Analog" present,
   "Independent HP" Enabled) but the speakers were silent: card "Speaker" volume 0 %. Fixed in

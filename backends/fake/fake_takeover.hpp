@@ -35,6 +35,9 @@ class FakeTakeoverPlatform final : public ownership::TakeoverPlatform {
     ConfigFile config = ConfigFile::kAbsent;
     bool service_installed = true;
     bool service_running = false;
+    // Cards whose mixer cannot be put back while the desktop plays on them (an HDA codec refuses to
+    // change "Independent HP" while a stream is open). Only the daemon holding the card frees them.
+    std::vector<std::string> busy_while_desktop_plays;
     friend bool operator==(const State&, const State&) = default;
   };
   enum class KillPoint : std::uint8_t { kBeforeEffect, kAfterEffect };

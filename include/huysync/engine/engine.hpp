@@ -122,6 +122,9 @@ class Engine {
   void start();
   // Stops and joins every thread. Idempotent; also done by the destructor.
   void stop();
+  // After stop(): closes every output's device, so whoever owns the hardware can give it back while the
+  // outputs themselves stay listed. Idempotent; an output added later opens as usual.
+  void close_outputs();
   // Deterministic mode only: one tick of supervisor, ingest, every output and (when due) sync.
   void step();
 

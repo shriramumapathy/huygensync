@@ -90,11 +90,22 @@ Status OwnershipCoordinator::take_over() {
   if (auto s = ensure_loaded(); !s) return s;
   if (owned_) return {};
   std::vector<std::string> problems;
+  std::size_t leftover = 0;  // mixer records an earlier process left that could not be undone yet
   if (!journal_.empty()) {
     // A record this object did not make: an earlier process was killed. Restore before starting again.
-    if (auto s = release_locked(problems); !s) {
-      publish(std::move(problems));
-      return s;
+    std::vector<std::string> release_problems;
+    if (auto s = release_locked(release_problems); !s) {
+      // Only mixers left: the desktop plays on the card again, and some controls cannot change while it
+      // does (an HDA codec's "Independent HP"). Take the card first, then put them back, below.
+      const auto& left = journal_.actions();
+      if (!std::all_of(left.begin(), left.end(),
+                       [](const Action& a) { return a.kind == ActionKind::kPrepareMixer; })) {
+        publish(std::move(release_problems));
+        return s;
+      }
+      leftover = left.size();
+    } else {
+      problems = std::move(release_problems);
     }
   }
   auto survey = platform_.survey();
@@ -157,9 +168,25 @@ Status OwnershipCoordinator::take_over() {
       }
     }
   }
+  // The cards are ours now, so the desktop has stopped playing on them: put back what the earlier
+  // process left changed, then read those mixers again so the new record holds the desktop's settings.
+  std::vector<std::string> stuck;  // their old record stays and still holds the desktop's settings
+  if (leftover > 0) {
+    for (std::size_t i = leftover; i-- > 0;) {
+      const Action a = journal_.actions()[i];
+      if (auto s = platform_.undo(a); !s) {
+        problems.push_back("could not give back " + describe(a) + ": " + s.error().message);
+        stuck.push_back(a.target);
+      } else {
+        (void)journal_.erase(i);
+      }
+    }
+    if (auto again = platform_.survey()) survey->mixers = std::move(again->mixers);
+  }
   // Last, once the desktop has let go of everything and settled: the mixers of the cards we hold.
   for (const auto& [card, found] : survey->mixers) {
     if (std::find(reserved.begin(), reserved.end(), card) == reserved.end()) continue;
+    if (std::find(stuck.begin(), stuck.end(), card) != stuck.end()) continue;
     const Action a{ActionKind::kPrepareMixer, card, found};
     if (!is_valid_action(a)) continue;
     if (auto s = step(a); !s) {

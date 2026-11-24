@@ -90,3 +90,26 @@ TEST_CASE("gain change reaches the device without a click", "[engine]") {
   for (std::size_t i = played.size() / 2; i < played.size(); ++i) peak = std::max(peak, std::abs(played[i]));
   REQUIRE(std::abs(peak - 0.8F) < 0.01F);
 }
+
+TEST_CASE("close_outputs closes every device and keeps the outputs listed", "[engine]") {
+  // The daemon gives the outputs back only after this: a codec refuses some mixer changes while a stream
+  // is open on it (seen on real hardware, 2026-11-24).
+  SimRig rig;
+  auto ca = fake_config("a", 48000, 0, 100ms);
+  ca.probe = std::make_shared<backends::fake::FakeOutputProbe>();
+  auto cb = fake_config("b", 48000, 0, 100ms);
+  cb.probe = std::make_shared<backends::fake::FakeOutputProbe>();
+  const auto pa = ca.probe, pb = cb.probe;
+  rig.add(ca);
+  rig.add(cb);
+  rig.run_for(200ms);
+  REQUIRE_FALSE(pa->closed.load());
+  auto& e = rig.engine();
+  e.stop();
+  e.close_outputs();
+  REQUIRE(pa->closed.load());
+  REQUIRE(pb->closed.load());
+  REQUIRE(e.outputs().size() == 2);
+  e.close_outputs();  // idempotent
+  REQUIRE(pa->calls_after_close.load() == 0);
+}

@@ -99,6 +99,14 @@ void Engine::Impl::stop() {
   drain_retired_sources();
 }
 
+void Engine::Impl::close_outputs() {
+  const std::lock_guard lock(mutex_);
+  for (auto& [id, out] : outputs_) {
+    out->stop_thread();
+    if (out->device) out->device->close();
+  }
+}
+
 void Engine::Impl::step() {
   const std::lock_guard lock(mutex_);
   if (!running_) return;
@@ -224,6 +232,7 @@ Engine::Engine(EngineConfig config, util::Clock& clock) : impl_(std::make_unique
 Engine::~Engine() = default;
 void Engine::start() { impl_->start(); }
 void Engine::stop() { impl_->stop(); }
+void Engine::close_outputs() { impl_->close_outputs(); }
 void Engine::step() { impl_->step(); }
 void Engine::set_source(std::unique_ptr<source::AudioSource> src) {
   (void)impl_->set_source_checked(std::move(src));

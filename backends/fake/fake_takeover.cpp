@@ -1,5 +1,7 @@
 #include "fake/fake_takeover.hpp"
 
+#include <algorithm>
+
 namespace huysync::backends::fake {
 
 using ownership::Action;
@@ -137,6 +139,11 @@ Status FakeTakeoverPlatform::undo(const Action& a) {
     case ActionKind::kAttachSpeaker:
       break;
     case ActionKind::kPrepareMixer:
+      if (const auto& b = state_.busy_while_desktop_plays;
+          std::find(b.begin(), b.end(), a.target) != b.end() && state_.cards[a.target] == Holder::kDesktop) {
+        return Error{ErrorCode::kIo,
+                     "cannot set the mixer control \"Independent HP\": Device or resource busy"};
+      }
       // Puts back what was recorded, whether or not apply() got as far as changing it.
       if (auto it = state_.mixers.find(a.target); it != state_.mixers.end()) it->second = a.detail;
       state_.jacks.erase(a.target);

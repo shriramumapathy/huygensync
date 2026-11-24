@@ -583,10 +583,15 @@ Status Daemon::start_owned([[maybe_unused]] const Options& o) {
 #endif
 }
 
-// Gives the outputs back. Called after the engine has closed every device; safe to call twice.
+// Gives the outputs back, after closing every device the engine has open: some mixer controls cannot
+// change while a stream is open on the card (an HDA codec's "Independent HP"). Safe to call twice.
 void Daemon::release_outputs() {
   auto* own = p_->ownership.coordinator.get();
   if (own == nullptr || own->status().state != device::OwnershipState::kOwned) return;
+  if (p_->engine) {
+    p_->engine->stop();
+    p_->engine->close_outputs();
+  }
   const auto s = own->release();
   log_ownership(*p_->log, *own, s ? "gave the audio outputs back" : "could not give every output back");
 }

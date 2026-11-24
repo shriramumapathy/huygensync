@@ -52,6 +52,7 @@ class Engine::Impl {
 
   void start();
   void stop();
+  void close_outputs();
   void step();
   Status set_source_checked(std::unique_ptr<source::AudioSource> src);
 
