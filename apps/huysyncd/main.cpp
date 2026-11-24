@@ -24,6 +24,7 @@ int main(int argc, char** argv) {
     std::fputs(usage().c_str(), stdout);
     return 0;
   }
+  if (opts->headphones_report) return headphones_report();
   if (opts->version) {
     std::printf("huysyncd %s\n", std::string(huysync::util::version()).c_str());
     return 0;

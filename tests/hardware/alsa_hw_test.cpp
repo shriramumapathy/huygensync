@@ -27,3 +27,32 @@ TEST_CASE("ALSA enumerates real cards and opens one", "[hardware]") {
   REQUIRE(t.valid);
   REQUIRE(t.timestamp.time_since_epoch().count() > 0);
 }
+
+// HARDWARE: on a card whose headphone jack has a PCM of its own (after scripts/setup_independent_
+// headphones.sh), the speakers and the headphones open at the same time and both take audio. Needs
+// headphones plugged in; skipped when the machine has no such card. Plays silence only.
+TEST_CASE("speakers and headphones of one card play at the same time", "[hardware]") {
+  util::SystemClock clock;
+  auto p = backends::alsa::make_provider(clock);
+  const auto devices = p->enumerate();
+  const device::DeviceInfo* headphones = nullptr;
+  const device::DeviceInfo* speakers = nullptr;
+  for (const auto& d : devices) {
+    if (d.name.ends_with(": Headphones")) headphones = &d;
+    if (d.name.ends_with(": Speakers")) speakers = &d;
+  }
+  if (headphones == nullptr || speakers == nullptr) SKIP("no card with headphones of their own here");
+  auto a = p->create(speakers->id);
+  auto b = p->create(headphones->id);
+  REQUIRE(a != nullptr);
+  REQUIRE(b != nullptr);
+  REQUIRE(a->open(device::StreamRequest{}).ok());
+  REQUIRE(b->open(device::StreamRequest{}).ok());
+  std::vector<float> silence(2 * 480, 0.0F);
+  for (int i = 0; i < 50; ++i) {
+    for (auto* out : {a.get(), b.get()}) {
+      REQUIRE(out->wait_writable(500ms) == device::WaitResult::kReady);
+      REQUIRE(out->write(silence).ok());
+    }
+  }
+}

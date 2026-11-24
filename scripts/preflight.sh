@@ -123,6 +123,19 @@ for d in /usr/lib/*/alsa-lib /usr/lib/alsa-lib /usr/lib64/alsa-lib; do
   [ -e "$d/libasound_module_pcm_bluealsa.so" ] && plug=1
 done
 report optional "BlueALSA ALSA plugin" $plug "$(pkgname libasound2-plugin-bluez bluez-alsa bluez-alsa)"
+# What the running BlueALSA offers (read from D-Bus; nothing is started): beyond SBC needs a build with
+# more codecs (scripts/install_bluealsa.sh); hfp-ag lets earbuds report their charge.
+if command -v busctl >/dev/null 2>&1 && \
+   codecs=$(busctl --system get-property org.bluealsa /org/bluealsa org.bluealsa.Manager1 Codecs 2>/dev/null); then
+  a2dp=$(printf '%s\n' "$codecs" | tr ' ' '\n' | sed -n 's/^"A2DP-source:\(.*\)"$/\1/p' | tr '\n' ' ')
+  echo "INFO              BlueALSA codecs for speakers: ${a2dp:-none}"
+  case "$a2dp" in *AAC*|*aptX*|*LDAC*) ;; *) echo "INFO              only SBC: sudo ./scripts/install_bluealsa.sh builds BlueALSA with AAC, aptX, aptX HD, LDAC" ;; esac
+  profiles=$(busctl --system get-property org.bluealsa /org/bluealsa org.bluealsa.Manager1 Profiles 2>/dev/null || true)
+  case "$profiles" in *HFP-AG*) echo "OK                BlueALSA hands-free profile (earbuds report their charge)" ;;
+    *) echo "INFO              BlueALSA runs without its hands-free profile: earbuds cannot report their charge" ;; esac
+else
+  echo "INFO              BlueALSA is not running now: its codecs are read when HuygenSync has started it"
+fi
 if id -nG 2>/dev/null | tr ' ' '\n' | grep -qx audio; then echo "OK                user is in the 'audio' group"
 else echo "INFO              user is not in the 'audio' group (BlueALSA's D-Bus policy usually needs it: sudo usermod -aG audio \$USER, then log in again)"; fi
 if ls /etc/polkit-1/rules.d/50-huysync-bluealsa.rules >/dev/null 2>&1; then echo "OK                polkit rule for starting BlueALSA"

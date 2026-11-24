@@ -1,0 +1,22 @@
+Codec: SYNTHETIC test layout: pins reach the DACs through a mixer and a selector, as many Conexant and IDT codecs do
+Address: 0
+Node 0x10 [Audio Output] wcaps 0x41d: Stereo Amp-Out
+Node 0x11 [Audio Output] wcaps 0x41d: Stereo Amp-Out
+Node 0x17 [Audio Mixer] wcaps 0x20010b: Stereo Amp-In
+  Connection: 2
+     0x10 0x11
+Node 0x18 [Audio Selector] wcaps 0x300101: Stereo
+  Connection: 1
+     0x10
+Node 0x1c [Pin Complex] wcaps 0x40058d: Stereo Amp-Out
+  Pin Default 0x04214020: [Jack] HP Out at Ext Right
+  Connection: 1
+     0x17*
+Node 0x1f [Pin Complex] wcaps 0x40058d: Stereo Amp-Out
+  Pin Default 0x90170110: [Fixed] Speaker at Int N/A
+  Connection: 1
+     0x18
+Node 0x20 [Pin Complex] wcaps 0x40058d: Stereo Amp-Out
+  Pin Default 0x411111f0: [N/A] Line Out at Ext Rear
+  Connection: 1
+     0x11

@@ -1,0 +1,16 @@
+Codec: SYNTHETIC test layout: a desktop board whose front headphone jack and rear line-out can only use the same DAC
+Address: 0
+Node 0x02 [Audio Output] wcaps 0x41d: Stereo Amp-Out
+Node 0x03 [Audio Output] wcaps 0x41d: Stereo Amp-Out
+Node 0x14 [Pin Complex] wcaps 0x40058d: Stereo Amp-Out
+  Pin Default 0x01014010: [Jack] Line Out at Ext Rear
+  Connection: 1
+     0x02
+Node 0x1b [Pin Complex] wcaps 0x40058d: Stereo Amp-Out
+  Pin Default 0x02214030: [Jack] HP Out at Ext Front
+  Connection: 1
+     0x02
+Node 0x15 [Pin Complex] wcaps 0x40058d: Stereo Amp-Out
+  Pin Default 0x411111f0: [N/A] Speaker at Int N/A
+  Connection: 1
+     0x03

@@ -1,0 +1,12 @@
+Codec: SYNTHETIC test layout: speaker and headphone jack share the codec's only DAC (no split possible)
+Address: 0
+Node 0x02 [Audio Output] wcaps 0x41d: Stereo Amp-Out
+  Converter: stream=1, channel=0
+Node 0x14 [Pin Complex] wcaps 0x40058d: Stereo Amp-Out
+  Pin Default 0x90170110: [Fixed] Speaker at Int N/A
+  Connection: 1
+     0x02
+Node 0x21 [Pin Complex] wcaps 0x40058d: Stereo Amp-Out
+  Pin Default 0x03211040: [Jack] HP Out at Ext Left
+  Connection: 1
+     0x02

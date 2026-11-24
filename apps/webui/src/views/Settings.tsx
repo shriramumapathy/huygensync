@@ -162,7 +162,11 @@ export function Settings() {
     state?: string;
     problems?: string[];
     jack_route?: string;
+    headphones?: { card: string; split: string }[];
   };
+  const cards = own.headphones ?? [];
+  const separate = cards.some((h) => h.split === "ready");
+  const canSplit = cards.some((h) => h.split === "needs_setup");
   const fold = (id: string) => ({
     id,
     open: !!open[id],
@@ -370,11 +374,18 @@ export function Settings() {
                 <SegmentedControlItem value="headphones" label="Headphones" />
                 <SegmentedControlItem value="both" label="Both" />
               </SegmentedControl>
-              <Text color="tertiary" size="sm">
-                The laptop's speakers and its headphone jack share one output,
-                so they can be switched but not play different things. Auto:
-                plugged-in headphones take over from the speakers.
+              <Text color="tertiary" size="sm" data-testid="jack-help">
+                {separate
+                  ? "Headphones are an output of their own here: they join the group when plugged in, beside the speakers. The route applies to any other card."
+                  : "The speakers and the headphone jack share one output on this computer, so they are switched, not played separately. Auto: plugged-in headphones take over from the speakers."}
               </Text>
+              {canSplit && (
+                <Text color="secondary" size="sm" data-testid="jack-can-split">
+                  This sound card can play headphones as an output of their own.
+                  One-time setup with root, then restart:{" "}
+                  <code>sudo ./scripts/setup_independent_headphones.sh</code>
+                </Text>
+              )}
               {computer ? (
                 <div className="g-chips">
                   <Button

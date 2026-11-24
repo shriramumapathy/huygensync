@@ -1,6 +1,12 @@
 #include "alsa_output.hpp"
 
+#include <algorithm>
 #include <atomic>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <thread>
 #include <vector>
 
 #include <poll.h>
@@ -240,7 +246,21 @@ class AlsaCapture final : public device::CaptureDevice {
   CaptureTimeline timeline_;
 };
 
-// Every PCM device of every card for one direction, as device ids and names.
+// A card's "Headphone Jack" control: whether something is plugged in, or nothing when it has none.
+std::optional<bool> headphone_plugged(snd_ctl_t* ctl) {
+  snd_ctl_elem_id_t* id = nullptr;
+  snd_ctl_elem_id_alloca(&id);
+  snd_ctl_elem_id_set_interface(id, SND_CTL_ELEM_IFACE_CARD);
+  snd_ctl_elem_id_set_name(id, "Headphone Jack");
+  snd_ctl_elem_value_t* v = nullptr;
+  snd_ctl_elem_value_alloca(&v);
+  snd_ctl_elem_value_set_id(v, id);
+  if (snd_ctl_elem_read(ctl, v) < 0) return std::nullopt;
+  return snd_ctl_elem_value_get_boolean(v, 0) != 0;
+}
+
+// Every PCM device of every card for one direction, as device ids and names. A headphone jack that has a
+// PCM of its own is listed for playback only while something is plugged into it.
 std::vector<device::DeviceInfo> enumerate_pcms(snd_pcm_stream_t stream) {
   std::vector<device::DeviceInfo> out;
   int card = -1;
@@ -254,6 +274,7 @@ std::vector<device::DeviceInfo> enumerate_pcms(snd_pcm_stream_t stream) {
       const std::string card_id = snd_ctl_card_info_get_id(ci);
       const std::string card_name = snd_ctl_card_info_get_name(ci);
       const std::string driver = snd_ctl_card_info_get_driver(ci);
+      std::vector<std::pair<int, std::string>> pcms;
       int dev = -1;
       while (snd_ctl_pcm_next_device(ctl, &dev) == 0 && dev >= 0) {
         snd_pcm_info_t* pi = nullptr;
@@ -262,13 +283,20 @@ std::vector<device::DeviceInfo> enumerate_pcms(snd_pcm_stream_t stream) {
         snd_pcm_info_set_subdevice(pi, 0);
         snd_pcm_info_set_stream(pi, stream);
         if (snd_ctl_pcm_info(ctl, pi) < 0) continue;
-        device::DeviceInfo d;
-        d.id = DeviceId{make_device_id(card_id, dev)};
-        const std::string dev_name = snd_pcm_info_get_name(pi);
-        d.name = card_name + ": " + dev_name;
-        d.kind = classify(card_name, dev_name, driver);
-        d.rates = {48000, 44100};
-        out.push_back(std::move(d));
+        pcms.emplace_back(dev, snd_pcm_info_get_name(pi));
+      }
+      const bool has_alt =
+          std::any_of(pcms.begin(), pcms.end(), [](const auto& p) { return is_alt_analog(p.second); });
+      const bool unplugged = has_alt && stream == SND_PCM_STREAM_PLAYBACK &&
+                             headphone_plugged(ctl) == std::optional<bool>(false);
+      for (const auto& [d, dev_name] : pcms) {
+        if (unplugged && is_alt_analog(dev_name)) continue;
+        device::DeviceInfo info;
+        info.id = DeviceId{make_device_id(card_id, d)};
+        info.name = output_name(card_name, dev_name, has_alt);
+        info.kind = classify(card_name, dev_name, driver);
+        info.rates = {48000, 44100};
+        out.push_back(std::move(info));
       }
     }
     snd_ctl_close(ctl);
@@ -276,14 +304,38 @@ std::vector<device::DeviceInfo> enumerate_pcms(snd_pcm_stream_t stream) {
   return out;
 }
 
+// Wired outputs. Cards come and go rarely; what changes is a headphone jack that has a PCM of its own: the
+// provider watches every card's control events and says when such headphones are plugged in or out.
+// The watch runs on its own thread (not real-time) from the first on_change() until destruction.
 class AlsaProvider final : public device::DeviceProvider {
  public:
-  explicit AlsaProvider(util::Clock& clock) : clock_(clock) {}
+  explicit AlsaProvider(util::Clock& clock)
+      : clock_(clock), wake_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {}
+  ~AlsaProvider() override {
+    if (watcher_.joinable()) {
+      watcher_.request_stop();
+      const std::uint64_t one = 1;
+      [[maybe_unused]] const auto n = ::write(wake_.get(), &one, sizeof(one));
+      watcher_.join();
+    }
+  }
+  AlsaProvider(const AlsaProvider&) = delete;
+  AlsaProvider& operator=(const AlsaProvider&) = delete;
+
   [[nodiscard]] std::string_view name() const noexcept override { return "alsa"; }
 
   std::vector<device::DeviceInfo> enumerate() override { return enumerate_pcms(SND_PCM_STREAM_PLAYBACK); }
 
-  device::Subscription on_change(device::DeviceCallback) override { return device::Subscription{}; }
+  device::Subscription on_change(device::DeviceCallback cb) override {
+    const std::lock_guard lock(mutex_);
+    const int key = next_key_++;
+    callbacks_[key] = std::move(cb);
+    if (!watcher_.joinable()) watcher_ = std::jthread([this](const std::stop_token& st) { watch(st); });
+    return device::Subscription([this, key] {
+      const std::lock_guard l(mutex_);
+      callbacks_.erase(key);
+    });
+  }
 
   std::unique_ptr<device::OutputDevice> create(const DeviceId& id) override {
     const auto pcm = pcm_name_from_id(id.str());
@@ -295,7 +347,83 @@ class AlsaProvider final : public device::DeviceProvider {
   }
 
  private:
+  using Ctl = std::unique_ptr<snd_ctl_t, int (*)(snd_ctl_t*)>;
+
+  // Every card's control device, told to report element changes. Read again when a card comes or goes.
+  static std::vector<Ctl> open_controls() {
+    std::vector<Ctl> ctls;
+    int card = -1;
+    while (snd_card_next(&card) == 0 && card >= 0) {
+      snd_ctl_t* raw = nullptr;
+      const std::string hw = "hw:" + std::to_string(card);
+      if (snd_ctl_open(&raw, hw.c_str(), SND_CTL_NONBLOCK) < 0) continue;
+      Ctl ctl(raw, &snd_ctl_close);
+      if (snd_ctl_subscribe_events(ctl.get(), 1) < 0) continue;
+      ctls.push_back(std::move(ctl));
+    }
+    return ctls;
+  }
+
+  static std::map<std::string, device::DeviceInfo> jack_outputs() {
+    std::map<std::string, device::DeviceInfo> out;
+    for (auto& d : enumerate_pcms(SND_PCM_STREAM_PLAYBACK)) {
+      if (d.kind == device::DeviceKind::kJack) out.emplace(d.id.str(), std::move(d));
+    }
+    return out;
+  }
+
+  void tell(device::DeviceChange change, const device::DeviceInfo& info) {
+    std::vector<device::DeviceCallback> cbs;
+    {
+      const std::lock_guard lock(mutex_);
+      for (const auto& [k, cb] : callbacks_) cbs.push_back(cb);
+    }
+    for (const auto& cb : cbs) cb(change, info);
+  }
+
+  void watch(const std::stop_token& st) {
+    constexpr int kRescanMs = 5000;  // a card plugged in (USB) shows up within this
+    auto known = jack_outputs();
+    auto ctls = open_controls();
+    while (!st.stop_requested()) {
+      std::vector<pollfd> fds;
+      for (const auto& c : ctls) {
+        const int n = snd_ctl_poll_descriptors_count(c.get());
+        if (n <= 0) continue;
+        const auto at = fds.size();
+        fds.resize(at + static_cast<std::size_t>(n));
+        snd_ctl_poll_descriptors(c.get(), fds.data() + at, static_cast<unsigned>(n));
+      }
+      fds.push_back(pollfd{wake_.get(), POLLIN, 0});
+      const int r = ::poll(fds.data(), fds.size(), kRescanMs);
+      if (st.stop_requested()) break;
+      if (r > 0) {
+        snd_ctl_event_t* ev = nullptr;
+        snd_ctl_event_alloca(&ev);
+        for (const auto& c : ctls) {
+          while (snd_ctl_read(c.get(), ev) > 0) {
+          }
+        }
+      } else {
+        ctls = open_controls();
+      }
+      auto now = jack_outputs();
+      for (const auto& [id, info] : now) {
+        if (!known.contains(id)) tell(device::DeviceChange::kAdded, info);
+      }
+      for (const auto& [id, info] : known) {
+        if (!now.contains(id)) tell(device::DeviceChange::kRemoved, info);
+      }
+      known = std::move(now);
+    }
+  }
+
   util::Clock& clock_;
+  posix::UniqueFd wake_;
+  std::mutex mutex_;
+  std::map<int, device::DeviceCallback> callbacks_;
+  int next_key_ = 0;
+  std::jthread watcher_;  // last: joined before the members it uses go
 };
 
 }  // namespace

@@ -49,6 +49,7 @@ class OwnershipCoordinator final : public device::DeviceOwnership {
   bool loaded_ = false;
   bool owned_ = false;  // this object took over (as opposed to a record inherited from a dead process)
   device::JackRoute route_ = device::JackRoute::kAuto;  // guarded by work_mutex_
+  std::vector<device::HeadphoneCard> headphones_;       // from the last survey; guarded by work_mutex_
   std::mutex status_mutex_;
   device::OwnershipStatus status_;
 };

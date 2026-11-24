@@ -1,0 +1,7 @@
+Codec: SYNTHETIC test layout: an HDMI codec, no headphone jack and no speaker
+Address: 2
+Node 0x02 [Audio Output] wcaps 0x6611: 8-Channels Digital
+Node 0x05 [Pin Complex] wcaps 0x40778d: 8-Channels Digital Amp-Out CP
+  Pin Default 0x18560010: [Jack] Digital Out at Int HDMI
+  Connection: 1
+     0x02

@@ -49,6 +49,10 @@ std::vector<Finding> diagnose(const DoctorFacts& f) {
                                 : "See the message; the rest of the takeover went ahead.";
     add(code, code == "ownership.release_incomplete" ? Severity::kError : Severity::kWarning, p, fix);
   }
+  for (const auto& card : f.headphones_need_setup)
+    add("output.headphones_can_split", Severity::kInfo,
+        "Sound card " + card + " can play headphones as an output of their own, beside its speakers",
+        "Once, with root: 'sudo ./scripts/setup_independent_headphones.sh', then restart the computer.");
   if (f.ownership_available && !f.owned)
     add("ownership.released", Severity::kWarning, "The outputs are with the desktop, not with HuygenSync",
         "Run 'huysyncctl takeover' (the daemon does it by itself when it starts).");

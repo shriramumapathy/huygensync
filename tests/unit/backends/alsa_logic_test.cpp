@@ -99,3 +99,14 @@ TEST_CASE("a real gap in the capture moves the timeline", "[backends]") {
   tl.reset();  // an overrun: the next measurement is taken as it is
   REQUIRE(tl.place(t0 + 222ms, 480, rate) == t0 + 222ms);
 }
+
+TEST_CASE("alsa_jack_01_a_jack_with_its_own_pcm_is_headphones_beside_speakers", "[backends]") {
+  REQUIRE(is_alt_analog("ALC236 Alt Analog"));
+  REQUIRE_FALSE(is_alt_analog("ALC236 Analog"));
+  REQUIRE(classify("HDA Intel PCH", "ALC236 Alt Analog", "HDA-Intel") == device::DeviceKind::kJack);
+  REQUIRE(output_name("HDA Intel PCH", "ALC236 Alt Analog", true) == "HDA Intel PCH: Headphones");
+  REQUIRE(output_name("HDA Intel PCH", "ALC236 Analog", true) == "HDA Intel PCH: Speakers");
+  REQUIRE(output_name("HDA Intel PCH", "HDMI 0", true) == "HDA Intel PCH: HDMI 0");
+  // A card without one keeps the names ALSA gives.
+  REQUIRE(output_name("HDA Intel PCH", "ALC236 Analog", false) == "HDA Intel PCH: ALC236 Analog");
+}

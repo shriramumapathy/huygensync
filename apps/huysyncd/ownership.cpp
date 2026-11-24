@@ -9,8 +9,10 @@
 #include "posix/instance_lock.hpp"
 #include "posix/posix_filesystem.hpp"
 #if defined(HUYSYNC_HAVE_OWNERSHIP_BACKEND)
+#include "linux_ownership/hda_logic.hpp"
 #include "linux_ownership/linux_takeover.hpp"
 #endif
+#include <cstdio>
 #if defined(HUYSYNC_HAVE_BLUEZ_BACKEND)
 #include "bluez/bluez_manager.hpp"
 #endif
@@ -60,6 +62,22 @@ Directories resolve_directories(const Options& o) {
   d.state = !o.state_dir.empty() ? o.state_dir : paths ? (*paths)->state_dir() : std::filesystem::path();
   d.runtime = paths ? (*paths)->runtime_dir() : d.state;
   return d;
+}
+
+int headphones_report() {
+#if defined(HUYSYNC_HAVE_OWNERSHIP_BACKEND)
+  namespace lo = backends::linux_ownership;
+  const auto fs = backends::posix::make_posix_filesystem();
+  const std::filesystem::path asound = "/proc/asound";
+  for (const auto& c : lo::scan_codecs(*fs, asound))
+    std::printf("codec %s %s %s\n", c.card.c_str(), c.address.c_str(), c.can_split ? "can_split" : "cannot");
+  for (const auto& [card, split] : lo::scan_cards(*fs, asound))
+    std::printf("card %s %s\n", card.c_str(), std::string(lo::to_string(split)).c_str());
+  return 0;
+#else
+  std::fputs("huysyncd: this build has no sound-card support\n", stderr);
+  return 1;
+#endif
 }
 
 int release_only(const Options& o, Logger& log) {

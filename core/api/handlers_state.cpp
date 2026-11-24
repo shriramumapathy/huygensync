@@ -181,6 +181,8 @@ void register_api_commands(CommandExecutor& ex, ServerContext& ctx) {
           f.ownership_available = true;
           f.owned = own.state == device::OwnershipState::kOwned;
           f.ownership_problems = own.problems;
+          for (const auto& h : own.headphones)
+            if (h.split == "needs_setup") f.headphones_need_setup.push_back(h.card);
         }
         f.bluetooth = ctx.services.bluetooth != nullptr;
         f.microphone = ctx.services.calibration != nullptr;

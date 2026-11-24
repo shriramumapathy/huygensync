@@ -34,6 +34,12 @@ std::optional<std::string> pcm_name_from_id(std::string_view id);
 device::DeviceKind classify(std::string_view card_name, std::string_view device_name,
                             std::string_view driver) noexcept;
 
+// The generic HDA driver names the PCM it gives a headphone jack of its own "<codec> Alt Analog".
+bool is_alt_analog(std::string_view pcm_name) noexcept;
+// What people see for one PCM. On a card whose jack has its own PCM, that one is "Headphones" and the
+// card's main analog PCM is "Speakers"; otherwise the card's and PCM's own names.
+std::string output_name(std::string_view card_name, std::string_view pcm_name, bool card_has_alt);
+
 // Of the `delay` frames ALSA reports, the part that is not in the buffer we fill (buffer - avail): the
 // delay a plugin adds downstream of it. 0 for hw: devices; for a Bluetooth PCM it is the codec and
 // transport delay, which can exceed the whole buffer target and must not count towards it.

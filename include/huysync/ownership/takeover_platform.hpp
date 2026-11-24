@@ -60,7 +60,8 @@ struct Survey {
   std::vector<std::pair<std::string, std::string>> mixers;
   // Empty when Bluetooth can be taken over; otherwise why not, and what the user should do.
   std::string bluetooth_problem;
-  bool bluetooth_audio_running = false;  // already running: not ours to start or stop
+  bool bluetooth_audio_running = false;           // already running: not ours to start or stop
+  std::vector<device::HeadphoneCard> headphones;  // what each card's headphone jack can do
 };
 
 class TakeoverPlatform {

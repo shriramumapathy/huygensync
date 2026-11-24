@@ -5,6 +5,7 @@
 
 #include "card_mixer.hpp"
 #include "card_reservation.hpp"
+#include "hda_logic.hpp"
 #include "mixer_logic.hpp"
 #include "systemd_units.hpp"
 #include "takeover_logic.hpp"
@@ -44,6 +45,7 @@ class LinuxTakeover final : public ownership::TakeoverPlatform {
     ownership::Survey s;
     if (const auto text = c_.fs->read(c_.card_list)) s.cards = parse_card_list(*text);
     survey_mixers(s);
+    survey_headphones(s);
     if (c_.bluetooth == nullptr) {
       s.bluetooth_problem = "Bluetooth is not available, so Bluetooth speakers are not taken over";
       return s;
@@ -128,7 +130,9 @@ class LinuxTakeover final : public ownership::TakeoverPlatform {
   Status route_jack(const std::string& card, device::JackRoute route) override {
     const auto elements = read_card_mixer(card);
     if (!elements) return elements.error();
-    const auto targets = jack_route_targets(*elements, route);
+    // Headphones that are an output of their own play beside the speakers whatever the route says.
+    auto targets = independent_targets(*elements);
+    if (targets.empty()) targets = jack_route_targets(*elements, route);
     if (targets.empty()) return {};
     return write_card_mixer(card, targets);
   }
@@ -145,6 +149,13 @@ class LinuxTakeover final : public ownership::TakeoverPlatform {
                                                      ownership::kMaxActionDetail);
       if (!text.empty()) s.mixers.emplace_back(card, text);
     }
+  }
+
+  // For each card: can its headphone jack be an output of its own? Read from its codec descriptions and
+  // its playback PCMs' names under /proc/asound (next to the card list). Only reads.
+  void survey_headphones(ownership::Survey& s) {
+    for (const auto& [card, split] : scan_cards(*c_.fs, c_.card_list.parent_path()))
+      s.headphones.push_back({card, std::string(to_string(split))});
   }
 
   Status reservations() {

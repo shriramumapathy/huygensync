@@ -7,11 +7,14 @@ namespace huysync::api::detail {
 namespace {
 
 Json to_json(const device::OwnershipStatus& s) {
+  Json headphones = Json::array();
+  for (const auto& h : s.headphones) headphones.push_back(Json{{"card", h.card}, {"split", h.split}});
   return Json{{"available", true},
               {"state", std::string(device::to_string(s.state))},
               {"held", s.held},
               {"problems", s.problems},
-              {"jack_route", std::string(device::to_string(s.jack_route))}};
+              {"jack_route", std::string(device::to_string(s.jack_route))},
+              {"headphones", headphones}};
 }
 
 }  // namespace
@@ -19,11 +22,8 @@ Json to_json(const device::OwnershipStatus& s) {
 Json ownership_json(const ServerContext& ctx) {
   // Absent is an answer, not an error: clients show "not managed here" instead of failing.
   if (!ctx.services.ownership) {
-    return Json{{"available", false},
-                {"state", "released"},
-                {"held", Json::array()},
-                {"problems", Json::array()},
-                {"jack_route", "auto"}};
+    return Json{{"available", false},        {"state", "released"},  {"held", Json::array()},
+                {"problems", Json::array()}, {"jack_route", "auto"}, {"headphones", Json::array()}};
   }
   return to_json(ctx.services.ownership->status());
 }

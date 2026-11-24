@@ -17,6 +17,7 @@ constexpr double kMicrophoneGain = 0.6;   // of the control's range
 constexpr double kSilentHeadphone = 0.1;  // a headphone volume at or below this part of its range is silent
 constexpr double kHeadphoneLevel = 0.8;   // ... and is raised to this part (about -13 dB on an ALC236)
 constexpr std::string_view kAutoMute = "Auto-Mute Mode";
+constexpr std::string_view kIndependent = "Independent HP";
 constexpr std::string_view kSpeaker = "Speaker";
 constexpr std::string_view kHeadphone = "Headphone";
 constexpr long kMaxValue = 1'000'000;  // far beyond any mixer control's range
@@ -140,8 +141,8 @@ std::vector<MixerSetting> mixer_targets(const std::vector<MixerElement>& element
         const double span = static_cast<double>(e.playback_max - e.playback_min);
         want(plan, e, MixerControl::kPlaybackVolume, e.playback_min + std::lround(span * kHeadphoneLevel));
       }
-    } else if (e.name == kAutoMute) {
-      // Recorded only; the jack route sets it. Its present value is the target until then.
+    } else if (e.name == kAutoMute || e.name == kIndependent) {
+      // Recorded only; the jack route sets them. The present value is the target until then.
       if (!e.enum_value.empty() && auto_mute_on(e)) want(plan, e, MixerControl::kEnum, e.enum_value.front());
     } else if (one_of(e.name, kMicrophones)) {
       want(plan, e, MixerControl::kCaptureSwitch, 1);
@@ -149,6 +150,25 @@ std::vector<MixerSetting> mixer_targets(const std::vector<MixerElement>& element
       if (span > 0.0) {
         want(plan, e, MixerControl::kCaptureVolume, e.capture_min + std::lround(span * kMicrophoneGain));
       }
+    }
+  }
+  return plan;
+}
+
+std::vector<MixerSetting> independent_targets(const std::vector<MixerElement>& elements) {
+  const auto indep = std::find_if(elements.begin(), elements.end(), [](const MixerElement& e) {
+    return e.name == kIndependent && e.index == 0 && !e.enum_value.empty();
+  });
+  if (indep == elements.end()) return {};
+  const auto on = auto_mute_on(*indep);  // its first item that is not "Disabled"
+  if (!on) return {};
+  std::vector<MixerSetting> plan;
+  want(plan, *indep, MixerControl::kEnum, *on);
+  for (const auto& e : elements) {
+    if (e.index != 0) continue;
+    if (e.name == kSpeaker || e.name == kHeadphone) want(plan, e, MixerControl::kPlaybackSwitch, 1);
+    if (e.name == kAutoMute && !e.enum_value.empty()) {
+      if (const auto off = auto_mute_off(e)) want(plan, e, MixerControl::kEnum, *off);
     }
   }
   return plan;

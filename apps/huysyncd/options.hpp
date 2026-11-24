@@ -19,6 +19,7 @@ struct Options {
   bool bluetooth = true;
   bool takeover = true;                    // take the outputs from the desktop at start (owned backend)
   bool release_only = false;               // --release: undo a takeover left by a killed daemon, then exit
+  bool headphones_report = false;          // --headphones: what each sound card's jack can do, then exit
   std::string capture_device = "default";  // ALSA PCM for line-in and the calibration microphone
   bool realtime = true;
   bool http = false;                    // web UI (phase 11); overrides the config file when given

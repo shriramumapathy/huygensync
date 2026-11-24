@@ -64,6 +64,10 @@ inline constexpr std::size_t kMaxMixerSettings = 64;
 // What the daemon wants for this card: every control it manages that the card has, with the value it is
 // to have. Empty when the card has none of them.
 std::vector<MixerSetting> mixer_targets(const std::vector<MixerElement>& elements);
+// When the kernel gave the headphone jack its own PCM (the generic HDA driver's "indep_hp"), the card has an
+// "Independent HP" control: turned on, with automatic muting off and both outputs unmuted, the speakers and
+// the jack are two outputs that play at once. Empty when the card has no such control.
+std::vector<MixerSetting> independent_targets(const std::vector<MixerElement>& elements);
 // What `route` needs: the playback switches of "Speaker" and "Headphone" and the codec's "Auto-Mute Mode"
 // (kAuto: its first item that is not "Disabled", so the codec mutes the speakers while headphones are
 // plugged in; otherwise "Disabled"). Empty when the card has neither a speaker nor a headphone control.

@@ -284,6 +284,14 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(ctl::render("ownership.set_jack_route",
                       api::Json{{"available", true}, {"state", "owned"}, {"jack_route", "speakers"}})
               .find("jack:     speakers") != std::string::npos);
+  const auto hp = ctl::render(
+      "ownership.get",
+      api::Json{
+          {"available", true},
+          {"state", "owned"},
+          {"headphones", {{{"card", "0"}, {"split", "needs_setup"}}, {{"card", "1"}, {"split", "ready"}}}}});
+  REQUIRE(hp.find("card 0   headphones can be an output of their own: sudo") != std::string::npos);
+  REQUIRE(hp.find("card 1   headphones are an output of their own") != std::string::npos);
   REQUIRE(cmd({"state"})->method == "state.get");
   REQUIRE_FALSE(cmd({"state", "now"}).ok());
   REQUIRE(cmd({"api-schema"})->method == "api.schema");

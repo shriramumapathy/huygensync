@@ -44,4 +44,8 @@ Directories resolve_directories(const Options& o);
 // and contacts nothing. Returns the process exit code.
 int release_only(const Options& o, Logger& log);
 
+// --headphones: prints, for scripts, one line per HDA codec ("codec CARD ADDRESS can_split|cannot") and per
+// card ("card CARD ready|needs_setup|not_possible"). Reads /proc/asound only. Returns the exit code.
+int headphones_report();
+
 }  // namespace huysync::daemon

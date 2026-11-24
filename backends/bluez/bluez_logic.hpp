@@ -37,6 +37,13 @@ std::map<std::string, BlueAlsaPcm> parse_bluealsa_pcms(const DbusDict& pcms);
 // From org.freedesktop.DBus.ObjectManager.GetManagedObjects on BlueALSA (a{oa{sa{sv}}}), the only way
 // BlueALSA 4 lists its PCMs (GetPCMs is gone): the objects that carry org.bluealsa.PCM1, read as above.
 std::map<std::string, BlueAlsaPcm> parse_bluealsa_objects(const DbusDict& objects);
+// From the same reply: the charge each speaker reports over its hands-free link (org.bluealsa.RFCOMM1
+// "Battery", 0..100), keyed by address. Only when BlueALSA runs its hands-free profile (hfp-ag); a value
+// outside 0..100 means it has not said. Earbuds that report no BlueZ Battery1 often report this.
+std::map<std::string, std::uint8_t> parse_bluealsa_batteries(const DbusDict& objects);
+// The battery BlueZ does not know, from BlueALSA: fills each device's battery only where it has none.
+void apply_batteries(std::vector<device::BluetoothDevice>& devices,
+                     const std::map<std::string, std::uint8_t>& batteries);
 // From org.bluealsa.PCM1.GetCodecs: the codec names. BlueALSA 4 answers a{sa{sv}} keyed by name; an array
 // of names, or of (name, properties) structs, is accepted too. At most 32 names of at most 32 bytes.
 std::vector<std::string> parse_bluealsa_codecs(const DbusValue& reply);

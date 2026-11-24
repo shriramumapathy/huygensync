@@ -67,8 +67,9 @@ if(TARGET huysync_backend_bluealsa)
 endif()
 if(TARGET huysync_backend_linux_ownership_logic)
   huysync_test(unit_backend_takeover_logic LABEL unit
-    SOURCES backends/takeover_logic_test.cpp backends/mixer_logic_test.cpp
+    SOURCES backends/takeover_logic_test.cpp backends/mixer_logic_test.cpp backends/hda_logic_test.cpp
     LINKS huysync_backend_linux_ownership_logic huysync_ownership)
+  target_compile_definitions(unit_backend_takeover_logic PRIVATE HUYSYNC_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 endif()
 if(TARGET huysyncd_lib)
   huysync_test(unit_apps LABEL unit

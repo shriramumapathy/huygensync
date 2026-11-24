@@ -657,3 +657,29 @@ TEST_CASE("volume_04_the_desktops_volume_keys_set_the_group_volume_and_follow_it
   h.server().run_pending();
   REQUIRE(h.engine().master_gain() == 0.8F);
 }
+
+TEST_CASE("headphones_01_what_each_cards_jack_can_do_is_shown_and_the_doctor_offers_the_setup",
+          "[api][ownership]") {
+  backends::fake::MemoryStore store;
+  backends::fake::FakeTakeoverPlatform platform;
+  platform.state().headphones = {{"0", "needs_setup"}, {"1", "not_possible"}};
+  ownership::OwnershipCoordinator owner(platform, store);
+  REQUIRE(owner.take_over().ok());
+  api::Services extra;
+  extra.ownership = &owner;
+  ApiHarness h(extra);
+  const auto own = h.call("ownership.get")["result"];
+  REQUIRE(own["headphones"].size() == 2);
+  REQUIRE(own["headphones"][0]["card"] == "0");
+  REQUIRE(own["headphones"][0]["split"] == "needs_setup");
+  const auto findings = h.call("system.doctor")["result"]["findings"];
+  int offers = 0;
+  for (const auto& f : findings) {
+    if (f["code"] == "output.headphones_can_split") {
+      ++offers;
+      REQUIRE(f["title"].get<std::string>().find("Sound card 0") != std::string::npos);
+      REQUIRE(f["fix"].get<std::string>().find("setup_independent_headphones.sh") != std::string::npos);
+    }
+  }
+  REQUIRE(offers == 1);  // card 1 cannot, so nothing is offered for it
+}

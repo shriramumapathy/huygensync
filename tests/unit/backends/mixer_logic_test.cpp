@@ -148,3 +148,20 @@ TEST_CASE("mixer_08_an_enumerated_control_round_trips_through_the_record", "[own
   REQUIRE(back->front().control == MixerControl::kEnum);
   REQUIRE(format_mixer_settings(*back, 4096) == "Auto-Mute Mode:0:en=1");
 }
+
+TEST_CASE("mixer_09_independent_headphones_are_recorded_and_turned_on_with_both_outputs",
+          "[ownership][backends]") {
+  using C = MixerControl;
+  auto card = laptop_card();
+  REQUIRE(independent_targets(card).empty());  // not set up: the jack route applies
+  card.push_back({.name = "Independent HP", .enum_value = {0}, .enum_items = {"Disabled", "Enabled"}});
+  // The takeover records it, so release puts it back.
+  REQUIRE(find(mixer_targets(card), "Independent HP", C::kEnum)->values == std::vector<long>{0});
+  const auto t = independent_targets(card);
+  REQUIRE(find(t, "Independent HP", C::kEnum)->values == std::vector<long>{1});
+  REQUIRE(find(t, "Auto-Mute Mode", C::kEnum)->values == std::vector<long>{0});  // speakers keep playing
+  REQUIRE(find(t, "Speaker", C::kPlaybackSwitch)->values == std::vector<long>{1, 1});
+  REQUIRE(find(t, "Headphone", C::kPlaybackSwitch)->values == std::vector<long>{1, 1});
+  const auto recorded = mixer_targets(card);
+  for (const auto& s : t) REQUIRE(find(recorded, s.name, s.control) != nullptr);
+}

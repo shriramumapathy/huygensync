@@ -21,6 +21,7 @@ Result<ownership::Survey> FakeTakeoverPlatform::survey() {
   for (const auto& [card, settings] : state_.mixers) s.mixers.emplace_back(card, settings);
   if (!state_.service_installed) s.bluetooth_problem = "the Bluetooth audio service is not installed";
   s.bluetooth_audio_running = state_.service_running;
+  s.headphones = state_.headphones;
   return s;
 }
 

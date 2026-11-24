@@ -275,6 +275,7 @@ class BluezManager final : public device::BluetoothManager {
   void merge_locked() {
     devices_ = bluez_devices_;
     apply_codecs(devices_, pcms_, codec_names_);
+    apply_batteries(devices_, alsa_batteries_);
   }
 
   void notify() {
@@ -305,7 +306,15 @@ class BluezManager final : public device::BluetoothManager {
     }
     DbusValue tree;
     std::map<std::string, BlueAlsaPcm> pcms;
-    if (read_value(reply, tree) >= 0 && tree.dict()) pcms = parse_bluealsa_objects(*tree.dict());
+    std::map<std::string, std::uint8_t> batteries;
+    if (read_value(reply, tree) >= 0 && tree.dict()) {
+      pcms = parse_bluealsa_objects(*tree.dict());
+      batteries = parse_bluealsa_batteries(*tree.dict());
+    }
+    {
+      const std::lock_guard lock(me->mutex_);
+      me->alsa_batteries_ = std::move(batteries);
+    }
     me->take_pcms(std::move(pcms));
     return 0;
   }
@@ -315,12 +324,13 @@ class BluezManager final : public device::BluetoothManager {
     return 0;
   }
 
-  // BlueALSA changes Delay and Volume often; only a codec change is worth asking again.
+  // BlueALSA changes Delay and Volume often; only a codec or a battery change is worth asking again.
   static int on_alsa_props(sd_bus_message* m, void* self, sd_bus_error*) {
     DbusValue iface;
     DbusValue changed;
     if (read_value(m, iface) < 0 || read_value(m, changed) < 0 || !changed.dict()) return 0;
-    if (changed.dict()->contains("Codec")) static_cast<BluezManager*>(self)->refresh_alsa();
+    if (changed.dict()->contains("Codec") || changed.dict()->contains("Battery"))
+      static_cast<BluezManager*>(self)->refresh_alsa();
     return 0;
   }
 
@@ -493,6 +503,7 @@ class BluezManager final : public device::BluetoothManager {
   std::vector<device::BluetoothDevice> devices_;        // the same, with BlueALSA's codec state
   std::map<std::string, BlueAlsaPcm> pcms_;             // by address
   std::map<std::string, std::vector<std::string>> codec_names_;
+  std::map<std::string, std::uint8_t> alsa_batteries_;  // from BlueALSA's hands-free link
   std::uint64_t alsa_generation_ = 0;
   std::string adapter_;
   std::deque<Job> queue_;

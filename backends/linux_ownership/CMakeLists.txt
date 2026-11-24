@@ -1,6 +1,6 @@
 # Pure logic (names, the configuration file, the card list): no bus, so it is tested everywhere.
 huysync_module(huysync_backend_linux_ownership_logic
-  SOURCES takeover_logic.cpp mixer_logic.cpp
+  SOURCES takeover_logic.cpp mixer_logic.cpp hda_logic.cpp hda_scan.cpp
   PUBLIC_LINKS huysync_config huysync_util)
 target_include_directories(huysync_backend_linux_ownership_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 

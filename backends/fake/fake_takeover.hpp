@@ -30,6 +30,7 @@ class FakeTakeoverPlatform final : public ownership::TakeoverPlatform {
     std::map<std::string, Holder> speakers;
     std::map<std::string, std::string> mixers;       // card -> its mixer settings, as text
     std::map<std::string, device::JackRoute> jacks;  // card -> route, while its mixer is prepared
+    std::vector<device::HeadphoneCard> headphones;   // what the survey says each card's jack can do
     bool session_bluetooth = true;                   // the session manager handles Bluetooth audio
     ConfigFile config = ConfigFile::kAbsent;
     bool service_installed = true;

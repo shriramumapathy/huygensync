@@ -131,6 +131,31 @@ TEST_CASE("bluealsa_4_pcms_are_listed_through_the_object_manager", "[backends]")
   REQUIRE(parse_bluealsa_objects(DbusDict{{"/x", std::int64_t{1}}}).empty());
 }
 
+TEST_CASE("battery_01_a_speakers_charge_over_its_hands_free_link_fills_in_for_bluez", "[backends]") {
+  // GetManagedObjects from BlueALSA with its hands-free profile: one RFCOMM object per speaker.
+  DbusDict objects;
+  objects["/org/bluealsa/hci0/dev_F8_BA_98_15_B9_C5/rfcomm"] =
+      DbusDict{{"org.bluealsa.RFCOMM1", DbusDict{{"Transport", "HFP-AG"}, {"Battery", std::uint64_t{70}}}}};
+  objects["/org/bluealsa/hci0/dev_AA_BB_CC_DD_EE_02/rfcomm"] =
+      DbusDict{{"org.bluealsa.RFCOMM1", DbusDict{{"Transport", "HFP-AG"}, {"Battery", std::int64_t{-1}}}}};
+  objects["/org/bluealsa/hci0/dev_AA_BB_CC_DD_EE_03/rfcomm"] =
+      DbusDict{{"org.bluealsa.RFCOMM1", DbusDict{{"Battery", std::uint64_t{200}}}}};
+  objects["/org/bluealsa/hci0/dev_bad/rfcomm"] =
+      DbusDict{{"org.bluealsa.RFCOMM1", DbusDict{{"Battery", std::uint64_t{50}}}}};
+  const auto b = parse_bluealsa_batteries(objects);
+  REQUIRE(b.size() == 1);  // unknown (-1), out of range and malformed paths are left out
+  REQUIRE(b.at("F8:BA:98:15:B9:C5") == 70);
+
+  // It fills in only where BlueZ has no figure of its own.
+  std::vector<device::BluetoothDevice> devs(2);
+  devs[0].address = DeviceId{"F8:BA:98:15:B9:C5"};
+  devs[1].address = DeviceId{"AA:BB:CC:DD:EE:01"};
+  devs[1].battery = 40;
+  apply_batteries(devs, {{"F8:BA:98:15:B9:C5", 70}, {"AA:BB:CC:DD:EE:01", 90}});
+  REQUIRE(devs[0].battery == std::optional<std::uint8_t>(70));
+  REQUIRE(devs[1].battery == std::optional<std::uint8_t>(40));
+}
+
 TEST_CASE("BlueALSA's codec list is read in each shape it has had", "[backends]") {
   // BlueALSA 4: a{sa{sv}} keyed by name.
   const DbusValue dict = DbusDict{{"SBC", DbusDict{}}, {"AAC", DbusDict{}}, {"aptX-HD", DbusDict{}}};

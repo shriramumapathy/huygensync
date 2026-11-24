@@ -231,6 +231,15 @@ std::string render(const std::string& method, const Json& r) {
     if (!r.value("available", false)) return "this daemon does not take outputs from the desktop";
     o << "outputs:  " << (str(r, "state") == "owned" ? "held by HuygenSync" : "with the desktop") << "\n";
     if (r.contains("jack_route")) o << "jack:     " << str(r, "jack_route") << "\n";
+    for (const auto& h : r.value("headphones", Json::array())) {
+      const std::string split = str(h, "split");
+      o << "  card " << str(h, "card") << "   "
+        << (split == "ready"         ? "headphones are an output of their own"
+            : split == "needs_setup" ? "headphones can be an output of their own: sudo "
+                                       "./scripts/setup_independent_headphones.sh, then restart"
+                                     : "headphones share the speakers' output")
+        << "\n";
+    }
     for (const auto& h : r.value("held", Json::array())) {
       if (h.is_string()) o << "  holds    " << h.get<std::string>() << "\n";
     }

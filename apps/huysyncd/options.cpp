@@ -13,6 +13,9 @@ std::string usage() {
          "                                      fake: simulated speakers; auto: owned if built in (default)\n"
          "  --no-takeover                       owned backend, but leave the desktop's audio as it is\n"
          "  --release                           give back whatever a killed daemon still holds, then exit\n"
+         "  --headphones                        whether each sound card can play headphones as an output of\n"
+         "                                      their own (read-only; used by "
+         "setup_independent_headphones.sh)\n"
          "  --capture-device NAME               ALSA device for line-in and calibration (default "
          "\"default\")\n"
          "  --socket PATH                       control socket (default $XDG_RUNTIME_DIR/huysync.sock)\n"
@@ -85,6 +88,8 @@ Result<Options> parse_options(std::span<const std::string_view> args) {
       o.takeover = false;
     } else if (a == "--release") {
       o.release_only = true;
+    } else if (a == "--headphones") {
+      o.headphones_report = true;
     } else if (a == "--no-bluetooth") {
       o.bluetooth = false;
     } else if (a == "--no-realtime") {

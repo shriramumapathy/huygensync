@@ -158,6 +158,34 @@ std::map<std::string, BlueAlsaPcm> parse_bluealsa_objects(const DbusDict& object
   return parse_bluealsa_pcms(pcms);
 }
 
+std::map<std::string, std::uint8_t> parse_bluealsa_batteries(const DbusDict& objects) {
+  std::map<std::string, std::uint8_t> out;
+  for (const auto& [path, value] : objects) {
+    const auto* ifaces = value.dict();
+    if (!ifaces) continue;
+    const auto rfcomm = ifaces->find("org.bluealsa.RFCOMM1");
+    if (rfcomm == ifaces->end() || !rfcomm->second.dict()) continue;
+    // "/org/bluealsa/hci0/dev_AA_BB_CC_DD_EE_FF/rfcomm": the device's own path is the part before.
+    const auto slash = path.rfind('/');
+    if (slash == std::string::npos) continue;
+    const auto address = address_from_path(std::string_view(path).substr(0, slash));
+    if (!address) continue;
+    const auto& props = *rfcomm->second.dict();
+    std::int64_t v = -1;
+    if (const auto b = props.find("Battery"); b != props.end() && b->second.integer(v) && v >= 0 && v <= 100)
+      out[*address] = static_cast<std::uint8_t>(v);
+  }
+  return out;
+}
+
+void apply_batteries(std::vector<device::BluetoothDevice>& devices,
+                     const std::map<std::string, std::uint8_t>& batteries) {
+  for (auto& d : devices) {
+    if (d.battery) continue;
+    if (const auto b = batteries.find(d.address.str()); b != batteries.end()) d.battery = b->second;
+  }
+}
+
 std::vector<std::string> parse_bluealsa_codecs(const DbusValue& reply) {
   std::vector<std::string> out;
   auto add = [&](const std::string& name) {

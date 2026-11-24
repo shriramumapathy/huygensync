@@ -36,8 +36,9 @@ struct DoctorFacts {
   bool ownership_available = false;  // the daemon takes outputs from the desktop
   bool owned = false;
   std::vector<std::string> ownership_problems;
-  bool bluetooth = true;   // a Bluetooth manager is there
-  bool microphone = true;  // a calibration service is there
+  std::vector<std::string> headphones_need_setup;  // card indices whose jack could be an output of its own
+  bool bluetooth = true;                           // a Bluetooth manager is there
+  bool microphone = true;                          // a calibration service is there
   std::string group_kind = "speakers";
   bool auto_calibrate = true;
   std::vector<DoctorOutput> outputs;

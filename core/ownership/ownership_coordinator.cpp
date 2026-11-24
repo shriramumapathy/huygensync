@@ -39,6 +39,7 @@ void OwnershipCoordinator::publish(std::vector<std::string> problems) {
   }
   st.problems = std::move(problems);
   st.jack_route = route_;
+  st.headphones = headphones_;
   const std::lock_guard lock(status_mutex_);
   status_ = std::move(st);
 }
@@ -102,6 +103,7 @@ Status OwnershipCoordinator::take_over() {
     return survey.error();
   }
   owned_ = true;
+  headphones_ = survey->headphones;
 
   std::vector<std::string> reserved;
   for (const auto& card : survey->cards) {

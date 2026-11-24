@@ -649,6 +649,31 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 4, U12 (part 1): hardware the owner approved (2026-11-24, branch `feat/u12-hardware-and-ui`)
+Built, generic for any Linux machine (owner: "Don't make it HP specific"):
+- Headphones as an output of their own: `hda_logic` reads any HDA codec's wiring (/proc/asound/cardN/
+  codec#M) and says whether the headphone pin reaches a DAC no speaker needs; each card's answer
+  (ready | needs_setup | not_possible) in `ownership.get`, doctor (`output.headphones_can_split`),
+  Settings > Outputs, the CLI and the terminal; `huysyncd --headphones` prints it for scripts.
+  `scripts/setup_independent_headphones.sh` (owner, sudo; `--undo`) writes the kernel's `indep_hp` hint
+  for every capable codec and never edits a file it did not write. Once the kernel makes the jack's own
+  PCM ("Alt Analog"): it is listed as "Headphones" and the main analog PCM as "Speakers"; the takeover
+  records "Independent HP", turns it on with automatic muting off; the ALSA provider now watches every
+  card's control events and lists Headphones only while plugged in (it had no hotplug before).
+- Earbud battery: from BlueALSA's hands-free link (`org.bluealsa.RFCOMM1.Battery`) when BlueZ has no
+  Battery1. Option 2 (the LE battery service) needs no code: Battery1 is already read; these buds do
+  not offer it (no 0x180F) and BlueZ 5.85's Bearer.LE1 has no Connect, recorded in docs/HARDWARE.md.
+- `scripts/install_bluealsa.sh` (owner, sudo; `--uninstall`; `--no-aac`): BlueALSA v4.3.1 from source
+  with AAC, aptX, aptX HD, LDAC, LC3-SWB and the HFP-AG profile, in place of Ubuntu's SBC-only package;
+  its drop-in sorts after the owner's own override.conf. Its configure flags are written from BlueALSA's
+  documentation, not checked against the 4.3.1 source here (no download allowed); it stops at the
+  first error, before anything is removed. preflight lists BlueALSA's codecs and profiles.
+- docs/HARDWARE.md: what works only on some machines, and what was seen on the owner's.
+Tests: hda_01..05 (a real ALC236 description and four synthetic layouts, labelled), mixer_09,
+alsa_jack_01, battery_01, headphones_01 (API and doctor), CLI rendering; hardware: speakers and
+headphones of one card play at once (skips without such a card).
+Not verified on hardware: everything in this entry needs the owner to run the two scripts and restart.
+
 ### Part 4, U11: the owner's first report from real speakers (2026-11-24)
 Owner: wired earphones in the headphone jack stay silent and only the laptop speakers play; the volume keys
 do not change the group volume; many UI features "not functional".
@@ -1232,6 +1257,8 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- U12: AAC through fdk-aac is accepted by the owner (2026-11-24): a system library BlueALSA links, built by scripts/install_bluealsa.sh; libhuysync links none of the codec libraries.
+- U12: whether a jack can be split is worked out from the codec's own wiring (pins, mixers, selectors, DACs), never from vendor or model names, so any HDA codec the generic driver handles gets the same answer.
 - U11: a silent headphone level is raised to 80 % of its range (only if at or under 10 %), because the sound server zeroes the inactive path and nothing else would restore it; the group volume still governs the level digitally.
 - U11: the desktop's mute shows as group volume 0 (no separate mute state), the simplest mapping that keeps every interface in agreement.
 - U3: Mona Sans and JetBrains Mono (SIL OFL 1.1; the owner approved them on 2026-11-22, an exception to
@@ -1663,6 +1690,7 @@ scan the QR code with the phone (same Wi-Fi).
   a real daemon in real time, so it is load-sensitive. Watch for a repeat before calling it flaky or fixed.
 
 ## Needs a human
+- U12: run `sudo ./scripts/install_bluealsa.sh` and `sudo ./scripts/setup_independent_headphones.sh`, restart, then check: buds show a battery, A2DP keeps playing; Speakers and Headphones listed apart and playing at once; plugging/unplugging makes Headphones join and leave; `./scripts/preflight.sh` lists AAC/aptX/LDAC.
 - P28: run the Auracast spike: `ctest --preset debug -L hardware -R auracast --output-on-failure -V` and
   send the "auracast:" lines. If it fails, P28 stops with that finding; if it passes, say so and the
   broadcast is built next.

@@ -32,11 +32,21 @@ enum class JackRoute : std::uint8_t { kAuto, kSpeakers, kHeadphones, kBoth };
 std::string_view to_string(JackRoute r) noexcept;
 std::optional<JackRoute> jack_route_from_string(std::string_view s) noexcept;
 
+// Whether a sound card can play headphones as an output of their own (its jack on a DAC of its own):
+// "ready" (it does now), "needs_setup" (it can, after a one-time system change the owner makes:
+// scripts/setup_independent_headphones.sh) or "not_possible" (the jack shares the speakers' only DAC).
+struct HeadphoneCard {
+  std::string card;  // card index
+  std::string split;
+  friend bool operator==(const HeadphoneCard&, const HeadphoneCard&) = default;
+};
+
 struct OwnershipStatus {
   OwnershipState state = OwnershipState::kReleased;
   std::vector<std::string> held;      // what the daemon holds now, for people to read
   std::vector<std::string> problems;  // what could not be taken over or given back, and what to do
   JackRoute jack_route = JackRoute::kAuto;
+  std::vector<HeadphoneCard> headphones;  // per sound card, as found by the last survey
 };
 
 class DeviceOwnership {

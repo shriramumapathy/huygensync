@@ -57,8 +57,21 @@ device::DeviceKind classify(std::string_view card, std::string_view dev, std::st
   };
   if (has(dev, "hdmi") || has(dev, "displayport") || has(card, "hdmi")) return device::DeviceKind::kHdmi;
   if (has(driver, "usb") || has(card, "usb")) return device::DeviceKind::kUsb;
-  if (has(dev, "headphone")) return device::DeviceKind::kJack;
+  if (has(dev, "headphone") || is_alt_analog(dev)) return device::DeviceKind::kJack;
   return device::DeviceKind::kBuiltin;
+}
+
+bool is_alt_analog(std::string_view pcm_name) noexcept {
+  return pcm_name.find("Alt Analog") != std::string_view::npos;
+}
+
+std::string output_name(std::string_view card_name, std::string_view pcm_name, bool card_has_alt) {
+  const std::string card(card_name);
+  if (card_has_alt) {
+    if (is_alt_analog(pcm_name)) return card + ": Headphones";
+    if (pcm_name.ends_with("Analog")) return card + ": Speakers";
+  }
+  return card + ": " + std::string(pcm_name);
 }
 
 std::int64_t fixed_frames(std::int64_t delay, std::int64_t buffer, std::int64_t avail) noexcept {
