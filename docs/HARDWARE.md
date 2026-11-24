@@ -24,7 +24,11 @@ daemon runs; where it is missing, the daemon falls back to what is listed under 
   0x03 and the speaker pin (0x14) only 0x02, so the jack can be an output of its own (`huysyncd
   --headphones`: `card 0 needs_setup`). Before the setup both DACs take the same stream. After PipeWire
   lets go, it leaves "Headphone" at volume 0 and "Auto-Mute Mode" Disabled; the takeover now raises the
-  headphone level and the jack route sets automatic muting.
+  headphone level and the jack route sets automatic muting. After the setup ("Alt Analog" present,
+  "Independent HP" Enabled) the two outputs appear separately, but with headphones plugged in PipeWire
+  had left "Speaker" at 0 %, so the speakers played silence; the takeover now raises any output level
+  left at the bottom of its range (loudspeakers to 0 dB, headphones and master to 80 %) and release
+  puts it back.
 - **OnePlus Nord Buds 4 Pro on that laptop (BlueZ 5.85, BlueALSA 4.3.1 from Ubuntu).** No
   `Battery1` while the takeover holds Bluetooth, and no LE battery service among their services (no
   0x180F), so the BlueZ route cannot give a figure for them; they offer Hands-Free (0x111E), so the

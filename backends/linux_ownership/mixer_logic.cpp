@@ -13,9 +13,12 @@ namespace {
 constexpr std::array<std::string_view, 9> kOutputs{"Master", "Speaker",      "Headphone", "Headphones", "PCM",
                                                    "Front",  "Bass Speaker", "Line Out",  "Speaker+LO"};
 constexpr std::array<std::string_view, 3> kMicrophones{"Capture", "Mic", "Internal Mic"};
-constexpr double kMicrophoneGain = 0.6;   // of the control's range
-constexpr double kSilentHeadphone = 0.1;  // a headphone volume at or below this part of its range is silent
-constexpr double kHeadphoneLevel = 0.8;   // ... and is raised to this part (about -13 dB on an ALC236)
+constexpr double kMicrophoneGain = 0.6;  // of the control's range
+constexpr double kSilentOutput = 0.1;    // an output volume at or below this part of its range is silent
+constexpr double kHeadphoneLevel = 0.8;  // ... a silent headphone (or master) is raised to this part ...
+constexpr double kLoudspeakerLevel =
+    1.0;  // ... and a silent loudspeaker to the top: the group volume is ours
+constexpr std::array<std::string_view, 4> kLoudspeakers{"Speaker", "Bass Speaker", "Line Out", "Speaker+LO"};
 constexpr std::string_view kAutoMute = "Auto-Mute Mode";
 constexpr std::string_view kIndependent = "Independent HP";
 constexpr std::string_view kSpeaker = "Speaker";
@@ -81,10 +84,13 @@ std::optional<long> auto_mute_off(const MixerElement& e) noexcept {
   return static_cast<long>(it - e.enum_items.begin());
 }
 
-bool silent_headphone(const MixerElement& e) noexcept {
+// The desktop often leaves an output it was not using at the bottom of its range (PipeWire turns the
+// speakers right down while headphones are plugged in, and the headphones while they are not), so an
+// output the daemon plays on separately would be silent.
+bool silent_output(const MixerElement& e) noexcept {
   const double span = static_cast<double>(e.playback_max - e.playback_min);
-  if (e.name != kHeadphone || e.playback_volume.empty() || span <= 0.0) return false;
-  const double floor = static_cast<double>(e.playback_min) + span * kSilentHeadphone;
+  if (e.playback_volume.empty() || span <= 0.0) return false;
+  const double floor = static_cast<double>(e.playback_min) + span * kSilentOutput;
   return std::all_of(e.playback_volume.begin(), e.playback_volume.end(),
                      [&](long v) { return static_cast<double>(v) <= floor; });
 }
@@ -137,9 +143,10 @@ std::vector<MixerSetting> mixer_targets(const std::vector<MixerElement>& element
       want(plan, e, MixerControl::kCaptureVolume, e.capture_min);
     } else if (one_of(e.name, kOutputs)) {
       want(plan, e, MixerControl::kPlaybackSwitch, 1);
-      if (silent_headphone(e)) {
+      if (silent_output(e)) {
         const double span = static_cast<double>(e.playback_max - e.playback_min);
-        want(plan, e, MixerControl::kPlaybackVolume, e.playback_min + std::lround(span * kHeadphoneLevel));
+        const double level = one_of(e.name, kLoudspeakers) ? kLoudspeakerLevel : kHeadphoneLevel;
+        want(plan, e, MixerControl::kPlaybackVolume, e.playback_min + std::lround(span * level));
       }
     } else if (e.name == kAutoMute || e.name == kIndependent) {
       // Recorded only; the jack route sets them. The present value is the target until then.

@@ -649,6 +649,19 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 4, U12 (part 2): the owner's first try of part 1 (2026-11-24)
+- Owner: Speakers and Headphones listed apart (the setup script worked: "Alt Analog" present,
+  "Independent HP" Enabled) but the speakers were silent: card "Speaker" volume 0 %. Fixed in
+  `mixer_targets` (any silent output level raised; test mixer_10). Battery missing and preflight
+  showing SBC only: `install_bluealsa.sh` had not been run (Ubuntu's package still installed);
+  preflight's summary now repeats it as an "Optional upgrade" line.
+- U13 started: the canvas page "App v2" (44 boards: six screens x dark/light x 390/1366/2560, Home at
+  3440 and 1920, Speakers at 1024, Components, Motion), one template generated per board. Waiting for
+  the owner's review before any web UI code.
+- Gate 2026-11-24: debug, asan, tsan, release, clang, layering, forbidden, parity, packaging,
+  sanitizers, webui all pass; format failed on comment alignment only, fixed by clang-format 21 and
+  re-checked (check_format OK, 495 files).
+
 ### Part 4, U12 (part 1): hardware the owner approved (2026-11-24, branch `feat/u12-hardware-and-ui`)
 Built, generic for any Linux machine (owner: "Don't make it HP specific"):
 - Headphones as an output of their own: `hda_logic` reads any HDA codec's wiring (/proc/asound/cardN/
@@ -1257,6 +1270,7 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- U12: at takeover every output level left at the bottom of its range is raised (loudspeakers to 0 dB, headphones and master to 80 %), not only Headphone: with independent headphones PipeWire had left "Speaker" at 0 % and the speakers played silence (owner's report, 2026-11-24). Recorded first, put back on release.
 - U12: AAC through fdk-aac is accepted by the owner (2026-11-24): a system library BlueALSA links, built by scripts/install_bluealsa.sh; libhuysync links none of the codec libraries.
 - U12: whether a jack can be split is worked out from the codec's own wiring (pins, mixers, selectors, DACs), never from vendor or model names, so any HDA codec the generic driver handles gets the same answer.
 - U11: a silent headphone level is raised to 80 % of its range (only if at or under 10 %), because the sound server zeroes the inactive path and nothing else would restore it; the group volume still governs the level digitally.

@@ -165,3 +165,21 @@ TEST_CASE("mixer_09_independent_headphones_are_recorded_and_turned_on_with_both_
   const auto recorded = mixer_targets(card);
   for (const auto& s : t) REQUIRE(find(recorded, s.name, s.control) != nullptr);
 }
+
+TEST_CASE("mixer_10_a_speaker_the_desktop_turned_down_is_raised_like_the_headphones",
+          "[ownership][backends]") {
+  // What PipeWire leaves while headphones are plugged in: the speakers' own level at the bottom. With
+  // independent headphones the speakers then play silence, so the takeover raises them too.
+  using C = MixerControl;
+  auto card = laptop_card();
+  card[2].playback_volume = {0, 0};
+  const auto targets = mixer_targets(card);
+  REQUIRE(find(targets, "Speaker", C::kPlaybackVolume)->values == std::vector<long>{87, 87});  // 0 dB
+  REQUIRE(find(targets, "Headphone", C::kPlaybackVolume)->values == std::vector<long>{70, 70});
+  // A silent master is raised to the headphone level, never to the top.
+  card[0].playback_volume = {4};
+  REQUIRE(find(mixer_targets(card), "Master", C::kPlaybackVolume)->values == std::vector<long>{70});
+  // It is recorded first, so release turns the speakers back down as the desktop had them.
+  const auto found = current_settings(card, mixer_targets(card));
+  REQUIRE(find(found, "Speaker", C::kPlaybackVolume)->values == std::vector<long>{0, 0});
+}

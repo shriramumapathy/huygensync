@@ -7,6 +7,7 @@ set -u
 missing_required=()
 missing_recommended=()
 missing_optional=()
+upgrades=()  # optional system changes HuygenSync offers, repeated in the summary
 pkgs=()
 
 pm=unknown
@@ -129,7 +130,8 @@ if command -v busctl >/dev/null 2>&1 && \
    codecs=$(busctl --system get-property org.bluealsa /org/bluealsa org.bluealsa.Manager1 Codecs 2>/dev/null); then
   a2dp=$(printf '%s\n' "$codecs" | tr ' ' '\n' | sed -n 's/^"A2DP-source:\(.*\)"$/\1/p' | tr '\n' ' ')
   echo "INFO              BlueALSA codecs for speakers: ${a2dp:-none}"
-  case "$a2dp" in *AAC*|*aptX*|*LDAC*) ;; *) echo "INFO              only SBC: sudo ./scripts/install_bluealsa.sh builds BlueALSA with AAC, aptX, aptX HD, LDAC" ;; esac
+  case "$a2dp" in *AAC*|*aptX*|*LDAC*) ;; *) echo "INFO              only SBC: sudo ./scripts/install_bluealsa.sh builds BlueALSA with AAC, aptX, aptX HD, LDAC"
+    upgrades+=("sudo ./scripts/install_bluealsa.sh   (BlueALSA offers SBC only and no earbud battery)") ;; esac
   profiles=$(busctl --system get-property org.bluealsa /org/bluealsa org.bluealsa.Manager1 Profiles 2>/dev/null || true)
   case "$profiles" in *HFP-AG*) echo "OK                BlueALSA hands-free profile (earbuds report their charge)" ;;
     *) echo "INFO              BlueALSA runs without its hands-free profile: earbuds cannot report their charge" ;; esac
@@ -164,6 +166,7 @@ else echo "MISSING           git identity (git config user.name / user.email)"; 
 # --- Summary --------------------------------------------------------------
 echo
 echo "Summary: ${#missing_required[@]} required, ${#missing_recommended[@]} recommended, ${#missing_optional[@]} optional missing."
+for u in "${upgrades[@]:-}"; do [ -n "$u" ] && echo "Optional upgrade: $u"; done
 # drop empties and duplicates
 uniq_pkgs=$(printf '%s\n' "${pkgs[@]:-}" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ')
 if [ -n "${uniq_pkgs// /}" ]; then
