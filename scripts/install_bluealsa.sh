@@ -7,6 +7,7 @@
 #   sudo ./scripts/install_bluealsa.sh               build and install (again: rebuilds)
 #   sudo ./scripts/install_bluealsa.sh --uninstall   remove it and put the distribution's package back
 #   sudo ./scripts/install_bluealsa.sh --no-aac      without AAC (fdk-aac has its own licence)
+#   sudo ./scripts/install_bluealsa.sh --service-only   rewrite only the service drop-in (no rebuild)
 #
 # Run by the owner, never by the daemon. Debian/Ubuntu (apt) only; elsewhere it stops and says so.
 # Licences: BlueALSA is MIT. It links libfdk-aac (Fraunhofer FDK licence, approved by the owner on
@@ -29,6 +30,8 @@ readonly SRC="/usr/local/src/huysync-bluealsa"
 readonly DROPIN_DIR="/etc/systemd/system/bluealsa.service.d"
 readonly DROPIN="$DROPIN_DIR/zz-huysync-profiles.conf"
 readonly DISTRO_PKGS=(bluez-alsa-utils libasound2-plugin-bluez)
+# BlueALSA 4 offers only SBC and AAC unless each other codec is named with -c (src/main.c, --codec).
+readonly ARGS="-S -p a2dp-source -p hfp-ag -c aptX -c aptX-HD -c LDAC"
 
 say() { printf 'install_bluealsa: %s\n' "$*"; }
 die() { printf 'install_bluealsa: %s\n' "$*" >&2; exit 1; }
@@ -39,6 +42,7 @@ for arg in "$@"; do
   case "$arg" in
     --uninstall) mode=uninstall ;;
     --no-aac) aac=0 ;;
+    --service-only) mode=service ;;
     -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) die "unknown option '$arg' (see --help)" ;;
   esac
@@ -63,6 +67,29 @@ other_dropins() {
   done
   return 0
 }
+
+write_service() {
+  mkdir -p "$DROPIN_DIR"
+  cat >"$DROPIN" <<EOF
+# Written by HuygenSync's scripts/install_bluealsa.sh; removed by its --uninstall.
+# A2DP source for speakers with every codec built in, and the hands-free profile only so earbuds
+# can report their charge (HuygenSync never opens a call link). "zz-" sorts it after other drop-ins.
+[Service]
+ExecStart=
+ExecStart=/usr/bin/bluealsa $ARGS
+EOF
+  other_dropins
+  systemctl daemon-reload
+  systemctl disable bluealsa.service >/dev/null 2>&1 || true
+}
+
+if [ "$mode" = service ]; then
+  stop_service
+  write_service
+  say "wrote $DROPIN: bluealsa $ARGS"
+  say "restart huysyncd (or: huysyncctl release; huysyncctl takeover) to use it"
+  exit 0
+fi
 
 if [ "$mode" = uninstall ]; then
   stop_service
@@ -106,7 +133,7 @@ say "building commit $(git -C "$SRC" rev-parse --short HEAD) ($VERSION)"
 conf=(--prefix=/usr --sysconfdir=/etc --localstatedir=/var
       --enable-aptx --enable-aptx-hd --with-libfreeaptx --enable-ldac --enable-lc3-swb
       --enable-cli --enable-systemd
-      "--with-systemdbluealsaargs=-S -p a2dp-source -p hfp-ag")
+      "--with-systemdbluealsaargs=$ARGS")
 [ "$aac" = 1 ] && conf+=(--enable-aac)
 (cd "$SRC" && autoreconf --install --force >/dev/null && ./configure "${conf[@]}" >/dev/null)
 make -C "$SRC" -j"$(nproc)" >/dev/null
@@ -120,18 +147,7 @@ if [ ${#installed[@]} -gt 0 ]; then
 fi
 make -C "$SRC" install >/dev/null
 
-mkdir -p "$DROPIN_DIR"
-cat >"$DROPIN" <<'EOF'
-# Written by HuygenSync's scripts/install_bluealsa.sh; removed by its --uninstall.
-# A2DP source for speakers, and the hands-free profile only so earbuds can report their charge
-# (HuygenSync never opens a call link). Named "zz-" so it applies after any other drop-in.
-[Service]
-ExecStart=
-ExecStart=/usr/bin/bluealsa -S -p a2dp-source -p hfp-ag
-EOF
-other_dropins
-systemctl daemon-reload
-systemctl disable bluealsa.service >/dev/null 2>&1 || true
+write_service
 
 codecs=$(/usr/bin/bluealsa --version 2>/dev/null || true)
 say "installed BlueALSA ${codecs:-$VERSION}"
