@@ -153,6 +153,11 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
   if (auto frequency = parse_frequency_command(w)) return *frequency;
   if (auto dynamics = parse_dynamics_command(w)) return *dynamics;
   if (auto hearing = parse_hearing_command(w)) return *hearing;
+  // The help lists "calibrate ... | verify ID | report | job ID" as one family: "calibrate report" is the
+  // report, not a run over an output named "report".
+  if (w.size() >= 2 && w[0] == "calibrate" && (w[1] == "report" || w[1] == "verify" || w[1] == "job")) {
+    return parse_command(w.subspan(1));
+  }
   const auto cmd = w[0];
   const auto args = w.subspan(1);
   auto need = [&](std::size_t n) -> Status {
@@ -421,6 +426,8 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
         c.wait_for_job = true;
       } else if (a == "--phone" && cmd == "calibrate") {
         c.params["mic"] = "phone";
+      } else if (a.starts_with("--")) {
+        return usage_error("calibrate [ID ...] [--wait] [--phone]: unknown option '" + std::string(a) + "'");
       } else {
         devices.push_back(std::string(a));
       }

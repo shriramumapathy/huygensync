@@ -479,3 +479,25 @@ TEST_CASE("presets and a response curve are printed as tables", "[apps][frequenc
   REQUIRE(ctl::render("output.response", Json{{"hz", {20.0, "x"}}, {"db", {1.0}}}) ==
           "HZ        DB\n20        +1.0\n");
 }
+
+TEST_CASE("cli_calibrate_family_words_are_commands_not_outputs", "[apps]") {
+  // Seen on real hardware (2026-11-24): "calibrate report" and "calibrate job 20" started calibration runs
+  // over outputs named "report", "job" and "20", because the help lists them as one family.
+  auto cmd = [](std::vector<std::string_view> v) {
+    return ctl::parse_command(std::span<const std::string_view>(v));
+  };
+  REQUIRE(cmd({"calibrate", "report"})->method == "calibration.report");
+  REQUIRE(cmd({"report"})->method == "calibration.report");
+  const auto job = cmd({"calibrate", "job", "20"});
+  REQUIRE(job->method == "job.status");
+  REQUIRE(job->params["job"] == 20);
+  const auto verify = cmd({"calibrate", "verify", "fake-0", "--wait"});
+  REQUIRE(verify->method == "calibration.verify");
+  REQUIRE(verify->params["id"] == "fake-0");
+  REQUIRE(verify->wait_for_job);
+  REQUIRE(cmd({"calibrate", "cancel", "3"})->method == "calibration.cancel");
+  const auto run = cmd({"calibrate", "fake-0", "fake-1", "--wait"});
+  REQUIRE(run->method == "calibration.start");
+  REQUIRE(run->params["devices"].size() == 2);
+  REQUIRE_FALSE(cmd({"calibrate", "fake-0", "--frob"}).ok());
+}

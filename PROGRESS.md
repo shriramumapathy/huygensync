@@ -649,6 +649,29 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 4, U12 (part 4): calibration on the owner's laptop gave numbers that made no sense (2026-11-24)
+- Owner's runs (jobs 1-21) read back through job.status:
+  - `calibrate report` / `calibrate job N` started runs over outputs named "report", "job", "20";
+  - the laptop speakers' sweeps were found at +2.2 ms (three within 0.14 ms, 23 dB above the floor)
+    and rejected: the shape check (match 0.02-0.05) ran over the whole band, swamped by rumble, hum
+    and offset below it;
+  - the headphones measured 0.68 to 1.84 ms across runs (spread ~0.1 ms within each run, the repeats
+    drifting +0.05 ms each): the recording was anchored to its first chunk at the nominal 48 kHz.
+- Fixed:
+  - the CLI family;
+  - the match is taken in the analysis band;
+  - each chunk keeps its measured time and `calibration::fit_timebase` fits the start and the
+    true rate through all of them;
+  - the report keeps every repeat's arrival, match and peak-to-floor.
+- Tests: cli_calibrate_family_words_are_commands_not_outputs, "low rumble, hum and a DC offset do not
+  hide a clear arrival" (failed before: match 0.044), timebase_01..03, sim "a microphone with its own
+  clock and jittery timestamps measures the same every time" (fails without the fit: spread 0.19 ms).
+- remote_06 failed once under tsan (gate): it assumed one write arrives as one block; blocks go out
+  as frames are ready. Reproduced 1 in 120 under load, fixed in the test, 0 in 200 after.
+- Not yet: measuring earphones (one at a time, a bud held to the microphone); the buds were silent at
+  the microphone in every run (wear detection, probably).
+- Gate 2026-11-24: all presets and checks PASS.
+
 ### Part 4, U12 (part 3): stopping with independent headphones left the desktop stuck (2026-11-24)
 - Owner's log: "did NOT take over ... cannot set the mixer control \"Independent HP\": Device or resource
   busy". The kernel refuses to change Independent HP while a stream is open on the codec. At shutdown the

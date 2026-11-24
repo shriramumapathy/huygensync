@@ -22,6 +22,7 @@
 #include "huysync/calibration/analyzer.hpp"
 #include "huysync/calibration/response.hpp"
 #include "huysync/calibration/sweep.hpp"
+#include "huysync/calibration/timebase.hpp"
 #include "huysync/device/capture_device.hpp"
 #include "huysync/engine/engine.hpp"
 
@@ -51,6 +52,17 @@ CalibrationPlan room_plan(CalibrationPlan base = {});
 // 6 dB so noise near the peak is not taken for it, and both sweeps must agree within 1 ms instead.
 CalibrationPlan quiet_plan(CalibrationPlan base = {});
 
+// One sweep's result for one device, kept so a failed measurement says why: where its arrival was (against
+// the schedule), how much it looked like the sweep, and how far it stood above the noise.
+struct RepeatResult {
+  bool ok = false;
+  bool found = false;     // an arrival was located (it may still have been rejected)
+  double error_ms = 0.0;  // when found: against the schedule, as DeviceCalibration::error_ms
+  double match = 0.0;
+  double peak_to_floor_db = 0.0;
+  std::string reason;
+};
+
 struct DeviceCalibration {
   DeviceId id;
   bool ok = false;
@@ -63,6 +75,7 @@ struct DeviceCalibration {
   std::string reason;
   calibration::Response response;  // when the plan asked for it and the sweep was found
   double level_db = 0.0;           // calibration::level_db(response)
+  std::vector<RepeatResult> repeats;
 };
 
 struct CalibrationReport {
@@ -117,6 +130,7 @@ class CalibrationRun {
   std::vector<float> chunk_;
   TimePoint recording_start_{};
   bool have_start_ = false;
+  std::vector<calibration::TimeStamp> stamps_;  // each chunk's measured time, seconds after recording_start_
   std::string failure_;
 };
 

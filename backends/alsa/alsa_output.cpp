@@ -228,8 +228,8 @@ class AlsaCapture final : public device::CaptureDevice {
         format_.sample, out);
     const TimePoint now = (ts.tv_sec == 0 && ts.tv_nsec == 0) ? clock_.now() : from_htstamp(ts);
     // The oldest of the `avail` frames was captured avail/rate before the status timestamp.
-    c.first_frame_time =
-        timeline_.place(now - frames_to_duration(Frames{avail}, format_.rate), c.frames, format_.rate);
+    c.measured_time = now - frames_to_duration(Frames{avail}, format_.rate);
+    c.first_frame_time = timeline_.place(c.measured_time, c.frames, format_.rate);
     return c;
   }
 

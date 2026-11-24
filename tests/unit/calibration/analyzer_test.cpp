@@ -197,3 +197,54 @@ TEST_CASE("a programme transient is not mistaken for a sweep", "[calibration]") 
   INFO("ptf " << d.peak_to_floor_db << " match " << d.match);
   REQUIRE_FALSE(d.ok);
 }
+
+TEST_CASE("a small speaker with no bass, played loud, is still measured", "[calibration]") {
+  // Seen on a laptop (2026-11-24): its own speakers next to its own microphone. Nothing below a few
+  // hundred hertz comes out, and the little drivers distort when loud, so the recording matched the whole
+  // sweep poorly although its arrival in the measured band was clear. The check compares within the band.
+  const double rate = 48000.0;
+  const auto ref = make_sweep(rate, SweepConfig{});
+  const std::size_t n = next_pow2(ref.size() * 2);
+  std::vector<std::complex<double>> spec(n);
+  for (std::size_t i = 0; i < ref.size(); ++i) spec[i] = ref[i];
+  const Fft fft(n);
+  fft.forward(spec);
+  for (std::size_t k = 0; k < n; ++k) {
+    const double hz = static_cast<double>(std::min(k, n - k)) * rate / static_cast<double>(n);
+    if (hz < 600.0 || hz > 12000.0) spec[k] = 0.0;  // a laptop speaker and an internal microphone
+  }
+  fft.inverse(spec);
+  std::vector<float> small(ref.size());
+  for (std::size_t i = 0; i < small.size(); ++i) {
+    small[i] = static_cast<float>(std::tanh(4.0 * spec[i].real()) / 4.0);  // driven into distortion
+  }
+  const double delay = 0.1234;
+  const auto rec = render(small, rate, 0.8, {{delay, 0.6}, {delay + 0.0021, 0.3}}, 1e-4);
+  const auto d = detect(rec, rate, 0.05, 0.4, ref);
+  INFO("got " << d.arrival_s << " match " << d.match << " ptf " << d.peak_to_floor_db << " " << d.reason);
+  REQUIRE(d.ok);
+  REQUIRE(std::abs(d.arrival_s - delay) < 0.05e-3);
+}
+
+TEST_CASE("low rumble, hum and a DC offset do not hide a clear arrival", "[calibration]") {
+  // Seen on a laptop (2026-11-24, job 1): its own speakers, three sweeps found at +2.2 ms within 0.14 ms of
+  // each other, 23 dB above the floor, all rejected with a match of 0.02 to 0.05. An internal microphone
+  // records far more below the measured band (fan, hum, its own offset) than the sweep brings into it, and
+  // a match over the whole band was mostly that. The match is taken in the band the arrival is found in.
+  const double rate = 48000.0;
+  const auto ref = make_sweep(rate, SweepConfig{});
+  const double delay = 0.15;
+  auto rec = render(ref, rate, 0.8, {{delay, 0.02}}, 2e-4);
+  std::mt19937 rng(9);
+  std::normal_distribution<double> n(0.0, 1.0);
+  double rumble = 0.0;
+  for (std::size_t i = 0; i < rec.size(); ++i) {
+    const double t = static_cast<double>(i) / rate;
+    rumble = 0.999 * rumble + 0.02 * n(rng);  // fan rumble, mostly below 100 Hz
+    rec[i] += static_cast<float>(0.05 + 0.08 * std::sin(2.0 * std::numbers::pi * 50.0 * t) + 0.3 * rumble);
+  }
+  const auto d = detect(rec, rate, 0.05, 0.4, ref);
+  INFO("got " << d.arrival_s << " match " << d.match << " ptf " << d.peak_to_floor_db << " " << d.reason);
+  REQUIRE(d.ok);
+  REQUIRE(std::abs(d.arrival_s - delay) < 0.05e-3);
+}

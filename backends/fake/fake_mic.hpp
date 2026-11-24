@@ -48,6 +48,10 @@ struct FakeMicConfig {
   // silence in it. Deterministic tests step the outputs before reading and leave it off.
   bool wait_for_outputs = false;
   std::vector<RoomSource> sources;
+  // Its sample clock against the host's: samples come `clock_ppm` faster than `rate` says, and each chunk's
+  // measured time (CaptureChunk::measured_time) is off by up to `stamp_jitter` either way.
+  double clock_ppm = 0.0;
+  Duration stamp_jitter{0};
 };
 
 class FakeMic final : public device::CaptureDevice {
@@ -70,6 +74,7 @@ class FakeMic final : public device::CaptureDevice {
   std::int64_t produced_ = 0;
   std::mt19937 rng_;
   std::normal_distribution<double> noise_;
+  std::uniform_real_distribution<double> jitter_{0.0, 1.0};
   dsp::BiquadEq lowpass_;
   std::vector<dsp::BiquadEq> colours_;  // one per source
 };

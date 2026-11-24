@@ -23,6 +23,14 @@ Json AcousticCalibrator::to_json(const engine::CalibrationReport& r, std::string
            {"valid_repeats", d.valid_repeats},
            {"reason", d.reason}};
     if (d.ok) j["measured_ms"] = to_ms(d.measured);
+    Json reps = Json::array();
+    for (const auto& rep : d.repeats) {
+      Json rj{{"ok", rep.ok}, {"match", rep.match}, {"peak_to_floor_db", rep.peak_to_floor_db}};
+      if (rep.found) rj["error_ms"] = rep.error_ms;
+      if (!rep.reason.empty()) rj["reason"] = rep.reason;
+      reps.push_back(std::move(rj));
+    }
+    j["repeats"] = std::move(reps);
     if (d.response.ok) {
       j["response"] = Json{{"hz", d.response.hz}, {"db", d.response.db}};
       j["level_db"] = d.level_db;

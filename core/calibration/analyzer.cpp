@@ -49,6 +49,17 @@ Detection detect(std::span<const float> recording, double rate, double window_st
   std::vector<std::complex<double>> r(n, {0.0, 0.0});
   for (std::size_t k = lo; k <= hi; ++k) r[k] = 2.0 * x[k] * std::conj(s[k]) / (std::norm(s[k]) + eps);
   fft.inverse(r);
+  // The recording and the reference as they are inside the band, for the shape check below: what a
+  // microphone records outside it (fan rumble, mains hum, its own offset) says nothing about the sweep.
+  auto in_band = [&](std::vector<std::complex<double>>& v) {
+    for (std::size_t k = 0; k < n; ++k) {
+      const std::size_t f = std::min(k, n - k);
+      if (f < lo || f > hi) v[k] = 0.0;
+    }
+    fft.inverse(v);
+  };
+  in_band(x);
+  in_band(s);
   std::vector<double> env(static_cast<std::size_t>(lags) + 1);
   for (std::size_t i = 0; i < env.size(); ++i) env[i] = std::abs(r[i]);
 
@@ -84,24 +95,24 @@ Detection detect(std::span<const float> recording, double rate, double window_st
     const double den = a - 2.0 * b + c;
     if (std::abs(den) > 1e-30) frac = std::clamp(0.5 * (a - c) / den, -0.5, 0.5);
   }
-  // Does the recording at that arrival actually look like the sweep?
+  // Does the recording at that arrival actually look like the sweep, within the band?
   double xy = 0.0;
   double xx = 0.0;
   double yy = 0.0;
   const std::size_t lag = best;
   for (std::size_t i = 0; i < reference.size(); ++i) {
-    const double xv = seg[lag + i];
-    const double yv = reference[i];
+    const double xv = x[lag + i].real();
+    const double yv = s[i].real();
     xy += xv * yv;
     xx += xv * xv;
     yy += yv * yv;
   }
   d.match = (xx > 0.0 && yy > 0.0) ? std::abs(xy) / std::sqrt(xx * yy) : 0.0;
+  d.arrival_s = (static_cast<double>(start) + static_cast<double>(best) + frac) / rate;
   if (d.match < cfg.min_match) {
     d.reason = "the arrival does not look like the sweep";
     return d;
   }
-  d.arrival_s = (static_cast<double>(start) + static_cast<double>(best) + frac) / rate;
   d.ok = true;
   return d;
 }

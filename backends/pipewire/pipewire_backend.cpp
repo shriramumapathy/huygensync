@@ -315,6 +315,7 @@ class LoopbackCapture final : public device::CaptureDevice {
     c.frames = ring_->read(out.data(), out.size() / 2);
     c.first_frame_time = session_->clock().now() -
                          frames_to_duration(Frames{static_cast<std::int64_t>(backlog)}, kInternalRate);
+    c.measured_time = c.first_frame_time;
     return c;
   }
 

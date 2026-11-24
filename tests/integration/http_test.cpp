@@ -484,14 +484,22 @@ TEST_CASE("remote_06_a_guest_speaker_gets_the_groups_sound_and_reports_back",
   REQUIRE(dev->open(device::StreamRequest{}).ok());
   std::vector<float> frames(2 * 960, 0.5F);
   REQUIRE(*dev->write(frames) == 960);
-  std::optional<std::string> block;
-  for (int i = 0; i < 50 && !block; ++i) {
+  // Blocks go out as frames become ready, so under load the 960 frames may come in two; each block is
+  // placed by its own first frame (seen once in 120 runs under ThreadSanitizer, 2026-11-24).
+  std::size_t received = 0;
+  int blocks = 0;
+  for (int i = 0; i < 50 && received < 960; ++i) {
     c.pump(20ms);
-    block = c.ws_pop();
+    while (const auto block = c.ws_pop()) {
+      REQUIRE(block->substr(0, 4) == "HSPK");
+      REQUIRE(block->size() > backends::webaudio::kHeaderBytes);
+      REQUIRE((block->size() - backends::webaudio::kHeaderBytes) % 4 == 0);
+      received += (block->size() - backends::webaudio::kHeaderBytes) / 4;
+      ++blocks;
+    }
   }
-  REQUIRE(block);
-  REQUIRE(block->substr(0, 4) == "HSPK");
-  REQUIRE(block->size() == backends::webaudio::kHeaderBytes + 960 * 4);
+  INFO(blocks << " blocks");
+  REQUIRE(received == 960);
   // Clock pings are answered with this computer's time; play reports reach the output's timing.
   c.ws_send(R"({"t":"ping","c":5})");
   std::optional<std::string> pong;

@@ -224,3 +224,37 @@ TEST_CASE("a 44.1 kHz microphone is handled", "[sim][calibration]") {
     REQUIRE(std::abs(got - (c.truth_ms(i) - c.truth_ms(0))) < 0.25);
   }
 }
+
+TEST_CASE("a microphone with its own clock and jittery timestamps measures the same every time",
+          "[sim][calibration]") {
+  // Seen on a laptop (2026-11-24): each run's three sweeps drifted 0.05 ms apart, and the same headphones
+  // measured anywhere from 0.68 to 1.84 ms across runs. The microphone's crystal runs a few tens of ppm
+  // off and its chunk timestamps jitter; the recording is now placed by a line fitted through all of them.
+  CalRig c(3);
+  c.rig.ramp_source();
+  c.rig.start();
+  c.rig.run_for(5s);
+  auto measure = [&](std::uint32_t seed) {
+    c.mic_cfg.seed = seed;
+    const auto report = c.calibrate();
+    REQUIRE(report.ok);
+    std::vector<double> measured;
+    for (const auto& d : report.devices) {
+      INFO(d.id.str() << ": " << d.reason << " spread " << d.spread_ms);
+      REQUIRE(d.ok);
+      REQUIRE(d.spread_ms < 0.1);  // the repeats of one run do not drift apart
+      measured.push_back(to_ms(d.measured));
+    }
+    return measured;
+  };
+  const auto ideal = measure(39);  // a perfect microphone: what the rig itself gives
+  c.mic_cfg.clock_ppm = 25.0;
+  c.mic_cfg.stamp_jitter = 500us;
+  for (std::uint32_t run = 0; run < 3; ++run) {
+    const auto got = measure(40 + run);
+    for (std::size_t i = 0; i < got.size(); ++i) {
+      INFO("run " << run << " speaker " << i << " got " << got[i] << " ideal " << ideal[i]);
+      REQUIRE(std::abs(got[i] - ideal[i]) < 0.05);
+    }
+  }
+}

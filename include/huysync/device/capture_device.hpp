@@ -17,7 +17,12 @@ namespace huysync::device {
 
 struct CaptureChunk {
   std::size_t frames = 0;
+  // On one continuous line: each chunk starts where the previous one ended, at the nominal rate.
   TimePoint first_frame_time{};
+  // This chunk's own measurement of its first frame (from the device's timestamp), jittery but free of
+  // the nominal rate's drift; a measurement fits a line through these (calibration::fit_timebase).
+  // Unset when the device has none.
+  TimePoint measured_time{};
 };
 
 class CaptureDevice {

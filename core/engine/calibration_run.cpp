@@ -112,7 +112,12 @@ Result<bool> CalibrationRun::step() {
     if (!have_start_) {
       recording_start_ = c->first_frame_time;
       have_start_ = true;
-    } else {
+    }
+    if (c->measured_time != TimePoint{}) {
+      stamps_.push_back(
+          {static_cast<double>(recording_.size()), to_seconds(c->measured_time - recording_start_)});
+    }
+    if (recording_.size() > 0) {
       const TimePoint expected =
           recording_start_ + from_seconds(static_cast<double>(recording_.size()) / mic_rate_);
       const Duration gap = c->first_frame_time - expected;
@@ -154,6 +159,9 @@ CalibrationReport CalibrationRun::finish() {
   CalibrationReport report;
   report.mic_rate = mic_rate_;
   report.error = failure_;
+  // Where the recording's samples are in host time: one line through every chunk's measurement (the
+  // microphone's own clock is a few tens of ppm off, and each measurement jitters).
+  const calibration::Timebase time = calibration::fit_timebase(stamps_, mic_rate_);
   for (std::size_t i = 0; i < ids_.size(); ++i) {
     DeviceCalibration d;
     d.id = ids_[i];
@@ -168,7 +176,9 @@ CalibrationReport CalibrationRun::finish() {
     double ptf = 0.0;
     for (const auto& s : slots_) {
       if (s.device != i) continue;
-      const double ws = to_seconds(s.expected - plan_.search_window - recording_start_);
+      // Seconds into the recording as the analyzer counts them (frames at the nominal rate).
+      const double ws =
+          time.frame_at(to_seconds(s.expected - plan_.search_window - recording_start_)) / mic_rate_;
       auto det = calibration::detect(recording_, mic_rate_, ws, 2.0 * to_seconds(plan_.search_window),
                                      reference_, plan_.analyzer);
       if (det.ok && plan_.measure_response) {
@@ -176,11 +186,14 @@ CalibrationReport CalibrationRun::finish() {
                                                           plan_.sweep.f_start, plan_.sweep.f_end,
                                                           plan_.tail));
       }
-      if (det.ok) {
+      const bool found = det.ok || det.match > 0.0;
+      if (found) {
         // Convert to the error against the schedule.
-        det.arrival_s = to_seconds(recording_start_ - s.expected) + det.arrival_s;
-        ptf = std::max(ptf, det.peak_to_floor_db);
+        det.arrival_s = to_seconds(recording_start_ - s.expected) + time.at(det.arrival_s * mic_rate_);
       }
+      if (det.ok) ptf = std::max(ptf, det.peak_to_floor_db);
+      d.repeats.push_back(
+          {det.ok, found, found ? det.arrival_s * 1e3 : 0.0, det.match, det.peak_to_floor_db, det.reason});
       reps.push_back(det);
     }
     const auto c = calibration::combine(reps, plan_.max_spread_ms * 1e-3, plan_.repeats);

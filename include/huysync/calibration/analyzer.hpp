@@ -33,7 +33,9 @@ struct AnalyzerConfig {
 
 struct Detection {
   bool ok = false;
-  double arrival_s = 0.0;  // start of the reference, seconds after the start of the recording
+  // Start of the reference, seconds after the start of the recording; also set when the arrival was found
+  // but rejected for not looking like the sweep, so a report can say where it was.
+  double arrival_s = 0.0;
   double peak_to_floor_db = 0.0;
   double match = 0.0;  // normalised correlation with the reference at the arrival
   std::string reason;  // why it was rejected

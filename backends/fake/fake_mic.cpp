@@ -71,17 +71,21 @@ TimePoint FakeMic::recordable_until() const {
 
 Result<device::CaptureChunk> FakeMic::read(std::span<float> out, Duration) {
   if (!open_) return Error{ErrorCode::kUnavailable, "microphone not open"};
+  const double true_rate = config_.rate * (1.0 + config_.clock_ppm * 1e-6);
   const double now_s = to_seconds(recordable_until() - start_);
-  const auto available = static_cast<std::int64_t>(std::floor(now_s * config_.rate)) - produced_;
+  const auto available = static_cast<std::int64_t>(std::floor(now_s * true_rate)) - produced_;
   const auto n =
       static_cast<std::size_t>(std::clamp<std::int64_t>(available, 0, static_cast<std::int64_t>(out.size())));
   device::CaptureChunk chunk;
   chunk.frames = n;
   chunk.first_frame_time = start_ + from_seconds(static_cast<double>(produced_) / config_.rate);
+  const double jitter = to_seconds(config_.stamp_jitter);
+  chunk.measured_time = start_ + from_seconds(static_cast<double>(produced_) / true_rate +
+                                              (jitter > 0.0 ? (2.0 * jitter_(rng_) - 1.0) * jitter : 0.0));
   std::vector<float> stereo(2);
   for (std::size_t i = 0; i < n; ++i) {
     const TimePoint t =
-        start_ + from_seconds(static_cast<double>(produced_ + static_cast<std::int64_t>(i)) / config_.rate);
+        start_ + from_seconds(static_cast<double>(produced_ + static_cast<std::int64_t>(i)) / true_rate);
     double acc = 0.0;
     for (std::size_t k = 0; k < config_.sources.size(); ++k) {
       const auto& src = config_.sources[k];
