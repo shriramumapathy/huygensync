@@ -85,7 +85,9 @@ deps=(build-essential git autoconf automake libtool pkg-config libasound2-dev li
       libldacbt-abr-dev liblc3-dev)
 [ "$aac" = 1 ] && deps+=(libfdk-aac-dev)
 say "installing what the build needs: ${deps[*]}"
-if [ "$aac" = 1 ] && ! apt-cache policy libfdk-aac-dev | grep -q 'Candidate: [0-9]'; then
+# Read the whole answer first: under pipefail, "apt-cache ... | grep -q" fails when grep stops reading early.
+fdk_policy=$(apt-cache policy libfdk-aac-dev 2>/dev/null || true)
+if [ "$aac" = 1 ] && ! grep -q 'Candidate: [0-9]' <<<"$fdk_policy"; then
   die "libfdk-aac-dev is not available: enable the 'multiverse' (Ubuntu) or 'non-free' (Debian) \
 component, run 'sudo apt update', and try again; or pass --no-aac"
 fi

@@ -78,8 +78,9 @@ if [ -z "$blocks" ]; then
 fi
 
 # Another patch file for snd-hda-intel would be overridden by ours (the option takes one per card).
-if grep -rlsE '^[[:space:]]*options[[:space:]]+snd[-_]hda[-_]intel.*patch=' /etc/modprobe.d /lib/modprobe.d 2>/dev/null \
-    | grep -vxF "$CONF" | grep -q .; then
+others=$(grep -rlsE '^[[:space:]]*options[[:space:]]+snd[-_]hda[-_]intel.*patch=' /etc/modprobe.d /lib/modprobe.d \
+  2>/dev/null | grep -vxF "$CONF" || true)
+if [ -n "$others" ]; then
   die "another modprobe file already gives snd-hda-intel a patch= file; add '$FW_NAME' to it by hand \
 (see 'grep -r patch= /etc/modprobe.d'), or remove it, then run this again"
 fi
