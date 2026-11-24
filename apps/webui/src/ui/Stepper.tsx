@@ -4,6 +4,8 @@
 // the caller decides how to send them (useLiveValue keeps the page free while they go).
 import { useEffect, useId, useRef, useState } from "react";
 
+const MAX_HOLD_MS = 8000;
+
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
 }
@@ -22,6 +24,7 @@ export function Stepper({
   unit,
   format,
   onChange,
+  onHoldEnd,
   pending,
   ...rest
 }: {
@@ -33,29 +36,48 @@ export function Stepper({
   unit?: string;
   format?: (v: number) => string;
   onChange: (v: number) => void;
+  /** After a held button lets go, with the value from before the hold and the value it ended at. */
+  onHoldEnd?: (from: number, to: number) => void;
   pending?: boolean;
   "data-testid"?: string;
 }) {
   const id = useId();
   const [typing, setTyping] = useState<string | null>(null);
-  const live = useRef({ value, onChange });
+  const live = useRef({ value, onChange, onHoldEnd });
   useEffect(() => {
-    live.current = { value, onChange };
+    live.current = { value, onChange, onHoldEnd };
   });
   const repeat = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const started = useRef<{ from: number; at: number } | null>(null);
+  // A hold ends when the button is let go, when the pointer or the window goes elsewhere, or after
+  // MAX_HOLD_MS, so a lost "let go" never runs a value to its limit.
   const stop = () => {
     if (repeat.current) clearTimeout(repeat.current);
     repeat.current = null;
+    const s = started.current;
+    started.current = null;
+    if (s && live.current.value !== s.from) live.current.onHoldEnd?.(s.from, live.current.value);
   };
-  useEffect(() => stop, []);
+  useEffect(() => {
+    window.addEventListener("blur", stop);
+    return () => {
+      window.removeEventListener("blur", stop);
+      stop();
+    };
+  }, []);
   const by = (d: number) => {
     const { value: v, onChange: send } = live.current;
     send(clamp(roundTo(v + d, Math.min(step, Math.abs(d))), min, max));
   };
   const hold = (d: number) => {
+    started.current = { from: live.current.value, at: Date.now() };
     by(d);
     let wait = 450;
     const again = () => {
+      if (started.current && Date.now() - started.current.at > MAX_HOLD_MS) {
+        stop();
+        return;
+      }
       by(d);
       wait = Math.max(40, wait * 0.8);
       repeat.current = setTimeout(again, wait);
@@ -70,6 +92,7 @@ export function Stepper({
       tabIndex={-1}
       onPointerDown={(e) => {
         e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
         hold(d);
       }}
       onPointerUp={stop}

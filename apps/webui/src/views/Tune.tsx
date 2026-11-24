@@ -381,11 +381,20 @@ export function Tune() {
           </div>
           <div className="g-tune-field">
             <span className="g-label">Trim</span>
-            <Stepper label={`Trim of ${name(selected)}`} value={selTrim} min={-MAX_TRIM_MS} max={MAX_TRIM_MS} step={1} unit="ms" format={(v) => v.toFixed(1)} onChange={setSel} />
+            <Stepper label={`Trim of ${name(selected)}`} value={selTrim} min={-MAX_TRIM_MS} max={MAX_TRIM_MS} step={1} unit="ms" format={(v) => v.toFixed(1)} onChange={setSel}
+              onHoldEnd={(from, to) =>
+                say(`Trim of ${name(selected)}: ${formatMs(from)} to ${formatMs(to)}`, "info", () => setSel(from))
+              }
+            />
           </div>
           <div className="g-tune-field">
             <span className="g-label">Lag</span>
-            <Stepper label={`Lag of ${name(selected)}`} value={lag.shown} min={0} max={MAX_LAG_MS} step={1} unit="ms" format={(v) => v.toFixed(0)} onChange={lag.set} pending={lag.pending} />
+            <Stepper label={`Lag of ${name(selected)}`} value={lag.shown} min={0} max={MAX_LAG_MS} step={1} unit="ms" format={(v) => v.toFixed(0)} onChange={lag.set}
+              onHoldEnd={(from, to) =>
+                say(`Lag of ${name(selected)}: ${formatMs(from, false)} to ${formatMs(to, false)}`, "info", () => lag.set(from))
+              }
+              pending={lag.pending}
+            />
             <span className="g-c-tertiary g-s-sm">For earphones, which no microphone can measure; other speakers measure theirs in Room.</span>
           </div>
           <div className="g-tune-keys g-c-tertiary g-s-sm">
