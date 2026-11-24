@@ -278,6 +278,12 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE_FALSE(cmd({"connect"}).ok());
   REQUIRE_FALSE(cmd({"connect", "--no-wait"}).ok());
   REQUIRE(cmd({"ownership"})->method == "ownership.get");
+  REQUIRE(cmd({"jack"})->method == "ownership.get");
+  REQUIRE(cmd({"jack", "headphones"})->method == "ownership.set_jack_route");
+  REQUIRE(cmd({"jack", "headphones"})->params["route"] == "headphones");
+  REQUIRE(ctl::render("ownership.set_jack_route",
+                      api::Json{{"available", true}, {"state", "owned"}, {"jack_route", "speakers"}})
+              .find("jack:     speakers") != std::string::npos);
   REQUIRE(cmd({"state"})->method == "state.get");
   REQUIRE_FALSE(cmd({"state", "now"}).ok());
   REQUIRE(cmd({"api-schema"})->method == "api.schema");

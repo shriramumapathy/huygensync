@@ -30,6 +30,7 @@ Json config_to_json(const Config& c) {
                 {"battery_low", c.battery_low},
                 {"battery_leave", c.battery_leave},
                 {"battery_rejoin", c.battery_rejoin}}},
+              {"ownership", {{"jack_route", c.jack_route}}},
               {"shortcuts", c.shortcuts},
               {"names", c.names},
               {"mqtt",
@@ -47,6 +48,7 @@ Result<Config> config_from_json(const Json& j) {
   const auto apis = top.object("api");
   const auto controller = top.object("controller");
   const auto group = top.object("group");
+  const auto owner = top.object("ownership", false);
   const auto shortcuts = top.object("shortcuts", false);
   const auto names = top.object("names", false);
   const auto mqtt = top.object("mqtt", false);
@@ -90,6 +92,12 @@ Result<Config> config_from_json(const Json& j) {
   if (blow) c.battery_low = static_cast<int>(*blow);
   if (bleave) c.battery_leave = static_cast<int>(*bleave);
   if (brejoin) c.battery_rejoin = static_cast<int>(*brejoin);
+  if (owner) {
+    api::ParamReader o(*owner);
+    const auto jack = o.choice("jack_route", {"auto", "speakers", "headphones", "both"}, false);
+    if (auto st = o.finish(); !st) return st.error();
+    if (jack) c.jack_route = *jack;
+  }
   if (shortcuts) {
     for (const auto& [name, key] : shortcuts->items()) {
       if (!key.is_string()) return Error{ErrorCode::kInvalidArgument, "shortcuts are strings"};

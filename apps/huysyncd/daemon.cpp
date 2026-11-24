@@ -281,6 +281,9 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     bt->set_immediate(true);
     p.bluetooth = std::move(bt);
     p.ownership = make_simulated_ownership();
+    if (const auto r = device::jack_route_from_string(cfg.jack_route)) {
+      (void)p.ownership.coordinator->set_jack_route(*r);
+    }
     (void)p.ownership.coordinator->take_over();
   } else if (auto s = d->start_owned(o); !s) {
     return s.error();
@@ -377,7 +380,10 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   services.zones = p.zones.get();
   services.latency_reporters.push_back(p.lipsync.get());
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
-  if (p.loopback) services.latency_reporters.push_back(backends::pipewire::latency_reporter(*p.loopback));
+  if (p.loopback) {
+    services.latency_reporters.push_back(backends::pipewire::latency_reporter(*p.loopback));
+    services.desktop_volume = backends::pipewire::desktop_volume(*p.loopback);
+  }
 #endif
   services.wall = &p.wall;
   services.latencies = p.devices_db.get();
@@ -545,6 +551,9 @@ Status Daemon::start_owned([[maybe_unused]] const Options& o) {
 #endif
   p.ownership = make_desktop_ownership(*p.fs, *p.state_store, p.bluetooth.get(), p.clock);
   if (auto* own = p.ownership.coordinator.get()) {
+    if (const auto r = device::jack_route_from_string(p.config->current().jack_route)) {
+      (void)own->set_jack_route(*r);
+    }
     // With --no-takeover a record left by a killed daemon is still undone, so the desktop is whole again.
     const auto s = o.takeover ? own->take_over() : own->release();
     if (!s) log.log(Level::kWarn, "takeover", {{"error", s.error().describe()}});

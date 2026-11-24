@@ -1,4 +1,6 @@
+#include <array>
 #include <cctype>
+#include <utility>
 
 #include "huysync/device/bluetooth_manager.hpp"
 #include "huysync/device/device_ownership.hpp"
@@ -86,6 +88,29 @@ bool is_valid_bluetooth_address(std::string_view s) noexcept {
 
 std::string_view to_string(OwnershipState s) noexcept {
   return s == OwnershipState::kOwned ? "owned" : "released";
+}
+
+namespace {
+constexpr std::array<std::pair<JackRoute, std::string_view>, 4> kJackRoutes{{
+    {JackRoute::kAuto, "auto"},
+    {JackRoute::kSpeakers, "speakers"},
+    {JackRoute::kHeadphones, "headphones"},
+    {JackRoute::kBoth, "both"},
+}};
+}  // namespace
+
+std::string_view to_string(JackRoute r) noexcept {
+  for (const auto& [route, name] : kJackRoutes) {
+    if (route == r) return name;
+  }
+  return "auto";
+}
+
+std::optional<JackRoute> jack_route_from_string(std::string_view s) noexcept {
+  for (const auto& [route, name] : kJackRoutes) {
+    if (name == s) return route;
+  }
+  return std::nullopt;
 }
 
 }  // namespace huysync::device

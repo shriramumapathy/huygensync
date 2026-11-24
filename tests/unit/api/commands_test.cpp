@@ -1,8 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
+
 #include "huysync/config/device_database.hpp"
 #include "huysync/ownership/ownership_coordinator.hpp"
 
+#include "fake/fake_desktop_volume.hpp"
 #include "fake/fake_takeover.hpp"
 #include "fake/memory_store.hpp"
 #include "support/api_harness.hpp"
@@ -573,6 +576,15 @@ TEST_CASE("ownership commands take the outputs over and give them back", "[api][
   REQUIRE(h.call("ownership.get")["result"]["state"] == "owned");
   REQUIRE(platform.state().cards.at("0") == backends::fake::FakeTakeoverPlatform::Holder::kDaemon);
 
+  // The headphone jack: switched on the card held, reported, and refused when it is not a route.
+  REQUIRE(get["jack_route"] == "auto");
+  auto jack = h.call("ownership.set_jack_route", {{"route", "headphones"}});
+  REQUIRE(kind(jack) == "ok");
+  REQUIRE(jack["result"]["jack_route"] == "headphones");
+  REQUIRE(platform.state().jacks.at("0") == device::JackRoute::kHeadphones);
+  REQUIRE(h.call("state.get")["result"]["ownership"]["jack_route"] == "headphones");
+  REQUIRE(kind(h.call("ownership.set_jack_route", {{"route", "left"}})) == "out_of_range");
+
   // Giving the outputs back empties the group first: nothing plays on a device as it changes hands.
   REQUIRE(kind(h.call("group.add", {{"id", "spk0"}})) == "ok");
   REQUIRE(h.engine().outputs().size() == 1);
@@ -618,4 +630,30 @@ TEST_CASE("ownership commands without the service", "[api][ownership]") {
   REQUIRE(kind(h.call("ownership.takeover")) == "unavailable");
   REQUIRE(kind(h.call("ownership.release")) == "unavailable");
   REQUIRE(kind(h.call("ownership.get", {{"x", 1}})) == "invalid_argument");
+}
+
+TEST_CASE("volume_04_the_desktops_volume_keys_set_the_group_volume_and_follow_it", "[api][volume]") {
+  backends::fake::FakeDesktopVolume desk;
+  api::Services extra;
+  extra.desktop_volume = &desk;
+  ApiHarness h(extra);
+  desk.echo_all();  // the group's starting volume, shown on the desktop
+  REQUIRE(desk.shown() == 1.0);
+
+  // A volume key: the group follows, and every interface sees it in the state.
+  desk.desktop_sets(0.4);
+  h.server().run_pending();
+  REQUIRE(h.engine().master_gain() == 0.4F);
+  REQUIRE(std::abs(h.call("state.get")["result"]["engine"]["volume"].get<double>() - 0.4) < 1e-6);
+  desk.desktop_sets(0.0);  // muted
+  h.server().run_pending();
+  REQUIRE(h.engine().master_gain() == 0.0F);
+
+  // The group's volume set from an interface: the desktop shows it, and its echo changes nothing.
+  REQUIRE(kind(h.call("group.set_volume", {{"gain", 0.7}})) == "ok");
+  REQUIRE(h.call("group.set_volume", {{"gain", 0.8}})["result"]["gain"] == 0.8);
+  REQUIRE(desk.shown() == 0.8);
+  desk.echo_all();  // 0.7 then 0.8, late
+  h.server().run_pending();
+  REQUIRE(h.engine().master_gain() == 0.8F);
 }

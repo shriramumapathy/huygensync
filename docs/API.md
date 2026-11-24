@@ -541,6 +541,14 @@ Empties the group and gives the outputs back to the desktop. Returns a job.
 
 No parameters.
 
+### `ownership.set_jack_route`
+
+Where a sound card that has both built-in speakers and a headphone jack sends its sound. They share one stream, so they are switched, not played separately: auto lets plugged-in headphones take over from the speakers. Saved, and applied to every card the daemon holds.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `route` | choice | yes | `auto`, `speakers`, `headphones`, `both` |  |
+
 ### `ownership.takeover`
 
 Takes the outputs from the desktop. Returns a job.

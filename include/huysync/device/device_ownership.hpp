@@ -6,11 +6,15 @@
 //     kill: a new object over the same state finds the record and undoes it.
 //   - A part that cannot be taken over (a card another program will not let go, Bluetooth audio not
 //     installed) is left exactly as it was and listed in OwnershipStatus::problems with what to do about it.
+//   - The jack route says where a card that drives both built-in speakers and a headphone jack from one
+//     stream sends its sound. It is kept while released and applied to every card held, now and at the
+//     next take_over(); release() puts the card's own settings back whatever the route.
 // Thread-safety: all methods are safe from any thread; take_over() and release() may block for seconds.
 // Not real-time safe.
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,10 +26,17 @@ namespace huysync::device {
 enum class OwnershipState : std::uint8_t { kReleased, kOwned };
 std::string_view to_string(OwnershipState s) noexcept;
 
+// Built-in speakers and headphone jack of one card: they share one stream, so they cannot play different
+// things, only be switched. kAuto: the headphones take over from the speakers while plugged in.
+enum class JackRoute : std::uint8_t { kAuto, kSpeakers, kHeadphones, kBoth };
+std::string_view to_string(JackRoute r) noexcept;
+std::optional<JackRoute> jack_route_from_string(std::string_view s) noexcept;
+
 struct OwnershipStatus {
   OwnershipState state = OwnershipState::kReleased;
   std::vector<std::string> held;      // what the daemon holds now, for people to read
   std::vector<std::string> problems;  // what could not be taken over or given back, and what to do
+  JackRoute jack_route = JackRoute::kAuto;
 };
 
 class DeviceOwnership {
@@ -37,6 +48,8 @@ class DeviceOwnership {
   // recorded, so a later release() tries again.
   virtual Status release() = 0;
   [[nodiscard]] virtual OwnershipStatus status() = 0;
+  // Fails if a card held now could not be switched; the route is kept either way.
+  virtual Status set_jack_route(JackRoute route) = 0;
 };
 
 }  // namespace huysync::device

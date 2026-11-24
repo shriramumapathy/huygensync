@@ -2,8 +2,8 @@
 // it: render) when it comes to the front and when an event says it changed, and turns keys into requests.
 // Room: c calibrate the group, v verify the selected output, x stop the running calibration, m measure the
 // room, a apply the proposal, u undo it, r read again.
-// System: d run the health check, t take the outputs over, g give them back, l next latency mode, e next
-// resampler quality, s stop the source, w talk to the next zone, r read again.
+// System: d run the health check, t take the outputs over, g give them back, j next headphone-jack route,
+// l next latency mode, e next resampler quality, s stop the source, w talk to the next zone, r read again.
 // Pure and unit-tested. Thread-safety: none; one thread. Not real-time safe.
 #pragma once
 
@@ -77,6 +77,7 @@ class SystemModel final : public PanelModel {
  public:
   static constexpr const char* kLatencyModes[] = {"low", "balanced", "safe"};
   static constexpr const char* kQualities[] = {"fast", "balanced", "best"};
+  static constexpr const char* kJackRoutes[] = {"auto", "speakers", "headphones", "both"};
 
   // state.get is read for the settings the keys step through; it is not shown.
   SystemModel()
@@ -85,6 +86,7 @@ class SystemModel final : public PanelModel {
   bool on_key(std::string_view token);
   [[nodiscard]] const std::string& latency_mode() const { return latency_mode_; }
   [[nodiscard]] const std::string& quality() const { return quality_; }
+  [[nodiscard]] const std::string& jack_route() const { return jack_route_; }
   void on_event(const api::Json& event);
   // The zone the 'w' key asked for, once.
   std::optional<std::string> take_zone();
@@ -99,6 +101,7 @@ class SystemModel final : public PanelModel {
   std::optional<std::string> next_zone_;
   std::string latency_mode_;
   std::string quality_;
+  std::string jack_route_;
 };
 
 }  // namespace huysync::ctl

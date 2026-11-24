@@ -34,6 +34,9 @@ struct BlueAlsaPcm {
 // From org.bluealsa.Manager1.GetPCMs (a{oa{sv}}): the A2DP playback PCMs (transport "A2DP-source", mode
 // "sink"), keyed by the speaker's address. Anything malformed is left out.
 std::map<std::string, BlueAlsaPcm> parse_bluealsa_pcms(const DbusDict& pcms);
+// From org.freedesktop.DBus.ObjectManager.GetManagedObjects on BlueALSA (a{oa{sa{sv}}}), the only way
+// BlueALSA 4 lists its PCMs (GetPCMs is gone): the objects that carry org.bluealsa.PCM1, read as above.
+std::map<std::string, BlueAlsaPcm> parse_bluealsa_objects(const DbusDict& objects);
 // From org.bluealsa.PCM1.GetCodecs: the codec names. BlueALSA 4 answers a{sa{sv}} keyed by name; an array
 // of names, or of (name, properties) structs, is accepted too. At most 32 names of at most 32 bytes.
 std::vector<std::string> parse_bluealsa_codecs(const DbusValue& reply);

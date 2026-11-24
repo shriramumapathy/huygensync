@@ -28,8 +28,9 @@ class FakeTakeoverPlatform final : public ownership::TakeoverPlatform {
   struct State {
     std::map<std::string, Holder> cards;
     std::map<std::string, Holder> speakers;
-    std::map<std::string, std::string> mixers;  // card -> its mixer settings, as text
-    bool session_bluetooth = true;              // the session manager handles Bluetooth audio
+    std::map<std::string, std::string> mixers;       // card -> its mixer settings, as text
+    std::map<std::string, device::JackRoute> jacks;  // card -> route, while its mixer is prepared
+    bool session_bluetooth = true;                   // the session manager handles Bluetooth audio
     ConfigFile config = ConfigFile::kAbsent;
     bool service_installed = true;
     bool service_running = false;
@@ -42,6 +43,9 @@ class FakeTakeoverPlatform final : public ownership::TakeoverPlatform {
   Result<ownership::Survey> survey() override;
   Status apply(const ownership::Action& action) override;
   Status undo(const ownership::Action& action) override;
+  // Only a card whose mixer is prepared can be switched. Not in log(), which records actions.
+  Status route_jack(const std::string& card, device::JackRoute route) override;
+  void fail_route(std::string message) { route_failure_ = std::move(message); }
 
   State& state() noexcept { return state_; }
   // The next `times` apply()/undo() calls of this kind fail and change nothing.
@@ -65,6 +69,7 @@ class FakeTakeoverPlatform final : public ownership::TakeoverPlatform {
   std::map<ownership::ActionKind, std::pair<std::string, int>> apply_failures_;
   std::map<ownership::ActionKind, std::pair<std::string, int>> undo_failures_;
   std::string survey_failure_;
+  std::string route_failure_;
   int kill_in_ = -1;
   KillPoint kill_point_ = KillPoint::kBeforeEffect;
   int applies_ = 0;

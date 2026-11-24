@@ -146,10 +146,12 @@ class ApiServer::Impl {
     auto engine = config_.make_engine();
     if (!engine) return engine.error();
     // The extra zones share the devices, sources and stores, but not what belongs to one group: the
-    // remembered members (auto-join stays with main) and the lip-sync report (for the HuygenSync sink).
+    // remembered members (auto-join stays with main), the lip-sync report and the volume of the HuygenSync
+    // sink.
     Services s = base_;
     s.members = nullptr;
     s.latency_reporters.clear();
+    s.desktop_volume = nullptr;
     s.zones = nullptr;
     auto z = make_zone(name, **engine, *engine, std::move(s));
     z->context().auto_join = false;

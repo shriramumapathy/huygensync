@@ -1,5 +1,7 @@
 #include "zone.hpp"
 
+#include <algorithm>
+
 namespace huysync::api::detail {
 
 Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Engine> owned,
@@ -82,6 +84,15 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
     ctx_.publish_state();
   });
   executor_.set_tick(config.tick, [this](TimePoint now) { tick(now); });
+  if (auto* desk = ctx_.services.desktop_volume) {
+    desk->set(ctx_.engine.master_gain());
+    // The desktop's volume keys: from the backend's thread, done on the executor's like any request.
+    desk->on_change([this](double gain) {
+      executor_.post([this, gain] {
+        (void)ctx_.engine.set_master_gain(std::clamp(static_cast<float>(gain), 0.0F, Gain::kMaxLinear));
+      });
+    });
+  }
 }
 
 Zone::~Zone() { stop(); }
@@ -95,6 +106,7 @@ void Zone::start() {
 void Zone::stop() {
   if (stopped_) return;
   stopped_ = true;
+  if (auto* desk = ctx_.services.desktop_volume) desk->on_change({});
   subscriptions_.clear();
   jobs_.stop();
   executor_.stop();

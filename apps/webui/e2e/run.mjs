@@ -4,7 +4,7 @@
 // Only 127.0.0.1 is reachable from the page: the bundle must work with no network.
 //   node e2e/run.mjs [--daemon PATH] [--chrome PATH] [--shots DIR]
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -294,6 +294,103 @@ try {
   await until(
     "the tone plays",
     async () => (await api.call("engine.status")).result.source_active === true,
+  );
+  // Every source the daemon offers has a button (U11): the ones that need settings open a form.
+  await tab("sound");
+  await soundTab("source");
+  const kinds = (await api.call("source.list")).result.kinds.map((k) => k.kind);
+  for (const k of kinds)
+    check(
+      (await page.$(`[data-testid="source-${k}"]`)) !== null,
+      `What plays has a button for ${k}`,
+    );
+  // The chosen Sound tab is readable: its label stands out from its own background (it was white on
+  // near-white in the dark themes).
+  const tabContrast = await page.$eval(
+    '[data-testid="sound-tab-source"]',
+    (el) => {
+      const rgb = (c) => c.match(/[\d.]+/g).map(Number);
+      const lum = ([r, g, b]) =>
+        [r, g, b]
+          .map((v) => v / 255)
+          .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+          .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const cs = getComputedStyle(el);
+      // The tab's tint is translucent: lay it over the bar's own background.
+      const back = rgb(getComputedStyle(el.parentElement).backgroundColor);
+      const tint = rgb(cs.backgroundColor);
+      const a = tint[3] ?? 1;
+      const under = back.length === 4 && back[3] === 0 ? [20, 20, 22] : back;
+      const bg = [0, 1, 2].map((i) => tint[i] * a + under[i] * (1 - a));
+      const fg = lum(rgb(cs.color));
+      const b = lum(bg);
+      return (Math.max(fg, b) + 0.05) / (Math.min(fg, b) + 0.05);
+    },
+  );
+  check(
+    tabContrast >= 4.5,
+    `the chosen Sound tab is readable (${tabContrast.toFixed(1)}:1)`,
+  );
+  if (kinds.includes("network")) {
+    await page.click('[data-testid="source-network"]');
+    await page.waitForSelector('[data-testid="source-form-network"]', {
+      timeout: 5000,
+    });
+    const key = await page.$eval('[data-testid="source-token"]', (e) =>
+      e.innerText.trim(),
+    );
+    check(/^[0-9a-f]{64}$/.test(key), "the network source offers a sender key");
+    await page.click('[data-testid="source-play-network"]');
+    await until(
+      "the network source listens",
+      async () =>
+        (await api.call("state.get")).result.source.kind === "network",
+    );
+  }
+  const wav = join(tmp, "e2e.wav");
+  {
+    const frames = 48000;
+    const b = Buffer.alloc(44 + frames * 4);
+    b.write("RIFF", 0);
+    b.writeUInt32LE(36 + frames * 4, 4);
+    b.write("WAVEfmt ", 8);
+    b.writeUInt32LE(16, 16);
+    b.writeUInt16LE(1, 20);
+    b.writeUInt16LE(2, 22);
+    b.writeUInt32LE(48000, 24);
+    b.writeUInt32LE(48000 * 4, 28);
+    b.writeUInt16LE(4, 32);
+    b.writeUInt16LE(16, 34);
+    b.write("data", 36);
+    b.writeUInt32LE(frames * 4, 40);
+    writeFileSync(wav, b);
+  }
+  await page.click('[data-testid="source-file"]');
+  await page.waitForSelector('[data-testid="source-form-file"]', {
+    timeout: 5000,
+  });
+  await page.type('[data-testid="source-form-file"] input', wav);
+  await page.click('[data-testid="source-play-file"]');
+  await until(
+    "the file plays",
+    async () => (await api.call("state.get")).result.source.kind === "file",
+  );
+  await page.click('[data-testid="source-mix"]');
+  await page.waitForSelector('[data-testid="source-form-mix"]', {
+    timeout: 5000,
+  });
+  await page.click('[data-testid="mix-pick-tone"]');
+  await page.click('[data-testid="mix-pick-click"]');
+  await page.click('[data-testid="source-play-mix"]');
+  await until(
+    "the mix plays",
+    async () => (await api.call("state.get")).result.source.mix.length === 2,
+  );
+  await page.click('[data-testid="source-tone"]');
+  await tab("home");
+  await until(
+    "the tone plays again",
+    async () => (await api.call("state.get")).result.source.kind === "tone",
   );
   await until(
     "the sync figure shows",

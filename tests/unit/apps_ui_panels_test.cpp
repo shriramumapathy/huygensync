@@ -145,7 +145,8 @@ TEST_CASE("ui_panels_04_system_screen_steps_settings_and_zones", "[apps][ui]") {
     REQUIRE(has_request(rs, r));
   }
   answer(m, rs,
-         {{"state.get", Json{{"engine", {{"latency_mode", "balanced"}, {"resampler_quality", "best"}}}}},
+         {{"state.get", Json{{"engine", {{"latency_mode", "balanced"}, {"resampler_quality", "best"}}},
+                             {"ownership", {{"jack_route", "auto"}}}}},
           {"zone.list", Json{{"zones", Json::array({Json{{"name", "kitchen"}}, Json{{"name", "main"}}})}}},
           {"system.doctor", Json{{"findings", Json::array()}, {"ok", true}}}});
   REQUIRE(m.system_panel().latency_mode() == "balanced");
@@ -153,6 +154,10 @@ TEST_CASE("ui_panels_04_system_screen_steps_settings_and_zones", "[apps][ui]") {
   REQUIRE(find(m.take_requests(0), "engine.set_latency_mode")->params["mode"] == "safe");
   m.on_input("e");
   REQUIRE(find(m.take_requests(0), "engine.set_resampler_quality")->params["quality"] == "fast");
+  REQUIRE(m.system_panel().jack_route() == "auto");
+  m.on_input("j");
+  REQUIRE(find(m.take_requests(0), "ownership.set_jack_route")->params["route"] == "speakers");
+  REQUIRE(drawn(m).find("headphone jack speakers") != std::string::npos);
   m.on_input("t");
   REQUIRE(has_request(m.take_requests(0), "ownership.takeover"));
   m.on_input("g");

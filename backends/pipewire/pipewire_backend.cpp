@@ -1,8 +1,10 @@
 // UNVERIFIED against a live PipeWire daemon (see the header).
 #include "pipewire_backend.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <vector>
@@ -11,6 +13,9 @@
 #include <poll.h>
 #include <spa/param/audio/format-utils.h>
 #include <spa/param/latency-utils.h>
+#include <spa/param/props.h>
+#include <spa/pod/builder.h>
+#include <spa/pod/iter.h>
 #include <spa/utils/dict.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
@@ -181,11 +186,62 @@ struct SinkLatency {
   }
 };
 
+// The desktop's volume for the "HuygenSync" sink (source::DesktopVolume), shared like SinkLatency: the
+// provider is told what the group has and who wants to hear of changes; the open sink reports them.
+// Always taken after the PipeWire lock.
+struct SinkVolume {
+  std::mutex mutex;
+  std::function<void(double)> callback;
+  source::VolumeEcho echo;
+  double wanted = 1.0;
+  pw_node* node = nullptr;  // the open sink, or none
+
+  // With both locks held: the sink shows `wanted`, unmuted.
+  void apply_locked() {
+    if (!node) return;
+    std::uint8_t buf[256];
+    spa_pod_builder b{};
+    spa_pod_builder_init(&b, buf, sizeof(buf));
+    float v[2] = {static_cast<float>(wanted), static_cast<float>(wanted)};
+    spa_pod_frame f{};
+    spa_pod_builder_push_object(&b, &f, SPA_TYPE_OBJECT_Props, SPA_PARAM_Props);
+    spa_pod_builder_prop(&b, SPA_PROP_channelVolumes, 0);
+    spa_pod_builder_array(&b, sizeof(float), SPA_TYPE_Float, 2, v);
+    spa_pod_builder_prop(&b, SPA_PROP_mute, 0);
+    spa_pod_builder_bool(&b, false);
+    const auto* param = static_cast<const spa_pod*>(spa_pod_builder_pop(&b, &f));
+    pw_node_set_param(node, SPA_PARAM_Props, 0, param);
+  }
+};
+
+// The level a Props object gives: the loudest channel, or 0 when muted. Nothing if it has no volumes.
+std::optional<double> volume_of(const spa_pod* param) {
+  if (param == nullptr || !spa_pod_is_object_type(param, SPA_TYPE_OBJECT_Props)) return std::nullopt;
+  const auto* obj = reinterpret_cast<const spa_pod_object*>(param);
+  std::optional<double> level;
+  bool muted = false;
+  for (const spa_pod_prop* p = spa_pod_prop_first(&obj->body);
+       spa_pod_prop_is_inside(&obj->body, obj->pod.size, p); p = spa_pod_prop_next(p)) {
+    if (p->key == SPA_PROP_channelVolumes) {
+      float v[SPA_AUDIO_MAX_CHANNELS];
+      const std::uint32_t n = spa_pod_copy_array(&p->value, SPA_TYPE_Float, v, SPA_AUDIO_MAX_CHANNELS);
+      if (n > 0) level = *std::max_element(v, v + n);
+    } else if (p->key == SPA_PROP_mute) {
+      bool m = false;
+      if (spa_pod_get_bool(&p->value, &m) >= 0) muted = m;
+    }
+  }
+  if (!level) return std::nullopt;
+  return muted ? 0.0 : *level;
+}
+
 class LoopbackCapture final : public device::CaptureDevice {
  public:
-  LoopbackCapture(std::shared_ptr<Session> s, std::shared_ptr<SinkLatency> latency)
+  LoopbackCapture(std::shared_ptr<Session> s, std::shared_ptr<SinkLatency> latency,
+                  std::shared_ptr<SinkVolume> volume)
       : session_(std::move(s)),
         latency_(std::move(latency)),
+        volume_(std::move(volume)),
         ready_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
         wake_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {
     info_.id = DeviceId{std::string("pw:") + kVirtualSinkName};
@@ -211,6 +267,19 @@ class LoopbackCapture final : public device::CaptureDevice {
       const std::lock_guard l(latency_->mutex);
       latency_->sink = sink_;
       latency_->apply_locked();  // the figure the daemon already has
+    }
+    // The desktop's volume keys set this sink's volume: they are followed, and it shows the group's.
+    node_events_.version = PW_VERSION_NODE_EVENTS;
+    node_events_.param = &LoopbackCapture::on_param;
+    auto* node = reinterpret_cast<pw_node*>(sink_);
+    pw_node_add_listener(node, &node_listener_, &node_events_, volume_.get());
+    std::uint32_t watched[] = {SPA_PARAM_Props};
+    pw_node_subscribe_params(node, watched, 1);
+    {
+      const std::lock_guard l(volume_->mutex);
+      volume_->node = node;
+      volume_->echo.new_sink(volume_->wanted);
+      volume_->apply_locked();
     }
     events_.version = PW_VERSION_STREAM_EVENTS;
     events_.process = &LoopbackCapture::on_process;
@@ -256,6 +325,11 @@ class LoopbackCapture final : public device::CaptureDevice {
       const std::lock_guard l(latency_->mutex);
       if (latency_->sink == sink_) latency_->sink = nullptr;
     }
+    if (sink_) {
+      const std::lock_guard l(volume_->mutex);
+      if (volume_->node == reinterpret_cast<pw_node*>(sink_)) volume_->node = nullptr;
+      spa_hook_remove(&node_listener_);
+    }
     if (stream_) pw_stream_destroy(stream_);
     if (sink_) pw_proxy_destroy(sink_);
     stream_ = nullptr;
@@ -263,6 +337,20 @@ class LoopbackCapture final : public device::CaptureDevice {
   }
 
  private:
+  // On PipeWire's thread, with its lock held: the sink's Props as they are now, after any change.
+  static void on_param(void* data, int /*seq*/, std::uint32_t id, std::uint32_t /*index*/,
+                       std::uint32_t /*next*/, const spa_pod* param) {
+    if (id != SPA_PARAM_Props) return;
+    const auto level = volume_of(param);
+    if (!level) return;
+    auto* v = static_cast<SinkVolume*>(data);
+    const std::lock_guard l(v->mutex);
+    const auto users = v->echo.heard(*level);
+    if (!users) return;
+    v->wanted = *users;
+    if (v->callback) v->callback(*users);
+  }
+
   static void on_process(void* data) {  // HUYSYNC_RT
     auto* self = static_cast<LoopbackCapture*>(data);
     pw_buffer* b = pw_stream_dequeue_buffer(self->stream_);
@@ -278,8 +366,11 @@ class LoopbackCapture final : public device::CaptureDevice {
 
   std::shared_ptr<Session> session_;
   std::shared_ptr<SinkLatency> latency_;
+  std::shared_ptr<SinkVolume> volume_;
   device::DeviceInfo info_;
   pw_proxy* sink_ = nullptr;
+  spa_hook node_listener_{};
+  pw_node_events node_events_{};
   pw_stream* stream_ = nullptr;
   spa_hook listener_{};
   pw_stream_events events_{};
@@ -288,11 +379,28 @@ class LoopbackCapture final : public device::CaptureDevice {
   posix::UniqueFd wake_;
 };
 
-class PipeWireLoopback final : public source::LoopbackProvider, public source::LatencyReporter {
+class PipeWireLoopback final : public source::LoopbackProvider,
+                               public source::LatencyReporter,
+                               public source::DesktopVolume {
  public:
   explicit PipeWireLoopback(std::shared_ptr<Session> s) : session_(std::move(s)) {}
   Result<std::unique_ptr<device::CaptureDevice>> open_loopback() override {
-    return std::unique_ptr<device::CaptureDevice>(std::make_unique<LoopbackCapture>(session_, latency_));
+    return std::unique_ptr<device::CaptureDevice>(
+        std::make_unique<LoopbackCapture>(session_, latency_, volume_));
+  }
+  void set(double gain) override {
+    const Session::Lock lock(*session_);
+    const std::lock_guard l(volume_->mutex);
+    volume_->wanted = gain;
+    if (!volume_->node) return;
+    volume_->echo.sent(gain);
+    volume_->apply_locked();
+  }
+  void on_change(std::function<void(double)> callback) override {
+    // Without the PipeWire lock: on_param() holds it and then this mutex, so this waits for a call in
+    // progress and none starts after it.
+    const std::lock_guard l(volume_->mutex);
+    volume_->callback = std::move(callback);
   }
   void report(Duration latency) override {
     const Session::Lock lock(*session_);
@@ -304,6 +412,7 @@ class PipeWireLoopback final : public source::LoopbackProvider, public source::L
  private:
   std::shared_ptr<Session> session_;
   std::shared_ptr<SinkLatency> latency_ = std::make_shared<SinkLatency>();
+  std::shared_ptr<SinkVolume> volume_ = std::make_shared<SinkVolume>();
 };
 
 }  // namespace
@@ -319,6 +428,10 @@ std::unique_ptr<source::LoopbackProvider> make_loopback(std::shared_ptr<Session>
 }
 
 source::LatencyReporter* latency_reporter(source::LoopbackProvider& loopback) {
+  return dynamic_cast<PipeWireLoopback*>(&loopback);
+}
+
+source::DesktopVolume* desktop_volume(source::LoopbackProvider& loopback) {
   return dynamic_cast<PipeWireLoopback*>(&loopback);
 }
 

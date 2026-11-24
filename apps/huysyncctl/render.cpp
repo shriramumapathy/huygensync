@@ -19,8 +19,9 @@ std::string str(const Json& j, const char* key) {
   return j.contains(key) && j[key].is_string() ? j[key].get<std::string>() : "-";
 }
 
+// Always leaves at least one space: a value as wide as its column would run into the next one.
 std::string pad(std::string s, std::size_t w) {
-  if (s.size() > w) s = s.substr(0, w - 1) + "~";
+  if (s.size() >= w) s = s.substr(0, w - 2) + "~";
   return s + std::string(w - s.size(), ' ');
 }
 
@@ -56,10 +57,10 @@ std::string battery(const Json& d) {
 
 std::string member_table(const Json& members) {
   std::ostringstream o;
-  o << pad("ID", 22) << pad("STATE", 10) << pad("ERROR ms", 10) << pad("TRIM ppm", 10) << pad("QUEUED ms", 11)
+  o << pad("ID", 28) << pad("STATE", 10) << pad("ERROR ms", 10) << pad("TRIM ppm", 10) << pad("QUEUED ms", 11)
     << pad("LATENCY ms", 12) << pad("SOURCE", 14) << pad("XRUNS", 7) << "HEALTH\n";
   for (const auto& m : members) {
-    o << pad(str(m, "id"), 22) << pad(str(m, "state"), 10) << pad(num(m, "sync_error_ms", 2), 10)
+    o << pad(str(m, "id"), 28) << pad(str(m, "state"), 10) << pad(num(m, "sync_error_ms", 2), 10)
       << pad(num(m, "trim_ppm", 0), 10) << pad(num(m, "queued_ms"), 11) << pad(num(m, "latency_ms"), 12)
       << pad(str(m, "latency_source"), 14) << pad(m.contains("xruns") ? m["xruns"].dump() : "-", 7)
       << health(m) << "\n";
@@ -226,9 +227,10 @@ std::string render(const std::string& method, const Json& r) {
     }
     return o.str();
   }
-  if (method == "ownership.get") {
+  if (method == "ownership.get" || method == "ownership.set_jack_route") {
     if (!r.value("available", false)) return "this daemon does not take outputs from the desktop";
     o << "outputs:  " << (str(r, "state") == "owned" ? "held by HuygenSync" : "with the desktop") << "\n";
+    if (r.contains("jack_route")) o << "jack:     " << str(r, "jack_route") << "\n";
     for (const auto& h : r.value("held", Json::array())) {
       if (h.is_string()) o << "  holds    " << h.get<std::string>() << "\n";
     }

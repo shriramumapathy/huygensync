@@ -649,6 +649,42 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 4, U11: the owner's first report from real speakers (2026-11-24)
+Owner: wired earphones in the headphone jack stay silent and only the laptop speakers play; the volume keys
+do not change the group volume; many UI features "not functional".
+Found (read-only, on the owner's laptop and daemon): the ALC236's speakers and headphone jack are one PCM
+(hw:PCH,0); after PipeWire lets go, "Headphone" is at volume 0 (-65 dB) and "Auto-Mute Mode" is Disabled,
+and the takeover only turned switches on. The volume keys set the HuygenSync sink's volume, but its
+monitor is taken before that volume and nothing linked the two. BlueALSA 4.3.1 has no Manager1.GetPCMs
+(ObjectManager only), so no speaker ever had a codec: CODEC blank, codec switching and the automatic codec
+policy inert. Built:
+- Jack route (auto | speakers | headphones | both): `ownership.set_jack_route`, `[ownership] jack_route`,
+  `huysyncctl jack`, Settings > Outputs in the web UI, `j` on the terminal's System screen. The mixer step
+  records and restores "Auto-Mute Mode" (a new enumerated control kind, `en`) and raises a headphone
+  volume the sound server left at or under 10 % of its range to 80 % (about -13 dB on the ALC236); auto
+  turns the codec's automatic muting on. They cannot play different things: one stream.
+- Volume keys: `source::DesktopVolume` (PipeWire: watches the sink's Props, sets channelVolumes and mute),
+  `VolumeEcho` keeps our own changes from bouncing back; the main zone follows it, and `group.set_volume`
+  and a loaded profile set it.
+- BlueALSA 4: PCMs read through GetManagedObjects and InterfacesAdded/Removed, GetPCMs kept for 3.x.
+  Seen working against the owner's BlueALSA with a read-only probe: the buds read codec SBC, 1 choice.
+- CLI tables keep a space between columns (`group list` ran an id into the state).
+Tests: mixer_05..08, ownership_22..23, volume_01..04, bluealsa_4_pcms_are_listed_through_the_object_manager,
+the jack in the API, CLI and terminal tests. Audit: every UI-facing method called against the simulated
+daemon (138 calls; the failures were the sweep's own parameters), and the browser run passes.
+Then (owner, same day): every source the daemon offers has a button on Sound > What plays; file, pipe,
+network and mix open a form under the buttons (path and loop; FIFO and PCM format; port, format and a
+fresh 64-digit sender key; two or more sources and which one ducks the others). mix had a button that
+always failed (it sent no sources). The chosen Sound tab was white on near-white in the dark themes
+(`--g-knob` behind light ink): it now uses the selection tint, as the design does (14.7:1 measured).
+The design canvas "HuygenSync UI redesign" gained what the app had and it lacked: Sound's Listening and
+What plays tabs (sources, their forms, the mix levels) and Settings' Outputs section (headphone jack,
+take over / give back), on all twelve App artboards. Tests: the browser run checks a button per source,
+the network key, a file and a mix playing, and the chosen tab's contrast.
+Not verified on hardware: the jack route and the volume keys (need the owner's daemon restarted on this
+build). Not possible here: codec choice (this BlueALSA has SBC only), earbud battery (no Battery1: HFP is
+not handled during the takeover).
+
 ### Part 4, U10: the brand, and every feature in every interface enforced
 Built: the mark (two pendulum clocks on one beam) as the favicon, and three more with its bobs in the
 colour of the sync level (favicon-ok, -drift, -out), served and installed beside the page; the page's
@@ -1196,6 +1232,8 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- U11: a silent headphone level is raised to 80 % of its range (only if at or under 10 %), because the sound server zeroes the inactive path and nothing else would restore it; the group volume still governs the level digitally.
+- U11: the desktop's mute shows as group volume 0 (no separate mute state), the simplest mapping that keeps every interface in agreement.
 - U3: Mona Sans and JetBrains Mono (SIL OFL 1.1; the owner approved them on 2026-11-22, an exception to
   CLAUDE.md's licence list for these two fonts) are inlined into style.css, Latin only (138 kB of woff2),
   because the daemon serves three files; the CSP gains `font-src 'self' data:` and nothing else; the

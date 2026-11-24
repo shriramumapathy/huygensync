@@ -91,6 +91,8 @@ std::string usage() {
          "  rename ID NAME                       the name every interface shows (\"\": its own again)\n"
          "  scan on|off | pair|trust|connect|disconnect|forget ADDRESS [--no-wait]\n"
          "  ownership                       what the daemon has taken from the desktop, and any problem\n"
+         "  jack auto|speakers|headphones|both   a laptop's speakers and headphone jack share one stream:\n"
+         "                                  auto lets plugged-in headphones take over from the speakers\n"
          "  takeover | release [--no-wait]  take the outputs from the desktop | give them back\n"
          "  config get | set section.key=value ...\n"
          "  state                           everything that can be set, as the frontends see it\n"
@@ -464,6 +466,13 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     return c;
   }
   if (cmd == "ownership") return simple("ownership.get");
+  if (cmd == "jack") {
+    if (args.empty()) return simple("ownership.get");
+    if (auto s = need(1); !s) return s.error();
+    c.method = "ownership.set_jack_route";
+    c.params["route"] = std::string(args[0]);
+    return c;
+  }
   if (cmd == "state") return simple("state.get");
   if (cmd == "api-schema") {
     if (args.size() == 1 && args[0] == "--markdown") {

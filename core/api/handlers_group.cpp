@@ -87,6 +87,8 @@ void register_group_commands(CommandExecutor& ex, ServerContext& ctx) {
                        const double gain = a.num("gain");
                        if (auto s = ctx.engine.set_master_gain(static_cast<float>(gain)); !s)
                          return s.error();
+                       // The desktop's volume for the HuygenSync sink shows it too.
+                       if (ctx.services.desktop_volume) ctx.services.desktop_volume->set(gain);
                        return Json{{"gain", gain}};
                      });
 }

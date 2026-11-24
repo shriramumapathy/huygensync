@@ -28,6 +28,10 @@
 //   battery_low = 10               # percent: say so again
 //   battery_leave = 5              # percent: fade the speaker out of the group (0: never)
 //   battery_rejoin = 30            # percent: one that left comes back, charged
+//   [ownership]
+//   jack_route = "auto"            # auto | speakers | headphones | both (a laptop's speakers and its
+//                                  # headphone jack share one stream: auto lets plugged-in headphones
+//                                  # take over from the speakers)
 //   [shortcuts]                    # keys changed from their defaults (api/shortcuts.hpp)
 //   web_night = "N"                # <web|tui>_<action> = one printable character
 //   [names]                        # outputs the owner renamed (device.rename)
@@ -81,6 +85,7 @@ struct Config {
   int battery_low = 10;
   int battery_leave = 5;
   int battery_rejoin = 30;
+  std::string jack_route = "auto";
   std::map<std::string, std::string> shortcuts;  // checked for shape here; for meaning by the API
   std::map<std::string, std::string> names;      // output id -> the name the owner gave it
   bool operator==(const Config&) const = default;

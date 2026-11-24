@@ -24,6 +24,7 @@ std::string_view to_string(Severity s) noexcept {
 std::string ownership_problem_code(std::string_view p) {
   if (p.starts_with("sound card ") && has(p, "was not taken over")) return "ownership.card_busy";
   if (p.starts_with("the mixer of sound card")) return "ownership.mixer_not_set";
+  if (p.starts_with("the jack of sound card")) return "ownership.jack_not_switched";
   if (p.starts_with("speaker ") && has(p, "did not reconnect")) return "ownership.speaker_not_reconnected";
   if (p.starts_with("Bluetooth speakers were not taken over")) return "ownership.bluetooth_failed";
   if (p.starts_with("could not give back")) return "ownership.release_incomplete";

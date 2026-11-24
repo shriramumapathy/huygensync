@@ -56,7 +56,8 @@ Element system_screen(const UiModel& m, const Palette& p) {
   const Element settings =
       hbox({label(" latency mode ", p), text(s.latency_mode().empty() ? "?" : s.latency_mode()) | bold,
             label("  (l)    resampler ", p), text(s.quality().empty() ? "?" : s.quality()) | bold,
-            label("  (e)", p)});
+            label("  (e)    headphone jack ", p), text(s.jack_route().empty() ? "?" : s.jack_route()) | bold,
+            label("  (j)", p)});
   return vbox({text(""), settings,
                text_panel("Health (d checks again)", s.block("system.doctor"), "  checking…", p),
                text_panel("Outputs and the desktop (t takes over, g gives back)", s.block("ownership.get"),

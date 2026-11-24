@@ -10,7 +10,8 @@ Json to_json(const device::OwnershipStatus& s) {
   return Json{{"available", true},
               {"state", std::string(device::to_string(s.state))},
               {"held", s.held},
-              {"problems", s.problems}};
+              {"problems", s.problems},
+              {"jack_route", std::string(device::to_string(s.jack_route))}};
 }
 
 }  // namespace
@@ -18,8 +19,11 @@ Json to_json(const device::OwnershipStatus& s) {
 Json ownership_json(const ServerContext& ctx) {
   // Absent is an answer, not an error: clients show "not managed here" instead of failing.
   if (!ctx.services.ownership) {
-    return Json{
-        {"available", false}, {"state", "released"}, {"held", Json::array()}, {"problems", Json::array()}};
+    return Json{{"available", false},
+                {"state", "released"},
+                {"held", Json::array()},
+                {"problems", Json::array()},
+                {"jack_route", "auto"}};
   }
   return to_json(ctx.services.ownership->status());
 }
@@ -27,6 +31,27 @@ Json ownership_json(const ServerContext& ctx) {
 void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx) {
   ex.register_method({"ownership.get", "What the daemon holds, and what it could not take or give back.", {}},
                      [&ctx](const Args&, const CallContext&) -> Result<Json> { return ownership_json(ctx); });
+
+  ex.register_method(
+      {"ownership.set_jack_route",
+       "Where a sound card that has both built-in speakers and a headphone jack sends its sound. They share "
+       "one stream, so they are switched, not played separately: auto lets plugged-in headphones take over "
+       "from the speakers. Saved, and applied to every card the daemon holds.",
+       {param::choice("route", {"auto", "speakers", "headphones", "both"})}},
+      [&ctx](const Args& a, const CallContext&) -> Result<Json> {
+        auto* own = ctx.services.ownership;
+        if (!own) return Error{ErrorCode::kUnavailable, "this daemon does not manage device ownership"};
+        const std::string route = a.str("route");
+        if (ctx.services.config) {
+          auto saved = ctx.services.config->set(Json{{"ownership", {{"jack_route", route}}}});
+          if (!saved) return saved.error();
+        }
+        const Status s = own->set_jack_route(*device::jack_route_from_string(route));
+        Json result = ownership_json(ctx);
+        ctx.broadcast(make_event("ownership_changed", result));
+        if (!s) return s.error();
+        return result;
+      });
 
   // Both can take seconds (the session manager restarts, speakers reconnect), so they run as jobs.
   auto submit = [&ctx](bool take) -> Result<Json> {

@@ -109,6 +109,28 @@ TEST_CASE("BlueALSA's playback PCMs are found per speaker; microphones and malfo
   REQUIRE(pcms.at("AA:BB:CC:DD:EE:01").codec == "AAC");
 }
 
+TEST_CASE("bluealsa_4_pcms_are_listed_through_the_object_manager", "[backends]") {
+  // GetManagedObjects as BlueALSA v4.3.1 answers it (seen 2026-11-24; it has no GetPCMs any more): the
+  // manager object, and each PCM with its properties under org.bluealsa.PCM1.
+  DbusDict objects;
+  objects["/org/bluealsa"] = DbusDict{{"org.bluealsa.Manager1", DbusDict{{"Version", "v4.3.1"}}}};
+  for (const auto& [path, pcm] : recorded_pcms()) {
+    objects[path] = DbusDict{{"org.bluealsa.PCM1", pcm}, {"org.freedesktop.DBus.Properties", DbusDict{}}};
+  }
+  objects["/org/bluealsa/hci0/dev_F8_BA_98_15_B9_C5/a2dpsrc/sink"] =
+      DbusDict{{"org.bluealsa.PCM1", DbusDict{{"Device", ObjectPath{"/org/bluez/hci0/dev_F8_BA_98_15_B9_C5"}},
+                                              {"Transport", "A2DP-source"},
+                                              {"Mode", "sink"},
+                                              {"Codec", "SBC"},
+                                              {"Delay", std::uint64_t{2930}}}}};
+  const auto pcms = parse_bluealsa_objects(objects);
+  REQUIRE(pcms.size() == 2);
+  REQUIRE(pcms.at("AA:BB:CC:DD:EE:01").codec == "AAC");
+  REQUIRE(pcms.at("F8:BA:98:15:B9:C5").codec == "SBC");
+  REQUIRE(pcms.at("F8:BA:98:15:B9:C5").path == "/org/bluealsa/hci0/dev_F8_BA_98_15_B9_C5/a2dpsrc/sink");
+  REQUIRE(parse_bluealsa_objects(DbusDict{{"/x", std::int64_t{1}}}).empty());
+}
+
 TEST_CASE("BlueALSA's codec list is read in each shape it has had", "[backends]") {
   // BlueALSA 4: a{sa{sv}} keyed by name.
   const DbusValue dict = DbusDict{{"SBC", DbusDict{}}, {"AAC", DbusDict{}}, {"aptX-HD", DbusDict{}}};

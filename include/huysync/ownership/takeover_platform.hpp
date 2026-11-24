@@ -7,6 +7,9 @@
 //     for every recorded action after a crash, without knowing how far apply() got.
 //   - undo() never touches anything apply() did not create (a file somebody else wrote, a service somebody
 //     else started).
+//   - route_jack() switches a card whose mixer was prepared between its speakers and its headphone jack.
+//     It changes only controls kPrepareMixer recorded, so undoing that action puts them back. A card with
+//     no such controls is left alone and succeeds.
 // Thread-safety: the coordinator serialises its calls. Not real-time safe.
 #pragma once
 
@@ -17,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "huysync/device/device_ownership.hpp"
 #include "huysync/util/result.hpp"
 
 namespace huysync::ownership {
@@ -65,6 +69,7 @@ class TakeoverPlatform {
   virtual Result<Survey> survey() = 0;
   virtual Status apply(const Action& action) = 0;
   virtual Status undo(const Action& action) = 0;
+  virtual Status route_jack(const std::string& card, device::JackRoute route) = 0;
 };
 
 }  // namespace huysync::ownership

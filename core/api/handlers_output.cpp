@@ -44,6 +44,7 @@ Result<Json> apply_profile(ServerContext& ctx, const Json& prof) {
   for (const auto& o : ctx.engine.outputs()) (void)ctx.engine.remove_output(o.id);
   if (*mode != "custom") (void)ctx.engine.set_latency_mode(*sync::latency_mode_from_string(*mode));
   (void)ctx.engine.set_master_gain(static_cast<float>(*volume));
+  if (ctx.services.desktop_volume) ctx.services.desktop_volume->set(*volume);
   (void)ctx.engine.set_group_eq({*group_eq, false});
   // The profile says who belongs to the group: a member that is not here now joins when it appears.
   ctx.remembered.clear();

@@ -140,9 +140,15 @@ class BluezManager final : public device::BluetoothManager {
     }
     // BlueALSA: its speakers' PCMs and codecs. It may start after us (the takeover starts it), so its name
     // appearing is watched too. None of this is required: without BlueALSA there is just no codec choice.
+    // BlueALSA 4 announces PCMs through the standard ObjectManager; 3.x had its own PCMAdded/PCMRemoved.
     for (const char* member : {"PCMAdded", "PCMRemoved"}) {
       if (sd_bus_match_signal(bus_.get(), &s, kBlueAlsa, nullptr, "org.bluealsa.Manager1", member,
                               &BluezManager::on_alsa_signal, this) >= 0)
+        slots_.emplace_back(s);
+    }
+    for (const char* member : {"InterfacesAdded", "InterfacesRemoved"}) {
+      if (sd_bus_match_signal(bus_.get(), &s, kBlueAlsa, nullptr, "org.freedesktop.DBus.ObjectManager",
+                              member, &BluezManager::on_alsa_signal, this) >= 0)
         slots_.emplace_back(s);
     }
     if (sd_bus_match_signal(bus_.get(), &s, kBlueAlsa, nullptr, "org.freedesktop.DBus.Properties",
@@ -281,11 +287,27 @@ class BluezManager final : public device::BluetoothManager {
     for (auto& cb : cbs) cb();
   }
 
-  // Asks BlueALSA for its PCMs; each playback PCM's codecs follow in a second call. Event thread, or
-  // start() before it runs.
+  // Asks BlueALSA for its PCMs; each playback PCM's codecs follow in a second call. BlueALSA 4 lists them
+  // through ObjectManager; if that is refused (3.x), its own GetPCMs is asked. Event thread, or start()
+  // before it runs.
   void refresh_alsa() {
-    sd_bus_call_method_async(bus_.get(), nullptr, kBlueAlsa, "/org/bluealsa", "org.bluealsa.Manager1",
-                             "GetPCMs", &BluezManager::on_pcms, this, "");
+    sd_bus_call_method_async(bus_.get(), nullptr, kBlueAlsa, "/org/bluealsa",
+                             "org.freedesktop.DBus.ObjectManager", "GetManagedObjects",
+                             &BluezManager::on_alsa_objects, this, "");
+  }
+
+  static int on_alsa_objects(sd_bus_message* reply, void* self, sd_bus_error*) {
+    auto* me = static_cast<BluezManager*>(self);
+    if (sd_bus_message_is_method_error(reply, nullptr)) {
+      sd_bus_call_method_async(me->bus_.get(), nullptr, kBlueAlsa, "/org/bluealsa", "org.bluealsa.Manager1",
+                               "GetPCMs", &BluezManager::on_pcms, me, "");
+      return 0;
+    }
+    DbusValue tree;
+    std::map<std::string, BlueAlsaPcm> pcms;
+    if (read_value(reply, tree) >= 0 && tree.dict()) pcms = parse_bluealsa_objects(*tree.dict());
+    me->take_pcms(std::move(pcms));
+    return 0;
   }
 
   static int on_alsa_signal(sd_bus_message*, void* self, sd_bus_error*) {
@@ -309,6 +331,13 @@ class BluezManager final : public device::BluetoothManager {
       DbusValue tree;
       if (read_value(reply, tree) >= 0 && tree.dict()) pcms = parse_bluealsa_pcms(*tree.dict());
     }  // an error: BlueALSA is not running, so no speaker has a codec to choose
+    me->take_pcms(std::move(pcms));
+    return 0;
+  }
+
+  // Event thread: the PCMs BlueALSA has now; then asks each for its codecs.
+  void take_pcms(std::map<std::string, BlueAlsaPcm> pcms) {
+    BluezManager* me = this;
     std::uint64_t generation = 0;
     {
       const std::lock_guard lock(me->mutex_);
@@ -323,7 +352,6 @@ class BluezManager final : public device::BluetoothManager {
         (void)q.release();  // owned by the pending call now
     }
     me->notify();
-    return 0;
   }
 
   struct CodecQuery {

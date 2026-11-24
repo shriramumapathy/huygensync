@@ -29,6 +29,9 @@ class RecordChecker final : public TakeoverPlatform {
     return inner_.apply(a);
   }
   Status undo(const Action& a) override { return inner_.undo(a); }
+  Status route_jack(const std::string& card, device::JackRoute r) override {
+    return inner_.route_jack(card, r);
+  }
   int applied = 0;
   int unrecorded = 0;
 
@@ -155,7 +158,8 @@ TEST_CASE("ownership_05_a_failed_bluetooth_step_puts_bluetooth_back", "[ownershi
   auto bluetooth_only = platform.state();
   bluetooth_only.cards = before.cards;
   bluetooth_only.mixers = before.mixers;  // the cards are still held, and their mixers set
-  REQUIRE(bluetooth_only == before);      // session manager has Bluetooth again, speakers are back on it
+  bluetooth_only.jacks = before.jacks;
+  REQUIRE(bluetooth_only == before);  // session manager has Bluetooth again, speakers are back on it
   REQUIRE(platform.state().cards.at("1") == Holder::kDaemon);
   REQUIRE(contains(own.status().problems, "not allowed to start the service"));
   REQUIRE_FALSE(contains(own.status().held, "Bluetooth"));
@@ -366,6 +370,49 @@ TEST_CASE("ownership_20_a_mixer_that_cannot_be_set_is_reported_and_nothing_else_
   REQUIRE(own.status().state == OwnershipState::kOwned);
   REQUIRE(contains(own.status().problems, "mixer of sound card 0"));
   REQUIRE(platform.state().cards.at("0") == Holder::kDaemon);
+  REQUIRE(own.release().ok());
+  REQUIRE(platform.state() == before);
+}
+
+TEST_CASE("ownership_22_the_jack_route_is_applied_at_takeover_and_when_changed", "[ownership]") {
+  using device::JackRoute;
+  FakeTakeoverPlatform platform;
+  const auto before = platform.state();
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  // Chosen while released: kept, nothing touched yet.
+  REQUIRE(own.set_jack_route(JackRoute::kHeadphones).ok());
+  REQUIRE(platform.state().jacks.empty());
+  REQUIRE(own.status().jack_route == JackRoute::kHeadphones);
+  REQUIRE(own.take_over().ok());
+  REQUIRE(platform.state().jacks.at("0") == JackRoute::kHeadphones);
+  REQUIRE(own.set_jack_route(JackRoute::kSpeakers).ok());
+  REQUIRE(platform.state().jacks.at("0") == JackRoute::kSpeakers);
+  REQUIRE(own.status().jack_route == JackRoute::kSpeakers);
+  // Release puts the card back as it was found, whatever the route.
+  REQUIRE(own.release().ok());
+  REQUIRE(platform.state() == before);
+}
+
+TEST_CASE("ownership_23_a_jack_that_cannot_be_switched_is_reported_and_the_rest_stays", "[ownership]") {
+  using device::JackRoute;
+  FakeTakeoverPlatform platform;
+  platform.state().service_installed = false;  // a takeover problem that must survive a switch
+  const auto before = platform.state();
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  REQUIRE(own.status().problems.size() == 1);
+  platform.fail_route("the codec refused");
+  REQUIRE_FALSE(own.set_jack_route(JackRoute::kBoth).ok());
+  REQUIRE(own.status().jack_route == JackRoute::kBoth);
+  REQUIRE(own.status().problems.size() == 2);
+  REQUIRE(contains(own.status().problems, "the jack of sound card 0 was not switched to both"));
+  // Switching again replaces the earlier jack report and keeps the takeover's.
+  platform.fail_route("");
+  REQUIRE(own.set_jack_route(JackRoute::kAuto).ok());
+  REQUIRE(own.status().problems.size() == 1);
+  REQUIRE_FALSE(contains(own.status().problems, "jack"));
   REQUIRE(own.release().ok());
   REQUIRE(platform.state() == before);
 }

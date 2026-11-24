@@ -1300,6 +1300,24 @@
     },
     {
       "feature": "ownership",
+      "name": "ownership.set_jack_route",
+      "params": [
+        {
+          "choices": [
+            "auto",
+            "speakers",
+            "headphones",
+            "both"
+          ],
+          "name": "route",
+          "required": true,
+          "type": "choice"
+        }
+      ],
+      "summary": "Where a sound card that has both built-in speakers and a headphone jack sends its sound. They share one stream, so they are switched, not played separately: auto lets plugged-in headphones take over from the speakers. Saved, and applied to every card the daemon holds."
+    },
+    {
+      "feature": "ownership",
       "name": "ownership.takeover",
       "params": [],
       "summary": "Takes the outputs from the desktop. Returns a job."

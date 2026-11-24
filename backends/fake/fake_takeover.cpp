@@ -138,8 +138,19 @@ Status FakeTakeoverPlatform::undo(const Action& a) {
     case ActionKind::kPrepareMixer:
       // Puts back what was recorded, whether or not apply() got as far as changing it.
       if (auto it = state_.mixers.find(a.target); it != state_.mixers.end()) it->second = a.detail;
+      state_.jacks.erase(a.target);
       break;
   }
+  return {};
+}
+
+Status FakeTakeoverPlatform::route_jack(const std::string& card, device::JackRoute route) {
+  if (!route_failure_.empty()) return Error{ErrorCode::kIo, route_failure_};
+  const auto it = state_.mixers.find(card);
+  if (it == state_.mixers.end() || it->second != kPreparedMixer) {
+    return Error{ErrorCode::kInvalidArgument, "the card's mixer is not prepared"};
+  }
+  state_.jacks[card] = route;
   return {};
 }
 

@@ -48,7 +48,7 @@ huysync_test(unit_calibration LABEL unit
   SOURCES calibration/analyzer_test.cpp calibration/response_test.cpp calibration/av_sync_test.cpp
   LINKS huysync_calibration huysync_dsp)
 huysync_test(unit_sources LABEL unit
-  SOURCES sources/wav_test.cpp sources/loop_source_test.cpp sources/click_source_test.cpp sources/network_protocol_test.cpp sources/mix_source_test.cpp
+  SOURCES sources/wav_test.cpp sources/loop_source_test.cpp sources/click_source_test.cpp sources/network_protocol_test.cpp sources/mix_source_test.cpp sources/desktop_volume_test.cpp
   LINKS huysync_sources huysync_backend_fake)
 if(HUYSYNC_HAVE_ALSA)
   huysync_test(unit_backend_alsa LABEL unit

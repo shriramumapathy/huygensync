@@ -1,11 +1,233 @@
-// What plays: the source's name, whether it is sounding, the scene, night mode and loudness, the test
-// sources to pick from (and Stop), and each input's level when several are mixed. On Sound, above the
-// equalizer, until U4 gives it its own place.
+// What plays: the source's name, whether it is sounding, the scene, night mode and loudness, every
+// source the daemon offers (and Stop), and each input's level when several are mixed. A source that needs
+// something to know (a file's path, a pipe's format, a sender's key) opens its form under the buttons;
+// the rest play when pressed.
 import { useEffect, useState } from "react";
 
 import { useHuysync } from "../api/HuysyncContext";
-import { Badge, Button, Card, Heading, Text } from "../ui/kit";
+import {
+  Badge,
+  Button,
+  Card,
+  Heading,
+  SegmentedControl,
+  SegmentedControlItem,
+  Switch,
+  Text,
+  TextInput,
+} from "../ui/kit";
 import { GainSlider } from "./controls";
+
+const WITH_FORM = ["file", "pipe", "network", "mix"];
+// What a mix can hold from here: the sources that need no settings.
+const MIXABLE = ["tone", "click", "loopback", "capture"];
+const FORMATS = ["s16", "s24", "s32", "f32"] as const;
+type Format = (typeof FORMATS)[number];
+
+// A sender proves itself with this key: 32 random bytes, as the daemon wants them (64 hex digits).
+export function newToken(): string {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+// The raw PCM a pipe or a sender delivers: rate, channels and sample format.
+function PcmFormat({
+  rate,
+  channels,
+  format,
+  set,
+}: {
+  rate: string;
+  channels: string;
+  format: Format;
+  set: (p: { rate?: string; channels?: string; format?: Format }) => void;
+}) {
+  return (
+    <>
+      <TextInput
+        label="Sample rate (Hz)"
+        value={rate}
+        onChange={(v) => set({ rate: v })}
+      />
+      <SegmentedControl
+        label="Channels"
+        size="sm"
+        value={channels}
+        onChange={(v) => set({ channels: v })}
+      >
+        <SegmentedControlItem value="1" label="Mono" />
+        <SegmentedControlItem value="2" label="Stereo" />
+      </SegmentedControl>
+      <SegmentedControl
+        label="Samples"
+        size="sm"
+        value={format}
+        onChange={(v) => set({ format: v as Format })}
+      >
+        {FORMATS.map((f) => (
+          <SegmentedControlItem key={f} value={f} label={f} />
+        ))}
+      </SegmentedControl>
+    </>
+  );
+}
+
+function MixForm({ kinds, onDone }: { kinds: string[]; onDone: () => void }) {
+  const { act } = useHuysync();
+  const offered = MIXABLE.filter((k) => kinds.includes(k));
+  const [picked, setPicked] = useState<string[]>([]);
+  const [duck, setDuck] = useState("none");
+  const play = async () => {
+    const sources = picked.map((kind) => ({ kind }));
+    const voice = picked.indexOf(duck);
+    const params = voice >= 0 ? { sources, duck: { voice } } : { sources };
+    if (
+      (await act(
+        "source.select",
+        { kind: "mix", params },
+        "Playing the mix",
+      )) !== null
+    )
+      onDone();
+  };
+  return (
+    <div className="g-source-form" data-testid="source-form-mix">
+      {offered.map((k) => (
+        <Switch
+          key={k}
+          label={`Mix in ${k}`}
+          value={picked.includes(k)}
+          onChange={(on) =>
+            setPicked(on ? [...picked, k] : picked.filter((x) => x !== k))
+          }
+          data-testid={`mix-pick-${k}`}
+        />
+      ))}
+      <SegmentedControl
+        label="Lower the others while this one sounds"
+        size="sm"
+        value={picked.includes(duck) ? duck : "none"}
+        onChange={setDuck}
+      >
+        <SegmentedControlItem value="none" label="None" />
+        {picked.map((k) => (
+          <SegmentedControlItem key={k} value={k} label={k} />
+        ))}
+      </SegmentedControl>
+      <div className="g-chips">
+        <Button
+          label="Play"
+          size="sm"
+          variant="primary"
+          isDisabled={picked.length < 2}
+          clickAction={play}
+          data-testid="source-play-mix"
+        />
+        <Button label="Cancel" size="sm" variant="ghost" clickAction={onDone} />
+      </div>
+    </div>
+  );
+}
+
+function SourceForm({ kind, onDone }: { kind: string; onDone: () => void }) {
+  const { act } = useHuysync();
+  const [path, setPath] = useState("");
+  const [loop, setLoop] = useState(false);
+  const [pcm, setPcm] = useState<{
+    rate: string;
+    channels: string;
+    format: Format;
+  }>({ rate: "48000", channels: "2", format: "s16" });
+  const [port, setPort] = useState("");
+  const [token] = useState(newToken);
+  const format = {
+    rate: Number(pcm.rate),
+    channels: Number(pcm.channels),
+    format: pcm.format,
+  };
+  const play = async () => {
+    const params =
+      kind === "file"
+        ? { path: path.trim(), loop }
+        : kind === "pipe"
+          ? { path: path.trim() || "-", ...format }
+          : {
+              token,
+              ...format,
+              ...(port.trim() ? { port: Number(port) } : {}),
+            };
+    if (
+      (await act("source.select", { kind, params }, `Playing ${kind}`)) !== null
+    )
+      onDone();
+  };
+  const ready =
+    kind === "file"
+      ? path.trim() !== ""
+      : Number.isInteger(format.rate) && format.rate > 0;
+  return (
+    <div className="g-source-form" data-testid={`source-form-${kind}`}>
+      {kind === "file" && (
+        <>
+          <TextInput
+            label="File on this computer"
+            value={path}
+            onChange={setPath}
+            placeholder="/home/you/Music/song.flac"
+          />
+          <Switch
+            label="Play it again and again"
+            value={loop}
+            onChange={setLoop}
+          />
+        </>
+      )}
+      {kind === "pipe" && (
+        <>
+          <TextInput
+            label="Pipe (a FIFO path; empty: the daemon's standard input)"
+            value={path}
+            onChange={setPath}
+            placeholder="/tmp/huysync.fifo"
+          />
+          <PcmFormat {...pcm} set={(p) => setPcm({ ...pcm, ...p })} />
+        </>
+      )}
+      {kind === "network" && (
+        <>
+          <TextInput
+            label="Port (empty: any free one)"
+            value={port}
+            onChange={setPort}
+            placeholder="any"
+          />
+          <PcmFormat {...pcm} set={(p) => setPcm({ ...pcm, ...p })} />
+          <span className="g-field">
+            <span className="g-label">Sender key (give it to the sender)</span>
+            <code className="g-token" data-testid="source-token">
+              {token}
+            </code>
+          </span>
+          <Text color="tertiary" size="sm">
+            Listens on this computer only (127.0.0.1).
+          </Text>
+        </>
+      )}
+      <div className="g-chips">
+        <Button
+          label="Play"
+          size="sm"
+          variant="primary"
+          isDisabled={!ready}
+          clickAction={play}
+          data-testid={`source-play-${kind}`}
+        />
+        <Button label="Cancel" size="sm" variant="ghost" clickAction={onDone} />
+      </div>
+    </div>
+  );
+}
 
 export function SourceCard() {
   const { telemetry, state, call, act } = useHuysync();
@@ -23,6 +245,7 @@ export function SourceCard() {
       )
       .catch(() => setKinds([]));
   }, [call]);
+  const [editing, setEditing] = useState<string | null>(null);
   return (
     <Card padding={4} data-testid="source-card">
       <div className="hs-panel-title">
@@ -47,23 +270,28 @@ export function SourceCard() {
           .join(" · ") || "no scene · night mode off"}
       </Text>
       <div className="hs-row" style={{ gap: 6 }}>
-        {kinds
-          .filter(
-            (k) => !["file", "pipe", "network", "capture"].includes(k.kind),
-          )
-          .map((k) => (
-            <Button
-              key={k.kind}
-              label={k.kind}
-              tooltip={k.description}
-              size="sm"
-              variant={state?.source.kind === k.kind ? "primary" : "secondary"}
-              data-testid={`source-${k.kind}`}
-              clickAction={async () =>
-                void (await act("source.select", { kind: k.kind }))
+        {kinds.map((k) => (
+          <Button
+            key={k.kind}
+            label={k.kind}
+            tooltip={k.description}
+            size="sm"
+            variant={
+              state?.source.kind === k.kind || editing === k.kind
+                ? "primary"
+                : "secondary"
+            }
+            data-testid={`source-${k.kind}`}
+            clickAction={async () => {
+              if (WITH_FORM.includes(k.kind)) {
+                setEditing(editing === k.kind ? null : k.kind);
+                return;
               }
-            />
-          ))}
+              setEditing(null);
+              void (await act("source.select", { kind: k.kind }));
+            }}
+          />
+        ))}
         <Button
           label="Stop"
           size="sm"
@@ -71,6 +299,20 @@ export function SourceCard() {
           clickAction={async () => void (await act("source.stop", {}))}
         />
       </div>
+      {editing === "mix" ? (
+        <MixForm
+          kinds={kinds.map((k) => k.kind)}
+          onDone={() => setEditing(null)}
+        />
+      ) : (
+        editing && (
+          <SourceForm
+            key={editing}
+            kind={editing}
+            onDone={() => setEditing(null)}
+          />
+        )
+      )}
       {(state?.source.mix ?? []).map((m, i) => (
         <GainSlider
           key={`${m.kind}-${i}`}

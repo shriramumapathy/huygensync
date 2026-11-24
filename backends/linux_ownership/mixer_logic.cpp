@@ -13,14 +13,20 @@ namespace {
 constexpr std::array<std::string_view, 9> kOutputs{"Master", "Speaker",      "Headphone", "Headphones", "PCM",
                                                    "Front",  "Bass Speaker", "Line Out",  "Speaker+LO"};
 constexpr std::array<std::string_view, 3> kMicrophones{"Capture", "Mic", "Internal Mic"};
-constexpr double kMicrophoneGain = 0.6;  // of the control's range
-constexpr long kMaxValue = 1'000'000;    // far beyond any mixer control's range
+constexpr double kMicrophoneGain = 0.6;   // of the control's range
+constexpr double kSilentHeadphone = 0.1;  // a headphone volume at or below this part of its range is silent
+constexpr double kHeadphoneLevel = 0.8;   // ... and is raised to this part (about -13 dB on an ALC236)
+constexpr std::string_view kAutoMute = "Auto-Mute Mode";
+constexpr std::string_view kSpeaker = "Speaker";
+constexpr std::string_view kHeadphone = "Headphone";
+constexpr long kMaxValue = 1'000'000;  // far beyond any mixer control's range
 
-constexpr std::array<std::pair<MixerControl, std::string_view>, 4> kTags{{
+constexpr std::array<std::pair<MixerControl, std::string_view>, 5> kTags{{
     {MixerControl::kPlaybackSwitch, "ps"},
     {MixerControl::kCaptureSwitch, "cs"},
     {MixerControl::kPlaybackVolume, "pv"},
     {MixerControl::kCaptureVolume, "cv"},
+    {MixerControl::kEnum, "en"},
 }};
 
 template <std::size_t N>
@@ -45,6 +51,8 @@ const std::vector<long>& values_of(const MixerElement& e, MixerControl control) 
       return e.capture_switch;
     case MixerControl::kPlaybackVolume:
       return e.playback_volume;
+    case MixerControl::kEnum:
+      return e.enum_value;
     case MixerControl::kCaptureVolume:
       break;
   }
@@ -56,6 +64,28 @@ void want(std::vector<MixerSetting>& targets, const MixerElement& e, MixerContro
   const auto& now = values_of(e, control);
   if (now.empty() || now.size() > kMaxMixerChannels || targets.size() >= kMaxMixerSettings) return;
   targets.push_back({e.name, e.index, control, std::vector<long>(now.size(), value)});
+}
+
+// The index of the item that turns automatic muting on, if the element has one.
+std::optional<long> auto_mute_on(const MixerElement& e) noexcept {
+  for (std::size_t i = 0; i < e.enum_items.size(); ++i) {
+    if (e.enum_items[i] != "Disabled") return static_cast<long>(i);
+  }
+  return std::nullopt;
+}
+
+std::optional<long> auto_mute_off(const MixerElement& e) noexcept {
+  const auto it = std::find(e.enum_items.begin(), e.enum_items.end(), "Disabled");
+  if (it == e.enum_items.end()) return std::nullopt;
+  return static_cast<long>(it - e.enum_items.begin());
+}
+
+bool silent_headphone(const MixerElement& e) noexcept {
+  const double span = static_cast<double>(e.playback_max - e.playback_min);
+  if (e.name != kHeadphone || e.playback_volume.empty() || span <= 0.0) return false;
+  const double floor = static_cast<double>(e.playback_min) + span * kSilentHeadphone;
+  return std::all_of(e.playback_volume.begin(), e.playback_volume.end(),
+                     [&](long v) { return static_cast<double>(v) <= floor; });
 }
 
 std::optional<long> parse_number(std::string_view s) noexcept {
@@ -106,6 +136,13 @@ std::vector<MixerSetting> mixer_targets(const std::vector<MixerElement>& element
       want(plan, e, MixerControl::kCaptureVolume, e.capture_min);
     } else if (one_of(e.name, kOutputs)) {
       want(plan, e, MixerControl::kPlaybackSwitch, 1);
+      if (silent_headphone(e)) {
+        const double span = static_cast<double>(e.playback_max - e.playback_min);
+        want(plan, e, MixerControl::kPlaybackVolume, e.playback_min + std::lround(span * kHeadphoneLevel));
+      }
+    } else if (e.name == kAutoMute) {
+      // Recorded only; the jack route sets it. Its present value is the target until then.
+      if (!e.enum_value.empty() && auto_mute_on(e)) want(plan, e, MixerControl::kEnum, e.enum_value.front());
     } else if (one_of(e.name, kMicrophones)) {
       want(plan, e, MixerControl::kCaptureSwitch, 1);
       const double span = static_cast<double>(e.capture_max - e.capture_min);
@@ -113,6 +150,32 @@ std::vector<MixerSetting> mixer_targets(const std::vector<MixerElement>& element
         want(plan, e, MixerControl::kCaptureVolume, e.capture_min + std::lround(span * kMicrophoneGain));
       }
     }
+  }
+  return plan;
+}
+
+std::vector<MixerSetting> jack_route_targets(const std::vector<MixerElement>& elements,
+                                             device::JackRoute route) {
+  using device::JackRoute;
+  const bool speaker = route != JackRoute::kHeadphones;
+  const bool headphone = route != JackRoute::kSpeakers;
+  std::vector<MixerSetting> plan;
+  bool any = false;
+  for (const auto& e : elements) {
+    if (e.index != 0) continue;
+    if (e.name == kSpeaker) {
+      want(plan, e, MixerControl::kPlaybackSwitch, speaker ? 1 : 0);
+      any = true;
+    } else if (e.name == kHeadphone) {
+      want(plan, e, MixerControl::kPlaybackSwitch, headphone ? 1 : 0);
+      any = true;
+    }
+  }
+  if (!any) return {};
+  for (const auto& e : elements) {
+    if (e.name != kAutoMute || e.index != 0 || e.enum_value.empty()) continue;
+    const auto item = route == JackRoute::kAuto ? auto_mute_on(e) : auto_mute_off(e);
+    if (item && auto_mute_on(e)) want(plan, e, MixerControl::kEnum, *item);
   }
   return plan;
 }

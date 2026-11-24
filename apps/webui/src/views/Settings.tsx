@@ -161,6 +161,7 @@ export function Settings() {
     available?: boolean;
     state?: string;
     problems?: string[];
+    jack_route?: string;
   };
   const fold = (id: string) => ({
     id,
@@ -354,6 +355,26 @@ export function Settings() {
                   {p}
                 </Text>
               ))}
+              <SegmentedControl
+                label="Headphone jack"
+                size="sm"
+                value={own.jack_route ?? "auto"}
+                onChange={(v) =>
+                  void act("ownership.set_jack_route", {
+                    route: v as "auto" | "speakers" | "headphones" | "both",
+                  })
+                }
+              >
+                <SegmentedControlItem value="auto" label="Auto" />
+                <SegmentedControlItem value="speakers" label="Speakers" />
+                <SegmentedControlItem value="headphones" label="Headphones" />
+                <SegmentedControlItem value="both" label="Both" />
+              </SegmentedControl>
+              <Text color="tertiary" size="sm">
+                The laptop's speakers and its headphone jack share one output,
+                so they can be switched but not play different things. Auto:
+                plugged-in headphones take over from the speakers.
+              </Text>
               {computer ? (
                 <div className="g-chips">
                   <Button

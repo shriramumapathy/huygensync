@@ -147,6 +147,17 @@ std::map<std::string, BlueAlsaPcm> parse_bluealsa_pcms(const DbusDict& pcms) {
   return out;
 }
 
+std::map<std::string, BlueAlsaPcm> parse_bluealsa_objects(const DbusDict& objects) {
+  DbusDict pcms;
+  for (const auto& [path, value] : objects) {
+    const auto* ifaces = value.dict();
+    if (!ifaces) continue;
+    if (const auto pcm = ifaces->find("org.bluealsa.PCM1"); pcm != ifaces->end())
+      pcms.emplace(path, pcm->second);
+  }
+  return parse_bluealsa_pcms(pcms);
+}
+
 std::vector<std::string> parse_bluealsa_codecs(const DbusValue& reply) {
   std::vector<std::string> out;
   auto add = [&](const std::string& name) {

@@ -2098,6 +2098,25 @@ textarea {
   }
 }
 
+/* What plays: the form a source that needs settings opens under the buttons. */
+.g-source-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--g-well);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.g-token {
+  font-family: var(--g-mono);
+  font-size: 12px;
+  word-break: break-all;
+  color: var(--g-ink);
+  user-select: all;
+}
+
 /* Sound (U4): the tabs, the equalizer card and its aside, listening, scenes, lip sync. */
 .g-sound {
   display: flex;
@@ -2134,9 +2153,11 @@ textarea {
   outline-offset: 1px;
 }
 .g-tab[aria-selected="true"] {
-  background: var(--g-knob);
+  /* As the design draws it: the strong selection tint and full ink. Not the knob's colour, which is
+     near-white in the dark themes and left the light ink of the label invisible on it. */
+  background: var(--g-sel-strong);
   color: var(--g-ink);
-  box-shadow: 0 1px 4px var(--g-lift);
+  box-shadow: inset 0 0 0 1px var(--g-sel-ring-c);
 }
 .g-tab-panel {
   animation: g-fade 0.3s ease both;

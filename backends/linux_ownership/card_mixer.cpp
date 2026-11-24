@@ -1,6 +1,8 @@
 #include "card_mixer.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cerrno>
 #include <memory>
 
 #include <alsa/asoundlib.h>
@@ -10,6 +12,8 @@
 namespace huysync::backends::linux_ownership {
 
 namespace {
+
+constexpr std::size_t kMaxEnumItems = 16;
 
 struct MixerCloser {
   void operator()(snd_mixer_t* m) const noexcept { snd_mixer_close(m); }
@@ -91,7 +95,36 @@ MixerElement read_element(snd_mixer_elem_t* elem) {
       e.capture_volume = channel_values(elem, snd_mixer_selem_has_capture_channel, capture_volume);
     }
   }
+  if (snd_mixer_selem_is_enumerated(elem) != 0) {
+    const int items = snd_mixer_selem_get_enum_items(elem);
+    std::array<char, 64> name{};
+    for (int i = 0; i < items && e.enum_items.size() < kMaxEnumItems; ++i) {
+      if (snd_mixer_selem_get_enum_item_name(elem, static_cast<unsigned>(i), name.size(), name.data()) < 0) {
+        e.enum_items.clear();
+        break;
+      }
+      e.enum_items.emplace_back(name.data());
+    }
+    // An enumerated control is read as one value: every codec control of this kind has one.
+    unsigned item = 0;
+    if (!e.enum_items.empty() && snd_mixer_selem_get_enum_item(elem, SND_MIXER_SCHN_MONO, &item) >= 0) {
+      e.enum_value.push_back(static_cast<long>(item));
+    }
+  }
   return e;
+}
+
+Status write_enum(snd_mixer_elem_t* elem, const MixerSetting& s) {
+  const int items = snd_mixer_selem_get_enum_items(elem);
+  const long value = s.values.front();
+  if (items <= 0 || value < 0 || value >= items) {
+    return Error{ErrorCode::kInvalidArgument, "the mixer control \"" + s.name + "\" has no such item"};
+  }
+  if (const int err = snd_mixer_selem_set_enum_item(elem, SND_MIXER_SCHN_MONO, static_cast<unsigned>(value));
+      err < 0) {
+    return alsa_error(("cannot set the mixer control \"" + s.name + "\"").c_str(), err);
+  }
+  return {};
 }
 
 // Sets one channel; `value` is clamped to what the control accepts.
@@ -107,6 +140,8 @@ int set_channel(snd_mixer_elem_t* elem, MixerControl control, snd_mixer_selem_ch
     case MixerControl::kPlaybackVolume:
       if (const int err = snd_mixer_selem_get_playback_volume_range(elem, &lo, &hi); err < 0) return err;
       return snd_mixer_selem_set_playback_volume(elem, channel, std::clamp(value, lo, std::max(lo, hi)));
+    case MixerControl::kEnum:
+      return -EINVAL;  // write_enum() sets these
     case MixerControl::kCaptureVolume:
       break;
   }
@@ -122,6 +157,8 @@ bool has_control(snd_mixer_elem_t* elem, MixerControl control) {
       return snd_mixer_selem_has_capture_switch(elem) != 0;
     case MixerControl::kPlaybackVolume:
       return snd_mixer_selem_has_playback_volume(elem) != 0 || snd_mixer_selem_has_common_volume(elem) != 0;
+    case MixerControl::kEnum:
+      return snd_mixer_selem_is_enumerated(elem) != 0;
     case MixerControl::kCaptureVolume:
       break;
   }
@@ -129,6 +166,7 @@ bool has_control(snd_mixer_elem_t* elem, MixerControl control) {
 }
 
 Status write_setting(snd_mixer_elem_t* elem, const MixerSetting& s) {
+  if (s.control == MixerControl::kEnum) return write_enum(elem, s);
   const bool capture = s.control == MixerControl::kCaptureSwitch || s.control == MixerControl::kCaptureVolume;
   std::size_t i = 0;
   for (int c = 0; c <= SND_MIXER_SCHN_LAST; ++c) {

@@ -7,6 +7,8 @@
 
 #include <toml++/toml.hpp>
 
+#include "huysync/device/device_ownership.hpp"
+
 namespace huysync::config {
 namespace {
 
@@ -93,6 +95,9 @@ Status validate(const Config& c) {
   }
   if (c.codec_policy != "fixed" && c.codec_policy != "auto")
     return Error{ErrorCode::kInvalidArgument, "codec policy must be \"fixed\" or \"auto\""};
+  if (!device::jack_route_from_string(c.jack_route))
+    return Error{ErrorCode::kInvalidArgument,
+                 "jack_route must be \"auto\", \"speakers\", \"headphones\" or \"both\""};
   return ok_status();
 }
 
@@ -142,9 +147,10 @@ Result<Config> parse_config(std::string_view text) {
       }
     }
   } else if (v == kConfigSchema) {
-    if (auto s =
-            only_keys(root, {"schema", "engine", "api", "controller", "group", "shortcuts", "names", "mqtt"},
-                      "the file");
+    if (auto s = only_keys(
+            root,
+            {"schema", "engine", "api", "controller", "group", "ownership", "shortcuts", "names", "mqtt"},
+            "the file");
         !s)
       return s.error();
     if (const auto* sc = root.get_as<toml::table>("shortcuts")) {
@@ -210,6 +216,12 @@ Result<Config> parse_config(std::string_view text) {
       if (port->value_or(0) < 0 || port->value_or(0) > 65535)
         return Error{ErrorCode::kOutOfRange, "http_port must be 0..65535"};
       c.http_port = static_cast<std::uint16_t>(port->value_or(0));
+    }
+    if (const auto* o = root.get_as<toml::table>("ownership")) {
+      if (auto s = only_keys(*o, {"jack_route"}, "[ownership]"); !s) return s.error();
+      auto jr = get<std::string>(*o, "jack_route", "[ownership]");
+      if (!jr) return jr.error();
+      c.jack_route = jr->value_or(c.jack_route);
     }
     if (const auto* m = root.get_as<toml::table>("mqtt")) {
       if (auto s = only_keys(*m, {"enabled", "host", "port", "user", "node", "discovery_prefix"}, "[mqtt]");
@@ -308,6 +320,7 @@ std::string serialize_config(const Config& c) {
                                          {"battery_low", static_cast<int64_t>(c.battery_low)},
                                          {"battery_leave", static_cast<int64_t>(c.battery_leave)},
                                          {"battery_rejoin", static_cast<int64_t>(c.battery_rejoin)}}}};
+  if (c.jack_route != "auto") root.insert("ownership", toml::table{{"jack_route", c.jack_route}});
   toml::table shortcuts;
   for (const auto& [k, v] : c.shortcuts) shortcuts.insert(k, v);
   if (!shortcuts.empty()) root.insert("shortcuts", shortcuts);

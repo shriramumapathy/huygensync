@@ -29,6 +29,7 @@ class OwnershipCoordinator final : public device::DeviceOwnership {
   Status take_over() override;
   Status release() override;
   [[nodiscard]] device::OwnershipStatus status() override;
+  Status set_jack_route(device::JackRoute route) override;
 
   // True if a record exists (from this or an earlier process): there is something to release.
   Result<bool> has_record();
@@ -38,6 +39,8 @@ class OwnershipCoordinator final : public device::DeviceOwnership {
   Status release_locked(std::vector<std::string>& problems);
   // Records, then applies. On failure the action is undone and its record removed.
   Status step(const Action& action);
+  // Switches every card whose mixer is prepared; a line in `problems` for each that failed.
+  Status route_jacks(std::vector<std::string>& problems);
   void publish(std::vector<std::string> problems);
 
   TakeoverPlatform& platform_;
@@ -45,6 +48,7 @@ class OwnershipCoordinator final : public device::DeviceOwnership {
   std::mutex work_mutex_;  // serialises take_over/release
   bool loaded_ = false;
   bool owned_ = false;  // this object took over (as opposed to a record inherited from a dead process)
+  device::JackRoute route_ = device::JackRoute::kAuto;  // guarded by work_mutex_
   std::mutex status_mutex_;
   device::OwnershipStatus status_;
 };

@@ -64,6 +64,7 @@ export interface Methods {
   "output.solo": { "id": string; "solo": boolean };
   "ownership.get": {  };
   "ownership.release": {  };
+  "ownership.set_jack_route": { "route": "auto" | "speakers" | "headphones" | "both" };
   "ownership.takeover": {  };
   "receivers.list": {  };
   "remote.invite": { "kind": "listener" | "speaker"; "output"?: string; "name"?: string; "hours"?: number };

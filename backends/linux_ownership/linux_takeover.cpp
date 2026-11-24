@@ -125,6 +125,14 @@ class LinuxTakeover final : public ownership::TakeoverPlatform {
     return Error{ErrorCode::kInternal, "unknown takeover action"};
   }
 
+  Status route_jack(const std::string& card, device::JackRoute route) override {
+    const auto elements = read_card_mixer(card);
+    if (!elements) return elements.error();
+    const auto targets = jack_route_targets(*elements, route);
+    if (targets.empty()) return {};
+    return write_card_mixer(card, targets);
+  }
+
  private:
   // For each card whose mixer the daemon would change: what is there now, for the record. A card whose
   // mixer cannot be read or written down is left alone.

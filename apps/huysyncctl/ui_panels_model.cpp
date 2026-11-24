@@ -148,6 +148,10 @@ bool SystemModel::on_key(std::string_view t) {
     send("ownership.takeover", Json::object(), "taking the outputs from the desktop");
   } else if (t == "g") {
     send("ownership.release", Json::object(), "giving the outputs back to the desktop");
+  } else if (t == "j") {
+    const std::string next = next_of(kJackRoutes, jack_route_);
+    jack_route_ = next;
+    send("ownership.set_jack_route", Json{{"route", next}}, "headphone jack: " + next);
   } else if (t == "l") {
     const std::string next = next_of(kLatencyModes, latency_mode_);
     latency_mode_ = next;
@@ -188,6 +192,7 @@ void SystemModel::on_read(const std::string& method, const Json& result) {
     const Json engine = json_object(result, "engine");
     latency_mode_ = json_text(engine, "latency_mode", latency_mode_);
     quality_ = json_text(engine, "resampler_quality", quality_);
+    jack_route_ = json_text(json_object(result, "ownership"), "jack_route", jack_route_);
     return;
   }
   if (method != "zone.list") return;

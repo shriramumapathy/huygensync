@@ -1,8 +1,13 @@
 #include "huysync/ownership/ownership_coordinator.hpp"
 
 #include <algorithm>
+#include <string_view>
 
 namespace huysync::ownership {
+
+namespace {
+constexpr std::string_view kJackProblem = "the jack of sound card ";
+}  // namespace
 
 OwnershipCoordinator::OwnershipCoordinator(TakeoverPlatform& platform, config::Store& state)
     : platform_(platform), journal_(state) {}
@@ -33,6 +38,7 @@ void OwnershipCoordinator::publish(std::vector<std::string> problems) {
     if (a.kind != ActionKind::kRememberSpeaker) st.held.push_back(describe(a));
   }
   st.problems = std::move(problems);
+  st.jack_route = route_;
   const std::lock_guard lock(status_mutex_);
   status_ = std::move(st);
 }
@@ -159,9 +165,37 @@ Status OwnershipCoordinator::take_over() {
                          "); its outputs may be muted");
     }
   }
+  (void)route_jacks(problems);
   if (journal_.empty()) owned_ = false;  // nothing was taken: a later take_over() tries again
   publish(std::move(problems));
   return {};
+}
+
+Status OwnershipCoordinator::route_jacks(std::vector<std::string>& problems) {
+  Status first;
+  if (!owned_) return first;
+  for (const auto& a : journal_.actions()) {
+    if (a.kind != ActionKind::kPrepareMixer) continue;
+    if (auto s = platform_.route_jack(a.target, route_); !s) {
+      problems.push_back(std::string(kJackProblem) + a.target + " was not switched to " +
+                         std::string(device::to_string(route_)) + " (" + s.error().message + ")");
+      if (first) first = s;
+    }
+  }
+  return first;
+}
+
+Status OwnershipCoordinator::set_jack_route(device::JackRoute route) {
+  const std::lock_guard lock(work_mutex_);
+  route_ = route;
+  // What the takeover reported stays; only what an earlier switch reported is replaced.
+  std::vector<std::string> problems;
+  for (auto& p : status().problems) {
+    if (!p.starts_with(kJackProblem)) problems.push_back(std::move(p));
+  }
+  auto s = route_jacks(problems);
+  publish(std::move(problems));
+  return s;
 }
 
 Status OwnershipCoordinator::release() {

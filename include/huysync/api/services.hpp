@@ -17,6 +17,7 @@
 #include "huysync/device/device_ownership.hpp"
 #include "huysync/device/output_device.hpp"
 #include "huysync/source/audio_source.hpp"
+#include "huysync/source/desktop_volume.hpp"
 #include "huysync/source/latency_reporter.hpp"
 #include "huysync/util/wall_clock.hpp"
 
@@ -138,6 +139,9 @@ struct Services {
   ProfileStore* profiles = nullptr;
   // Told how late sound comes out of the group (lip-sync): the HuygenSync sink, the add-ons' file.
   std::vector<source::LatencyReporter*> latency_reporters;
+  // The desktop's volume for the HuygenSync sink, kept equal to the group volume (the volume keys).
+  // Absent: no sink, or not the main zone.
+  source::DesktopVolume* desktop_volume = nullptr;
   ZoneStore* zones = nullptr;      // absent: zones last until the daemon stops
   ProfileStore* scenes = nullptr;  // scenes: the same documents as profiles, plus dynamics and a time
   // Hearing profiles by name: {"points": [{hz, level_db}], "bands": [...]}. Absent: none can be saved.
