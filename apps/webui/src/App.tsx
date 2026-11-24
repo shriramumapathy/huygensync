@@ -2,14 +2,15 @@
 // zones, New zone, the setup areas, the phone remote) beside the page; each page has a header (the
 // sidebar button, its title, the command bar, Night and Sleep) over its content. At phone width a tab bar
 // takes the sidebar's place.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { onThisComputer } from "./api/client";
-import { useHuysync } from "./api/HuysyncContext";
+import { useHuysync, type Notice } from "./api/HuysyncContext";
 import { useAppearance } from "./ui/ThemeProvider";
 import { BrandMark } from "./ui/BrandMark";
 import { Banner } from "./ui/kit";
 import { PageScrollbar, useScrollProgress } from "./ui/Scroll";
+import { PageSkeleton, Reconnecting } from "./ui/Feedback";
 import { useLiveValue } from "./api/actions";
 import { CommandBar } from "./views/CommandBar";
 import { Speakers } from "./views/Speakers";
@@ -154,6 +155,13 @@ function Icon({ d, active }: { d: string; active?: boolean }) {
 
 const SLEEP_STEPS = [0, 15, 30, 60];
 
+// A page change. The motion is plain CSS (the page rises in, the sidebar's pill slides): a View
+// Transition was tried and dropped, because while one waits for its first frame the browser holds back
+// rendering and input, which froze the page wherever frames did not come (a headless or hidden window).
+function changePage(update: () => void) {
+  update();
+}
+
 export function App() {
   const {
     connection,
@@ -177,6 +185,29 @@ export function App() {
   });
   const [tab, setTab] = useState(initialTab);
   const header = useRef<HTMLElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  // The sidebar's pill slides to the item for the page shown (a transform, so it stays smooth).
+  useLayoutEffect(() => {
+    const nav = sidebar.current;
+    const p = pill.current;
+    if (!nav || !p) return;
+    const place = () => {
+      const on = nav.querySelector<HTMLElement>('.g-nav-item[aria-current="page"]');
+      if (!on) {
+        p.style.opacity = "0";
+        return;
+      }
+      p.style.opacity = "1";
+      p.style.height = `${on.offsetHeight}px`;
+      p.style.width = `${on.offsetWidth}px`;
+      p.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(nav);
+    return () => ro.disconnect();
+  });
   useScrollProgress(header);
   const [nightPing, setNightPing] = useState(0);
   const night = useLiveValue(
@@ -196,14 +227,15 @@ export function App() {
     );
   };
   const [paired, setPaired] = useState<number | null>(null);
-  const [shownNotice, setShownNotice] = useState(notice);
+  // A stack of the latest three notices, newest first; each goes after a while (longer when it can be
+  // undone or something went wrong), or when dismissed.
+  const [toasts, setToasts] = useState<Notice[]>([]);
+  const dismiss = (n: Notice) => setToasts((all) => all.filter((x) => x !== n));
   useEffect(() => {
-    setShownNotice(notice);
     if (!notice) return;
-    const t = setTimeout(
-      () => setShownNotice(null),
-      notice.tone === "error" || notice.tone === "warning" ? 8000 : 3000,
-    );
+    setToasts((all) => [notice, ...all.filter((x) => x !== notice)].slice(0, 3));
+    const ms = notice.tone === "error" || notice.tone === "warning" ? 8000 : notice.undo ? 6000 : 3000;
+    const t = setTimeout(() => setToasts((all) => all.filter((x) => x !== notice)), ms);
     return () => clearTimeout(t);
   }, [notice]);
   useEffect(() => {
@@ -211,7 +243,7 @@ export function App() {
       if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
       const n = Number(e.key);
       if (Number.isInteger(n) && n >= 1 && n <= DESK.length) {
-        setTab(DESK[n - 1]!.value);
+        changePage(() => setTab(DESK[n - 1]!.value));
         return;
       }
       const {
@@ -261,7 +293,7 @@ export function App() {
     current.value === "home"
       ? `${members} ${members === 1 ? "speaker" : "speakers"}${state?.source?.name ? `, ${state.source.name}` : ""}`
       : current.subtitle;
-  const go = (v: string) => setTab(v);
+  const go = (v: string) => changePage(() => setTab(v));
   // The tab's icon: the mark, its bobs in the colour of the sync level (served beside the page).
   const iconLevel =
     sync?.verdict === "in_sync"
@@ -288,7 +320,8 @@ export function App() {
   return (
     <NavContext.Provider value={go}>
       <div className="g-app" data-sidebar={look.sidebar ? "open" : "closed"}>
-        <nav className="g-sidebar g-thick" aria-label="Zones and setup">
+        <nav className="g-sidebar g-thick" aria-label="Zones and setup" ref={sidebar}>
+          <span className="g-nav-pill" ref={pill} aria-hidden="true" />
           <div className="g-brand">
             <BrandMark />
             <span className="g-wide">HuygenSync</span>
@@ -320,7 +353,7 @@ export function App() {
                       data-zone={z.name}
                       onClick={() => {
                         setZone(z.name);
-                        setTab("home");
+                        changePage(() => setTab("home"));
                       }}
                     >
                       <Icon
@@ -350,7 +383,7 @@ export function App() {
               <button
                 type="button"
                 className="g-nav-item"
-                onClick={() => setTab("settings")}
+                onClick={() => changePage(() => setTab("settings"))}
                 data-testid="new-zone"
               >
                 <Icon d="M12 6v12M6 12h12" />
@@ -365,7 +398,7 @@ export function App() {
                   aria-current={t.value === current.value ? "page" : undefined}
                   data-testid={`tab-${t.value}`}
                   title={t.label}
-                  onClick={() => setTab(t.value)}
+                  onClick={() => changePage(() => setTab(t.value))}
                 >
                   <Icon d={t.icon} active={t.value === current.value} />
                   <span className="g-nav-label">{t.label}</span>
@@ -467,6 +500,7 @@ export function App() {
               )}
             </div>
           </header>
+          {connection === "closed" && state && <Reconnecting />}
           {(connection === "refused" || connection === "no-token") &&
             !onThisComputer() && <PairForm />}
           {(connection === "refused" || connection === "no-token") &&
@@ -483,7 +517,7 @@ export function App() {
             )}
           {/* Keyed by zone: a screen's own state (a selection, an open wizard) belongs to one zone. */}
           <main
-            key={zone}
+            key={`${zone}:${current.value}`}
             className="g-content"
             data-testid={`view-${current.value}`}
           >
@@ -495,6 +529,8 @@ export function App() {
               ) : (
                 current.view()
               )
+            ) : connection === "connecting" || connection === "closed" ? (
+              <PageSkeleton />
             ) : null}
           </main>
         </div>
@@ -512,7 +548,7 @@ export function App() {
                   type="button"
                   aria-current={on ? "page" : undefined}
                   data-testid={`tabbar-${v}`}
-                  onClick={() => setTab(v)}
+                  onClick={() => changePage(() => setTab(v))}
                 >
                   <Icon d={t.icon} active={on} />
                   <span>{v === "home" ? "Now" : t.label}</span>
@@ -523,40 +559,38 @@ export function App() {
         )}
 
         <PageScrollbar />
-        {shownNotice && (
-          <div
-            className="g-toast"
-            role={shownNotice.tone === "error" ? "alert" : "status"}
-            data-testid="notice"
-          >
-            <span
-              className={`g-led g-led-${shownNotice.tone === "error" ? "bad" : shownNotice.tone === "warning" ? "warn" : "ok"}`}
-              aria-hidden="true"
-            />
-            <span>{shownNotice.text}</span>
-            {shownNotice.undo && (
-              <button
-                type="button"
-                className="g-toast-undo"
-                data-testid="notice-undo"
-                onClick={() => {
-                  shownNotice.undo?.();
-                  setShownNotice(null);
-                }}
-              >
-                Undo
-              </button>
-            )}
-            <button
-              type="button"
-              className="g-icon-btn"
-              aria-label="Dismiss"
-              onClick={() => setShownNotice(null)}
+        <div className="g-toasts" aria-live="polite">
+          {toasts.map((n) => (
+            <div
+              key={n.at + n.text}
+              className="g-toast"
+              role={n.tone === "error" ? "alert" : "status"}
+              data-testid="notice"
             >
-              ×
-            </button>
-          </div>
-        )}
+              <span
+                className={`g-led g-led-${n.tone === "error" ? "bad" : n.tone === "warning" ? "warn" : "ok"}`}
+                aria-hidden="true"
+              />
+              <span>{n.text}</span>
+              {n.undo && (
+                <button
+                  type="button"
+                  className="g-toast-undo"
+                  data-testid="notice-undo"
+                  onClick={() => {
+                    n.undo?.();
+                    dismiss(n);
+                  }}
+                >
+                  Undo
+                </button>
+              )}
+              <button type="button" className="g-icon-btn" aria-label="Dismiss" onClick={() => dismiss(n)}>
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
     </NavContext.Provider>
   );

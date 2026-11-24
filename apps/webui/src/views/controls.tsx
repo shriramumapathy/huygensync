@@ -35,6 +35,7 @@ export function useThrottled<T>(send: (v: T) => void) {
 }
 
 interface LiveSliderProps {
+  detents?: number[];
   label: string;
   value: number;
   min: number;
@@ -47,7 +48,7 @@ interface LiveSliderProps {
   inline?: boolean;
 }
 
-export function LiveSlider({ label, value, min, max, step = 0.1, format, onSend, isDisabled, testId, inline }: LiveSliderProps) {
+export function LiveSlider({ label, value, min, max, step = 0.1, format, onSend, isDisabled, testId, inline, detents }: LiveSliderProps) {
   const [local, setLocal] = useState<number | null>(null);
   const send = useThrottled(onSend);
   return (
@@ -60,6 +61,7 @@ export function LiveSlider({ label, value, min, max, step = 0.1, format, onSend,
       isDisabled={isDisabled}
       formatValue={format}
       inline={inline}
+      detents={detents}
       data-testid={testId}
       onChange={(v: number) => {
         setLocal(v);
@@ -101,6 +103,7 @@ export function GainSlider({
       onSend={(v) => onSend(Math.min(4, dbToGain(v)))}
       testId={testId}
       inline={inline}
+      detents={[0]}
     />
   );
 }

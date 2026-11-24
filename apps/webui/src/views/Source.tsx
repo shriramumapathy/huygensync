@@ -2,6 +2,7 @@
 // source the daemon offers (and Stop), and each input's level when several are mixed. A source that needs
 // something to know (a file's path, a pipe's format, a sender's key) opens its form under the buttons;
 // the rest play when pressed.
+import { Sheet } from "../ui/Overlay";
 import { useEffect, useState } from "react";
 
 import { useHuysync } from "../api/HuysyncContext";
@@ -72,6 +73,14 @@ function PcmFormat({
     </>
   );
 }
+
+// What each source's sheet is called.
+const SOURCE_TITLES: Record<string, string> = {
+  file: "Play a file",
+  pipe: "Play from a pipe",
+  network: "Play from the network",
+  capture: "Play what this computer plays",
+};
 
 function MixForm({ kinds, onDone }: { kinds: string[]; onDone: () => void }) {
   const { act } = useHuysync();
@@ -299,19 +308,17 @@ export function SourceCard() {
           clickAction={async () => void (await act("source.stop", {}))}
         />
       </div>
-      {editing === "mix" ? (
-        <MixForm
-          kinds={kinds.map((k) => k.kind)}
-          onDone={() => setEditing(null)}
-        />
-      ) : (
-        editing && (
-          <SourceForm
-            key={editing}
-            kind={editing}
-            onDone={() => setEditing(null)}
-          />
-        )
+      {editing && (
+        <Sheet
+          title={editing === "mix" ? "Several at once" : (SOURCE_TITLES[editing] ?? editing)}
+          onClose={() => setEditing(null)}
+        >
+          {editing === "mix" ? (
+            <MixForm kinds={kinds.map((k) => k.kind)} onDone={() => setEditing(null)} />
+          ) : (
+            <SourceForm key={editing} kind={editing} onDone={() => setEditing(null)} />
+          )}
+        </Sheet>
       )}
       {(state?.source.mix ?? []).map((m, i) => (
         <GainSlider

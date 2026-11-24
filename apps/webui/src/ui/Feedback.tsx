@@ -1,6 +1,6 @@
 // What a screen shows while it waits, when it has nothing, and how far a long job has got: a skeleton in
 // the shape of what is coming, an empty state that says what to do, and a ring for a job's progress.
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 export function Skeleton({ width, height = 14, radius = 8, style }: { width?: string | number; height?: number; radius?: number; style?: CSSProperties }) {
   return <span className="g-skel" aria-hidden="true" style={{ width, height, borderRadius: radius, ...style }} />;
@@ -44,6 +44,43 @@ export function ProgressRing({ value, size = 104, label, children }: { value: nu
         <circle className="g-ring-fill" cx="52" cy="52" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - v)} />
       </svg>
       <div className="g-ring-label">{children ?? <b>{Math.round(v * 100)}</b>}</div>
+    </div>
+  );
+}
+
+/** The first moments, before the daemon has answered: the page's shape, shimmering, never a blank. */
+export function PageSkeleton() {
+  return (
+    <div className="g-page-skel" role="status" aria-label="Connecting to HuygenSync" data-testid="page-skeleton">
+      <div className="g-card g-pad">
+        <SkeletonCard rows={3} />
+      </div>
+      <div className="g-card g-pad">
+        <SkeletonCard rows={4} />
+      </div>
+      <div className="g-card g-pad g-page-skel-wide">
+        <SkeletonCard rows={2} />
+      </div>
+    </div>
+  );
+}
+
+/** The connection dropped: the page stays as it was and usable, and a quiet bar says it is coming back. */
+export function Reconnecting() {
+  const [since] = useState(() => Date.now());
+  const [now, setNow] = useState(since);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const s = Math.round((now - since) / 1000);
+  return (
+    <div className="g-reconnect" role="status" data-testid="reconnecting">
+      <span className="g-reconnect-spin" aria-hidden="true" />
+      <span>
+        <b>Reconnecting</b>
+        <span className="g-c-secondary">{s >= 2 ? ` · ${s} s` : ""} · what you see is from before; changes wait until it is back</span>
+      </span>
     </div>
   );
 }

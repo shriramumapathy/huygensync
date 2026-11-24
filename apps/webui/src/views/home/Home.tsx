@@ -176,7 +176,7 @@ export function Home() {
   const lipsync = telemetry?.engine.lipsync_ms ?? state.engine.lipsync_ms;
 
   return (
-    <div className="g-home">
+    <div className="g-home g-home-main">
       <div className="g-col">
         <section
           className="g-card g-hero"

@@ -4,6 +4,7 @@
 // (rename), the zone it plays in (moving it takes it out of one zone and into another), connection, codec
 // (and why, when codecs are chosen automatically), lag, battery; re-measure, trust, disconnect, forget.
 // Under the list: the group's switches for speakers, and guests' phones as speakers with their links.
+import { usePresence } from "../ui/Motion";
 import { useCallback, useEffect, useState } from "react";
 
 import { useHuysync } from "../api/HuysyncContext";
@@ -157,6 +158,8 @@ function Rename({ row, onDone }: { row: OutputRow; onDone: () => void }) {
 }
 
 export function Speakers() {
+  const [query, setQuery] = useState("");
+  const [sheet, setSheet] = useState(false);
   const { call, act, events, state, telemetry, zone, computer } = useHuysync();
   const { zones, refresh: refreshZones } = useZones();
   const [outputs, setOutputs] = useState<OutputRow[]>([]);
@@ -240,7 +243,11 @@ export function Speakers() {
   const zoneOf = (o: OutputRow): string | null =>
     o.in_group ? zone : (o.zone ?? null);
   const zoneNames = zones.length ? zones.map((z) => z.name) : [zone];
-  const shown = outputs.filter((o) => shownBy(filter, o.kind));
+  const present = usePresence(outputs, (o) => o.id);
+  const needle = query.trim().toLowerCase();
+  const shown = outputs.filter(
+    (o) => shownBy(filter, o.kind) && (!needle || `${o.name} ${o.id}`.toLowerCase().includes(needle)),
+  );
   const groups = [
     ...zoneNames.map((z) => ({
       key: z,
@@ -273,6 +280,8 @@ export function Speakers() {
     setSel(id);
     setForget(false);
     setRenaming(false);
+    // On a narrow screen the details slide up as a sheet instead of waiting below the list.
+    if (window.matchMedia?.("(max-width: 860px)").matches) setSheet(true);
   };
 
   // Moving an output: out of the zone that plays it, then into the one picked (none: it just leaves).
@@ -299,6 +308,7 @@ export function Speakers() {
     void refreshZones();
   };
 
+  const phaseOf = new Map(present.map((p) => [p.key, p.phase]));
   const lagOf = (o: OutputRow) =>
     o.in_group ? state?.outputs[o.id]?.latency_ms : undefined;
   const codecs = (selOut?.codecs ?? []).filter(isCodec);
@@ -319,6 +329,19 @@ export function Speakers() {
             <SegmentedControlItem value="wired" label="Wired" />
             <SegmentedControlItem value="hdmi" label="HDMI" />
           </SegmentedControl>
+          <label className="g-search">
+            <span className="g-sr">Search speakers</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3" />
+            </svg>
+            <input
+              className="g-input"
+              placeholder="Search speakers"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              data-testid="speaker-search"
+            />
+          </label>
           <button
             type="button"
             className="g-btn g-btn-primary g-btn-md"
@@ -381,6 +404,15 @@ export function Speakers() {
               )}
             </div>
           )}
+          {groups.some((g) => g.items.length > 0) && (
+            <div className="g-spk-cols g-label" aria-hidden="true">
+              <span />
+              <span>Name</span>
+              <span>State</span>
+              <span className="g-num-head">Delay</span>
+              <span />
+            </div>
+          )}
           {groups.map((g) => {
             const open = !folded[g.key];
             return (
@@ -403,7 +435,7 @@ export function Speakers() {
                       <button
                         key={o.id}
                         type="button"
-                        className="g-hb g-spk-row"
+                        className={`g-hb g-spk-row${phaseOf.get(o.id) === "in" ? " g-arrived" : ""}`}
                         aria-pressed={sel === o.id}
                         data-testid={`device-${o.id}`}
                         onClick={() => pick(o.id)}
@@ -585,11 +617,21 @@ export function Speakers() {
         )}
       </div>
 
+      {sheet && selOut && <div className="g-scrim g-spk-scrim" onClick={() => setSheet(false)} aria-hidden="true" />}
       <aside
         className="g-card g-inspector"
         aria-label="Speaker details"
         data-testid="speaker-details"
+        data-sheet={sheet && selOut ? "open" : undefined}
       >
+        {sheet && selOut && (
+          <div className="g-sheet-bar">
+            <div className="g-sheet-grab" aria-hidden="true" />
+            <button type="button" className="g-icon-btn" aria-label="Close details" onClick={() => setSheet(false)}>
+              ×
+            </button>
+          </div>
+        )}
         {selOut ? (
           <>
             <div className="g-insp-head">

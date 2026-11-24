@@ -18,6 +18,7 @@ import {
 import { useLiveValue } from "../api/actions";
 import { useHuysync } from "../api/HuysyncContext";
 import { outputName } from "../api/store";
+import { RollingNumber } from "../ui/Motion";
 import { Stepper } from "../ui/Stepper";
 import { seriesVar } from "../ui/themes";
 import {
@@ -365,7 +366,7 @@ export function Tune() {
           <span className="g-label">{selected === reference ? "Reference" : "Moving"}</span>
           <h3 className="g-h g-h3">{name(selected)}</h3>
           <div className="g-tune-big g-num" data-testid="tune-offset">
-            {formatMs(selOffset)}
+            <RollingNumber text={formatMs(selOffset)} />
           </div>
           <p className="g-c-tertiary g-s-sm">
             {Math.abs(selOffset) < 0.05

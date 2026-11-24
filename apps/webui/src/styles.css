@@ -3675,3 +3675,468 @@ kbd {
     display: none;
   }
 }
+
+/* First connect and reconnecting */
+.g-page-skel {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+}
+.g-page-skel-wide {
+  grid-column: 1 / -1;
+}
+.g-reconnect {
+  position: sticky;
+  top: 76px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border-radius: var(--g-r-inner);
+  background: color-mix(in srgb, var(--g-warn) 16%, var(--g-wall-base));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-warn) 40%, transparent);
+  animation: g-join 0.4s var(--g-ease) both;
+}
+.g-reconnect-spin {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--g-warn) 30%, transparent);
+  border-top-color: var(--g-warn);
+  animation: g-spin 0.8s linear infinite;
+}
+
+/* Page changes (App.tsx changePage): the page rises in as it mounts; the sidebar's pill slides behind
+   the items to the one for the page shown. */
+.g-content {
+  animation: g-vt-in 0.42s var(--g-ease) both;
+}
+@keyframes g-vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.g-sidebar {
+  position: relative;
+}
+.g-nav-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 12px;
+  background: var(--g-sel);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.42s cubic-bezier(0.3, 1.25, 0.5, 1),
+    height 0.2s,
+    width 0.2s,
+    opacity 0.2s;
+}
+.g-sidebar .g-nav-item {
+  position: relative;
+  z-index: 1;
+}
+.g-sidebar .g-nav-item[aria-current="page"] {
+  background: transparent;
+}
+/* Cards fade and rise as they first come into view; scroll-driven, so it costs no script. */
+@supports (animation-timeline: view()) {
+  .g-content .g-card {
+    animation: g-reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 28%;
+  }
+}
+@keyframes g-reveal {
+  from {
+    opacity: 0.35;
+    transform: translateY(14px);
+  }
+}
+:root[data-motion="reduced"] .g-content .g-card {
+  animation: none;
+}
+
+/* Rolling digits */
+.g-roll {
+  display: inline-flex;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.g-roll-digit {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+}
+.g-roll-col {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.5s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+.g-roll-col > span {
+  height: 1em;
+}
+
+/* Rows that join and leave (ui/Motion.tsx usePresence) */
+.g-presence {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 0.32s var(--g-ease),
+    opacity 0.28s;
+}
+.g-presence > * {
+  min-height: 0;
+  overflow: hidden;
+}
+.g-presence[data-phase="out"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.g-presence[data-phase="in"] {
+  animation: g-join 0.45s var(--g-ease) both;
+}
+.g-presence[data-phase="in"] > * {
+  animation: g-glow 1.6s var(--g-ease);
+}
+@keyframes g-glow {
+  0% {
+    box-shadow:
+      inset 0 0 0 1.5px var(--g-acc),
+      0 0 0 4px var(--g-acc-soft);
+  }
+  100% {
+    box-shadow: none;
+  }
+}
+
+/* Tooltip */
+.g-tip-host {
+  position: relative;
+  display: inline-flex;
+}
+.g-tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 30;
+  transform: translateX(-50%) translateY(4px);
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--g-ink);
+  color: var(--g-wall-base);
+  font-size: 12px;
+  font-weight: 560;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    transform 0.2s var(--g-ease);
+}
+.g-tip-host:hover .g-tip,
+.g-tip-host:focus-within .g-tip {
+  opacity: 1;
+  transform: translateX(-50%);
+  transition-delay: 0.35s;
+}
+
+/* Menu */
+.g-menu-host {
+  position: relative;
+  display: inline-flex;
+}
+.g-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--g-wall-base);
+  box-shadow:
+    0 18px 40px -10px var(--g-lift),
+    inset 0 0 0 1px var(--g-line);
+  animation: g-menu-in 0.18s var(--g-ease) both;
+}
+@keyframes g-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.g-menu-item {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.g-menu-item:hover,
+.g-menu-item:focus-visible {
+  background: var(--g-hover);
+  outline: none;
+}
+.g-menu-item kbd {
+  margin-left: auto;
+}
+.g-menu-item.g-danger {
+  color: var(--g-bad);
+}
+
+/* Sheet */
+.g-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.4);
+  animation: g-fade 0.25s both;
+}
+@keyframes g-fade {
+  from {
+    opacity: 0;
+  }
+}
+.g-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 41;
+  max-height: 82vh;
+  overflow-y: auto;
+  padding: 8px 18px calc(24px + env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0;
+  background: var(--g-wall-base);
+  box-shadow: 0 -20px 60px -20px var(--g-lift);
+  animation: g-sheet-in 0.45s var(--g-ease) both;
+  outline: none;
+}
+@keyframes g-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+.g-sheet-grab {
+  width: 40px;
+  height: 5px;
+  margin: 0 auto 10px;
+  border-radius: 3px;
+  background: var(--g-line);
+}
+.g-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+/* Slider v2: a bubble over the thumb while it is held or focused, and soft detents. */
+.g-slider-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.g-bubble {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  /* follows the thumb: the 14 px thumb travels pct of (width - 14 px) */
+  left: calc(7px + (100% - 14px) * var(--g-f));
+  transform: translateX(-50%) translateY(4px) scale(0.7);
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--g-ink);
+  color: var(--g-wall-base);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.16s,
+    transform 0.22s cubic-bezier(0.3, 1.35, 0.5, 1);
+  z-index: 2;
+}
+.g-slider-track:has(.g-range:active) .g-bubble,
+.g-slider-track:has(.g-range:focus-visible) .g-bubble {
+  opacity: 1;
+  transform: translateX(-50%) scale(1);
+}
+.g-detent {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 8px;
+  margin: -4px 0 0 -1px;
+  border-radius: 1px;
+  background: var(--g-line);
+  pointer-events: none;
+}
+
+/* The toast stack: newest at the bottom, the others lifted above it. */
+.g-toasts {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+.g-toasts .g-toast {
+  position: static;
+  transform: none;
+  animation: g-toast-rise 0.38s cubic-bezier(0.2, 0.9, 0.25, 1.1) both;
+}
+@keyframes g-toast-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+}
+@media (max-width: 860px) {
+  .g-toasts {
+    bottom: 92px;
+  }
+}
+
+/* Very wide screens: the page keeps a readable width and centres in the room; screens add columns of
+   their own as their container grows (container "content"). */
+.g-page {
+  width: 100%;
+  max-width: 2400px;
+  margin-inline: auto;
+}
+
+/* Home on a wide screen: three columns (the halo and what plays, the speakers, the selected speaker), so a
+   large screen shows more at once instead of stretching two cards. */
+@container content (min-width: 1500px) {
+  .g-home-main {
+    grid-template-columns: minmax(320px, 0.85fr) minmax(0, 1.5fr) minmax(300px, 0.85fr);
+  }
+  .g-home-main > .g-col {
+    display: contents;
+  }
+  .g-home-main .g-hero {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+  .g-home-main .g-speakers {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .g-home-main > .g-inspector {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* Speakers: a search box, one heading for the rows' columns, a glow on a speaker that just arrived, and
+   the details as a sheet on a narrow screen. */
+.g-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 200px;
+  max-width: 340px;
+}
+.g-search > svg {
+  position: absolute;
+  left: 11px;
+  color: var(--g-ink-3);
+  pointer-events: none;
+}
+.g-search .g-input {
+  width: 100%;
+  padding-left: 34px;
+}
+.g-spk-cols {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 96px 56px 28px;
+  gap: 12px;
+  padding: 0 14px 6px;
+}
+.g-num-head {
+  text-align: right;
+}
+.g-spk-row.g-arrived {
+  animation: g-glow 1.6s var(--g-ease);
+}
+.g-spk-scrim {
+  display: none;
+}
+.g-sheet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.g-sheet-bar .g-sheet-grab {
+  margin: 0;
+}
+@media (max-width: 860px) {
+  .g-spk-cols {
+    display: none;
+  }
+  .g-spk-scrim {
+    display: block;
+  }
+  .g-spk > .g-inspector[data-sheet="open"] {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 41;
+    max-height: 82vh;
+    overflow-y: auto;
+    margin: 0;
+    border-radius: 20px 20px 0 0;
+    background: var(--g-wall-base);
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    animation: g-sheet-in 0.45s var(--g-ease) both;
+  }
+}
+@media (min-width: 861px) {
+  .g-sheet-bar {
+    display: none;
+  }
+}
+
+/* Room: a running measurement is a ring, what it is doing, and Stop. */
+.g-room-progress {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+}
+.g-room-progress-text {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.g-room-progress .g-ring-label {
+  font-size: 18px;
+}
+/* The page stays usable during a transition: clicks go through the transition's layer to the page. */

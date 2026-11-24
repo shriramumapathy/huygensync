@@ -5,6 +5,7 @@ import {
   createContext,
   useContext,
   useId,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -367,6 +368,8 @@ export function Banner({
 }
 
 // A range slider with its label and value; the value is a separate element so it never jitters the track.
+// While it is dragged or focused, a bubble over the thumb shows the value; `detents` are soft stops the
+// thumb snaps to when it comes within 2 % of the range of one (0 dB, the default, the middle).
 export function Slider({
   label,
   value,
@@ -378,6 +381,7 @@ export function Slider({
   onChange,
   onChangeEnd,
   inline,
+  detents,
   ...rest
 }: {
   inline?: boolean;
@@ -390,12 +394,20 @@ export function Slider({
   formatValue?: (v: number) => string;
   onChange: (v: number) => void;
   onChangeEnd: (v: number) => void;
+  detents?: number[];
   "data-testid"?: string;
 }) {
   const id = useId();
   const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+  // Detents catch a dragging pointer only: a key press moves by its step, never back into a detent.
+  const dragging = useRef(false);
+  const snap = (v: number) => {
+    if (!dragging.current) return v;
+    const near = detents?.find((d) => Math.abs(d - v) <= (max - min) * 0.02);
+    return near ?? v;
+  };
   const end = (e: { currentTarget: HTMLInputElement }) =>
-    onChangeEnd(Number(e.currentTarget.value));
+    onChangeEnd(snap(Number(e.currentTarget.value)));
   const shown = formatValue ? formatValue(value) : String(value);
   return (
     <div className={inline ? "g-slider g-slider-inline" : "g-slider"}>
@@ -405,22 +417,40 @@ export function Slider({
         </label>
         {!inline && <span className="g-num">{shown}</span>}
       </div>
-      <input
-        id={id}
-        type="range"
-        className="g-range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={isDisabled}
-        style={{ "--g-pct": `${pct}%` } as CSSProperties}
-        data-testid={rest["data-testid"]}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onPointerUp={end}
-        onKeyUp={end}
-        onBlur={end}
-      />
+      <div className="g-slider-track" style={{ "--g-f": pct / 100 } as CSSProperties}>
+        <span className="g-bubble g-num" aria-hidden="true">
+          {shown}
+        </span>
+        {detents?.map((d) => (
+          <i
+            key={d}
+            className="g-detent"
+            aria-hidden="true"
+            style={{ left: `calc(7px + (100% - 14px) * ${max > min ? (d - min) / (max - min) : 0})` }}
+          />
+        ))}
+        <input
+          id={id}
+          type="range"
+          className="g-range"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          disabled={isDisabled}
+          aria-valuetext={shown}
+          style={{ "--g-pct": `${pct}%` } as CSSProperties}
+          data-testid={rest["data-testid"]}
+          onChange={(e) => onChange(snap(Number(e.target.value)))}
+          onPointerDown={() => (dragging.current = true)}
+          onPointerUp={(e) => {
+            end(e);
+            dragging.current = false;
+          }}
+          onKeyUp={end}
+          onBlur={end}
+        />
+      </div>
       {inline && <span className="g-num g-slider-value">{shown}</span>}
     </div>
   );

@@ -7,11 +7,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { DataTable } from "../ui/DataTable";
+import { ProgressRing } from "../ui/Feedback";
 import { useHuysync } from "../api/HuysyncContext";
 import { outputName } from "../api/store";
 import { Curve } from "../charts/Curve";
 import { fitRange } from "../charts/scale";
-import { ProgressBar, Switch, Text } from "../ui/kit";
+import { Switch, Text } from "../ui/kit";
 import { canMeasureHere, useSeatMic } from "./Seat";
 
 interface ReportRow {
@@ -221,13 +222,14 @@ export function Room() {
               </div>
             </>
           ) : (
-            <div className="g-room-running">
-              <ProgressBar
-                label={calStatus?.message || "Measuring"}
-                value={(calStatus?.progress ?? 0) * 100}
-                max={100}
-                hasValueLabel
-              />
+            <div className="g-room-running g-room-progress" data-testid="calibration-progress">
+              <ProgressRing value={calStatus?.progress ?? 0} size={84} label="Measuring the timing" />
+              <div className="g-room-progress-text">
+                <b>{calStatus?.message || "Measuring"}</b>
+                <span className="g-c-tertiary g-s-sm">
+                  Keep the room quiet. Everything else keeps working while this runs.
+                </span>
+              </div>
               <button
                 type="button"
                 className="g-btn g-btn-secondary g-btn-sm"
@@ -353,13 +355,14 @@ export function Room() {
             </span>
           </div>
           {roomJob !== null ? (
-            <div className="g-room-running">
-              <ProgressBar
-                label="Measuring the room"
-                value={roomProgress * 100}
-                max={100}
-                hasValueLabel
-              />
+            <div className="g-room-running g-room-progress">
+              <ProgressRing value={roomProgress} size={84} label="Measuring the room" />
+              <div className="g-room-progress-text">
+                <b>Measuring the room</b>
+                <span className="g-c-tertiary g-s-sm">
+                  Each speaker plays a sweep in turn. Everything else keeps working while this runs.
+                </span>
+              </div>
               <button
                 type="button"
                 className="g-btn g-btn-secondary g-btn-sm"
