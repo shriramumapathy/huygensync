@@ -81,7 +81,7 @@ if [ "$mode" = uninstall ]; then
 fi
 
 deps=(build-essential git autoconf automake libtool pkg-config libasound2-dev libbluetooth-dev
-      libdbus-1-dev libglib2.0-dev libsbc-dev libsystemd-dev libfreeaptx-dev libldacbt-enc-dev
+      libdbus-1-dev libglib2.0-dev libsbc-dev libsystemd-dev systemd-dev libfreeaptx-dev libldacbt-enc-dev
       libldacbt-abr-dev liblc3-dev)
 [ "$aac" = 1 ] && deps+=(libfdk-aac-dev)
 say "installing what the build needs: ${deps[*]}"
