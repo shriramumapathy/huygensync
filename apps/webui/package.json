@@ -12,7 +12,9 @@
     "lint": "eslint src e2e scripts",
     "test": "vitest run",
     "check": "node scripts/gen-api.mjs --check && npm run typecheck && npm run lint && npm run test",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "audit": "node e2e/audit.mjs",
+    "perf": "node e2e/perf.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.0",

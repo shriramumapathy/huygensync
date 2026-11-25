@@ -112,7 +112,7 @@ function Lane(p: LaneProps) {
             <path d={STAR} />
           </svg>
         </button>
-        <button type="button" className="g-lane-pick" data-testid={`tune-adjust-${p.id}`} onClick={p.onSelect}>
+        <button type="button" className="g-lane-pick" title={p.name} data-testid={`tune-adjust-${p.id}`} onClick={p.onSelect}>
           <i style={{ background: seriesVar(p.index) }} aria-hidden="true" />
           <span className="g-lane-text">
             <b>{p.name}</b>

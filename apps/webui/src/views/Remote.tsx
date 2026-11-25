@@ -6,7 +6,7 @@ import qrcode from "qrcode-generator";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { useHuysync } from "../api/HuysyncContext";
-import { EmptyState } from "../ui/Feedback";
+import { EmptyState, SkeletonCard } from "../ui/Feedback";
 import {
   Badge,
   Button,
@@ -103,6 +103,7 @@ function Countdown({ left, total, label }: { left: number; total: number; label:
 export function RemoteCard() {
   const { call, act, events, computer, say } = useHuysync();
   const [status, setStatus] = useState<RemoteStatus | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [pairing, setPairing] = useState<{ code: string; urls: string[]; until: number } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const load = useCallback(async () => {
@@ -110,6 +111,8 @@ export function RemoteCard() {
       setStatus((await call("remote.status", {})) as RemoteStatus);
     } catch {
       setStatus(null);
+    } finally {
+      setLoaded(true);
     }
   }, [call]);
   useEffect(() => void load(), [load]);
@@ -141,6 +144,12 @@ export function RemoteCard() {
     if (pairing && left === 0) setPairing(null);
   }, [pairing, left]);
 
+  if (!loaded)
+    return (
+      <Card padding={5}>
+        <SkeletonCard rows={2} />
+      </Card>
+    );
   if (!status) return null;
   const devices = status.devices ?? [];
   const hasAddress = !!status.urls?.length;

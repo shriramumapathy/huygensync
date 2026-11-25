@@ -2677,9 +2677,9 @@ html::-webkit-scrollbar {
   position: absolute;
   z-index: -1;
   inset: -8px -16px 0 -12px;
-  background: color-mix(in srgb, var(--g-wall-base) 88%, transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  backdrop-filter: blur(22px) saturate(170%);
+  background: color-mix(in srgb, var(--g-wall-base) 90%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
   box-shadow: 0 1px 0 var(--g-line);
   opacity: var(--p);
   pointer-events: none;
@@ -4140,3 +4140,87 @@ kbd {
   font-size: 18px;
 }
 /* The page stays usable during a transition: clicks go through the transition's layer to the page. */
+
+/* Touch: every control is at least 40 px tall (44 for the main buttons), and sliders get a taller hit area
+   and a larger thumb; the mouse layout is unchanged. Found by the audit (docs/UI_AUDIT.md). */
+@media (pointer: coarse) {
+  .g-btn,
+  .g-btn-sm,
+  .g-chip,
+  .g-seg-item,
+  .g-zoom-btn,
+  .g-lane-ref,
+  .g-icon-btn,
+  .g-dt-sort,
+  .g-srail-item,
+  .g-menu-item {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .g-btn-md,
+  .g-btn-big {
+    min-height: 44px;
+  }
+  .g-dt-sort {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 6px;
+    margin: 0 -6px;
+  }
+  .g-range {
+    height: 40px;
+  }
+  .g-range::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+    margin-top: -10px;
+  }
+  .g-range::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+  }
+  .g-bubble {
+    left: calc(12px + (100% - 24px) * var(--g-f));
+  }
+  .g-zoom-label {
+    min-width: 64px;
+  }
+}
+
+/* A 4K-sized window at 100 % (no system scaling): everything at its usual CSS size would be tiny, so the
+   whole app scales up. Ultrawides (3440 × 1440) have ordinary pixel density and stay as they are. */
+@media (min-width: 3200px) and (min-height: 1800px) {
+  .g-app {
+    zoom: 1.5;
+  }
+}
+
+/* The latency map on a narrow lane: the major ticks only, so their labels never run into each other. */
+@container content (max-width: 620px) {
+  .g-tick:not(.g-major) {
+    display: none;
+  }
+}
+
+/* Home's hero in a narrow column (the first of three on a wide screen): the halo and the words side by
+   side, the volume on a row of its own underneath. */
+@container content (min-width: 1500px) {
+  .g-home-main .g-hero {
+    flex-wrap: wrap;
+    padding-bottom: 22px;
+  }
+  .g-home-main .g-hero-vol {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+}
+
+/* Glass only where something moves behind it (the header's bar, the tab bar, toasts, sheets). Cards and
+   the sidebar sit on the fixed wallpaper, a soft gradient that a blur barely changes, yet each blur was
+   redrawn on every frame of a scroll: Settings scrolled at 68 ms a frame in a software-rendered browser,
+   18 ms without (e2e/perf.mjs). */
+.g-card,
+.g-sidebar.g-thick {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

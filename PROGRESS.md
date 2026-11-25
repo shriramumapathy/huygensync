@@ -649,6 +649,48 @@ Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: la
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
 
+### Part 4, U13-U16: the UI rebuilt, responsive, never blocking; audited (2026-11-24/25, branch `feat/u14-ui-foundation`)
+Waiting for the owner's review. Commits on top of feat/u12-hardware-and-ui; nothing pushed.
+- **U13 canvas:** the page "App v2" on the design canvas (44 boards: six screens x dark/light x 390, 1366,
+  2560; Home at 3440 and 1920, Speakers at 1024; Components; Motion), one template generated per board
+  (memory canvas-v2-boards). Brought in step with the code at the end (header, Home, Tune, Settings,
+  Speakers' filters; version 52).
+- **U14 foundation:**
+  - api/actions.ts: optimistic values, one request per control, the latest wins, rollback with a reason;
+  - Buttons stay clickable while their request runs (singleFlight for one-shot actions);
+  - a title that shrinks over an opaque frosted bar;
+  - the browser's scrollbar hidden, a themed overlay bar;
+  - sidebar, then icon rail (861-1199 px), then tab bar;
+  - toasts in a stack, with Undo; Night with clear feedback;
+  - first-connect skeleton and a reconnecting bar; per-card skeletons;
+  - the page rises in and the sidebar's pill slides (CSS; View Transitions dropped, see Decisions);
+  - cards fade in on scroll; rolling digits;
+  - kit: DataTable (subgrid rows), Stepper (a held button stops safely and says what changed),
+    Slider v2 (bubble, detents for a dragging pointer), Tooltip, Menu, Sheet, Skeleton, EmptyState,
+    ProgressRing, usePresence;
+  - touch targets of 40-44 px on touch screens;
+  - a 4K-sized window at 100 % scales the app by 1.5;
+  - the daemon times every API handler (`slow_api` in engine.status).
+- **U15 screens:**
+  - Tune by ear is a latency map (zoom ±2 ms to ±2 s, drag or keys, the full ±500 ms trim);
+  - Room: a DataTable, and measuring as a progress ring;
+  - Settings: a rail with scrollspy;
+  - Phone remote and guests rebuilt;
+  - Home in three columns from 1500 px;
+  - Speakers: search, a heading row, an arrival glow, details as a sheet on narrow screens;
+  - the source forms in a sheet.
+- **U16:** docs/UI_AUDIT.md (156 pages at 13 sizes and zooms, both themes: no finding left after the
+  fixes), `npm run audit`, `npm run perf`; docs/ROADMAP.md (measuring earphones, the manual, group.add off
+  the control thread, LE Audio).
+- **CLI:** a short `output` command says what is missing; Bluetooth IDs fit the calibration and room tables.
+- **Tests:**
+  - vitest: actions, the latency map's scale;
+  - browser run: Room's alignment, the trim range, zoom, the hidden scrollbar, the opaque header, the
+    Settings rail;
+  - unit: executor timing, CLI.
+- **Not done:** group.add still runs on the control thread (ROADMAP); real touch and the browser's own zoom
+  gesture were emulated, not tried.
+
 ### Part 4, U12 (part 4): calibration on the owner's laptop gave numbers that made no sense (2026-11-24)
 - Owner's runs (jobs 1-21) read back through job.status:
   - `calibrate report` / `calibrate job N` started runs over outputs named "report", "job", "20";
@@ -1307,6 +1349,9 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- U14: View Transitions were tried for page changes and dropped: while one waits for its first frame the browser holds back rendering and input, which froze the page in a headless browser (and would in any window not drawing frames). The same motion is plain CSS: the page rises in as it mounts, a pill slides behind the sidebar's items.
+- U14: detents on sliders catch a dragging pointer only, so an arrow key always moves by its step (a 0 dB detent had swallowed 0.5 dB key steps).
+- U14: on touch screens (`pointer: coarse`) controls are 40 px and main buttons 44 px; the mouse layout keeps its density.
 - U12: at takeover every output level left at the bottom of its range is raised (loudspeakers to 0 dB, headphones and master to 80 %), not only Headphone: with independent headphones PipeWire had left "Speaker" at 0 % and the speakers played silence (owner's report, 2026-11-24). Recorded first, put back on release.
 - U12: AAC through fdk-aac is accepted by the owner (2026-11-24): a system library BlueALSA links, built by scripts/install_bluealsa.sh; libhuysync links none of the codec libraries.
 - U12: whether a jack can be split is worked out from the codec's own wiring (pins, mixers, selectors, DACs), never from vendor or model names, so any HDA codec the generic driver handles gets the same answer.
@@ -1675,6 +1720,8 @@ scan the QR code with the phone (same Wi-Fi).
 - 0: check_forbidden.sh (no system/popen/exec, volatile, detach, bluetoothctl) runs in the gate from phase 0.
 
 ## Deferred
+- U14: `group.add` runs on the control thread (20-27 ms on the simulated backend, longer for a Bluetooth speaker): every other request waits behind it. Moving it off needs asynchronous replies in the command executor; in docs/ROADMAP.md. Every other handler measured under 5 ms.
+- U12/U14: measuring earphones and Bluetooth speakers to 0.1 ms (an earphone mode, repeats with spread, re-measure after reconnects, a loopback check): the owner's call to do it last; in docs/ROADMAP.md.
 - P27: TLS to the broker (the plan's "OpenSSL from P19": P19 used Mbed TLS for the server side only; a TLS
   client is its own work). Changing [mqtt] takes effect when the daemon starts again.
 - P26: true 5.1 input still needs a six-channel timeline and the owner's approval (as planned).

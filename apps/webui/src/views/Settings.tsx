@@ -154,18 +154,16 @@ const SECTIONS: [string, string][] = [
   ["config", "Configuration"],
 ];
 
-/** The section the reader is in: the last one whose top has passed under the header. */
+/** The section the reader is in: the last one whose top has passed under the header. An observer reports
+ * sections crossing a line just under the header, so scrolling reads no layout (a measurement on every
+ * frame of a scroll was most of what was left of its cost, after the blurs). */
 function useScrollSpy(ids: string[]): string {
   const [at, setAt] = useState(ids[0] ?? "");
   useEffect(() => {
-    let frame = 0;
-    const update = () => {
-      frame = 0;
+    const above = new Set<string>();
+    const pick = () => {
       let cur = ids[0] ?? "";
-      for (const id of ids) {
-        const el = document.getElementById(`set-${id}`);
-        if (el && el.getBoundingClientRect().top < 140) cur = id;
-      }
+      for (const id of ids) if (above.has(id)) cur = id;
       const s = document.scrollingElement;
       if (s && s.scrollTop + window.innerHeight >= s.scrollHeight - 4) {
         const last = [...ids].reverse().find((id) => document.getElementById(`set-${id}`));
@@ -173,15 +171,23 @@ function useScrollSpy(ids: string[]): string {
       }
       setAt(cur);
     };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
+    // A section is "passed" once its top is above the line 140 px from the top of the window.
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          const id = (e.target as HTMLElement).dataset.sec ?? "";
+          if (e.boundingClientRect.top < 140) above.add(id);
+          else above.delete(id);
+        }
+        pick();
+      },
+      { rootMargin: "-140px 0px 0px 0px", threshold: [0, 1] },
+    );
+    for (const id of ids) {
+      const el = document.getElementById(`set-${id}`);
+      if (el) io.observe(el);
+    }
+    return () => io.disconnect();
   }, [ids]);
   return at;
 }
