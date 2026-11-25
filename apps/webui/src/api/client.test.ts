@@ -221,3 +221,34 @@ describe("pairing a phone", () => {
     expect("error" in odd).toBe(true);
   });
 });
+
+describe("after the daemon goes away", () => {
+  it("says when it tries again, and tries at once when asked", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    const sockets: FakeSocket[] = [];
+    const retries: [number, number][] = [];
+    const client = new HuysyncClient(
+      (t) => `ws://h/api/ws?token=${t}`,
+      { onState: () => {}, onTelemetry: () => {}, onEvent: () => {}, onRetry: (at, wait) => retries.push([at, wait]) },
+      (u) => {
+        const s = new FakeSocket(u);
+        sockets.push(s);
+        return s;
+      },
+    );
+    client.connect("tok");
+    sockets[0]!.open();
+    sockets[0]!.close();
+    expect(retries).toEqual([[3000, 2000]]); // it had been open: back soon
+    client.retryNow();
+    expect(sockets).toHaveLength(2);
+    expect(sockets[1]!.url).toContain("token=tok");
+    client.retryNow(); // still connecting: not a second socket
+    expect(sockets).toHaveLength(2);
+    sockets[1]!.close();
+    expect(retries[1]).toEqual([6000, 5000]); // never opened: the daemon is not there, wait longer
+    client.close();
+    vi.useRealTimers();
+  });
+});

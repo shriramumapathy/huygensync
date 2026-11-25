@@ -11,7 +11,7 @@ import { BrandMark } from "./ui/BrandMark";
 import { Banner } from "./ui/kit";
 import { useScrollProgress } from "./ui/Scroll";
 import { Scrollbars } from "./ui/Scrollbars";
-import { PageSkeleton, Reconnecting } from "./ui/Feedback";
+import { ConnectionLost, PageSkeleton } from "./ui/Feedback";
 import { Toasts } from "./ui/Toasts";
 import { useLiveValue } from "./api/actions";
 import { CommandBar } from "./views/CommandBar";
@@ -205,6 +205,8 @@ function changePage(update: () => void) {
 export function App() {
   const {
     connection,
+    retryAt,
+    reconnect,
     telemetry,
     state,
     act,
@@ -215,6 +217,8 @@ export function App() {
     guest,
     say,
   } = useHuysync();
+  // Connected once and not now: the page shows what it had, dimmed and still, until the daemon is back.
+  const lost = state !== null && connection !== "open";
   const look = useAppearance();
   const shortcuts = useShortcutTable();
   const { zones } = useZones();
@@ -546,7 +550,9 @@ export function App() {
             </div>
             </div>
             <div className="g-hc">
-              {!guest && (
+              {lost ? (
+                <ConnectionLost connection={connection} retryAt={retryAt} onRetry={reconnect} />
+              ) : !guest && (
                 <CommandBar
                   areas={TABS}
                   go={go}
@@ -612,25 +618,28 @@ export function App() {
               )}
             </div>
           </header>
-          {connection === "closed" && state && <Reconnecting />}
           {(connection === "refused" || connection === "no-token") &&
+            !state &&
             !onThisComputer() && <PairForm />}
           {(connection === "refused" || connection === "no-token") &&
+            !state &&
             onThisComputer() && (
               <Banner
                 status="error"
                 title={
                   connection === "no-token"
                     ? "No session token"
-                    : "Cannot reach the daemon"
+                    : "Cannot reach HuygenSync"
                 }
-                description="Open the address huysyncd printed when it started (it carries a one-session token). If the daemon is running, this token may be from an earlier start."
+                description="Open the address huysyncd printed when it started."
               />
             )}
           {/* Keyed by zone: a screen's own state (a selection, an open wizard) belongs to one zone. */}
           <main
             key={`${zone}:${current.value}`}
             className="g-content"
+            inert={lost || undefined}
+            data-stale={lost || undefined}
             data-testid={`view-${current.value}`}
           >
             {state ? (

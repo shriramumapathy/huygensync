@@ -65,22 +65,63 @@ export function PageSkeleton() {
   );
 }
 
-/** The connection dropped: the page stays as it was and usable, and a quiet bar says it is coming back. */
-export function Reconnecting() {
-  const [since] = useState(() => Date.now());
-  const [now, setNow] = useState(since);
+/** The daemon went away. It takes the command bar's place in the header (same size, same spot, so nothing
+ * moves), while the page under it dims: what it shows is from before. A small pendulum swings while a try
+ * is under way and hangs still between tries; a ring runs down to the next one. When the address still
+ * answers but the socket does not, the daemon was restarted and this page's token is from before. */
+export function ConnectionLost({
+  connection,
+  retryAt,
+  onRetry,
+}: {
+  connection: string;
+  retryAt: { at: number; wait: number } | null;
+  onRetry: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  const [restarted, setRestarted] = useState(false);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
+    const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
   }, []);
-  const s = Math.round((now - since) / 1000);
+  // Each failed try: is the web server there (a restart, with a new token) or not (stopped)?
+  useEffect(() => {
+    if (connection !== "refused") return;
+    let live = true;
+    fetch("/", { cache: "no-store" }).then(
+      (r) => live && setRestarted(r.ok),
+      () => live && setRestarted(false),
+    );
+    return () => {
+      live = false;
+    };
+  }, [connection, retryAt]);
+
+  const trying = connection === "connecting" || connection === "closed";
+  const left = retryAt === null ? 0 : Math.max(0, retryAt.at - now);
+  const title = restarted ? "HuygenSync restarted" : trying ? "Reconnecting" : "HuygenSync has stopped";
+  const hint = restarted ? "open the address it printed" : trying || left < 500 ? "" : `trying again in ${Math.ceil(left / 1000)} s`;
   return (
-    <div className="g-reconnect" role="status" data-testid="reconnecting">
-      <span className="g-reconnect-spin" aria-hidden="true" />
-      <span>
-        <b>Reconnecting</b>
-        <span className="g-c-secondary">{s >= 2 ? ` · ${s} s` : ""} · what you see is from before; changes wait until it is back</span>
-      </span>
+    <div className="g-lost" role="status" data-testid="connection-lost" data-state={restarted ? "restarted" : trying ? "trying" : "stopped"}>
+      <svg className="g-lost-mark" viewBox="0 0 20 20" aria-hidden="true">
+        <path className="g-lost-beam" d="M4 3h12" />
+        <g className="g-lost-bob">
+          <path d="M10 3v10" />
+          <circle cx="10" cy="15" r="2.6" />
+        </g>
+      </svg>
+      <b>{title}</b>
+      {hint && <span className="g-lost-hint">{hint}</span>}
+      {!restarted && (
+        <button type="button" className="g-lost-retry" onClick={onRetry} disabled={trying} data-testid="connection-retry">
+          {retryAt !== null && !trying && (
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <circle className="g-lost-ring" cx="8" cy="8" r="6" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - left / retryAt.wait} />
+            </svg>
+          )}
+          Try now
+        </button>
+      )}
     </div>
   );
 }

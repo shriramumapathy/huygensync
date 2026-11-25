@@ -30,6 +30,8 @@ export interface ClientHandlers {
   onState(state: ConnectionState): void;
   onTelemetry(frame: unknown): void;
   onEvent(event: Record<string, unknown>): void;
+  /** After a connection closed: the next try is due at `at` (ms since the epoch), `wait` ms from now. */
+  onRetry?(at: number, wait: number): void;
 }
 
 const OPEN = 1;
@@ -44,6 +46,7 @@ export class HuysyncClient {
   private retry: ReturnType<typeof setTimeout> | null = null;
   private opened = false;
   private stopped = false;
+  private token: string | null = null;
   /** The zone requests go to; empty: main (the field is left out, as for a daemon without zones). */
   zone = "";
 
@@ -57,6 +60,7 @@ export class HuysyncClient {
 
   connect(token: string): void {
     this.stopped = false;
+    this.token = token;
     if (this.retry) clearTimeout(this.retry);
     if (!token) {
       this.handlers.onState("no-token");
@@ -78,13 +82,17 @@ export class HuysyncClient {
       // Closed before it opened: the daemon is not running, or this token is from an earlier start.
       this.handlers.onState(this.opened ? "closed" : "refused");
       if (!this.stopped) {
-        this.retry = setTimeout(
-          () => this.connect(token),
-          this.opened ? this.retryMs.afterOpen : this.retryMs.neverOpened,
-        );
+        const wait = this.opened ? this.retryMs.afterOpen : this.retryMs.neverOpened;
+        this.retry = setTimeout(() => this.connect(token), wait);
+        this.handlers.onRetry?.(Date.now() + wait, wait);
       }
     };
     s.onmessage = (ev) => this.receive(String(ev.data));
+  }
+
+  /** Try again now instead of at the next retry (after a connection closed). */
+  retryNow(): void {
+    if (this.token !== null && !this.stopped && (this.socket?.readyState ?? 3) >= 2) this.connect(this.token); // closing or closed
   }
 
   close(): void {

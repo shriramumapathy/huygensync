@@ -1415,6 +1415,33 @@ try {
     "no console errors, page errors or outside requests",
   );
   api.close();
+
+  // Last, as it ends the daemon: the page keeps what it had, dimmed and still, and the header's middle
+  // says so in the command bar's place, overlapping nothing (at phone width here, then on a desktop).
+  daemon.child.kill("SIGTERM");
+  await page.waitForSelector('[data-testid="connection-lost"][data-state="stopped"]', { timeout: 15000 });
+  for (const [w, h] of [[390, 844], [1920, 950]]) {
+    await page.setViewport({ width: w, height: h });
+    await sleep(400);
+    const lost = await page.evaluate(() => {
+      const r = (el) => el.getBoundingClientRect();
+      const pill = r(document.querySelector('[data-testid="connection-lost"]'));
+      const slot = r(document.querySelector(".g-hc"));
+      const main = document.querySelector("main");
+      const hint = document.querySelector(".g-lost-hint");
+      return {
+        fits: Math.abs(pill.left - slot.left) <= 1 && Math.abs(pill.right - slot.right) <= 1,
+        clear: pill.bottom <= r(main).top + 1,
+        still: main.inert && main.hasAttribute("data-stale"),
+        hint: hint ? getComputedStyle(hint).display !== "none" : false,
+        bar: !!document.querySelector('[data-testid="command-bar"]'),
+      };
+    });
+    check(
+      lost.fits && lost.clear && lost.still && !lost.bar && lost.hint === (w > 600),
+      `at ${w} px a stopped daemon shows in the command bar's place, clear of the page, which holds still (${JSON.stringify(lost)})`,
+    );
+  }
 } catch (e) {
   check(false, `run: ${e instanceof Error ? e.stack : String(e)}`);
   // What the page showed when it stopped: its last notice, and a picture with --shots.

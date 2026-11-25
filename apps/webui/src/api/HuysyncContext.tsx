@@ -44,6 +44,10 @@ export interface Notice {
 
 export interface Huysync {
   connection: ConnectionState;
+  /** When the connection is down: when the next try is due (ms since the epoch) and how long that wait is. */
+  retryAt: { at: number; wait: number } | null;
+  /** Try to reach the daemon again now. */
+  reconnect(): void;
   state: DaemonState | null;
   telemetry: Telemetry | null;
   history: Map<string, number[]>;
@@ -101,6 +105,7 @@ function deviceToken(): string {
 
 export function HuysyncProvider({ children }: { children: ReactNode }) {
   const [connection, setConnection] = useState<ConnectionState>("connecting");
+  const [retryAt, setRetryAt] = useState<{ at: number; wait: number } | null>(null);
   const [state, setState] = useState<DaemonState | null>(null);
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [syncHistory, setHistory] = useState(new Map<string, number[]>());
@@ -108,6 +113,7 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   const [changes, setChanges] = useState<Notice[]>([]);
   const [events, setEvents] = useState<Record<string, unknown>[]>([]);
   const clientRef = useRef<HuysyncClient | null>(null);
+  const reconnect = useCallback(() => clientRef.current?.retryNow(), []);
   const stateRef = useRef<DaemonState | null>(null);
   const [zone, setZoneState] = useState("main");
   // Until the daemon says, the page's own address decides (a phone never uses loopback).
@@ -159,6 +165,7 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
       {
         onState: (s) => {
           setConnection(s);
+          if (s === "open") setRetryAt(null);
           if (s === "open") {
             void client
               .call("telemetry.subscribe", { rate_hz: 12, spectrum: true })
@@ -180,6 +187,7 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
               .catch(() => {});
           }
         },
+        onRetry: (at, wait) => setRetryAt({ at, wait }),
         onTelemetry: (f) => {
           const frame = f as Telemetry & { zone?: string };
           if (frame.zone && frame.zone !== zoneRef.current) return; // the zone left a moment ago
@@ -309,6 +317,8 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       connection,
+      retryAt,
+      reconnect,
       state,
       telemetry,
       history: syncHistory,
@@ -326,6 +336,8 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
     }),
     [
       connection,
+      retryAt,
+      reconnect,
       state,
       telemetry,
       syncHistory,

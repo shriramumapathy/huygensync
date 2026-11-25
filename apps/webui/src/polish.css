@@ -1543,3 +1543,150 @@ button.g-gst-seat:active {
 :root[data-motion="reduced"] .g-joining::after {
   animation: none;
 }
+
+/* ---------- The daemon went away (ui/Feedback.tsx ConnectionLost) ----------
+   In the command bar's place, with its size and shape, so the header keeps its line and nothing moves. The
+   page under it dims and holds still: what it shows is from before. */
+.g-lost {
+  container: lost / inline-size;
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  border-radius: 19px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px 0 12px;
+  min-width: 0;
+  color: var(--g-ink);
+  background: color-mix(in srgb, var(--g-warn) 9%, var(--g-thin));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--g-warn) 38%, transparent),
+    inset 0 1px 0 var(--g-hi-thin);
+  animation: g-lost-in 0.35s var(--g-ease) both;
+}
+@keyframes g-lost-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.g-lost b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.g-lost-hint {
+  flex: 1;
+  min-width: 0;
+  color: var(--g-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.g-lost b:last-of-type:not(:has(+ .g-lost-hint)) {
+  flex: 1;
+}
+/* Narrow (a phone): the words alone; the ring on "Try now" still counts down. */
+@container lost (max-width: 440px) {
+  .g-lost-hint {
+    display: none;
+  }
+}
+/* The brand's pendulum: it swings while a try is under way and hangs still between tries. */
+.g-lost-mark {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: var(--g-warn);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.g-lost-mark circle {
+  fill: var(--g-warn);
+  stroke: none;
+}
+.g-lost-bob {
+  transform-origin: 10px 3px;
+}
+.g-lost[data-state="trying"] .g-lost-bob {
+  animation: g-lost-swing 1.1s ease-in-out infinite alternate;
+}
+@keyframes g-lost-swing {
+  from {
+    transform: rotate(-22deg);
+  }
+  to {
+    transform: rotate(22deg);
+  }
+}
+.g-lost[data-state="restarted"] {
+  background: color-mix(in srgb, var(--g-acc) 8%, var(--g-thin));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--g-acc) 40%, transparent),
+    inset 0 1px 0 var(--g-hi-thin);
+}
+.g-lost[data-state="restarted"] .g-lost-mark {
+  stroke: var(--g-acc);
+}
+.g-lost[data-state="restarted"] .g-lost-mark circle {
+  fill: var(--g-acc);
+}
+.g-lost-retry {
+  all: unset;
+  flex: none;
+  margin-left: auto;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  border-radius: 15px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--g-ink);
+  background: color-mix(in srgb, var(--g-ink) 8%, transparent);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.g-lost-retry:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--g-ink) 14%, transparent);
+}
+.g-lost-retry:focus-visible {
+  box-shadow: 0 0 0 2px var(--g-acc);
+}
+.g-lost-retry:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.g-lost-retry svg {
+  width: 14px;
+  height: 14px;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 2.2;
+}
+.g-lost-ring {
+  stroke: var(--g-warn);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.25s linear;
+}
+/* What the page shows is from before: quieter, and not to be acted on until the daemon is back. */
+.g-content[data-stale] {
+  opacity: 0.55;
+  filter: saturate(0.35);
+  transition:
+    opacity 0.5s var(--g-ease),
+    filter 0.5s var(--g-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-lost,
+  .g-lost-bob {
+    animation: none !important;
+  }
+}
+:root[data-motion="reduced"] .g-lost,
+:root[data-motion="reduced"] .g-lost-bob {
+  animation: none !important;
+}
