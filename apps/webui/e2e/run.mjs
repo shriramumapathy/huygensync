@@ -964,6 +964,22 @@ try {
     '[data-testid="speaker-filter"] [role="radio"]:nth-child(1)',
     (e) => e.click(),
   );
+  // Guests' phones (rebuilt): eight seats, and inviting makes a link shown as a QR code with its countdown.
+  {
+    await page.waitForSelector('[data-testid="guest-phones"]', { timeout: 5000 });
+    check((await page.$$('[data-testid="guest-phones"] .g-gst-seat')).length === 8, "guests' phones have eight seats");
+    await page.$eval('[data-testid="guests-invite"]', (b) => b.click());
+    await page.waitForSelector('[data-testid="invite-speaker"]', { timeout: 3000 });
+    await page.$eval('[data-testid="invite-speaker"]', (b) => b.click());
+    await page.waitForSelector('[data-testid="guest-link"] svg.g-qr', { timeout: 5000 });
+    check(
+      (await page.$eval('[data-testid="guest-link"]', (e) => e.textContent)).includes("#guest="),
+      "a guest link is shown with its QR code",
+    );
+    const open = (await api.call("remote.status")).result.devices.filter((d) => d.scope === "speaker");
+    await until("the open link is listed", async () => !!(await page.$(`[data-testid="guest-link-${open.at(-1).id}"]`)), 5000);
+    for (const d of open) await api.call("remote.revoke", { id: d.id });
+  }
   // Arriving at Speakers lights no row: only a speaker that joins while you watch gets the sweep.
   check((await page.$$(".g-arrived")).length === 0, "no speaker glows just for opening Speakers");
   // The command bar is the page's search: typing filters the list and lights the letters; the page's own

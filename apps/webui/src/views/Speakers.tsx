@@ -3,7 +3,7 @@
 // Bluetooth speakers paired but not connected, to connect. Beside the list, the selected one: its name
 // (rename), the zone it plays in (moving it takes it out of one zone and into another), connection, codec
 // (and why, when codecs are chosen automatically), lag, battery; re-measure, trust, disconnect, forget.
-// Under the list: the group's switches for speakers, and guests' phones as speakers with their links.
+// Under the list: the group's switches for speakers, and guests' phones (views/guests: seats, links, invite).
 // Search is the header's command bar (usePageSearch): typing filters the list and lights the matched
 // letters; the filter and Find speakers sit in the list's own toolbar.
 import { usePresence } from "../ui/Motion";
@@ -15,11 +15,10 @@ import {
   SegmentedControl,
   SegmentedControlItem,
   Switch,
-  Text,
 } from "../ui/kit";
 import { SpeakerIcon } from "./home/SpeakerIcon";
 import { SOURCE_WORDS } from "./home/words";
-import { GuestSpeakerLink } from "./Remote";
+import { GuestPhones } from "./guests/Guests";
 import { useZones } from "./Zones";
 import { usePageSearch } from "./nav";
 
@@ -59,12 +58,6 @@ interface BtRow {
   audio_sink?: boolean;
   battery?: number;
   rssi?: number;
-}
-interface Guest {
-  id: string;
-  name: string;
-  scope?: string;
-  expires_at?: number;
 }
 
 const CODEC_LABELS = {
@@ -180,8 +173,6 @@ export function Speakers() {
   const { zones, refresh: refreshZones } = useZones();
   const [outputs, setOutputs] = useState<OutputRow[]>([]);
   const [bt, setBt] = useState<BtRow[]>([]);
-  const [guests, setGuests] = useState<Guest[]>([]);
-  const [hasAddress, setHasAddress] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [sel, setSel] = useState<string | null>(null);
@@ -205,24 +196,11 @@ export function Speakers() {
       // not connected yet
     }
   }, [call]);
-  const loadGuests = useCallback(async () => {
-    try {
-      const r = (await call("remote.status", {})) as {
-        urls?: string[];
-        devices?: Guest[];
-      };
-      setHasAddress(!!r.urls?.length);
-      setGuests((r.devices ?? []).filter((d) => d.scope === "speaker"));
-    } catch {
-      setGuests([]);
-    }
-  }, [call]);
   useEffect(() => {
     void refresh();
-    void loadGuests();
     const t = setInterval(() => void refresh(), 3000);
     return () => clearInterval(t);
-  }, [refresh, loadGuests]);
+  }, [refresh]);
 
   const last = events[0];
   useEffect(() => {
@@ -613,56 +591,13 @@ export function Speakers() {
         </section>
 
         {computer && (
-          <section
-            className="g-card g-pad"
-            aria-label="Guests' phones as speakers"
-          >
-            <div className="g-speakers-head">
-              <span className="g-label">Guests&apos; phones</span>
-              <span className="g-label">{`${guests.length} of 8`}</span>
-            </div>
-            {guests.map((g) => (
-              <div key={g.id} className="g-row-between g-guest">
-                <span className="g-ri-name">
-                  <span>{g.name}</span>
-                  <span className="g-c-tertiary g-s-sm">
-                    {g.expires_at
-                      ? `link ends at ${new Date(g.expires_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-                      : "guest speaker"}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  className="g-btn g-btn-ghost g-btn-sm"
-                  onClick={() =>
-                    void act(
-                      "remote.revoke",
-                      { id: g.id },
-                      `${g.name} can no longer play`,
-                    ).then(() => loadGuests())
-                  }
-                >
-                  Revoke
-                </button>
-              </div>
-            ))}
-            {guests.length === 0 && (
-              <Text color="tertiary" size="sm">
-                None yet. A guest&apos;s phone joins as a speaker from a link
-                you show it.
-              </Text>
-            )}
-            <GuestSpeakerLink
-              hasAddress={hasAddress}
-              onInvited={() => void loadGuests()}
-            />
-            {!hasAddress && (
-              <Text color="tertiary" size="sm">
-                Turn on the phone remote in Settings first: guests reach this
-                computer through it.
-              </Text>
-            )}
-          </section>
+          <GuestPhones
+            phones={outputs
+              .filter((o) => o.id.startsWith("guest:"))
+              .map((o) => ({ id: o.id, name: o.name || "Guest", inZone: !!zoneOf(o) }))}
+            selected={sel ?? ""}
+            onPick={pick}
+          />
         )}
       </div>
 

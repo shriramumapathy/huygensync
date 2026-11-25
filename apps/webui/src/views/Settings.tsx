@@ -242,6 +242,17 @@ export function Settings() {
     );
   };
   useSubNav(shownSections, spy, goTo);
+  // Sent here for one section ("Set up the phone remote" on Speakers): open it and go to it, once.
+  const asked = /^#set-([a-z]+)$/.exec(location.hash)?.[1];
+  const loadedState = !!state;
+  useEffect(() => {
+    if (!asked || !loadedState || !sectionIds.includes(asked)) return;
+    history.replaceState(null, "", location.pathname + location.search);
+    // Not cancelled when the address changes back (that re-renders this page): it is asked for once.
+    setTimeout(() => goTo(asked), 120);
+    // Only when the page opens with a section asked for; goTo is the same every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, loadedState, sectionIds]);
   if (!state) return null;
   const own = state.ownership as {
     available?: boolean;

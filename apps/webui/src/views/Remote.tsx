@@ -1,75 +1,14 @@
 // The phone remote (P10) and guests (P20, P21), in three parts: pairing a phone (a QR code of the address
-// with a one-time code, valid for five minutes), inviting a guest (a key-link for some hours, to listen on
-// their own headphones or to play to the speakers), and one list of every phone and guest with the time
-// left and Revoke. Pairing and inviting are only offered on the computer itself.
-import qrcode from "qrcode-generator";
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+// with a one-time code, valid for five minutes), inviting a guest (views/guests InviteFlow, the same as on
+// Speakers), and one list of every phone and guest with the time left and Revoke. Pairing and inviting
+// are only offered on the computer itself.
+import { useEffect, useState } from "react";
 
 import { useHuysync } from "../api/HuysyncContext";
 import { EmptyState, SkeletonCard } from "../ui/Feedback";
-import {
-  Badge,
-  Button,
-  Card,
-  Heading,
-  Text,
-  TextInput,
-} from "../ui/kit";
-
-interface RemoteStatus {
-  available: boolean;
-  enabled?: boolean;
-  port?: number;
-  urls?: string[];
-  https?: boolean; // P19: phones use HTTPS, after trusting this computer's authority once
-  setup_urls?: string[];
-  fingerprint?: string;
-  devices?: {
-    id: string;
-    name: string;
-    paired_at: number;
-    scope?: string;
-    expires_at?: number;
-  }[];
-  pairing_left_s?: number;
-  code?: string;
-}
-
-// The QR code as SVG squares: no markup from strings.
-function Qr({ text }: { text: string }) {
-  const cells = useMemo(() => {
-    const q = qrcode(0, "M");
-    q.addData(text);
-    q.make();
-    const n = q.getModuleCount();
-    const dark: { x: number; y: number }[] = [];
-    for (let y = 0; y < n; y++)
-      for (let x = 0; x < n; x++) if (q.isDark(y, x)) dark.push({ x, y });
-    return { n, dark };
-  }, [text]);
-  const size = cells.n + 8;
-  return (
-    <svg
-      viewBox={`-4 -4 ${size} ${size}`}
-      width={200}
-      height={200}
-      role="img"
-      aria-label="QR code of the pairing address"
-      style={{ borderRadius: 12, background: "#ffffff" }}
-    >
-      {cells.dark.map((c) => (
-        <rect
-          key={`${c.x}-${c.y}`}
-          x={c.x}
-          y={c.y}
-          width={1.02}
-          height={1.02}
-          fill="#0b0d12"
-        />
-      ))}
-    </svg>
-  );
-}
+import { Qr } from "../ui/Qr";
+import { Badge, Button, Card, Heading, Text } from "../ui/kit";
+import { Countdown, hueOf, InviteFlow, timeLeft, useRemote } from "./guests/Guests";
 
 const ROLE_WORDS: Record<string, string> = {
   listener: "Listens on their headphones",
@@ -81,45 +20,11 @@ function roleOf(scope?: string): "listener" | "speaker" | "phone" {
   return scope?.startsWith("listener:") ? "listener" : scope === "speaker" ? "speaker" : "phone";
 }
 
-function timeLeft(until: number, now: number): string {
-  const m = Math.max(0, Math.round((until * 1000 - now) / 60000));
-  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`;
-}
-
-/** A small ring for time left: full when the link is new, empty when it ends. */
-function Countdown({ left, total, label }: { left: number; total: number; label: string }) {
-  const c = 2 * Math.PI * 9;
-  const v = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;
-  return (
-    <span className="g-countdown" role="img" aria-label={label}>
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" className="g-ring-track" />
-        <circle cx="12" cy="12" r="9" className="g-ring-fill" strokeDasharray={c} strokeDashoffset={c * (1 - v)} />
-      </svg>
-    </span>
-  );
-}
-
 export function RemoteCard() {
-  const { call, act, events, computer, say } = useHuysync();
-  const [status, setStatus] = useState<RemoteStatus | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const { act, computer, say } = useHuysync();
+  const { status, loaded, load } = useRemote();
   const [pairing, setPairing] = useState<{ code: string; urls: string[]; until: number } | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const load = useCallback(async () => {
-    try {
-      setStatus((await call("remote.status", {})) as RemoteStatus);
-    } catch {
-      setStatus(null);
-    } finally {
-      setLoaded(true);
-    }
-  }, [call]);
-  useEffect(() => void load(), [load]);
-  const last = events[0];
-  useEffect(() => {
-    if (last?.type === "remote_changed") void load();
-  }, [last, load]);
   // A clock for the countdowns; faster while a code is shown, so the phone appears as soon as it pairs.
   useEffect(() => {
     const t = setInterval(
@@ -202,7 +107,7 @@ export function RemoteCard() {
                     isDisabled={!hasAddress}
                     data-testid="pair-phone"
                     clickAction={async () => {
-                      const r = (await act("remote.pair", {})) as (RemoteStatus & { expires_in_s?: number }) | null;
+                      const r = (await act("remote.pair", {})) as { code?: string; urls?: string[]; expires_in_s?: number } | null;
                       if (r?.code) {
                         setStartCount(devices.length);
                         setNow(Date.now());
@@ -233,7 +138,12 @@ export function RemoteCard() {
               </details>
             )}
           </section>
-          {computer && <Invite hasAddress={hasAddress} onInvited={() => void load()} />}
+          {computer && (
+            <section className="g-remote-pane" aria-label="Invite a guest" data-testid="silent-disco">
+              <h4 className="g-remote-h">Invite a guest</h4>
+              <InviteFlow disabled={!hasAddress} onInvited={() => void load()} />
+            </section>
+          )}
           <section className="g-remote-pane g-remote-wide" aria-label="Phones and guests" data-testid="remote-devices">
             <h4 className="g-remote-h">
               Phones and guests <span className="g-c-tertiary g-s-sm">{devices.length ? `${devices.length}` : ""}</span>
@@ -253,7 +163,11 @@ export function RemoteCard() {
                   const leftS = d.expires_at ? d.expires_at - now / 1000 : 0;
                   return (
                     <div key={d.id} className="g-guest" data-testid={`device-${d.id}`}>
-                      <span className={`g-avatar g-avatar-${role}`} aria-hidden="true">
+                      <span
+                        className={`g-avatar g-avatar-${role}`}
+                        aria-hidden="true"
+                        style={{ "--g-hue": hueOf(d.name || "?") } as React.CSSProperties}
+                      >
                         {(d.name || "?").slice(0, 1).toUpperCase()}
                       </span>
                       <span className="g-guest-name">
@@ -290,168 +204,5 @@ export function RemoteCard() {
         </div>
       )}
     </Card>
-  );
-}
-
-// Inviting a guest (P20, P21): a link that is a key, for a number of hours. A listener changes only the
-// output they were given (their own headphones); a guest speaker's phone joins the speakers.
-function Invite({ hasAddress, onInvited }: { hasAddress: boolean; onInvited: () => void }) {
-  const { act, telemetry, say } = useHuysync();
-  const outputs = telemetry?.devices ?? [];
-  const [role, setRole] = useState<"listener" | "speaker">("listener");
-  const [output, setOutput] = useState("");
-  const [name, setName] = useState("");
-  const [hours, setHours] = useState(3);
-  const [link, setLink] = useState<{ who: string; url: string } | null>(null);
-  const target = output || outputs[0]?.id || "";
-  const hoursPct = ((hours - 1) / 47) * 100;
-  return (
-    <section className="g-remote-pane" aria-label="Invite a guest" data-testid="silent-disco">
-      <h4 className="g-remote-h">Invite a guest</h4>
-      <div className="g-field">
-        <span className="g-label">They can</span>
-        <div className="g-chips" role="radiogroup" aria-label="They can">
-          {(
-            [
-              ["listener", "Listen on their headphones"],
-              ["speaker", "Play to the speakers"],
-            ] as const
-          ).map(([v, l]) => (
-            <button key={v} type="button" role="radio" className="g-chip" aria-checked={role === v} onClick={() => setRole(v)}>
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
-      {role === "listener" && (
-        <div className="g-field">
-          <span className="g-label">Their headphones</span>
-          <div className="g-chips" role="radiogroup" aria-label="Their headphones">
-            {outputs.map((o) => (
-              <button key={o.id} type="button" role="radio" className="g-chip" aria-checked={o.id === target} onClick={() => setOutput(o.id)}>
-                {o.name || o.id}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      <TextInput label="Name (optional)" value={name} onChange={setName} placeholder="Who is it for?" />
-      <div className="g-field">
-        <label className="g-label" htmlFor="guest-hours">
-          {`The link works for ${hours} h`}
-        </label>
-        <input
-          id="guest-hours"
-          type="range"
-          className="g-range"
-          min={1}
-          max={48}
-          step={1}
-          value={hours}
-          style={{ "--g-pct": `${hoursPct}%` } as CSSProperties}
-          onChange={(e) => setHours(Number(e.target.value))}
-        />
-      </div>
-      <Button
-        label="Create the link"
-        variant="primary"
-        isDisabled={!hasAddress || (role === "listener" && !target)}
-        data-testid={role === "listener" ? "invite-listener" : "invite-speaker"}
-        clickAction={async () => {
-          const r = (await act("remote.invite", {
-            kind: role,
-            ...(role === "listener" ? { output: target } : {}),
-            ...(name.trim() ? { name: name.trim() } : {}),
-            hours,
-          })) as { name?: string; links: string[] } | null;
-          if (r?.links[0]) {
-            const who = name.trim() || (role === "listener" ? (outputs.find((o) => o.id === target)?.name ?? target) : "your guests");
-            setLink({ who, url: r.links[0] });
-            say(`Link for ${who} ready`, "success");
-          }
-          onInvited();
-        }}
-      />
-      {link && (
-        <div className="g-pair" data-testid="guest-link">
-          <Qr text={link.url} />
-          <div className="g-pair-text">
-            <span className="g-label">{`For ${link.who}. The link is a key: show it only to them.`}</span>
-            <div className="g-linkbox">
-              <span className="g-num">{link.url}</span>
-              <Button
-                label="Copy"
-                size="sm"
-                clickAction={async () => {
-                  try {
-                    await navigator.clipboard.writeText(link.url);
-                    say("Link copied", "success");
-                  } catch {
-                    say("This browser did not allow copying; select the link instead", "warning");
-                  }
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
-// Guests' phones as speakers (P21): a link that turns a phone into one of the group's speakers. Once it
-// joins, it is listed in Speakers like any output and is added to a zone from there.
-export function GuestSpeakerLink({
-  hasAddress,
-  onInvited,
-}: {
-  hasAddress: boolean;
-  onInvited: () => void;
-}) {
-  const { act } = useHuysync();
-  const [link, setLink] = useState<string | null>(null);
-  return (
-    <details data-testid="guest-speakers">
-      <summary className="g-label" style={{ cursor: "pointer" }}>
-        Guests&apos; phones as speakers
-      </summary>
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-          marginTop: 10,
-        }}
-      >
-        <Text color="secondary" size="sm">
-          A guest scans the code and taps Join; their phone then appears in
-          Speakers, where you add it to a zone. Up to eight phones; the link
-          works for 12 hours.
-        </Text>
-        <Button
-          label="Make the link"
-          size="sm"
-          variant="primary"
-          isDisabled={!hasAddress}
-          data-testid="invite-speaker"
-          clickAction={async () => {
-            const r = (await act("remote.invite", {
-              kind: "speaker",
-              hours: 12,
-            })) as { links: string[] } | null;
-            if (r?.links[0]) setLink(r.links[0]);
-            onInvited();
-          }}
-        />
-        {link && (
-          <div className="hs-row" style={{ alignItems: "flex-start", gap: 20 }}>
-            <Qr text={link} />
-            <span className="g-label">
-              It is a key: show it only to your guests.
-            </span>
-          </div>
-        )}
-      </div>
-    </details>
   );
 }

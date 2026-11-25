@@ -1136,3 +1136,386 @@
 :root[data-motion="reduced"] .g-sb-bubble {
   transition: none;
 }
+
+/* ---------- Guests (Issues/ISSUE_10, views/guests/Guests.tsx) ---------- */
+.g-gst {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.g-gst-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.g-gst-head .g-h3 {
+  margin: 0 0 2px;
+}
+.g-gst-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.g-gst-note {
+  margin: 0;
+}
+
+/* Guests cannot reach this computer yet: phones circling a speaker, the reason, the way to set it up. */
+.g-gst-off {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 18px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--g-ink) 3%, transparent);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.g-gst-off-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 52ch;
+  color: var(--g-ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.g-gst-off-text b {
+  color: var(--g-ink);
+  font-size: 16px;
+}
+.g-gst-off-text .g-btn {
+  margin-top: 6px;
+}
+@container content (max-width: 600px) {
+  .g-gst-off {
+    flex-direction: column;
+    text-align: center;
+  }
+  .g-gst-off-text {
+    align-items: center;
+  }
+}
+.g-gst-art {
+  width: 132px;
+  height: 132px;
+  flex: none;
+  overflow: visible;
+}
+.g-gst-orbit {
+  fill: none;
+  stroke: var(--g-line);
+  stroke-dasharray: 2 5;
+}
+.g-gst-orbit2 {
+  stroke: color-mix(in srgb, var(--g-acc) 35%, transparent);
+}
+.g-gst-spin {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: g-gst-spin 40s linear infinite;
+}
+@keyframes g-gst-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Each phone stays upright as the ring turns (turning back about its own centre), and nods in turn. */
+.g-gst-phone {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation:
+    g-gst-upright 40s linear infinite,
+    g-gst-nod 3s ease-in-out infinite;
+}
+@keyframes g-gst-upright {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes g-gst-nod {
+  50% {
+    opacity: 0.55;
+  }
+}
+.g-gst-phone rect {
+  fill: var(--g-wall-base);
+  stroke: var(--g-ink-2);
+  stroke-width: 1.4;
+}
+.g-gst-phone line {
+  stroke: var(--g-ink-3);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.g-gst-hub rect {
+  fill: var(--g-acc);
+}
+.g-gst-hub circle {
+  fill: var(--g-wall-base);
+}
+
+/* Eight seats: a phone outline each, filled by a guest's colour and initial when one joins. */
+.g-gst-seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 10px;
+}
+.g-gst-seat {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 6px 10px;
+  border-radius: 14px;
+  min-width: 0;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    transform 0.2s;
+}
+.g-gst-seat.g-skel {
+  height: 108px;
+  cursor: default;
+}
+button.g-gst-seat:hover {
+  background: var(--g-hover);
+}
+button.g-gst-seat:active {
+  transform: scale(0.97);
+}
+.g-gst-seat[aria-pressed="true"] {
+  background: var(--g-sel);
+  box-shadow: inset 0 0 0 1px var(--g-sel-strong);
+}
+.g-gst-seat:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.g-gst-seat-phone {
+  position: relative;
+  width: 36px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1.5px var(--g-ink-3);
+}
+.g-gst-seat[data-state="free"] {
+  cursor: default;
+}
+.g-gst-seat[data-state="free"] .g-gst-seat-phone {
+  box-shadow: none;
+  border: 1.5px dashed color-mix(in srgb, var(--g-ink-3) 55%, transparent);
+}
+.g-gst-seat:not([data-state="free"]) .g-gst-seat-phone {
+  box-shadow: none;
+  background: linear-gradient(160deg, hsl(var(--g-hue) 55% 62%), hsl(calc(var(--g-hue) + 40) 50% 45%));
+  animation: g-gst-take 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes g-gst-take {
+  from {
+    transform: scale(0.6) translateY(8px);
+    opacity: 0;
+  }
+}
+.g-gst-seat-phone b {
+  font-size: 17px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+/* Its presence: a dot that breathes while the phone plays. */
+.g-gst-seat-phone i {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--g-wall-base);
+  background: var(--g-ink-3);
+}
+.g-gst-seat[data-state="ready"] .g-gst-seat-phone i {
+  background: var(--g-ok);
+}
+.g-gst-seat[data-state="playing"] .g-gst-seat-phone i {
+  background: var(--g-ok);
+  animation: g-gst-breathe 2s ease-in-out infinite;
+}
+@keyframes g-gst-breathe {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--g-ok) 25%, transparent);
+  }
+}
+.g-gst-seat-name {
+  max-width: 100%;
+  font-size: 12.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.g-gst-seat[data-state="free"] .g-gst-seat-name {
+  color: var(--g-ink-3);
+  font-weight: 450;
+}
+.g-gst-seat-state {
+  font-size: 11px;
+  color: var(--g-ink-3);
+}
+
+/* Links still open */
+.g-gst-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.g-gst-linkrow {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 4px 0;
+  box-shadow: inset 0 -1px 0 var(--g-line);
+}
+.g-gst-linkname {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.g-gst-linkname small {
+  color: var(--g-ink-3);
+  font-size: 12px;
+}
+
+/* Inviting */
+.g-gst-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--g-ink) 3%, transparent);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+  animation: g-gst-open 0.4s var(--g-ease) both;
+}
+@keyframes g-gst-open {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.g-gst-close {
+  align-self: flex-end;
+}
+.g-gst-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.g-gst-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+}
+.g-gst-tile {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  column-gap: 12px;
+  row-gap: 2px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  cursor: pointer;
+  color: var(--g-ink-2);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s,
+    color 0.2s;
+}
+.g-gst-tile svg {
+  grid-row: 1 / span 2;
+  margin-top: 1px;
+}
+.g-gst-tile:hover {
+  background: var(--g-hover);
+}
+.g-gst-tile[aria-checked="true"] {
+  color: var(--g-ink);
+  background: color-mix(in srgb, var(--g-acc) 12%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--g-acc) 60%, transparent);
+}
+.g-gst-tile[aria-checked="true"] svg {
+  color: var(--g-acc);
+}
+.g-gst-tile:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.g-gst-tile-t {
+  font-weight: 600;
+}
+.g-gst-tile-a {
+  font-size: 12.5px;
+  color: var(--g-ink-3);
+}
+.g-gst-fields {
+  align-items: flex-end;
+  gap: 12px 20px;
+}
+.g-gst-make {
+  align-self: flex-start;
+}
+.g-gst-made {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  animation: g-gst-open 0.45s var(--g-ease) both;
+}
+.g-gst-qr {
+  padding: 8px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 16px 40px -18px var(--g-lift);
+}
+.g-gst-qr .g-qr {
+  display: block;
+  border-radius: 12px;
+}
+.g-gst-made-text {
+  flex: 1 1 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.g-gst-made-who {
+  font-size: 17px;
+  font-weight: 650;
+}
+.g-gst-link {
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: var(--g-well, color-mix(in srgb, var(--g-ink) 5%, transparent));
+  overflow-wrap: anywhere;
+}
+.g-avatar[style] {
+  color: #fff;
+  background: linear-gradient(160deg, hsl(var(--g-hue) 55% 60%), hsl(calc(var(--g-hue) + 40) 50% 44%));
+}
+:root[data-motion="reduced"] .g-gst-spin,
+:root[data-motion="reduced"] .g-gst-phone,
+:root[data-motion="reduced"] .g-gst-seat-phone i {
+  animation: none;
+}
