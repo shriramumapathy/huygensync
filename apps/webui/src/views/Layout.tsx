@@ -1,10 +1,11 @@
 // Speaker layouts: one choice sets every output's role, matrix and crossover (stereo, party, a pair, with
-// or without a sub, or surround from stereo: 3.0 to 5.1). A plan shows where each speaker should stand.
-import { useState } from "react";
+// or without a sub, or surround from stereo: 3.0 to 5.1). Beside the controls, a plan of the room from
+// above shows where each speaker should stand for the layout picked: picking another moves the speakers
+// to their new places before anything is applied, each sending a soft cone of sound towards the listener.
+import { useEffect, useState } from "react";
 import {
+  Badge,
   Button,
-  Card,
-  Heading,
   SegmentedControl,
   SegmentedControlItem,
   Text,
@@ -14,12 +15,13 @@ import { useHuysync } from "../api/HuysyncContext";
 import { outputName } from "../api/store";
 import { LiveSlider } from "./controls";
 import { place } from "./positions";
+import { hasSub, layoutOf, layoutRoles, type LayoutName } from "./layoutRoles";
 
 const LAYOUTS = [
   {
     value: "stereo",
     label: "Stereo",
-    about: "left and right alternate across the outputs",
+    about: "every output plays both channels, left and right",
   },
   {
     value: "party",
@@ -82,8 +84,22 @@ const SHORT: Record<string, string> = {
   centre: "M",
   full: "LR",
 };
+const ROLE_WORDS: Record<string, string> = {
+  front_left: "front left",
+  front_right: "front right",
+  front_centre: "centre",
+  rear_left: "rear left",
+  rear_right: "rear right",
+  sub: "sub (the lows)",
+  left: "left",
+  right: "right",
+  centre: "mono",
+  full: "stereo",
+};
 
-/** Where each output stands for its role now, from above; the listener is in the middle. */
+/** The room from above, the screen at the top and the listener in the middle: each speaker where it should
+ * stand for its role, a cone of sound turned to the listener. Speakers glide to new places as the layout
+ * changes (a CSS transition on each one's transform; still under reduced motion). */
 function Plan({
   speakers,
 }: {
@@ -92,75 +108,112 @@ function Plan({
   const placed = place(speakers);
   return (
     <svg
-      viewBox="-1.1 -1.1 2.2 2.2"
-      width="220"
-      height="220"
+      className="g-plan"
+      viewBox="-1.2 -1.25 2.4 2.45"
       role="img"
-      aria-label="Where the speakers stand"
+      aria-label={`Where the speakers stand: ${placed
+        .map((p) => `${speakers.find((s) => s.id === p.id)?.name ?? p.id} ${ROLE_WORDS[p.role] ?? p.role}`)
+        .join(", ")}`}
       data-testid="layout-plan"
     >
-      <rect
-        x="-0.5"
-        y="-1.05"
-        width="1"
-        height="0.08"
-        rx="0.02"
-        fill="currentColor"
-        opacity="0.35"
-      />
-      <circle
-        cx="0"
-        cy="0"
-        r="0.8"
-        fill="none"
-        stroke="currentColor"
-        opacity="0.15"
-        strokeWidth="0.01"
-      />
-      <circle cx="0" cy="0" r="0.06" fill="currentColor" opacity="0.6" />
-      {placed.map((p) => (
-        <g key={p.id} transform={`translate(${p.x} ${p.y})`}>
-          <title>{`${speakers.find((s) => s.id === p.id)?.name ?? p.id}: ${p.role}`}</title>
-          <circle r="0.11" fill="var(--g-acc, #4f7cff)" opacity="0.85" />
-          <text y="0.035" textAnchor="middle" fontSize="0.1" fill="#fff">
-            {SHORT[p.role] ?? "?"}
-          </text>
-        </g>
+      <defs>
+        <linearGradient id="g-cone" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="var(--g-acc)" stopOpacity="0.45" />
+          <stop offset="1" stopColor="var(--g-acc)" stopOpacity="0" />
+        </linearGradient>
+        <radialGradient id="g-floor">
+          <stop offset="0" stopColor="var(--g-acc)" stopOpacity="0.10" />
+          <stop offset="1" stopColor="var(--g-acc)" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect className="g-plan-room" x="-1.12" y="-1.17" width="2.24" height="2.29" rx="0.14" />
+      <rect className="g-plan-screen" x="-0.42" y="-1.1" width="0.84" height="0.05" rx="0.025" />
+      <text className="g-plan-note" x="0" y="-0.96" textAnchor="middle">
+        screen
+      </text>
+      <circle cx="0" cy="0" r="0.8" fill="url(#g-floor)" />
+      {[0.8, 0.55, 0.3].map((r) => (
+        <circle key={r} className="g-plan-ring" cx="0" cy="0" r={r} />
       ))}
+      {/* The listener: a head with its ears, facing the screen. */}
+      <g className="g-plan-you">
+        <circle r="0.075" />
+        <ellipse cx="-0.08" cy="0.005" rx="0.018" ry="0.03" />
+        <ellipse cx="0.08" cy="0.005" rx="0.018" ry="0.03" />
+        <path d="M-0.02,-0.07 L0,-0.1 L0.02,-0.07" />
+      </g>
+      {placed.map((p) => {
+        const deg = (Math.atan2(-p.y, -p.x) * 180) / Math.PI - 90;
+        const name = speakers.find((s) => s.id === p.id)?.name ?? p.id;
+        return (
+          <g
+            key={p.id}
+            className="g-plan-spk"
+            data-role={p.role}
+            style={{ transform: `translate(${p.x}px, ${p.y}px)` }}
+          >
+            <title>{`${name}: ${ROLE_WORDS[p.role] ?? p.role}`}</title>
+            <g className="g-plan-turn" style={{ transform: `rotate(${deg}deg)` }}>
+              {p.role !== "sub" && <path className="g-plan-cone" d="M-0.05,0.06 L-0.2,0.42 Q0,0.5 0.2,0.42 L0.05,0.06 Z" fill="url(#g-cone)" />}
+            </g>
+            <circle className="g-plan-puck" r="0.105" />
+            <text className="g-plan-tag" y="0.034" textAnchor="middle">
+              {SHORT[p.role] ?? "?"}
+            </text>
+          </g>
+        );
+      })}
     </svg>
   );
 }
-type Layout = (typeof LAYOUTS)[number]["value"];
 
 export function LayoutCard() {
   const { state, act } = useHuysync();
   const members = state?.group.members ?? [];
-  const [layout, setLayout] = useState<Layout>("stereo");
+  const roles = members.map((id) => state?.outputs[id]?.role ?? "full");
+  // The daemon says which layout the group is in ("" when the roles were set one by one); the roles say
+  // which output is its sub.
+  const told = state?.group.layout ?? "";
+  const fit = layoutOf(roles);
+  const now = told && LAYOUTS.some((l) => l.value === told)
+    ? { layout: told as LayoutName, sub: fit?.layout === told ? fit.sub : members.length - 1 }
+    : fit;
+  const [layout, setLayout] = useState<LayoutName>(now?.layout ?? "stereo");
   const [hz, setHz] = useState(100);
   const [sub, setSub] = useState<string>("");
-  const withSub =
-    layout === "stereo_sub" ||
-    layout === "pair_sub" ||
-    layout === "3.1" ||
-    layout === "5.1";
+  // The card opens on the layout the group is in.
+  const nowName = now?.layout;
+  useEffect(() => {
+    if (nowName) setLayout(nowName);
+  }, [nowName]);
+  const withSub = hasSub(layout);
   const tooFew = members.length < (MIN_OUTPUTS[layout] ?? 0);
-  const speakers = members.map((id) => ({
+  const subId = sub || members[members.length - 1] || "";
+  const preview = layoutRoles(layout, members.length, Math.max(0, members.indexOf(subId)));
+  const speakers = members.map((id, i) => ({
     id,
-    role: state?.outputs[id]?.role ?? "full",
+    role: tooFew ? roles[i]! : preview[i]!,
     name: outputName(id, state?.outputs[id]),
   }));
+  const applied = now?.layout === layout && (!withSub || members[now.sub] === subId);
   const about = LAYOUTS.find((l) => l.value === layout)?.about ?? "";
+  const label = (v: string) => LAYOUTS.find((l) => l.value === v)?.label ?? v;
   return (
-    <Card padding={4} className="hs-wide" data-testid="layout">
-      <Heading level={4}>Speaker layout</Heading>
-      <Text color="secondary" size="sm">
-        Sets every output&apos;s role, channels and crossover at once.
-      </Text>
-      <div style={{ margin: "10px 0" }}>
+    <section className="g-card g-stage-card" aria-labelledby="layout-h" data-testid="layout">
+      <div className="g-stage-ctl">
+        <div className="g-stage-head">
+          <h3 className="g-h g-h3" id="layout-h">
+            Speaker layout
+          </h3>
+          <Badge label={now ? `Now: ${label(now.layout)}` : "Set one by one"} />
+        </div>
+        <Text color="secondary" size="sm">
+          Sets every output&apos;s role, channels and crossover at once. The plan shows where each should stand.
+        </Text>
         <SegmentedControl
           label="Layout"
           value={layout}
-          onChange={(v) => setLayout(v as Layout)}
+          onChange={(v) => setLayout(v as LayoutName)}
         >
           {LAYOUTS.map((l) => (
             <SegmentedControlItem
@@ -170,21 +223,14 @@ export function LayoutCard() {
             />
           ))}
         </SegmentedControl>
-      </div>
-      <Text color="secondary" size="sm">
-        {tooFew
-          ? `${layout} needs ${MIN_OUTPUTS[layout]} outputs in the group.`
-          : about}
-      </Text>
-      {members.length > 0 && <Plan speakers={speakers} />}
-      {withSub && (
-        <>
-          <div style={{ margin: "10px 0" }}>
-            <SegmentedControl
-              label="Sub"
-              value={sub || members[members.length - 1] || ""}
-              onChange={setSub}
-            >
+        <p className={`g-stage-about${tooFew ? " g-warn-text" : ""}`} aria-live="polite">
+          {tooFew
+            ? `${label(layout)} needs ${MIN_OUTPUTS[layout]} outputs in the group; it has ${members.length}.`
+            : about}
+        </p>
+        {withSub && members.length > 1 && (
+          <>
+            <SegmentedControl label="Sub" size="sm" value={subId} onChange={setSub}>
               {members.map((id) => (
                 <SegmentedControlItem
                   key={id}
@@ -193,34 +239,45 @@ export function LayoutCard() {
                 />
               ))}
             </SegmentedControl>
-          </div>
-          <LiveSlider
-            label="Crossover"
-            value={hz}
-            min={40}
-            max={250}
-            step={5}
-            format={(v) => `${v} Hz`}
-            onSend={setHz}
+            <LiveSlider
+              label="Crossover"
+              value={hz}
+              min={40}
+              max={250}
+              step={5}
+              format={(v) => `${v} Hz`}
+              onSend={setHz}
+            />
+          </>
+        )}
+        <div className="g-stage-actions">
+          <Button
+            label={applied ? "Applied" : "Apply layout"}
+            variant="primary"
+            isDisabled={members.length === 0 || tooFew || applied}
+            data-testid="apply-layout"
+            clickAction={async () =>
+              void (await act(
+                "group.set_layout",
+                withSub
+                  ? { layout, crossover_hz: hz, ...(sub ? { sub } : {}) }
+                  : { layout },
+                `${label(layout)} applied`,
+              ))
+            }
           />
-        </>
-      )}
-      <div style={{ marginTop: 10 }} />
-      <Button
-        label="Apply layout"
-        variant="primary"
-        isDisabled={members.length === 0 || tooFew}
-        data-testid="apply-layout"
-        clickAction={async () =>
-          void (await act(
-            "group.set_layout",
-            withSub
-              ? { layout, crossover_hz: hz, ...(sub ? { sub } : {}) }
-              : { layout },
-            `layout ${layout} applied`,
-          ))
-        }
-      />
-    </Card>
+          {!applied && !tooFew && members.length > 0 && (
+            <span className="g-stage-hint">Shown on the plan; nothing changes until you apply it.</span>
+          )}
+        </div>
+      </div>
+      <div className="g-stage">
+        {members.length > 0 ? (
+          <Plan speakers={speakers} />
+        ) : (
+          <span className="g-stage-empty">Add speakers to the group to see where they go.</span>
+        )}
+      </div>
+    </section>
   );
 }

@@ -3,7 +3,7 @@
 // the speakers' layout (surround from stereo, with the plan) and the hearing check. Scenes: apply, save,
 // schedule, and what the scene in use holds. Lip sync: what video players are told and how that figure
 // is made, then the check with the phone and the correction by hand.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 
 import { useHuysync } from "../api/HuysyncContext";
 import { Switch, Text, TextInput } from "../ui/kit";
@@ -328,8 +328,63 @@ function Scenes() {
   );
 }
 
+/** Why the figure: two lanes, Picture and Sound, each with its label in a column of its own. A sound sets off
+ * and spends the speakers' delay getting out of them (the solid stretch); the picture is held back for the
+ * same time (the hatched stretch), so the two reach the "together" line at the same moment, which flashes.
+ * The stretches are drawn to scale with the figure and grow or shrink when it changes. */
+function LipLine({ ms }: { ms: number }) {
+  const span = Math.min(0.6, Math.max(0.06, (ms / 500) * 0.6));
+  return (
+    <div
+      className="g-lipline"
+      style={{ "--hold": span } as CSSProperties}
+      role="img"
+      aria-label={`The picture is held back ${ms.toFixed(0)} ms, as long as the sound takes to leave the speakers, so they arrive together`}
+    >
+      <span className="g-lipline-name">
+        Picture
+        <small>{`held ${ms.toFixed(0)} ms`}</small>
+      </span>
+      <span className="g-lipline-track" data-kind="picture">
+        <span className="g-lipline-span" />
+        <span className="g-lipline-clip" data-part="out">
+          <span className="g-lipline-mover">
+            <i />
+          </span>
+        </span>
+        <span className="g-lipline-clip" data-part="in">
+          <span className="g-lipline-mover">
+            <i />
+          </span>
+        </span>
+      </span>
+      <span className="g-lipline-name">
+        Sound
+        <small>{`${ms.toFixed(0)} ms to leave the speakers`}</small>
+      </span>
+      <span className="g-lipline-track" data-kind="sound">
+        <span className="g-lipline-span" />
+        <span className="g-lipline-clip" data-part="out">
+          <span className="g-lipline-mover">
+            <i />
+          </span>
+        </span>
+        <span className="g-lipline-clip" data-part="in">
+          <span className="g-lipline-mover">
+            <i />
+          </span>
+        </span>
+      </span>
+      <span />
+      <span className="g-lipline-foot">
+        <span>together</span>
+      </span>
+    </div>
+  );
+}
+
 function LipSync() {
-  const { state } = useHuysync();
+  const { state, say } = useHuysync();
   if (!state) return null;
   const told = state.engine.lipsync_ms ?? 0;
   const trim = state.engine.lipsync_trim_ms ?? 0;
@@ -343,32 +398,35 @@ function LipSync() {
           aria-label="Delay video by"
           data-testid="lipsync-figure"
         >
-          <span className="g-label">Delay video by</span>
-          <span className="g-lip-fig">
-            <span className="g-num">{told.toFixed(0)}</span>
-            <span className="g-c-tertiary">ms</span>
-          </span>
-          <button
-            type="button"
-            className="g-btn g-btn-secondary g-btn-sm"
-            onClick={() =>
-              void navigator.clipboard
-                ?.writeText(`${told.toFixed(0)}`)
-                .catch(() => {})
-            }
-          >
-            Copy the figure
-          </button>
-          <div className="g-lip-dots" aria-hidden="true">
-            <span>
-              <i className="g-lip-dot g-lip-picture" />
-              Picture
-            </span>
-            <span>
-              <i className="g-lip-dot g-lip-sound" />
-              Sound
-            </span>
+          <div className="g-lip-top">
+            <div className="g-lip-figbox">
+              <span className="g-label">Delay video by</span>
+              <span className="g-lip-fig">
+                <span className="g-num">{told.toFixed(0)}</span>
+                <span className="g-c-tertiary">ms</span>
+              </span>
+            </div>
+            <button
+              type="button"
+              className="g-btn g-btn-secondary g-btn-sm"
+              data-testid="lipsync-copy"
+              onClick={() => {
+                const text = `${told.toFixed(0)}`;
+                const copied = navigator.clipboard?.writeText(text);
+                if (!copied) {
+                  say("This browser would not copy: the figure is " + text + " ms", "warning");
+                  return;
+                }
+                void copied.then(
+                  () => say(`Copied ${text} ms: paste it into the player's audio delay`, "success", undefined, "lip-copy"),
+                  () => say("This browser would not copy: the figure is " + text + " ms", "warning", undefined, "lip-copy"),
+                );
+              }}
+            >
+              Copy the figure
+            </button>
           </div>
+          <LipLine ms={told} />
           <Text color="tertiary" size="sm">
             Players that ask HuygenSync (its own player, the mpv and VLC
             add-ons) hold the picture back by this much, so it meets the sound.

@@ -459,7 +459,7 @@ export function Speakers() {
           {groups.map((g) => {
             const open = !folded[g.key];
             return (
-              <div key={g.key || "none"} className="g-spk-group">
+              <div key={g.key || "none"} className="g-spk-group" data-scroll-label={g.title}>
                 <button
                   type="button"
                   className="g-acc-h"
@@ -518,7 +518,7 @@ export function Speakers() {
             );
           })}
           {asleep.length > 0 && (
-            <div className="g-spk-group">
+            <div className="g-spk-group" data-scroll-label="Paired, not connected">
               <div className="g-acc-h g-acc-static">
                 <span className="g-label g-c-secondary">
                   Paired, not connected

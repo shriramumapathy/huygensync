@@ -46,7 +46,7 @@ function Fold({
   children: ReactNode;
 }) {
   return (
-    <section className="g-card g-fold" aria-label={title} id={`set-${id}`} data-sec={id}>
+    <section className="g-card g-fold" aria-label={title} id={`set-${id}`} data-sec={id} data-scroll-label={title}>
       <button
         type="button"
         className="g-fold-head"
@@ -278,7 +278,7 @@ export function Settings() {
         ))}
       </nav>
       <div className="g-col">
-        <div id="set-appearance" data-sec="appearance" className="g-sec-anchor">
+        <div id="set-appearance" data-sec="appearance" data-scroll-label="Appearance" className="g-sec-anchor">
           <AppearanceCard />
         </div>
         <Fold

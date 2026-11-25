@@ -9,7 +9,8 @@ import { useHuysync } from "./api/HuysyncContext";
 import { useAppearance } from "./ui/ThemeProvider";
 import { BrandMark } from "./ui/BrandMark";
 import { Banner } from "./ui/kit";
-import { PageScrollbar, useScrollProgress } from "./ui/Scroll";
+import { useScrollProgress } from "./ui/Scroll";
+import { Scrollbars } from "./ui/Scrollbars";
 import { PageSkeleton, Reconnecting } from "./ui/Feedback";
 import { Toasts } from "./ui/Toasts";
 import { useLiveValue } from "./api/actions";
@@ -595,7 +596,7 @@ export function App() {
           </nav>
         )}
 
-        <PageScrollbar />
+        <Scrollbars />
         <Toasts notice={notice} />
       </div>
     </SubNavContext.Provider>

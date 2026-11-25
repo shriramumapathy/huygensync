@@ -747,6 +747,43 @@ try {
     "health",
     "zones",
   );
+  // The drawn scrollbar (ui/Scrollbars.tsx): it shows while the page scrolls and fades after; dragging it
+  // scrolls the page and names the section under the top of the track. No area anywhere shows the
+  // browser's own bar.
+  {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await sleep(100);
+    await page.evaluate(() => window.scrollBy(0, 300));
+    await sleep(200);
+    const shown = () => page.$eval('[data-testid="page-scrollbar"]', (t) => t.hasAttribute("data-on") && t.hasAttribute("data-has"));
+    check(await shown(), "the scrollbar shows while the page scrolls");
+    await sleep(1600);
+    check(!(await shown()), "and fades when it stops");
+    await page.evaluate(() => window.scrollBy(0, 10));
+    await sleep(200);
+    const t = await page.$eval('[data-testid="scroll-thumb"]', (e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    const before = await page.evaluate(() => scrollY);
+    await page.mouse.move(t.x, t.y);
+    await page.mouse.down();
+    for (let d = 30; d <= 150; d += 30) await page.mouse.move(t.x, t.y + d);
+    await sleep(150);
+    const label = await page.$eval('[data-testid="scroll-label"]', (b) => (b.hasAttribute("data-on") ? b.textContent : ""));
+    const after = await page.evaluate(() => scrollY);
+    await page.mouse.up();
+    check(after > before + 100, `dragging the scrollbar scrolls the page (${before} to ${after})`);
+    check(label !== "", `dragging it names the section being read (${label})`);
+    check(
+      await page.evaluate(() =>
+        [...document.querySelectorAll("*")]
+          .filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY + getComputedStyle(e).overflowX))
+          .every((e) => getComputedStyle(e).scrollbarWidth === "none"),
+      ),
+      "no area that scrolls shows the browser's scrollbar",
+    );
+  }
   // P25: the simulated daemon's receivers (made up: it never reads the session bus) and what plays.
   await until(
     "the receivers card fills",
