@@ -120,6 +120,16 @@ class CalibrationService {
   }
 };
 
+// The desktop's own file chooser (the file manager's dialog), opened on the computer HuygenSync runs on,
+// so a file to play is picked by pointing at it, not by typing its path. `done` is called exactly once,
+// from any thread: with the chosen file's path, kCancelled when the person closed the dialog, or another
+// error when there is no file chooser (no desktop session, no portal). Not real-time safe.
+class FilePicker {
+ public:
+  virtual ~FilePicker() = default;
+  virtual void pick(const std::string& title, std::function<void(Result<std::string>)> done) = 0;
+};
+
 // Persistent daemon settings (config.get / config.set). Values use the config file's sections:
 //   {"engine":{"latency_mode":"balanced","resampler_quality":"balanced"},"api":{...},"controller":{...},
 //    "group":{"kind":"speakers","auto_calibrate":true,"auto_join":true}}
@@ -136,6 +146,7 @@ struct Services {
   device::BluetoothManager* bluetooth = nullptr;
   device::DeviceOwnership* ownership = nullptr;  // absent: outputs are not taken from the desktop
   SourceFactory* sources = nullptr;
+  FilePicker* file_picker = nullptr;  // absent: files are named by their path
   ProfileStore* profiles = nullptr;
   // Told how late sound comes out of the group (lip-sync): the HuygenSync sink, the add-ons' file.
   std::vector<source::LatencyReporter*> latency_reporters;

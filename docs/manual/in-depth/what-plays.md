@@ -41,4 +41,6 @@ A live source with its own clock (network, capture) passes through one adaptive 
 
 `mix` plays several sources at once; `--duck N` makes source N lower the others by 12 dB while it sounds above a threshold.
 
-API: `source.list`, `source.select` (kind `mix` with its parts), `source.set_mix_gain`, `source.stop`.
+On the computer itself, **Choose a file…** opens the desktop's file chooser through xdg-desktop-portal (`source.pick_file`: the reply waits for the person, and other requests are answered meanwhile); a phone types the path.
+
+API: `source.list`, `source.select` (kind `mix` with its parts), `source.set_mix_gain`, `source.stop`, `source.pick_file`.

@@ -61,6 +61,11 @@ if(HUYSYNC_HAVE_BLUEZ)
     SOURCES backends/bluez_logic_test.cpp
     LINKS huysync_backend_bluez)
 endif()
+if(TARGET huysync_portal_logic)
+  huysync_test(unit_backend_portal LABEL unit
+    SOURCES backends/portal_logic_test.cpp
+    LINKS huysync_portal_logic)
+endif()
 if(TARGET huysync_backend_bluealsa)
   huysync_test(unit_backend_bluealsa LABEL unit
     SOURCES backends/bluealsa_test.cpp

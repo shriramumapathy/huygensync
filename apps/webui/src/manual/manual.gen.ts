@@ -1888,7 +1888,19 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     [
      "p",
      {},
-     "Pick one, fill in what it asks (a file's path, say), and press ",
+     "Pick one and it plays. ",
+     [
+      "strong",
+      {},
+      "A file"
+     ],
+     " opens your computer's own file chooser with ",
+     [
+      "strong",
+      {},
+      "Choose a file…"
+     ],
+     " (or you can type the file's path); the others that need something (a key, a port) ask for it, then ",
      [
       "strong",
       {},
@@ -5354,6 +5366,24 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     [
      "p",
      {},
+     "On the computer itself, ",
+     [
+      "strong",
+      {},
+      "Choose a file…"
+     ],
+     " opens the desktop's file chooser through xdg-desktop-portal (",
+     [
+      "code",
+      {},
+      "source.pick_file"
+     ],
+     ": the reply waits for the person, and other requests are answered meanwhile); a phone types the path."
+    ],
+    "\n",
+    [
+     "p",
+     {},
      "API: ",
      [
       "code",
@@ -5383,6 +5413,12 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
       "code",
       {},
       "source.stop"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "source.pick_file"
      ],
      "."
     ]

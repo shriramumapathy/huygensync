@@ -140,8 +140,11 @@ function MixForm({ kinds, onDone }: { kinds: string[]; onDone: () => void }) {
 }
 
 function SourceForm({ kind, onDone }: { kind: string; onDone: () => void }) {
-  const { act } = useHuysync();
+  const { act, call, computer, say } = useHuysync();
   const [path, setPath] = useState("");
+  // The desktop's file chooser opens on the computer itself; a phone, or a computer without one, types.
+  const [chooser, setChooser] = useState(computer);
+  const [choosing, setChoosing] = useState(false);
   const [loop, setLoop] = useState(false);
   const [pcm, setPcm] = useState<{
     rate: string;
@@ -155,10 +158,11 @@ function SourceForm({ kind, onDone }: { kind: string; onDone: () => void }) {
     channels: Number(pcm.channels),
     format: pcm.format,
   };
-  const play = async () => {
+  const play = async (picked?: string) => {
+    const file = (picked ?? path).trim();
     const params =
       kind === "file"
-        ? { path: path.trim(), loop }
+        ? { path: file, loop }
         : kind === "pipe"
           ? { path: path.trim() || "-", ...format }
           : {
@@ -167,7 +171,7 @@ function SourceForm({ kind, onDone }: { kind: string; onDone: () => void }) {
               ...(port.trim() ? { port: Number(port) } : {}),
             };
     if (
-      (await act("source.select", { kind, params }, `Playing: ${sourceTitle(kind, kind === "file" ? path : "")}`)) !== null
+      (await act("source.select", { kind, params }, `Playing: ${sourceTitle(kind, kind === "file" ? file : "")}`)) !== null
     )
       onDone();
   };
@@ -179,8 +183,37 @@ function SourceForm({ kind, onDone }: { kind: string; onDone: () => void }) {
     <div className="g-source-form" data-testid={`source-form-${kind}`}>
       {kind === "file" && (
         <>
+          {chooser && (
+            <button
+              type="button"
+              className="g-btn g-btn-primary g-btn-big g-src-choose"
+              disabled={choosing}
+              data-testid="source-choose-file"
+              onClick={() =>
+                void (async () => {
+                  // The dialog opens on this computer's screen; the reply comes when a file is chosen.
+                  setChoosing(true);
+                  try {
+                    const r = (await call("source.pick_file", {})) as { path: string };
+                    setPath(r.path);
+                    await play(r.path);
+                  } catch (e) {
+                    const kind = (e as { kind?: string }).kind;
+                    if (kind === "unavailable") {
+                      setChooser(false);
+                      say("This computer has no file chooser HuygenSync can open: type the file's path", "warning");
+                    } else if (kind !== "cancelled") say(e instanceof Error ? e.message : String(e), "error");
+                  } finally {
+                    setChoosing(false);
+                  }
+                })()
+              }
+            >
+              {choosing ? "Choosing in the window that opened…" : "Choose a file…"}
+            </button>
+          )}
           <TextInput
-            label="File on this computer"
+            label={chooser ? "Or type its path" : "File on this computer"}
             value={path}
             onChange={setPath}
             placeholder="/home/you/Music/song.flac"
@@ -229,7 +262,7 @@ function SourceForm({ kind, onDone }: { kind: string; onDone: () => void }) {
           size="sm"
           variant="primary"
           isDisabled={!ready}
-          clickAction={play}
+          clickAction={() => play()}
           data-testid={`source-play-${kind}`}
         />
         <Button label="Cancel" size="sm" variant="ghost" clickAction={onDone} />

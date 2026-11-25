@@ -2,6 +2,33 @@
 
 Status: proposed 2026-11-25, not approved, nothing built. For the owner to choose from.
 
+## The goal: lip sync with the TV (the owner, 2026-11-25)
+
+"I want to lip sync with the TV; I don't mind whether the speakers are on a computer or on the TV."
+
+For lips and voices to meet, the **picture has to wait** for the sound: speakers in sync with each other
+are still late against the screen by the group's delay (tens of milliseconds wired, 150 to 250 ms with
+Bluetooth). Only the player showing the picture can make it wait, and it does so only for a delay it is
+told. That decides what each route can do, wherever the speakers are plugged in:
+
+| Route | Every app, Netflix included | Lip sync | What it needs |
+|---|---|---|---|
+| **A. The computer plays the video** (on the TV over HDMI) | What plays on the computer | **Yes**, with any speakers, Bluetooth too: players on the computer are told the delay and hold the picture back; the TV's own picture delay is measured by the lip-sync check and trimmed | Works today on Linux (`docs/manual` Lip sync); the owner's check on hardware |
+| **B. The TV's apps, speakers on the computer** | Yes: the TV's sound comes out of its optical or HDMI ARC output into a USB input on the computer (HuygenSync's Line-in) | **Only as good as the delay is small**: the TV's app is not told, so the picture does not wait. Wired speakers at Low latency stay under the point where most people notice (sound later than picture by about 125 ms, ITU-R BT.1359); Bluetooth speakers go past it | A USB S/PDIF (optical) or HDMI ARC input on the computer; "Follow the TV" below |
+| **C. The TV's apps, speakers on the TV** (HuygenSync as an Android TV app) | No: streaming apps forbid capturing their sound | No better than B: Android tells players only about its own audio route, and an app cannot become that route | T3/T4 below; not useful for lip sync |
+
+**Recommendation.** For full lip sync with any speakers: route A (the computer as the player). For the
+TV's own apps: route B with wired speakers, and a small new milestone:
+
+- **TV-1, "Follow the TV":** a source preset for the TV's sound on Line-in with the lowest safe latency;
+  the whole delay from the TV's output to the speakers measured once (the lip-sync check, with the TV
+  showing the test pattern) and shown on Home ("Sound is 62 ms behind the picture: below what people
+  notice"); a warning when a Bluetooth speaker in the group pushes it past 125 ms, with the choice of
+  leaving that speaker out while following the TV. Linux; needs only a USB input.
+
+The Android TV app (below) stays useful as a remote on the big screen (T1) and as a speaker (T2), but it
+is not what makes lip sync work.
+
 ## What "running on Android TV" can mean
 
 A TV can take three parts in HuygenSync. They differ a great deal in risk, so the plan takes them in

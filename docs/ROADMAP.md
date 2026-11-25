@@ -22,8 +22,11 @@ Done when: two runs on the same speaker agree within 0.1 ms on the owner's lapto
 
 ## After release
 
-- **Android TV**: proposed in `docs/ANDROID_TV_PLAN.md` (the TV as a screen, as a speaker, and a spike on
-  the TV as the hub); waits for the owner to choose.
+- **Lip sync with the TV, and Android TV**: proposed in `docs/ANDROID_TV_PLAN.md`. Lip sync needs the
+  picture to wait, which only the player can do: the computer as the player (works now), or the TV's
+  sound on Line-in with a small delay ("Follow the TV", TV-1). The Android TV app (a screen, a speaker, a
+  spike on the TV as the hub) does not make lip sync work. Waits for the owner to choose.
+- **Windows parity**: `docs/PLATFORMS.md` lists what works where and proposes W1 to W4.
 
 ### LE Audio
 The standard makes earbuds play each sample at a signalled instant (the presentation delay), so the latency

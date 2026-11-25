@@ -22,6 +22,7 @@ std::string usage() {
          "  --config-dir DIR                    config directory (default $XDG_CONFIG_HOME/huysync)\n"
          "  --state-dir DIR                     state directory (default $XDG_STATE_HOME/huysync)\n"
          "  --fake-devices N                    simulated outputs for --backend fake (1..16, default 3)\n"
+         "  --fake-pick FILE                    the file --backend fake's file chooser picks (tests)\n"
          "  --no-bluetooth                      do not connect to BlueZ\n"
          "  --no-realtime                       do not request real-time priority\n"
          "  --http [PORT]                       serve the web UI on 127.0.0.1 (0 or no PORT: pick one)\n"
@@ -74,6 +75,12 @@ Result<Options> parse_options(std::span<const std::string_view> args) {
         return Error{ErrorCode::kOutOfRange, "--fake-devices must be 1..16"};
       }
       o.fake_devices = n;
+    } else if (a == "--fake-pick") {
+      auto v = value(i, a);
+      if (!v) return v.error();
+      if (v->empty() || v->size() > 4096)
+        return Error{ErrorCode::kInvalidArgument, "--fake-pick needs a path"};
+      o.fake_pick = *v;
     } else if (a == "--capture-device") {
       auto v = value(i, a);
       if (!v) return v.error();

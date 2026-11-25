@@ -682,6 +682,12 @@ The kinds of source that can be selected, and the current one.
 
 No parameters.
 
+### `source.pick_file`
+
+Opens the desktop's file chooser on this computer and answers with the file picked (cancelled if the dialog was closed). The computer only.
+
+No parameters.
+
 ### `source.select`
 
 Replaces what the group plays.

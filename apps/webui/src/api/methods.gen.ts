@@ -83,6 +83,7 @@ export interface Methods {
   "shortcuts.reset": { "ui"?: "web" | "tui" };
   "shortcuts.set": { "ui": "web" | "tui"; "action": string; "key": string };
   "source.list": {  };
+  "source.pick_file": {  };
   "source.select": { "kind": string; "params"?: Record<string, unknown> };
   "source.set_loudness": { "enabled"?: boolean; "target_lufs"?: number };
   "source.set_mix_gain": { "index": number; "gain": number };

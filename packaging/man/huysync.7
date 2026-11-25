@@ -253,7 +253,7 @@ Any of these together, each at its own level
 .IP "Test tone, Clicks, Silence" 4
 For setting up: a steady note, a tick each second, or nothing
 .PP
-Pick one, fill in what it asks (a file's path, say), and press \fBPlay\fR. \fBStop\fR stops playing but keeps the speakers ready.
+Pick one and it plays. \fBA file\fR opens your computer's own file chooser with \fBChoose a file...\fR (or you can type the file's path); the others that need something (a key, a port) ask for it, then \fBPlay\fR. \fBStop\fR stops playing but keeps the speakers ready.
 .SS When HuygenSync starts
 .PP
 The main zone starts with \fBthis computer's sound\fR, so whatever your apps play comes out of every speaker straight away. Your computer's volume control and sound settings show it under the zone's name ("Main zone"). To start with the line\-in, or with nothing, choose in \fBSettings, Group, When HuygenSync starts, play\fR.
@@ -739,7 +739,9 @@ A live source with its own clock (network, capture) passes through one adaptive 
 .PP
 \fBmix\fR plays several sources at once; \fB\-\-duck N\fR makes source N lower the others by 12 dB while it sounds above a threshold.
 .PP
-API: \fBsource.list\fR, \fBsource.select\fR (kind \fBmix\fR with its parts), \fBsource.set_mix_gain\fR, \fBsource.stop\fR.
+On the computer itself, \fBChoose a file...\fR opens the desktop's file chooser through xdg\-desktop\-portal (\fBsource.pick_file\fR: the reply waits for the person, and other requests are answered meanwhile); a phone types the path.
+.PP
+API: \fBsource.list\fR, \fBsource.select\fR (kind \fBmix\fR with its parts), \fBsource.set_mix_gain\fR, \fBsource.stop\fR, \fBsource.pick_file\fR.
 .SS Acoustic measurement
 .PP
 \fIThe sweep, the analysis, the confidence gate, verify, the phone, and room correction.\fR

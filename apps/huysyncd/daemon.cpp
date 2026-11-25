@@ -47,7 +47,11 @@
 #include "bluez/bluez_manager.hpp"
 #include "mpris/receiver_monitor.hpp"
 #endif
+#include "fake/fake_file_picker.hpp"
 #include "fake/fake_receivers.hpp"
+#if defined(HUYSYNC_HAVE_PORTAL)
+#include "file_chooser.hpp"
+#endif
 #if defined(HUYSYNC_HAVE_MQTT)
 #include "mqtt/mqtt_bridge.hpp"
 #endif
@@ -115,6 +119,9 @@ struct Daemon::Parts {
   api::InProcessTransport internal;  // the daemon's own client: it logs every event
   std::shared_ptr<api::InProcessTransport::Client> event_log;
   std::unique_ptr<api::ApiServer> server;
+  // After the server, so it is destroyed first: a dialog still open is dropped while the zone that would
+  // be answered is still there.
+  std::unique_ptr<api::FilePicker> file_picker;
   backends::posix::UniqueFd shutdown_fd;
   backends::posix::UniqueFd signal_fd;
   std::string backend;
@@ -373,6 +380,16 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   services.bluetooth = p.bluetooth.get();
   services.ownership = p.ownership.coordinator.get();
   services.sources = p.sources.get();
+  // The file chooser: the desktop's own (portal) with real devices; a fake one that opens nothing for the
+  // simulated daemon, which tests run on the owner's desktop.
+  if (backend == "fake") {
+    p.file_picker = std::make_unique<backends::fake::FakeFilePicker>(o.fake_pick);
+  } else {
+#if defined(HUYSYNC_HAVE_PORTAL)
+    p.file_picker = backends::portal::make_file_chooser();
+#endif
+  }
+  services.file_picker = p.file_picker.get();
   services.profiles = p.profiles.get();
   services.members = p.members.get();
   services.scenes = p.scenes.get();

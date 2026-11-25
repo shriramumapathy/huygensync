@@ -4,6 +4,7 @@
 #include "huysync/config/device_database.hpp"
 #include "huysync/config/profile_store.hpp"
 
+#include "fake/fake_file_picker.hpp"
 #include "support/api_harness.hpp"
 #include "support/temp_dir.hpp"
 
@@ -173,4 +174,24 @@ TEST_CASE("a start source this daemon does not have leaves the zone silent", "[a
   const auto st = h.call("state.get")["result"];
   REQUIRE(st["group"]["start_source"] == "loopback");
   REQUIRE(st["source"]["kind"] == "");
+}
+
+TEST_CASE("a file to play is picked with the desktop's own chooser", "[api][file]") {
+  backends::fake::FakeFilePicker picker("/home/me/song.flac");
+  api::Services s;
+  s.file_picker = &picker;
+  ApiHarness h(s);
+  const auto r = h.call("source.pick_file");
+  REQUIRE(ApiHarness::error_kind(r) == "ok");
+  REQUIRE(r["result"]["path"] == "/home/me/song.flac");
+  REQUIRE(picker.asked == 1);
+
+  backends::fake::FakeFilePicker closed;  // the person closed the dialog
+  api::Services s2;
+  s2.file_picker = &closed;
+  ApiHarness h2(s2);
+  REQUIRE(ApiHarness::error_kind(h2.call("source.pick_file")) == "cancelled");
+
+  ApiHarness none;  // no chooser on this computer: say so, and the path field is the way
+  REQUIRE(ApiHarness::error_kind(none.call("source.pick_file")) == "unavailable");
 }

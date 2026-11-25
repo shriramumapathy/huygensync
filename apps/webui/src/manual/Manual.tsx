@@ -5,7 +5,7 @@
 // cannot do by itself: the contents, search, Back and Forward, reading settings (text size, width, line
 // length, tips, still pictures), glossary terms that explain themselves, live figures from the daemon,
 // "Try it" buttons that go to the screen, a copy button on every command, and tips a reader can put away.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { Pendulums } from "./figures";
@@ -100,7 +100,7 @@ function ViewMenu({ view, set, sheet, href, onClose, hidden, showTips }: { view:
       <Choice label="Text" value={view.size} set={(size) => set({ size })} options={[["small", "Smaller"], ["normal", "Normal"], ["large", "Larger"]]} />
       <Choice label="Lines" value={view.measure} set={(measure) => set({ measure })} options={[["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]]} />
       {sheet && <Choice label="Panel" value={view.width} set={(width) => set({ width })} options={[["side", "Side"], ["wide", "Wide"], ["full", "Full"]]} />}
-      <Choice label="Tips" value={view.tips ? "on" : "off"} set={(v) => set({ tips: v === "on" })} options={[["on", "Show"], ["off", "Hide"]]} />
+      <Choice label="Tips" value={view.tips ? "on" : "off"} set={(v) => set({ tips: v === "on" })} options={[["on", "Open"], ["off", "Folded"]]} />
       <Choice label="Pictures" value={view.still ? "still" : "moving"} set={(v) => set({ still: v === "still" })} options={[["moving", "Moving"], ["still", "Still"]]} />
       {hidden > 0 && view.tips && (
         <button type="button" className="m-set-reset" onClick={showTips}>
@@ -173,6 +173,8 @@ export function Manual({ at, onNavigate, onClose, go, live, say }: Props) {
     return Array.isArray(h.ids) ? h.ids : [];
   });
   const [menu, setMenu] = useState(false);
+  // Tips opened one by one while tips are folded away (for this visit only).
+  const [opened, setOpened] = useState<string[]>([]);
   // Where the reader has been in this manual: Back and Forward walk it.
   const [trail, setTrail] = useState<{ back: ManualAt[]; fwd: ManualAt[] }>({ back: [], fwd: [] });
   const body = useRef<HTMLDivElement>(null);
@@ -245,9 +247,13 @@ export function Manual({ at, onNavigate, onClose, go, live, say }: Props) {
       el.textContent = v ?? "(live in the app)";
       el.toggleAttribute("data-on", v !== undefined);
     });
+    // A tip put away stays where it was, folded to a slim strip that opens it again.
     body.current?.querySelectorAll<HTMLElement>("aside[data-callout]").forEach((el) => {
-      const tip = el.classList.contains("m-tone-tip");
-      el.hidden = tip && (!view.tips || hidden.includes(el.dataset.callout ?? ""));
+      if (!el.classList.contains("m-tone-tip")) return;
+      const id = el.dataset.callout ?? "";
+      const folded = hidden.includes(id) || (!view.tips && !opened.includes(id));
+      el.toggleAttribute("data-folded", folded);
+      el.querySelector(".m-callout-x")?.setAttribute("aria-label", folded ? "Show this tip" : "Hide this tip");
     });
   });
 
@@ -277,10 +283,21 @@ export function Manual({ at, onNavigate, onClose, go, live, say }: Props) {
   }, [term]);
 
   const hideTip = (id: string) => {
+    if (!view.tips) {
+      setOpened((o) => o.filter((x) => x !== id));
+      return;
+    }
     const ids = [...new Set([...hidden, id])];
     setHidden(ids);
     save(HIDDEN_KEY, { ids });
-    say?.("Tip hidden. Reading settings (Aa) bring it back", "success");
+  };
+  const showTip = (id: string) => {
+    if (hidden.includes(id)) {
+      const ids = hidden.filter((x) => x !== id);
+      setHidden(ids);
+      save(HIDDEN_KEY, { ids });
+    }
+    if (!view.tips) setOpened((o) => [...new Set([...o, id])]);
   };
 
   const onClick = (e: MouseEvent) => {
@@ -292,10 +309,12 @@ export function Manual({ at, onNavigate, onClose, go, live, say }: Props) {
       go2({ version: at.version, id: id!, heading: heading ? `${id}--${heading}` : undefined });
       return;
     }
-    const hideBtn = el.closest<HTMLButtonElement>("button.m-callout-x");
-    if (hideBtn) {
-      const id = hideBtn.closest<HTMLElement>("aside[data-callout]")?.dataset.callout;
-      if (id) hideTip(id);
+    // The tip's own button hides it; a folded tip opens from anywhere on its strip.
+    const tipEl = el.closest<HTMLElement>("aside.m-tone-tip[data-callout]");
+    if (tipEl && (tipEl.hasAttribute("data-folded") || el.closest("button.m-callout-x"))) {
+      const id = tipEl.dataset.callout ?? "";
+      if (tipEl.hasAttribute("data-folded")) showTip(id);
+      else hideTip(id);
       return;
     }
     const dfn = el.closest<HTMLElement>("dfn.m-term");
@@ -468,8 +487,9 @@ export function Manual({ at, onNavigate, onClose, go, live, say }: Props) {
           ))
         )}
       </nav>
-      <article className="m-article" ref={scroller} data-testid={`manual-topic-${t.id}`}>
-        {t.id === "getting-started" && <Cover key={String(view.still)} />}
+      <article className="m-article" ref={scroller} data-testid={`manual-topic-${t.id}`} data-cover={t.id === "getting-started" || undefined}>
+        <Outline headings={t.headings} scroller={scroller} topicKey={`${at.version}/${t.id}`} />
+        {t.id === "getting-started" && <Cover key={`cover-${view.still}`} />}
         <div className="m-head">
           <span className="m-kicker">{at.version === "everyday" ? "Everyday" : "In depth"}</span>
           <h1 className="m-title">{t.title}</h1>
@@ -488,7 +508,7 @@ export function Manual({ at, onNavigate, onClose, go, live, say }: Props) {
         </div>
         <div
           className="m-body"
-          key={String(view.still)}
+          key={`body-${view.still}`}
           ref={body}
           onClick={onClick}
           onMouseOver={showTerm}
@@ -517,6 +537,42 @@ export function Manual({ at, onNavigate, onClose, go, live, say }: Props) {
       </article>
       {term && GLOSSARY[term.term] && <Gloss term={term.term} el={term.el} pinned={term.pinned} onClose={() => setTerm(null)} />}
     </div>
+  );
+}
+
+/** "On this page": the topic's headings beside the text where there is room, the one being read marked. */
+function Outline({ headings, scroller, topicKey }: { headings: { id: string; text: string }[]; scroller: RefObject<HTMLElement | null>; topicKey: string }) {
+  const [active, setActive] = useState(headings[0]?.id ?? "");
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root) return;
+    const els = headings.map((h) => root.querySelector<HTMLElement>(`#${CSS.escape(h.id)}`)).filter((e): e is HTMLElement => !!e);
+    // The heading last passed going down (the top fifth of the article counts as passed).
+    const pick = () => {
+      const top = root.getBoundingClientRect().top + root.clientHeight * 0.2;
+      let cur = els[0]?.id ?? "";
+      for (const e of els) if (e.getBoundingClientRect().top <= top) cur = e.id;
+      setActive(cur);
+    };
+    pick();
+    root.addEventListener("scroll", pick, { passive: true });
+    return () => root.removeEventListener("scroll", pick);
+  }, [headings, scroller, topicKey]);
+  if (headings.length < 2) return null;
+  return (
+    <nav className="m-outline" aria-label="On this page">
+      <span className="m-outline-head">On this page</span>
+      {headings.map((h) => (
+        <button
+          key={h.id}
+          type="button"
+          aria-current={h.id === active ? "location" : undefined}
+          onClick={() => scroller.current?.querySelector(`#${CSS.escape(h.id)}`)?.scrollIntoView({ block: "start", behavior: "smooth" })}
+        >
+          {h.text}
+        </button>
+      ))}
+    </nav>
   );
 }
 

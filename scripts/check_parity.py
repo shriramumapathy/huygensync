@@ -27,8 +27,13 @@ ELSEWHERE = {
                            "within 1e-9 dB by src/dsp/eq.test.ts",
         "system.web_url": "the page's own address: it is what this method gives to the CLI and the tray",
     },
-    "cli": {},
-    "tui": {},
+    "cli": {
+        "source.pick_file": "a terminal names the file: `huysyncctl source select file path=FILE` (with the "
+                            "shell's own completion); the dialog is for the pointer",
+    },
+    "tui": {
+        "source.pick_file": "the terminal interface's file form takes the path, as the CLI does",
+    },
 }
 
 

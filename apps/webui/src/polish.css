@@ -2287,3 +2287,8 @@ kbd,
   max-width: 360px;
   height: auto;
 }
+.g-src-choose {
+  align-self: stretch;
+  justify-content: center;
+  margin-bottom: 4px;
+}

@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-25 (U17, second look), debug asan tsan release clang + layering + forbidden + format + parity + packaging + web UI check (with the browser run), PASS 544/544 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-25 (U17, third look), debug asan tsan release clang + layering + forbidden + format + parity + packaging + web UI check (with the browser run), PASS 547/547 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -754,6 +754,21 @@ speakers.
   - **Android TV:** a proposal in `docs/ANDROID_TV_PLAN.md`; nothing built.
   - **Commits:** 05d79c7 (a stopped daemon), 0e2fffb (the rest); the design canvas at version 55 with a
     "U17, the second look" board. Gate: all five presets, 544 tests each, and every check, pass; audit 0.
+- **The owner's third look (2026-11-25):**
+  - "No Main zone, no sound after a restart": the owner ran the main checkout's daemon
+    (`huysync/build/release`, branch feat/u12-hardware-and-ui) with this branch's web interface, so none of
+    U17's daemon changes were there. To try them: `huysync-ui/build/release/apps/huysyncd/huysyncd`.
+  - **Choose a file…:** `source.pick_file` opens the desktop's file chooser through xdg-desktop-portal
+    (`backends/portal`, sd-bus; one dialog at a time; a deferred reply, so nothing waits); the simulated
+    daemon's chooser opens nothing and picks `--fake-pick FILE`. The CLI and TUI name the file, as before.
+    UNVERIFIED on the owner's desktop.
+  - **The manual:** the cover piled up and showed on other topics (it and the article body had the same
+    React key); the text column is centred with "On this page" beside it where there is room, and the
+    cover keeps its own width, so no reading setting squeezes it; a hidden tip folds to a strip where it was
+    and opens again from there ("Tips: Folded" folds them all); the arrows in the link buttons are drawn
+    and centred (the renderer dropped `aria-hidden`, so the old rule never matched).
+  - **Lip sync with the TV:** the analysis and "Follow the TV" (TV-1) in `docs/ANDROID_TV_PLAN.md`.
+  - **Windows:** `docs/PLATFORMS.md`, what works where (much of it does not on Windows) and W1 to W4.
   - **Tests:** start source (config, persistence, the zone's label), `source_words`, the tray and TUI
     wording, the CLI; vitest for the editor's rules, source names, figures and tips; browser run for the
     stopped daemon, the manual's Back, tips and glossary card, the editor, and no plumbing on any page.
@@ -1458,6 +1473,8 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- U17: the file to play is picked by the desktop's own file chooser (xdg-desktop-portal), not by uploading
+  it from the browser: the daemon needs a path it can read, and the portal is the dialog people know.
 - U17: the main zone starts with loopback by default (`[group] start_source`), so the desktop always has
   the HuygenSync sink to play into; the sink carries the zone's name.
 - U17: another zone's source is named from its stream name (`loopback:`, `capture:`, `network:`), not read

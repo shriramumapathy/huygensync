@@ -285,6 +285,7 @@ JobId submit_calibration(ServerContext& ctx, std::vector<DeviceId> ids, std::str
 
 void register_engine_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_source_commands(CommandExecutor& ex, ServerContext& ctx);
+void register_file_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_config_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_device_commands(CommandExecutor& ex, ServerContext& ctx);
 void register_group_commands(CommandExecutor& ex, ServerContext& ctx);

@@ -1559,6 +1559,12 @@
     },
     {
       "feature": "source",
+      "name": "source.pick_file",
+      "params": [],
+      "summary": "Opens the desktop's file chooser on this computer and answers with the file picked (cancelled if the dialog was closed). The computer only."
+    },
+    {
+      "feature": "source",
       "name": "source.select",
       "params": [
         {

@@ -15,6 +15,7 @@ const ATTRS: Record<string, string> = {
   type: "type",
   tabindex: "tabIndex",
   "aria-label": "aria-label",
+  "aria-hidden": "aria-hidden",
 };
 
 function props(attrs: Record<string, string>, key: string): Record<string, unknown> {

@@ -160,6 +160,29 @@ Result<Json> select_source(ServerContext& ctx, const std::string& kind, const Js
   return Json{{"source", name}};
 }
 
+void register_file_commands(CommandExecutor& ex, ServerContext& ctx) {
+  // The reply waits for the person: the dialog is open on the computer's screen until they choose or close
+  // it, and every other request is answered meanwhile.
+  ex.register_method(
+      {"source.pick_file",
+       "Opens the desktop's file chooser on this computer and answers with the file picked (cancelled if "
+       "the dialog was closed). The computer only.",
+       {}},
+      [&ctx](const Args&, const CallContext& call) -> Result<Json> {
+        if (!ctx.services.file_picker)
+          return Error{ErrorCode::kUnavailable, "this computer has no file chooser HuygenSync can open"};
+        auto respond = call.defer();
+        auto* executor = ctx.executor;
+        ctx.services.file_picker->pick("Choose a file to play", [executor, respond](Result<std::string> r) {
+          executor->post([respond, r = std::move(r)]() mutable {
+            if (!r) return respond(r.error());
+            respond(Json{{"path", *r}});
+          });
+        });
+        return Json::object();
+      });
+}
+
 void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx) {
   ex.register_method({"telemetry.subscribe",
                       "Starts (or changes the rate of) this client's telemetry notifications.",

@@ -904,6 +904,7 @@
 
 /* ---------- Figures (figures.tsx): small looping drawings in the text ---------- */
 .m-figure {
+  overflow: hidden;
   margin: 22px 0;
   padding: 18px 18px 14px;
   border-radius: 18px;
@@ -1298,4 +1299,160 @@
   & .m-fig-bead-1 {
     transform: rotate(3deg);
   }
+}
+
+/* The arrow in the manual's link buttons (the counterpart, "Try it", Previous and Next): a drawn chevron,
+   centred on the label's middle whatever the font's arrow glyph does. */
+.m-twin,
+.m-try {
+  align-items: center;
+  gap: 8px;
+  line-height: 1.2;
+}
+.m-twin > span[aria-hidden],
+.m-try > span[aria-hidden] {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  font-size: 0;
+  border-top: 1.8px solid currentColor;
+  border-right: 1.8px solid currentColor;
+  rotate: 45deg;
+  translate: -1px 0;
+  transition: translate 0.2s var(--g-ease);
+}
+.m-twin:hover > span[aria-hidden],
+.m-try:hover > span[aria-hidden] {
+  translate: 1px 0;
+}
+
+/* A tip put away: a slim strip where it was ("Tip" and "Show"), the whole strip a way back to it. */
+.m-tone-tip[data-folded] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 30px;
+  padding: 4px 6px 4px 34px;
+  border-radius: 15px;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--g-acc) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-acc) 18%, transparent);
+  transition: background-color 0.15s;
+}
+.m-tone-tip[data-folded]:hover {
+  background: color-mix(in srgb, var(--g-acc) 10%, transparent);
+}
+.m-tone-tip[data-folded]::before {
+  left: 9px;
+  top: 50%;
+  translate: 0 -50%;
+  scale: 0.8;
+}
+.m-tone-tip[data-folded] .m-callout-label {
+  margin: 0;
+}
+.m-tone-tip[data-folded] .m-callout-text {
+  display: none;
+}
+.m-tone-tip[data-folded] .m-callout-x {
+  position: static;
+  opacity: 1;
+  font-size: 0;
+  color: var(--g-acc);
+}
+.m-tone-tip[data-folded] .m-callout-x::after {
+  content: "Show";
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ---------- The article's layout, whatever the reading settings ----------
+   The text is one column of the chosen line length, centred in the article; where there is room beside it,
+   "On this page" lists the topic's headings in a column of its own. The cover takes its own width, so a
+   narrow line never squeezes it. */
+.m-article {
+  container: article / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--m-measure, 70ch)) minmax(0, 1fr);
+  align-content: start;
+}
+.m-article > * {
+  grid-column: 2;
+  min-width: 0;
+}
+.m-head,
+.m-body,
+.m-foot {
+  max-width: none;
+  width: 100%;
+}
+.m-article > .m-cover {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(100%, max(var(--m-measure, 70ch), 780px));
+  max-width: none;
+  box-sizing: border-box;
+}
+.m-outline {
+  display: none;
+}
+@container article (min-width: 1040px) {
+  .m-article {
+    grid-template-columns: minmax(0, 0.5fr) minmax(0, var(--m-measure, 70ch)) minmax(200px, 1fr);
+    column-gap: 48px;
+  }
+  .m-outline {
+    grid-column: 3;
+    grid-row: 1 / span 3;
+    justify-self: start;
+    align-self: start;
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: min(240px, 100%);
+    padding: 6px 0 6px 14px;
+    border-left: 1px solid var(--g-line);
+  }
+  .m-article[data-cover] .m-outline {
+    grid-row: 2 / span 3;
+  }
+}
+.m-outline-head {
+  margin-bottom: 6px;
+  font: 650 10.5px var(--g-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--g-ink-3);
+}
+.m-outline button {
+  all: unset;
+  position: relative;
+  cursor: pointer;
+  padding: 4px 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--g-ink-3);
+  transition: color 0.15s;
+}
+.m-outline button:hover {
+  color: var(--g-ink);
+}
+.m-outline button[aria-current] {
+  color: var(--g-acc);
+}
+.m-outline button[aria-current]::before {
+  content: "";
+  position: absolute;
+  left: -15px;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--g-acc);
+}
+.m-outline button:focus-visible {
+  outline: 2px solid var(--g-acc);
 }

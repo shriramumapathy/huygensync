@@ -16,7 +16,7 @@ order: 9
 | Several at once | Any of these together, each at its own level |
 | Test tone, Clicks, Silence | For setting up: a steady note, a tick each second, or nothing |
 
-Pick one, fill in what it asks (a file's path, say), and press **Play**. **Stop** stops playing but keeps the speakers ready.
+Pick one and it plays. **A file** opens your computer's own file chooser with **Choose a file…** (or you can type the file's path); the others that need something (a key, a port) ask for it, then **Play**. **Stop** stops playing but keeps the speakers ready.
 
 ## When HuygenSync starts
 

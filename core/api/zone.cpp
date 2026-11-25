@@ -67,6 +67,7 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
   register_scene_commands(executor_, ctx_);
   register_room_commands(executor_, ctx_);
   register_lipsync_commands(executor_, ctx_);
+  register_file_commands(executor_, ctx_);
   if (extra) extra(executor_, *this);
   register_api_commands(executor_, ctx_);
   executor_.set_entitlements(ctx_.services.entitlements);

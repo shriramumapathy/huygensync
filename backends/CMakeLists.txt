@@ -68,6 +68,7 @@ if(HUYSYNC_WITH_BLUEZ AND UNIX AND NOT APPLE)
   if(SYSTEMD_FOUND)
     add_subdirectory(bluez)
     add_subdirectory(mpris)  # AirPlay and Spotify receivers, read from the session bus (P25)
+    add_subdirectory(portal)  # the desktop's file chooser, for picking a file to play
     set(HUYSYNC_HAVE_BLUEZ ON CACHE INTERNAL "")
   else()
     message(STATUS "huysync: sd-bus headers not found (libsystemd-dev); BlueZ backend disabled")

@@ -1,0 +1,43 @@
+# What works where
+
+Status on 2026-11-25. "Tested" means the gate's tests against fakes; "on hardware" means seen working on
+the owner's machine. Windows code is compiled by the CI's windows-latest job and its core tests pass there,
+but **nothing has run on a Windows machine with real audio**: every Windows cell below is at best
+"written, compiled, never run".
+
+| Feature | Linux | Windows |
+|---|---|---|
+| The engine: one time line, sync, resampling, per-output EQ and dynamics | Tested; on hardware | Same code; compiled, never run |
+| Wired, HDMI and USB outputs | ALSA `hw:`, held exclusively; on hardware | WASAPI **shared** mode; never run. Shared mode adds Windows' own mixer and its timing to each output |
+| Bluetooth speakers | BlueALSA: SBC, AAC, aptX, aptX HD, LDAC, codec per speaker, the codec governor; on hardware | Windows' own Bluetooth stack (WinRT): scan, pair, connect; **no codec choice** (Windows picks); never run |
+| Taking the outputs from the desktop, and giving them back | Yes (the journal, the mixer); on hardware | **No**: Windows has no equivalent; outputs stay shared with other programs |
+| The computer's sound (loopback) | A PipeWire sink named after the zone; never run on the owner's desktop yet | WASAPI loopback of the default device, which itself plays **undelayed** (out of step with the rest); the virtual audio driver that would fix this is design notes only |
+| Lip sync: players told the delay | The PipeWire sink reports it; mpv and VLC add-ons | **No** report to players; the add-ons are unverified there |
+| Lip-sync check (camera, phone) | Needs the phone remote | Needs the phone remote, which Windows lacks (below) |
+| Acoustic measurement (microphone) | ALSA capture; tested against fakes, no acoustic success on hardware yet | WASAPI capture; never run |
+| The web interface | Served by the daemon on 127.0.0.1 | Inside the Windows app (WebView2, over a named pipe); never run |
+| Picking a file to play with a dialog | The desktop's file chooser (xdg-desktop-portal); new, never run on the desktop | **No** (type the path); the app could open Windows' own dialog (W2) |
+| Phone remote, guests' phones, HTTPS | Yes | **No**: the web server, TLS and the guest-speaker backend are built for Unix only |
+| Home Assistant (MQTT) | Yes | **No** (Unix sockets only) |
+| AirPlay and Spotify receivers | Through shairport-sync / spotifyd and MPRIS | **No** |
+| Terminal interface (`huysyncctl ui`) | Yes | **No** (built for Unix) |
+| Command line (`huysyncctl`) | Yes | Yes, over the named pipe; never run |
+| Tray | StatusNotifier and MPRIS; never run | The app's tray menu; never compiled with a Windows SDK here |
+| The manual | Web, `/manual`, `man huysync` | In the app; no man page |
+
+## Closing the gap on Windows (proposed, not started)
+
+- **W1. Run what exists.** The nine checks in PROGRESS.md "Written, not verified" on a Windows PC, fixed
+  until they pass. Nothing else on Windows means much until this is done.
+- **W2. The network features.** Port the HTTP transport, TLS, MQTT and the guest-speaker backend to
+  Winsock (most of their logic is platform-free; their sockets are POSIX), so the phone remote,
+  guests, Home Assistant and `/manual` work there. The app opens Windows' own file dialog
+  (`IFileOpenDialog`) for "Choose a file…".
+- **W3. Timing quality.** WASAPI exclusive mode per output where the device allows it (the nearest thing
+  to holding an output), measured against shared mode on real hardware.
+- **W4. Lip sync and the computer's sound.** The virtual audio endpoint (a signed driver: needs the
+  Windows Driver Kit and code signing, which the owner provides) so other programs play into HuygenSync
+  and players are told its delay. Until then, lip sync on Windows is by the add-ons and the trim only.
+
+Bluetooth codec choice and taking outputs from the desktop are Linux features by the nature of Windows:
+Windows does not let a program choose a speaker's codec or hold an output from the rest of the system.

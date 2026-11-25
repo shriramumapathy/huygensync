@@ -69,6 +69,9 @@ function startDaemon() {
       String(remotePort),
       "--remote-bind",
       "127.0.0.1",
+      // The simulated daemon's file chooser opens nothing: it picks this file (written before it is used).
+      "--fake-pick",
+      join(tmp, "e2e.wav"),
     ],
     { env, stdio: ["ignore", "pipe", "pipe"] },
   );
@@ -376,6 +379,17 @@ try {
     writeFileSync(wav, b);
   }
   await sheetGone();
+  await page.click('[data-testid="source-file"]');
+  await sheetOpen("source-form-file");
+  // On the computer, the desktop's file chooser picks the file and it plays (the simulated daemon's chooser
+  // picks the test file without opening anything).
+  await page.click('[data-testid="source-choose-file"]');
+  await until(
+    "Choose a file plays the file picked",
+    async () => (await api.call("state.get")).result.source.kind === "file",
+  );
+  await sheetGone();
+  await api.call("source.select", { kind: "tone" });
   await page.click('[data-testid="source-file"]');
   await sheetOpen("source-form-file");
   await page.type('[data-testid="source-form-file"] input', wav);
@@ -818,14 +832,11 @@ try {
     await page.click('[data-testid="manual-toc-equalizer"]');
     await page.waitForSelector('[data-testid="manual-topic-equalizer"] aside.m-tone-tip', { timeout: 3000 });
     await page.$eval("aside.m-tone-tip .m-callout-x", (b) => b.click());
-    await until("Hide puts a tip away", async () => page.$eval("aside.m-tone-tip", (a) => a.hidden), 2000);
-    await page.click('[data-testid="manual-view-btn"]');
-    await page.waitForSelector('[data-testid="manual-view"]', { timeout: 2000 });
-    await page.$eval('[data-testid="manual-view"] .m-set-reset', (b) => b.click());
-    await until("the reading settings bring it back", async () => page.$eval("aside.m-tone-tip", (a) => !a.hidden), 2000);
+    await until("Hide folds a tip to a strip where it was", async () => page.$eval("aside.m-tone-tip", (a) => a.hasAttribute("data-folded") && a.offsetHeight > 10), 2000);
+    await page.$eval("aside.m-tone-tip", (a) => a.click());
+    await until("the strip opens it again", async () => page.$eval("aside.m-tone-tip", (a) => !a.hasAttribute("data-folded")), 2000);
     const tipBox = await page.$eval("aside.m-tone-tip", (a) => getComputedStyle(a).position);
     check(tipBox === "relative", `a tip is part of the text, not floating over it (${tipBox})`);
-    await page.click('[data-testid="manual-view-btn"]');
     // A glossary term explains itself in a card under it, and the card closes.
     await page.click('[data-testid="manual-toc-home"]');
     await page.waitForSelector('[data-testid="manual-topic-home"] dfn.m-term', { timeout: 3000 });
@@ -839,8 +850,13 @@ try {
     check(glossBelow, "a term's card sits beside the term, clear of it");
     await page.click('[data-testid="manual-gloss"] .m-gloss-x');
     await until("the card closes, and the manual stays open", async () => !(await page.$('[data-testid="manual-gloss"]')) && !!(await page.$('[data-testid="manual"]')), 2000);
+    // The cover is Getting started's alone, and there once, however the reader moves about.
+    for (const id of ["getting-started", "home", "getting-started", "equalizer"])
+      await page.click(`[data-testid="manual-toc-${id}"]`);
+    check((await page.$$(".m-cover")).length === 0, "the cover is not on other topics");
     await page.click('[data-testid="manual-toc-getting-started"]');
     await page.waitForSelector(".m-cover", { timeout: 3000 });
+    check((await page.$$(".m-cover")).length === 1, "and there is one of it on its own");
     check(
       (await page.$eval('[data-live="spread"]', (e) => e.textContent)).includes("ms apart"),
       "the manual shows live figures from the daemon",
