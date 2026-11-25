@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-25 (U17), debug asan tsan release clang + layering + forbidden + format + parity + packaging + web UI check (with the browser run), PASS 541/541 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-25 (U17, second look), debug asan tsan release clang + layering + forbidden + format + parity + packaging + web UI check (with the browser run), PASS 544/544 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -752,6 +752,8 @@ speakers.
   - **The header's bar** (issue 7): it reached 12 px over the sidebar's rounded corner and ended in a ruled
     line that sliced the cards scrolling under it; it keeps to the content column now and its foot fades.
   - **Android TV:** a proposal in `docs/ANDROID_TV_PLAN.md`; nothing built.
+  - **Commits:** 05d79c7 (a stopped daemon), 0e2fffb (the rest); the design canvas at version 55 with a
+    "U17, the second look" board. Gate: all five presets, 544 tests each, and every check, pass; audit 0.
   - **Tests:** start source (config, persistence, the zone's label), `source_words`, the tray and TUI
     wording, the CLI; vitest for the editor's rules, source names, figures and tips; browser run for the
     stopped daemon, the manual's Back, tips and glossary card, the editor, and no plumbing on any page.
