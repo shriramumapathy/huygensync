@@ -1940,18 +1940,6 @@ textarea {
 }
 
 /* Speakers (U3): the list by zone, nearby speakers, and the inspector. */
-.g-spk-bar {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.g-spk-bar .g-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
 .g-spk-group {
   margin-bottom: 6px;
 }
@@ -3388,7 +3376,8 @@ kbd {
   }
 }
 
-/* Settings: a rail of its sections beside them; the one being read is marked as the page scrolls. */
+/* Settings: its sections listed in the app's sidebar under "Settings" (polish.css); where the sidebar is a
+   rail of icons or closed, a strip of them at the top of the page instead. The one being read is marked. */
 .g-settings2 {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -3443,33 +3432,21 @@ kbd {
   scroll-margin-top: 130px;
 }
 @container content (min-width: 900px) {
-  .g-settings2 {
-    grid-template-columns: 190px minmax(0, 1fr);
-    align-items: start;
-  }
-  .g-settings2 > .g-inspector {
-    grid-column: 2;
-  }
-  .g-srail {
-    flex-direction: column;
-    top: 84px;
-    margin: 0;
-    padding: 0;
-    background: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
   .g-fold,
   .g-sec-anchor {
     scroll-margin-top: 92px;
   }
 }
-@container content (min-width: 1400px) {
+@container content (min-width: 1200px) {
   .g-settings2 {
-    grid-template-columns: 190px minmax(0, 1fr) minmax(260px, 320px);
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+    align-items: start;
+  }
+  .g-settings2 > .g-srail {
+    grid-column: 1 / -1;
   }
   .g-settings2 > .g-inspector {
-    grid-column: 3;
+    grid-column: 2;
     position: sticky;
     top: 84px;
   }
@@ -3743,38 +3720,6 @@ kbd {
   height: 1em;
 }
 
-/* Rows that join and leave (ui/Motion.tsx usePresence) */
-.g-presence {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition:
-    grid-template-rows 0.32s var(--g-ease),
-    opacity 0.28s;
-}
-.g-presence > * {
-  min-height: 0;
-  overflow: hidden;
-}
-.g-presence[data-phase="out"] {
-  grid-template-rows: 0fr;
-  opacity: 0;
-}
-.g-presence[data-phase="in"] {
-  animation: g-join 0.45s var(--g-ease) both;
-}
-.g-presence[data-phase="in"] > * {
-  animation: g-glow 1.6s var(--g-ease);
-}
-@keyframes g-glow {
-  0% {
-    box-shadow:
-      inset 0 0 0 1.5px var(--g-acc),
-      0 0 0 4px var(--g-acc-soft);
-  }
-  100% {
-    box-shadow: none;
-  }
-}
 
 /* Tooltip */
 .g-tip-host {
@@ -3979,25 +3924,8 @@ kbd {
   }
 }
 
-/* Speakers: a search box, one heading for the rows' columns, a glow on a speaker that just arrived, and
+/* Speakers: one heading for the rows' columns, a glow on a speaker that just arrived, and
    the details as a sheet on a narrow screen. */
-.g-search {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 1 1 200px;
-  max-width: 340px;
-}
-.g-search > svg {
-  position: absolute;
-  left: 11px;
-  color: var(--g-ink-3);
-  pointer-events: none;
-}
-.g-search .g-input {
-  width: 100%;
-  padding-left: 34px;
-}
 .g-spk-cols {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) 96px 56px 28px;
@@ -4006,9 +3934,6 @@ kbd {
 }
 .g-num-head {
   text-align: right;
-}
-.g-spk-row.g-arrived {
-  animation: g-glow 1.6s var(--g-ease);
 }
 .g-spk-scrim {
   display: none;

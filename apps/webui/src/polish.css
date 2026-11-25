@@ -205,3 +205,233 @@
 .g-toast[aria-hidden="true"] {
   pointer-events: none;
 }
+
+/* ---------- Speakers: the list's own toolbar; search is the command bar (Issues/ISSUE_2) ---------- */
+.g-spk-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 0 14px 16px;
+  margin: 0 0 10px;
+  box-shadow: inset 0 -1px 0 var(--g-line);
+}
+.g-spk-find {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.g-seg-count {
+  margin-left: 6px;
+  font: 500 11px var(--g-mono);
+  color: var(--g-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.g-seg-item.g-on .g-seg-count {
+  color: var(--g-ink-2);
+}
+.g-spk-showing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--g-ink-2);
+  animation: g-toast-swap 0.3s var(--g-ease);
+}
+.g-link-btn {
+  all: unset;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--g-acc);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.g-link-btn:hover {
+  background: var(--g-hover);
+}
+.g-link-btn:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.g-lit {
+  background: color-mix(in srgb, var(--g-acc) 28%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--g-acc) 28%, transparent);
+}
+
+/* The command bar's suggestions, in groups (the page's own matches, places to go, things to do), with the
+   one the arrows are on lit. */
+.g-cmd-list {
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+}
+.g-cmd-list li[data-group]::before {
+  content: attr(data-group);
+  display: block;
+  padding: 8px 10px 4px;
+  font: 600 10.5px var(--g-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--g-ink-3);
+}
+.g-cmd-list li[data-group]:not(:first-child)::before {
+  margin-top: 4px;
+  border-top: 1px solid var(--g-line);
+  padding-top: 10px;
+}
+.g-cmd-list button[aria-selected="true"] {
+  background: var(--g-sel);
+}
+.g-cmd-title {
+  font-weight: 550;
+}
+.g-cmd-clear {
+  all: unset;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: var(--g-ink-3);
+  background: var(--g-hover);
+}
+.g-cmd-clear:hover {
+  color: var(--g-ink);
+}
+.g-cmd-clear:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+
+/* A speaker that joins while you watch: a soft wash of the accent sweeps once across its row (the hard
+   ring on every row of every visit is gone, and the selected row keeps its own ring). */
+.g-spk-row.g-arrived {
+  position: relative;
+  overflow: hidden;
+}
+.g-spk-row.g-arrived::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, var(--g-acc) 22%, transparent) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: g-sweep 1.4s var(--g-ease) 0.1s both;
+  pointer-events: none;
+}
+@keyframes g-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+.g-cmd-list {
+  background: color-mix(in srgb, var(--g-toast) 55%, var(--g-wall-base));
+}
+
+/* ---------- Settings' sections in the sidebar (Issues/ISSUE_3) ----------
+   One column of navigation: Settings' sections unfold under its item along a thin guide line, and a small
+   accent marker slides along the line to the section being read. Where the sidebar is a rail of icons, or
+   is closed, the page shows them as a strip across its top instead (.g-srail). */
+.g-subnav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 6px 21px;
+  padding-left: 12px;
+  box-shadow: inset 1.5px 0 0 color-mix(in srgb, var(--g-ink-3) 38%, transparent);
+  animation: g-subnav-open 0.45s var(--g-ease) both;
+}
+@keyframes g-subnav-open {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-6px);
+  }
+  to {
+    clip-path: inset(0 0 -20px 0);
+  }
+}
+.g-subnav-mark {
+  position: absolute;
+  left: -1px;
+  top: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--g-acc);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--g-acc) 55%, transparent);
+  opacity: 0;
+  transition:
+    transform 0.38s cubic-bezier(0.3, 1.25, 0.5, 1),
+    height 0.2s,
+    opacity 0.2s;
+}
+.g-subnav-item {
+  all: unset;
+  box-sizing: border-box;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--g-ink-3);
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+.g-subnav-item:hover {
+  color: var(--g-ink);
+  background: var(--g-hover);
+}
+.g-subnav-item[aria-current="location"] {
+  color: var(--g-ink);
+  font-weight: 560;
+}
+.g-subnav-item:focus-visible {
+  outline: 2px solid var(--g-acc);
+  outline-offset: -2px;
+}
+@media (min-width: 1200px) {
+  .g-app[data-sidebar="open"] .g-srail {
+    display: none;
+  }
+}
+@media (max-width: 1199px) {
+  .g-subnav {
+    display: none;
+  }
+}
+
+/* Entrance animations leave nothing behind: with a "both" fill the page, the content and every card kept an
+   identity transform after rising in, which pinned any fixed panel inside them (the source forms' sheet,
+   Speakers' details on a phone) to that box instead of the window, and kept each one a layer of its own. */
+.g-page,
+.g-content {
+  animation-fill-mode: backwards;
+}
+@supports (animation-timeline: view()) {
+  .g-content .g-card {
+    animation-fill-mode: backwards;
+  }
+}
+
+/* On a wide window a sheet is a panel of reading width over the middle of the page, lifted off the edge. */
+@media (min-width: 861px) {
+  .g-sheet {
+    max-width: 680px;
+    margin-inline: auto;
+    bottom: 20px;
+    border-radius: 22px;
+    padding-bottom: 22px;
+    box-shadow:
+      inset 0 0 0 1px var(--g-rim-reg),
+      0 30px 80px -20px var(--g-lift);
+  }
+}

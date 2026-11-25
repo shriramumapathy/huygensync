@@ -4,6 +4,8 @@
 // (rename), the zone it plays in (moving it takes it out of one zone and into another), connection, codec
 // (and why, when codecs are chosen automatically), lag, battery; re-measure, trust, disconnect, forget.
 // Under the list: the group's switches for speakers, and guests' phones as speakers with their links.
+// Search is the header's command bar (usePageSearch): typing filters the list and lights the matched
+// letters; the filter and Find speakers sit in the list's own toolbar.
 import { usePresence } from "../ui/Motion";
 import { useCallback, useEffect, useState } from "react";
 
@@ -19,6 +21,20 @@ import { SpeakerIcon } from "./home/SpeakerIcon";
 import { SOURCE_WORDS } from "./home/words";
 import { GuestSpeakerLink } from "./Remote";
 import { useZones } from "./Zones";
+import { usePageSearch } from "./nav";
+
+/** The name with the letters that matched the search lit. */
+function Lit({ text, q }: { text: string; q: string }) {
+  const i = q ? text.toLowerCase().indexOf(q) : -1;
+  if (i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="g-lit">{text.slice(i, i + q.length)}</mark>
+      {text.slice(i + q.length)}
+    </>
+  );
+}
 
 interface OutputRow {
   id: string;
@@ -267,11 +283,14 @@ export function Speakers() {
   const nearby = showBt
     ? bt.filter((d) => !d.paired && d.audio_sink !== false)
     : [];
-  const asleep = showBt
-    ? bt.filter(
-        (d) => d.paired && !outputAddresses.has(d.address.toUpperCase()),
-      )
-    : [];
+  const matches = (name: string, id: string) => !needle || `${name} ${id}`.toLowerCase().includes(needle);
+  const allAsleep = bt.filter(
+    (d) => d.paired && !outputAddresses.has(d.address.toUpperCase()),
+  );
+  const asleep = showBt ? allAsleep.filter((d) => matches(d.name, d.address)) : [];
+  const countOf = (f: Filter) =>
+    outputs.filter((o) => shownBy(f, o.kind)).length + (f === "all" || f === "bluetooth" ? allAsleep.length : 0);
+  const total = countOf("all");
   const selOut = outputs.find((o) => o.id === sel) ?? null;
   const selBt = selOut
     ? (bt.find((d) => d.address.toUpperCase() === addressOf(selOut.id)) ?? null)
@@ -283,6 +302,34 @@ export function Speakers() {
     // On a narrow screen the details slide up as a sheet instead of waiting below the list.
     if (window.matchMedia?.("(max-width: 860px)").matches) setSheet(true);
   };
+  const search = usePageSearch({
+    placeholder: "Search speakers, or tell HuygenSync what to do",
+    group: "Speakers",
+    onQuery: setQuery,
+    suggest: (q) => {
+      const rows = [
+        ...outputs.map((o) => ({
+          id: o.id,
+          name: o.name || o.id,
+          about: [KIND_LABELS[o.kind] ?? o.kind, zoneOf(o) ? zoneTitle(zoneOf(o)!) : "not in a zone"].join(", "),
+          test: `device-${o.id}`,
+        })),
+        ...allAsleep.map((d) => ({ id: d.address, name: d.name || d.address, about: "Bluetooth, paired", test: `bt-${d.address}` })),
+      ];
+      return rows
+        .filter((r) => `${r.name} ${r.id}`.toLowerCase().includes(q))
+        .map((r) => ({
+          key: r.id,
+          label: r.name,
+          about: r.about,
+          pick: () => {
+            pick(r.id);
+            document.querySelector(`[data-testid="${r.test}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+          },
+        }));
+    },
+  });
+  const shownCount = shown.length + asleep.length;
 
   // Moving an output: out of the zone that plays it, then into the one picked (none: it just leaves).
   const move = async (o: OutputRow, to: string | null) => {
@@ -316,47 +363,6 @@ export function Speakers() {
   return (
     <div className="g-home g-spk">
       <div className="g-col">
-        <div className="g-spk-bar">
-          <SegmentedControl
-            label="Show"
-            size="sm"
-            value={filter}
-            onChange={(v) => setFilter(v as Filter)}
-            data-testid="speaker-filter"
-          >
-            <SegmentedControlItem value="all" label="All" />
-            <SegmentedControlItem value="bluetooth" label="Bluetooth" />
-            <SegmentedControlItem value="wired" label="Wired" />
-            <SegmentedControlItem value="hdmi" label="HDMI" />
-          </SegmentedControl>
-          <label className="g-search">
-            <span className="g-sr">Search speakers</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-              <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3" />
-            </svg>
-            <input
-              className="g-input"
-              placeholder="Search speakers"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              data-testid="speaker-search"
-            />
-          </label>
-          <button
-            type="button"
-            className="g-btn g-btn-primary g-btn-md"
-            aria-pressed={scanning}
-            data-testid="scan"
-            onClick={() =>
-              void act("device.scan", { on: !scanning }).then((r) => {
-                if (r !== null) setScanning(!scanning);
-              })
-            }
-          >
-            {scanning && <span className="g-spin" aria-hidden="true" />}
-            {scanning ? "Stop looking" : "Find speakers"}
-          </button>
-        </div>
         {codecNote && (
           <Banner
             status="info"
@@ -372,6 +378,43 @@ export function Speakers() {
           aria-label="Every speaker"
           data-testid="outputs"
         >
+          <div className="g-spk-tools">
+            <SegmentedControl
+              label="Show"
+              hideLabel
+              size="sm"
+              value={filter}
+              onChange={(v) => setFilter(v as Filter)}
+              data-testid="speaker-filter"
+            >
+              <SegmentedControlItem value="all" label="All" count={countOf("all")} />
+              <SegmentedControlItem value="bluetooth" label="Bluetooth" count={countOf("bluetooth")} />
+              <SegmentedControlItem value="wired" label="Wired" count={countOf("wired")} />
+              <SegmentedControlItem value="hdmi" label="HDMI" count={countOf("hdmi")} />
+            </SegmentedControl>
+            {needle && (
+              <span className="g-spk-showing" data-testid="speaker-showing">
+                Showing {shownCount} of {total} for “{query.trim()}”
+                <button type="button" className="g-link-btn" onClick={search.clear}>
+                  Clear
+                </button>
+              </span>
+            )}
+            <button
+              type="button"
+              className="g-btn g-btn-primary g-btn-md g-spk-find"
+              aria-pressed={scanning}
+              data-testid="scan"
+              onClick={() =>
+                void act("device.scan", { on: !scanning }).then((r) => {
+                  if (r !== null) setScanning(!scanning);
+                })
+              }
+            >
+              {scanning && <span className="g-spin" aria-hidden="true" />}
+              {scanning ? "Stop looking" : "Find speakers"}
+            </button>
+          </div>
           {(scanning || nearby.length > 0) && (
             <div className="g-nearby" data-testid="bluetooth">
               <div className="g-speakers-head">
@@ -442,7 +485,9 @@ export function Speakers() {
                       >
                         <SpeakerIcon kind={o.kind} />
                         <span className="g-ri-name">
-                          <span>{o.name || o.id}</span>
+                          <span>
+                            <Lit text={o.name || o.id} q={needle} />
+                          </span>
                           <span className="g-c-tertiary g-s-sm">
                             {[
                               KIND_LABELS[o.kind] ?? o.kind,
@@ -491,7 +536,9 @@ export function Speakers() {
                 >
                   <SpeakerIcon kind="bluetooth" />
                   <span className="g-ri-name">
-                    <span>{d.name || d.address}</span>
+                    <span>
+                      <Lit text={d.name || d.address} q={needle} />
+                    </span>
                     <span className="g-c-tertiary g-s-sm g-num">
                       {d.address}
                     </span>
@@ -514,9 +561,11 @@ export function Speakers() {
           )}
           {shown.length === 0 && asleep.length === 0 && !scanning && (
             <div className="g-c-tertiary g-nearby-empty">
-              {filter === "all"
-                ? "No speakers yet. Find speakers looks for Bluetooth ones in pairing mode."
-                : "None of this kind."}
+              {needle
+                ? `No speaker matches “${query.trim()}”.`
+                : filter === "all"
+                  ? "No speakers yet. Find speakers looks for Bluetooth ones in pairing mode."
+                  : "None of this kind."}
             </div>
           )}
         </section>

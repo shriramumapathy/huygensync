@@ -210,6 +210,14 @@ try {
     await sleep(400);
   };
   // Sound's own tabs (U4): eq, listening, scenes, lip, source.
+  // A form in a sheet: there, and done sliding up (a click while it moves can land off the window).
+  const sheetOpen = async (id) => {
+    await page.waitForSelector(`[data-testid="${id}"]`, { timeout: 5000 });
+    await page.waitForFunction(
+      () => (document.querySelector(".g-sheet")?.getAnimations() ?? []).every((a) => a.playState === "finished"),
+      { timeout: 5000 },
+    );
+  };
   const soundTab = async (id, pg = page) => {
     await pg.$eval(`[data-testid="sound-tab-${id}"]`, (e) => e.click());
     await pg.waitForSelector(
@@ -333,9 +341,7 @@ try {
   );
   if (kinds.includes("network")) {
     await page.click('[data-testid="source-network"]');
-    await page.waitForSelector('[data-testid="source-form-network"]', {
-      timeout: 5000,
-    });
+    await sheetOpen("source-form-network");
     const key = await page.$eval('[data-testid="source-token"]', (e) =>
       e.innerText.trim(),
     );
@@ -366,9 +372,7 @@ try {
     writeFileSync(wav, b);
   }
   await page.click('[data-testid="source-file"]');
-  await page.waitForSelector('[data-testid="source-form-file"]', {
-    timeout: 5000,
-  });
+  await sheetOpen("source-form-file");
   await page.type('[data-testid="source-form-file"] input', wav);
   await page.click('[data-testid="source-play-file"]');
   await until(
@@ -376,9 +380,7 @@ try {
     async () => (await api.call("state.get")).result.source.kind === "file",
   );
   await page.click('[data-testid="source-mix"]');
-  await page.waitForSelector('[data-testid="source-form-mix"]', {
-    timeout: 5000,
-  });
+  await sheetOpen("source-form-mix");
   await page.click('[data-testid="mix-pick-tone"]');
   await page.click('[data-testid="mix-pick-click"]');
   await page.click('[data-testid="source-play-mix"]');
@@ -693,6 +695,25 @@ try {
   await tab("settings");
   // Scrolled, the header is opaque: nothing shows through under the title.
   await page.evaluate(() => window.scrollTo(0, 400));
+  await new Promise((r) => setTimeout(r, 300));
+  {
+    // The header, scrolled: the shrunk title on the command bar's centre line, the bar centred on the
+    // page; and the sidebar where it was (it scrolled away with the page once).
+    const g = await page.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect();
+      const h = r(".g-ttl h1");
+      const c = r(".g-cmd");
+      const p = r(".g-page");
+      return {
+        title: (h.top + h.bottom) / 2 - (c.top + c.bottom) / 2,
+        centre: (c.left + c.right) / 2 - (p.left + p.right) / 2,
+        side: r(".g-sidebar").top,
+      };
+    });
+    check(Math.abs(g.title) <= 1, `the shrunk title sits on the command bar's line (${g.title.toFixed(1)} px)`);
+    check(Math.abs(g.centre) <= 1, `the command bar is centred on the page (${g.centre.toFixed(1)} px)`);
+    check(Math.abs(g.side - 8) <= 1, `the sidebar stays put when the page scrolls (top ${g.side.toFixed(1)} px)`);
+  }
   await until(
     "the header turns opaque when the page is scrolled",
     async () => page.$eval(".g-hdr", (h) => h.hasAttribute("data-scrolled")),
@@ -703,12 +724,15 @@ try {
     "the header's bar is opaque once scrolled",
   );
   await page.evaluate(() => window.scrollTo(0, 0));
-  // The rail opens the section it names and goes to it.
-  await page.$$eval('[data-testid="settings-rail"] a', (as) =>
-    as.find((a) => a.textContent === "Outputs")?.click(),
+  // Settings' sections are in the app's sidebar, under Settings (one column of navigation, not two), and
+  // the page's own strip is hidden while the wide sidebar shows them.
+  check(
+    await page.$eval('[data-testid="settings-rail"]', (r) => getComputedStyle(r).display === "none"),
+    "beside the wide sidebar, Settings has no second rail",
   );
+  await page.click('[data-testid="subnav-outputs"]');
   await until(
-    "the rail opens Outputs",
+    "the sidebar's Outputs opens Outputs",
     async () =>
       (await page.$eval('[data-testid="section-outputs"]', (b) => b.getAttribute("aria-expanded"))) === "true",
     3000,
@@ -902,6 +926,43 @@ try {
   await page.$eval(
     '[data-testid="speaker-filter"] [role="radio"]:nth-child(1)',
     (e) => e.click(),
+  );
+  // Arriving at Speakers lights no row: only a speaker that joins while you watch gets the sweep.
+  check((await page.$$(".g-arrived")).length === 0, "no speaker glows just for opening Speakers");
+  // The command bar is the page's search: typing filters the list and lights the letters; the page's own
+  // matches lead the suggestions; Clear empties both.
+  {
+    const name = await page.$eval(`[data-testid="device-${first}"] .g-ri-name > span`, (e) => e.textContent);
+    const part = name.slice(0, Math.min(6, name.length)).toLowerCase();
+    await page.click('[data-testid="command-bar"]');
+    await page.type('[data-testid="command-bar"]', part);
+    await sleep(250);
+    check(
+      (await page.$eval('[data-testid="command-bar"]', (i) => i.placeholder)).startsWith("Search speakers"),
+      "on Speakers the command bar says it searches speakers",
+    );
+    check((await page.$$('[data-testid="speaker-search"]')).length === 0, "Speakers has no second search box");
+    check((await page.$$(`[data-testid="device-${first}"] .g-lit`)).length === 1, "a match's letters are lit");
+    check(
+      (await page.$eval('.g-cmd-list li[data-group="Speakers"] .g-cmd-title', (t) => t.textContent)) !== "",
+      "the page's own matches lead the suggestions",
+    );
+    await page.$eval('[data-testid="speaker-showing"] button', (b) => b.click());
+    await sleep(150);
+    check(
+      (await page.$eval('[data-testid="command-bar"]', (i) => i.value)) === "" &&
+        (await page.$$('[data-testid="speaker-showing"]')).length === 0,
+      "Clear empties the search",
+    );
+  }
+  // Night on, off, on, off: one toast that changes its words, not four.
+  for (let i = 0; i < 4; i++) {
+    await page.click('[data-testid="header-night"]');
+    await sleep(120);
+  }
+  check(
+    (await page.$$eval('[data-testid="notice"]', (ns) => ns.filter((n) => n.textContent.includes("Night mode")).length)) === 1,
+    "toggling Night leaves one toast",
   );
 
   // The look (U1): each mode and accent applies (its scheme on <html>, its text colour on the page), and

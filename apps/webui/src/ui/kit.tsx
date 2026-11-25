@@ -178,6 +178,7 @@ export function SegmentedControl({
   value,
   onChange,
   size = "md",
+  hideLabel = false,
   children,
   ...rest
 }: {
@@ -186,12 +187,14 @@ export function SegmentedControl({
   onChange: (v: string) => void;
   size?: "sm" | "md";
   layout?: string;
+  /** The label is for assistive technology only (the control sits where its meaning is plain). */
+  hideLabel?: boolean;
   children?: ReactNode;
   "data-testid"?: string;
 }) {
   return (
     <div className="g-seg-wrap">
-      <span className="g-label">{label}</span>
+      {!hideLabel && <span className="g-label">{label}</span>}
       <div
         className={cx("g-seg", `g-seg-${size}`)}
         role="radiogroup"
@@ -209,9 +212,12 @@ export function SegmentedControl({
 export function SegmentedControlItem({
   value,
   label,
+  count,
 }: {
   value: string;
   label: string;
+  /** How many there are of it, shown small after the label. */
+  count?: number;
 }) {
   const seg = useContext(SegCtx);
   const on = seg?.value === value;
@@ -224,6 +230,7 @@ export function SegmentedControlItem({
       onClick={() => seg?.onChange(value)}
     >
       {label}
+      {count !== undefined && <span className="g-seg-count">{count}</span>}
     </button>
   );
 }

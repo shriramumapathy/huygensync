@@ -3,9 +3,13 @@
 //   group.night_mode on=true      output.mute id=spk0 muted=true      zone.create name=patio
 // Values are read as JSON when they parse (numbers, true, false, quoted strings, arrays), else as text.
 // Suggestions come from the daemon's own list of methods (api.schema), so every method is reachable.
-import { useEffect, useMemo, useState } from "react";
+// On a page that searches (Speakers, Settings: usePageSearch in nav.tsx) the bar is that page's search
+// too: it says so in its placeholder, the page follows every keystroke, and the page's matches come first.
+// The suggestions are a listbox: arrows move through them, Enter takes one, Escape clears.
+import { useEffect, useId, useMemo, useState } from "react";
 
 import { useHuysync } from "../api/HuysyncContext";
+import type { PageSearch } from "./nav";
 
 export interface Area {
   value: string;
@@ -34,15 +38,28 @@ export function parseCommand(
   return { method, params };
 }
 
+interface Hit {
+  kind: "page" | "area" | "method";
+  key: string;
+  label: string;
+  about: string;
+  run(): void;
+}
+
 export function CommandBar({
   areas,
   go,
+  page,
 }: {
   areas: Area[];
   go: (area: string) => void;
+  page?: PageSearch | null;
 }) {
   const { call, act } = useHuysync();
   const [text, setText] = useState("");
+  const [active, setActive] = useState(0);
+  const [open, setOpen] = useState(false);
+  const list = useId();
   const [methods, setMethods] = useState<{ name: string; about: string }[]>([]);
   useEffect(() => {
     call("api.schema", {})
@@ -54,18 +71,47 @@ export function CommandBar({
       })
       .catch(() => setMethods([]));
   }, [call]);
+  // A new page starts with an empty bar (its search is its own), and can empty it from its own "Clear".
+  useEffect(() => {
+    setText("");
+    page?.attach?.(() => {
+      setText("");
+      page.onQuery("");
+    });
+  }, [page]);
+  const type = (t: string) => {
+    setText(t);
+    setActive(0);
+    setOpen(true);
+    page?.onQuery(t);
+  };
+  const clear = () => type("");
   const q = text.trim().toLowerCase();
-  const hits = useMemo(() => {
+  const hits = useMemo((): Hit[] => {
     if (!q) return [];
-    const a = areas
+    const p: Hit[] = (page?.suggest(q) ?? []).slice(0, 5).map((x) => ({
+      kind: "page",
+      key: x.key,
+      label: x.label,
+      about: x.about,
+      run: () => {
+        x.pick();
+        setOpen(false);
+      },
+    }));
+    const a: Hit[] = areas
       .filter((x) => x.label.toLowerCase().includes(q))
       .map((x) => ({
-        kind: "area" as const,
+        kind: "area",
         key: x.value,
         label: x.label,
         about: "Go there",
+        run: () => {
+          go(x.value);
+          clear();
+        },
       }));
-    const m = methods
+    const m: Hit[] = methods
       .filter(
         (x) =>
           x.name.includes(q.split(/\s+/)[0] ?? "") ||
@@ -73,13 +119,16 @@ export function CommandBar({
       )
       .slice(0, 6)
       .map((x) => ({
-        kind: "method" as const,
+        kind: "method",
         key: x.name,
         label: x.name,
         about: x.about,
+        run: () => type(`${x.name} `),
       }));
-    return [...a, ...m].slice(0, 8);
-  }, [q, areas, methods]);
+    return [...p, ...a, ...m].slice(0, 9);
+    // `type` and `clear` only set state; `go` and `page` are what can change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, areas, methods, page, go]);
 
   const run = async () => {
     const area = areas.find(
@@ -87,21 +136,28 @@ export function CommandBar({
     );
     if (area) {
       go(area.value);
-      setText("");
+      clear();
       return;
     }
     const c = parseCommand(text);
-    if (!c) return;
+    if (!c) {
+      // Not an area nor a call: take the suggestion the arrows are on (a speaker, say).
+      hits[active]?.run();
+      return;
+    }
     const r = await act(
       c.method as never,
       c.params as never,
       `${c.method}: done`,
     );
-    if (r !== null) setText("");
+    if (r !== null) clear();
   };
 
+  const shown = open && hits.length > 0;
+  const firstOf = (k: Hit["kind"]) => hits.findIndex((h) => h.kind === k);
+  const placeholder = page?.placeholder ?? "Search, or tell HuygenSync what to do";
   return (
-    <div className="g-cmd-wrap">
+    <div className="g-cmd-wrap" data-searching={page ? page.group : undefined}>
       <label className="g-cmd">
         <svg
           width="16"
@@ -119,32 +175,67 @@ export function CommandBar({
         <input
           type="text"
           value={text}
-          placeholder="Search, or tell HuygenSync what to do"
-          aria-label="Search, or tell HuygenSync what to do"
+          placeholder={placeholder}
+          aria-label={placeholder}
+          role="combobox"
+          aria-expanded={shown}
+          aria-controls={list}
+          aria-activedescendant={shown ? `${list}-${active}` : undefined}
+          aria-autocomplete="list"
           data-testid="command-bar"
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => type(e.target.value)}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 120)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") void run();
-            if (e.key === "Escape") setText("");
+            if (e.key === "ArrowDown" && hits.length) {
+              e.preventDefault();
+              setActive((a) => (a + 1) % hits.length);
+            } else if (e.key === "ArrowUp" && hits.length) {
+              e.preventDefault();
+              setActive((a) => (a - 1 + hits.length) % hits.length);
+            } else if (e.key === "Enter") {
+              void run();
+            } else if (e.key === "Escape") {
+              clear();
+              setOpen(false);
+            }
           }}
         />
+        {text && (
+          <button type="button" className="g-cmd-clear" aria-label="Clear" onClick={clear}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        )}
       </label>
-      {hits.length > 0 && (
-        <ul className="g-cmd-list" role="listbox" aria-label="Suggestions">
-          {hits.map((h) => (
-            <li key={`${h.kind}-${h.key}`}>
+      {shown && (
+        <ul className="g-cmd-list" role="listbox" id={list} aria-label="Suggestions">
+          {hits.map((h, i) => (
+            <li
+              key={`${h.kind}-${h.key}`}
+              role="presentation"
+              data-group={
+                i === firstOf(h.kind)
+                  ? h.kind === "page"
+                    ? page?.group
+                    : h.kind === "area"
+                      ? "Go to"
+                      : "Do"
+                  : undefined
+              }
+            >
               <button
                 type="button"
-                onClick={() => {
-                  if (h.kind === "area") {
-                    go(h.key);
-                    setText("");
-                  } else {
-                    setText(`${h.key} `);
-                  }
-                }}
+                role="option"
+                id={`${list}-${i}`}
+                aria-selected={i === active}
+                tabIndex={-1}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => h.run()}
               >
-                <span className="g-cmd-name">{h.label}</span>
+                <span className={h.kind === "method" ? "g-cmd-name" : "g-cmd-title"}>{h.label}</span>
                 <span className="g-cmd-about">{h.about}</span>
               </button>
             </li>

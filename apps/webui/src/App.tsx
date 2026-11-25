@@ -25,7 +25,7 @@ import { Sound } from "./views/Sound";
 import { Speaker } from "./views/Speaker";
 import { Tune } from "./views/Tune";
 import { Home } from "./views/home/Home";
-import { NavContext } from "./views/nav";
+import { NavContext, PageSearchContext, SubNavContext, type PageSearch, type SubNav } from "./views/nav";
 import { useZones } from "./views/Zones";
 
 interface AreaDef {
@@ -156,6 +156,41 @@ function Icon({ d, active }: { d: string; active?: boolean }) {
 
 const SLEEP_STEPS = [0, 15, 30, 60];
 
+// A page's sections under its item in the sidebar (Settings): they unfold beneath it along a thin guide
+// line, and a small marker slides along the line to the section being read.
+function SubNavList({ nav }: { nav: SubNav }) {
+  const box = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLSpanElement>(null);
+  const { current: at, items } = nav;
+  useLayoutEffect(() => {
+    const on = box.current?.querySelector<HTMLElement>('[aria-current="location"]');
+    const m = mark.current;
+    if (!m) return;
+    m.style.opacity = on ? "1" : "0";
+    if (on) {
+      m.style.height = `${on.offsetHeight - 12}px`;
+      m.style.transform = `translateY(${on.offsetTop + 6}px)`;
+    }
+  }, [at, items]);
+  return (
+    <div className="g-subnav" ref={box} data-testid="settings-subnav">
+      <span className="g-subnav-mark" ref={mark} aria-hidden="true" />
+      {nav.items.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          className="g-subnav-item"
+          aria-current={nav.current === id ? "location" : undefined}
+          data-testid={`subnav-${id}`}
+          onClick={() => nav.go(id)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // A page change. The motion is plain CSS (the page rises in, the sidebar's pill slides): a View
 // Transition was tried and dropped, because while one waits for its first frame the browser holds back
 // rendering and input, which froze the page wherever frames did not come (a headless or hidden window).
@@ -185,6 +220,8 @@ export function App() {
     live.current = { shortcuts, state, act, call, guest };
   });
   const [tab, setTab] = useState(initialTab);
+  const [pageSearch, setPageSearch] = useState<PageSearch | null>(null);
+  const [subNav, setSubNav] = useState<SubNav | null>(null);
   const header = useRef<HTMLElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
@@ -311,6 +348,8 @@ export function App() {
 
   return (
     <NavContext.Provider value={go}>
+    <PageSearchContext.Provider value={setPageSearch}>
+    <SubNavContext.Provider value={setSubNav}>
       <div className="g-app" data-sidebar={look.sidebar ? "open" : "closed"}>
         <nav className="g-sidebar g-thick" aria-label="Zones and setup" ref={sidebar}>
           <span className="g-nav-pill" ref={pill} aria-hidden="true" />
@@ -383,18 +422,20 @@ export function App() {
               </button>
               <div className="g-label g-side-label">Setup</div>
               {DESK.filter((t) => t.value !== "home").map((t) => (
-                <button
-                  key={t.value}
-                  type="button"
-                  className="g-nav-item"
-                  aria-current={t.value === current.value ? "page" : undefined}
-                  data-testid={`tab-${t.value}`}
-                  title={t.label}
-                  onClick={() => changePage(() => setTab(t.value))}
-                >
-                  <Icon d={t.icon} active={t.value === current.value} />
-                  <span className="g-nav-label">{t.label}</span>
-                </button>
+                <div key={t.value} className="g-nav-slot">
+                  <button
+                    type="button"
+                    className="g-nav-item"
+                    aria-current={t.value === current.value ? "page" : undefined}
+                    data-testid={`tab-${t.value}`}
+                    title={t.label}
+                    onClick={() => changePage(() => setTab(t.value))}
+                  >
+                    <Icon d={t.icon} active={t.value === current.value} />
+                    <span className="g-nav-label">{t.label}</span>
+                  </button>
+                  {t.value === current.value && subNav && <SubNavList nav={subNav} />}
+                </div>
               ))}
             </>
           )}
@@ -450,7 +491,7 @@ export function App() {
             </div>
             </div>
             <div className="g-hc">
-              {!guest && <CommandBar areas={TABS} go={go} />}
+              {!guest && <CommandBar areas={TABS} go={go} page={pageSearch} />}
             </div>
             <div className="g-hr">
               {state?.group.self_heal?.listening && (
@@ -557,6 +598,8 @@ export function App() {
         <PageScrollbar />
         <Toasts notice={notice} />
       </div>
+    </SubNavContext.Provider>
+    </PageSearchContext.Provider>
     </NavContext.Provider>
   );
 }

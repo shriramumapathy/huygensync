@@ -2,6 +2,7 @@
 // screen. Each is keyboard-complete: Escape closes, focus goes in and comes back, and a menu's items are
 // reached with the arrow keys.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 /** A short label shown on hover and on keyboard focus, for an icon-only control. */
 export function Tooltip({ text, children }: { text: string; children: ReactNode }) {
@@ -93,7 +94,9 @@ export function Menu({ label, items, icon }: { label: string; items: MenuItem[];
   );
 }
 
-/** A panel that slides up from the bottom over a scrim: details on a narrow screen. */
+/** A panel that slides up from the bottom over a scrim: details on a narrow screen. It is drawn at the end of
+ * the page's body, outside the screen that opened it: a fixed panel inside an element that is being
+ * animated (a card rising into view) would be fixed to that element instead of to the window. */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -113,7 +116,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       back?.focus?.();
     };
   }, []);
-  return (
+  return createPortal(
     <>
       <div className="g-scrim" onClick={onClose} aria-hidden="true" />
       <div ref={panel} className="g-sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
@@ -126,6 +129,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         </div>
         {children}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }

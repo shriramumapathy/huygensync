@@ -21,6 +21,7 @@ import { ReceiversCard } from "./Receivers";
 import { RemoteCard } from "./Remote";
 import { ShortcutsCard } from "./Shortcuts";
 import { useZones, ZonesCard } from "./Zones";
+import { useSubNav } from "./nav";
 
 interface Finding {
   code: string;
@@ -138,7 +139,8 @@ function Doctor({ onCount }: { onCount: (n: number | null) => void }) {
   );
 }
 
-// The rail beside the sections, in the order the page shows them.
+// The sections, in the order the page shows them: listed in the sidebar under Settings (useSubNav), or as a
+// strip at the top of the page where the sidebar is a rail of icons or closed.
 const SECTIONS: [string, string][] = [
   ["appearance", "Appearance"],
   ["group", "Group"],
@@ -156,9 +158,25 @@ const SECTIONS: [string, string][] = [
 
 /** The section the reader is in: the last one whose top has passed under the header. An observer reports
  * sections crossing a line just under the header, so scrolling reads no layout (a measurement on every
- * frame of a scroll was most of what was left of its cost, after the blurs). */
-function useScrollSpy(ids: string[]): string {
+ * frame of a scroll was most of what was left of its cost, after the blurs). A section picked from the
+ * list stays marked until the reader scrolls by hand: one near the end cannot reach the top, and the
+ * marker would otherwise land on the last section instead of the one asked for. */
+function useScrollSpy(ids: string[]): [string, (id: string) => void] {
   const [at, setAt] = useState(ids[0] ?? "");
+  const [pinned, setPinned] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pinned) return;
+    const release = () => setPinned(null);
+    const opts = { passive: true } as const;
+    window.addEventListener("wheel", release, opts);
+    window.addEventListener("touchmove", release, opts);
+    window.addEventListener("keydown", release);
+    return () => {
+      window.removeEventListener("wheel", release);
+      window.removeEventListener("touchmove", release);
+      window.removeEventListener("keydown", release);
+    };
+  }, [pinned]);
   useEffect(() => {
     const above = new Set<string>();
     const pick = () => {
@@ -189,7 +207,7 @@ function useScrollSpy(ids: string[]): string {
     }
     return () => io.disconnect();
   }, [ids]);
-  return at;
+  return [pinned ?? at, setPinned];
 }
 
 export function Settings() {
@@ -204,7 +222,7 @@ export function Settings() {
     [computer],
   );
   const sectionIds = useMemo(() => shownSections.map(([id]) => id), [shownSections]);
-  const spy = useScrollSpy(sectionIds);
+  const [spy, pinSection] = useScrollSpy(sectionIds);
   const refresh = useCallback(async () => {
     try {
       setProfiles(
@@ -216,6 +234,14 @@ export function Settings() {
     }
   }, [call]);
   useEffect(() => void refresh(), [refresh]);
+  const goTo = (id: string) => {
+    pinSection(id);
+    if (id !== "appearance") setOpen((o) => ({ ...o, [id]: true }));
+    requestAnimationFrame(() =>
+      document.getElementById(`set-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  };
+  useSubNav(shownSections, spy, goTo);
   if (!state) return null;
   const own = state.ownership as {
     available?: boolean;
@@ -232,13 +258,6 @@ export function Settings() {
     open: !!open[id],
     onToggle: () => setOpen({ ...open, [id]: !open[id] }),
   });
-
-  const goTo = (id: string) => {
-    if (id !== "appearance") setOpen((o) => ({ ...o, [id]: true }));
-    requestAnimationFrame(() =>
-      document.getElementById(`set-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
-    );
-  };
 
   return (
     <div className="g-home g-settings g-settings2">
