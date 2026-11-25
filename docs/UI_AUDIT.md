@@ -52,6 +52,8 @@ stand-in for an older laptop) and records every frame's time.
 | Blur off cards and the sidebar, software | 19.6 ms | 27.6 ms | 17 of 38 |
 | With the GPU, as a desktop browser draws | 16.7 ms | 19.9 ms | 1 of 38 |
 | With the GPU, CPU slowed 4 × | 16.1 ms | 26.0 ms | 8 of 38 |
+| U17 (drawn scrollbar, guests, manual), GPU, CPU slowed 4 ×, four runs | 17-21 ms | 26-38 ms | 16-38 of 38-88 |
+| The same with the drawn scrollbar hidden, two runs | 17-19 ms | 27 ms | 17 of 38, 30 of 88 |
 
 Every card and the sidebar had its own backdrop blur (28 and 64 px), redrawn on every frame of a scroll,
 over a fixed soft gradient that a blur barely changes: removed there, kept where something moves behind
