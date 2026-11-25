@@ -129,19 +129,35 @@ void register_source_commands(CommandExecutor& ex, ServerContext& ctx) {
        {param::string("kind", 32).note("one of the kinds source.list returns"),
         param::object("params").optional().note("depends on the kind; checked by the source")}},
       [&ctx](const Args& a, const CallContext&) -> Result<Json> {
-        const std::string& kind = a.str("kind");
-        if (!ctx.services.sources) return Error{ErrorCode::kUnavailable, "no sources available"};
-        bool known = false;
-        for (const auto& k : ctx.services.sources->kinds()) known = known || k.name == kind;
-        if (!known) return Error{ErrorCode::kNotFound, "unknown source kind"};
-        auto src = ctx.services.sources->create(kind, a.opt_json("params").value_or(Json::object()));
-        if (!src) return src.error();
-        const std::string name = (*src)->info().name;
-        ctx.engine.set_source(std::move(src).value());
-        ctx.source_kind = kind;
-        ctx.broadcast(make_event("source_changed", Json{{"source", name}}));
-        return Json{{"source", name}};
+        return select_source(ctx, a.str("kind"), a.opt_json("params").value_or(Json::object()));
       });
+}
+
+Result<Json> select_source(ServerContext& ctx, const std::string& kind, const Json& params) {
+  if (!ctx.services.sources) return Error{ErrorCode::kUnavailable, "no sources available"};
+  bool known = false;
+  for (const auto& k : ctx.services.sources->kinds()) known = known || k.name == kind;
+  if (!known) return Error{ErrorCode::kNotFound, "unknown source kind"};
+  // System audio comes in through an endpoint the desktop lists: it carries the zone's name.
+  Json with = params;
+  const auto label = [&ctx](Json& p) {
+    if (p.is_object() && !p.contains("label")) p["label"] = ctx.display_name;
+  };
+  if (kind == "loopback") label(with);
+  if (kind == "mix" && with.is_object() && with.contains("sources") && with["sources"].is_array()) {
+    for (auto& item : with["sources"]) {
+      if (!item.is_object() || item.value("kind", "") != "loopback") continue;
+      if (!item.contains("params")) item["params"] = Json::object();
+      label(item["params"]);
+    }
+  }
+  auto src = ctx.services.sources->create(kind, with);
+  if (!src) return src.error();
+  const std::string name = (*src)->info().name;
+  ctx.engine.set_source(std::move(src).value());
+  ctx.source_kind = kind;
+  ctx.broadcast(make_event("source_changed", Json{{"source", name}}));
+  return Json{{"source", name}};
 }
 
 void register_telemetry_commands(CommandExecutor& ex, ServerContext& ctx) {

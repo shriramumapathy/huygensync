@@ -1668,20 +1668,6 @@ textarea {
   font-size: 22px;
   font-weight: 600;
 }
-.g-hero-legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--g-ink-3);
-}
-.g-hero-legend > i {
-  width: 18px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--g-ok);
-}
 .g-hero-vol {
   width: 240px;
   flex: none;

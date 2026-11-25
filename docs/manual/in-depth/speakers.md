@@ -4,6 +4,8 @@ summary: Providers, joining without blocking, Bluetooth operations, codecs and t
 areas: speakers
 order: 3
 ---
+:::figure codecs Small packets often (SBC, AAC) or large ones seldom (LDAC): the radio has room for only so much.:::
+
 ## Where outputs come from
 
 Each backend is a provider that lists its devices and reports them appearing, going and changing: ALSA for wired, HDMI and USB outputs, BlueALSA for Bluetooth, guests' browsers for phones. `huysyncctl devices` lists them all.

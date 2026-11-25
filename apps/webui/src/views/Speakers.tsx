@@ -404,7 +404,7 @@ export function Speakers() {
                 <div key={d.address} className="g-avail g-thin g-nearby-row">
                   <SpeakerIcon kind="bluetooth" />
                   <span className="g-ri-name">
-                    <span>{d.name || d.address}</span>
+                    <span>{d.name || "A Bluetooth device"}</span>
                     <span className="g-c-tertiary g-s-sm">
                       {`Bluetooth, in pairing mode${d.rssi !== undefined ? `, ${d.rssi} dBm` : ""}`}
                     </span>
@@ -517,11 +517,9 @@ export function Speakers() {
                   <SpeakerIcon kind="bluetooth" />
                   <span className="g-ri-name">
                     <span>
-                      <Lit text={d.name || d.address} q={needle} />
+                      <Lit text={d.name || "A Bluetooth device"} q={needle} />
                     </span>
-                    <span className="g-c-tertiary g-s-sm g-num">
-                      {d.address}
-                    </span>
+                    <span className="g-c-tertiary g-s-sm">Bluetooth</span>
                   </span>
                   <span className="g-ri-state">
                     <i style={{ background: "var(--g-ink-3)" }} />
@@ -667,7 +665,7 @@ export function Speakers() {
                     ? selBt.connected
                       ? "Bluetooth, connected"
                       : "Bluetooth"
-                    : `${KIND_LABELS[selOut.kind] ?? selOut.kind}, ${selOut.backend}`}
+                    : (KIND_LABELS[selOut.kind] ?? selOut.kind)}
                 </b>
               </div>
               <div>
@@ -835,6 +833,21 @@ export function Speakers() {
                   </button>
                 ))}
             </div>
+            <details className="g-tech">
+              <summary>Technical details</summary>
+              <dl>
+                <dt>Output id (for huysyncctl)</dt>
+                <dd className="g-num g-selectable">{selOut.id}</dd>
+                <dt>Driver</dt>
+                <dd>{selOut.backend}</dd>
+                {selBt && (
+                  <>
+                    <dt>Bluetooth address</dt>
+                    <dd className="g-num g-selectable">{selBt.address}</dd>
+                  </>
+                )}
+              </dl>
+            </details>
           </>
         ) : selBt ? (
           <>
@@ -842,11 +855,9 @@ export function Speakers() {
               <SpeakerIcon kind="bluetooth" />
               <div className="g-ri-name">
                 <span className="g-wide g-insp-title">
-                  {selBt.name || selBt.address}
+                  {selBt.name || "A Bluetooth device"}
                 </span>
-                <span className="g-c-tertiary g-s-sm g-num">
-                  {selBt.address}
-                </span>
+                <span className="g-c-tertiary g-s-sm">Bluetooth</span>
               </div>
             </div>
             <div className="g-meta-list">
@@ -911,6 +922,13 @@ export function Speakers() {
                 Forget this speaker
               </button>
             </div>
+            <details className="g-tech">
+              <summary>Technical details</summary>
+              <dl>
+                <dt>Bluetooth address</dt>
+                <dd className="g-num g-selectable">{selBt.address}</dd>
+              </dl>
+            </details>
           </>
         ) : (
           <div className="g-c-tertiary g-insp-empty">

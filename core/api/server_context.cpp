@@ -69,6 +69,7 @@ Json ServerContext::group_summary() const {
               {"auto_calibrate", auto_calibrate},
               {"auto_join", auto_join},
               {"codec_policy", codec_auto ? "auto" : "fixed"},
+              {"start_source", start_source},
               {"self_heal", heal_json()},
               {"voice",
                {{"dialogue", engine.voice().dialogue},
@@ -109,6 +110,8 @@ void ServerContext::adopt_group_config(const Json& group) {
     if (const auto v = group.find(key); v != group.end() && v->is_number_integer()) *field = v->get<int>();
   }
   if (validate(t)) battery.set_thresholds(t);  // the config service validated them; an odd patch is ignored
+  if (const auto s = group.find("start_source"); s != group.end() && s->is_string())
+    start_source = s->get<std::string>();
   if (const auto c = group.find("codec_policy"); c != group.end() && c->is_string()) {
     codec_auto = c->get<std::string>() == "auto";
     codec_members.clear();  // switched on: the governor looks at the group afresh on its next tick

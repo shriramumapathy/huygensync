@@ -115,3 +115,62 @@ TEST_CASE("config.get and config.set persist and apply", "[api][config]") {
   REQUIRE(p.cfg.current().latency_mode == sync::LatencyMode::kLow);
   REQUIRE(p.cfg.current().http_port == 0);
 }
+
+namespace {
+
+// Sources as on a desktop: system audio (loopback) is there to play.
+class DesktopSources final : public api::SourceFactory {
+ public:
+  [[nodiscard]] std::vector<api::SourceKind> kinds() const override {
+    return {{"tone", "a sine test tone"}, {"loopback", "system audio"}};
+  }
+  Result<std::unique_ptr<source::AudioSource>> create(std::string_view kind,
+                                                      const api::Json& params) override {
+    ++made;
+    last = params;
+    FakeSourceConfig c;
+    c.name = std::string(kind);
+    return std::unique_ptr<source::AudioSource>(std::make_unique<FakeSource>(c, clock));
+  }
+  util::FakeClock clock;
+  int made = 0;
+  api::Json last;
+};
+
+}  // namespace
+
+TEST_CASE("the main zone starts playing the start source, loopback unless the owner chose", "[api][config]") {
+  TempDir dir;
+  DesktopSources sources;
+  {
+    Persistence p(dir.path());
+    api::Services s = p.services();
+    s.sources = &sources;
+    ApiHarness h(s);
+    auto st = h.call("state.get")["result"];
+    REQUIRE(st["group"]["start_source"] == "loopback");
+    REQUIRE(st["source"]["kind"] == "loopback");
+    REQUIRE(sources.made == 1);
+    REQUIRE(sources.last["label"] == "Main zone");  // the desktop lists the endpoint by the zone's name
+    // The owner picks silence at start; it is saved.
+    REQUIRE(h.call("group.configure", {{"start_source", "none"}})["result"]["start_source"] == "none");
+    REQUIRE(ApiHarness::error_kind(h.call("group.configure", {{"start_source", "radio"}})) == "out_of_range");
+  }
+  {
+    Persistence p(dir.path());
+    api::Services s = p.services();
+    s.sources = &sources;
+    ApiHarness h(s);
+    const auto st = h.call("state.get")["result"];
+    REQUIRE(st["group"]["start_source"] == "none");
+    REQUIRE(st["source"]["kind"] == "");
+    REQUIRE(sources.made == 1);  // nothing started this time
+  }
+}
+
+TEST_CASE("a start source this daemon does not have leaves the zone silent", "[api][config]") {
+  ApiHarness h;  // the test sources have no loopback
+  const auto st = h.call("state.get")["result"];
+  REQUIRE(st["group"]["start_source"] == "loopback");
+  REQUIRE(st["source"]["kind"] == "");
+}

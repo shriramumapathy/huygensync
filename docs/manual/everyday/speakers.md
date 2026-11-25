@@ -6,6 +6,8 @@ order: 3
 ---
 Speakers lists every output HuygenSync can play on, grouped by the zone that plays it, then the ones that are free, then Bluetooth speakers that are paired but not connected.
 
+:::figure codecs Bluetooth carries sound in packets. A richer codec sends bigger ones, so fewer speakers fit the radio.:::
+
 ## Finding a speaker
 
 Type in the search box at the top of the page: on Speakers it searches your speakers as you type, and lights the letters that match. The filter above the list (All, Bluetooth, Wired, HDMI) shows how many of each there are.

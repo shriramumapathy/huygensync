@@ -15,7 +15,8 @@ import {
   Text,
   TextInput,
 } from "../ui/kit";
-import { ConfigCard, EngineCard } from "./Advanced";
+import { EngineCard } from "./Advanced";
+import { ConfigEditor } from "./config/ConfigEditor";
 import { HomeAssistantCard } from "./HomeAssistant";
 import { ReceiversCard } from "./Receivers";
 import { RemoteCard } from "./Remote";
@@ -211,7 +212,7 @@ function useScrollSpy(ids: string[]): [string, (id: string) => void] {
 }
 
 export function Settings() {
-  const { state, act, call, computer, changes } = useHuysync();
+  const { state, act, call, computer, changes, zone } = useHuysync();
   const { zones } = useZones();
   const [profiles, setProfiles] = useState<string[]>([]);
   const [name, setName] = useState("");
@@ -324,6 +325,25 @@ export function Settings() {
               value={state.group.auto_join}
               onChange={(v) => void act("group.configure", { auto_join: v })}
             />
+            {state.group.start_source && zone === "main" && (
+              <SegmentedControl
+                label="When HuygenSync starts, play"
+                size="sm"
+                value={state.group.start_source}
+                data-testid="start-source"
+                onChange={(v) =>
+                  void act(
+                    "group.configure",
+                    { start_source: v as "loopback" | "capture" | "none" },
+                    v === "none" ? "Starts silent" : v === "loopback" ? "Starts with the computer's sound" : "Starts with the line-in",
+                  )
+                }
+              >
+                <SegmentedControlItem value="loopback" label="The computer's sound" />
+                <SegmentedControlItem value="capture" label="Line-in" />
+                <SegmentedControlItem value="none" label="Nothing" />
+              </SegmentedControl>
+            )}
             <Button
               label="Measure every speaker now"
               singleFlight
@@ -549,9 +569,9 @@ export function Settings() {
           <Fold
             {...fold("config")}
             title="Configuration"
-            summary="The saved settings, as the file has them"
+            summary="Every saved setting, with what it does"
           >
-            <ConfigCard />
+            <ConfigEditor />
           </Fold>
         )}
       </div>

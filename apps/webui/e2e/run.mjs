@@ -411,7 +411,7 @@ try {
   );
   const told = (await api.call("engine.status")).result.lipsync_ms;
   await until("the lip-sync figure shows", async () =>
-    (await text()).includes(`video players are told ${told.toFixed(0)} ms`),
+    (await text()).includes(`Video waits ${told.toFixed(0)} ms`),
   );
   await sleep(1500);
   await shot("1-overview");
@@ -805,7 +805,40 @@ try {
       (await page.$eval('[data-testid="manual-topic-room"] .m-title', (h) => h.textContent)) === "Acoustic measurement",
       "an Everyday page links to its In depth counterpart",
     );
-    await page.click('[data-testid="manual-everyday"]');
+    // Back walks the manual's own history: to Everyday's Room (the version switch was a step too).
+    await page.click('[data-testid="manual-back"]');
+    await page.waitForSelector('[data-testid="manual-everyday"][aria-checked="true"]', { timeout: 3000 });
+    check(!!(await page.$('[data-testid="manual-topic-room"]')), "Back in the manual goes to where the reader was");
+    check(
+      !(await page.$eval('[data-testid="manual-forward"]', (b) => b.disabled)),
+      "and Forward goes again where Back came from",
+    );
+    // A figure moves beside the text; a tip can be put away and comes back from the reading settings.
+    check(!!(await page.$('[data-testid="manual-topic-room"] .m-figure svg')), "the manual's Room page has its moving picture");
+    await page.click('[data-testid="manual-toc-equalizer"]');
+    await page.waitForSelector('[data-testid="manual-topic-equalizer"] aside.m-tone-tip', { timeout: 3000 });
+    await page.$eval("aside.m-tone-tip .m-callout-x", (b) => b.click());
+    await until("Hide puts a tip away", async () => page.$eval("aside.m-tone-tip", (a) => a.hidden), 2000);
+    await page.click('[data-testid="manual-view-btn"]');
+    await page.waitForSelector('[data-testid="manual-view"]', { timeout: 2000 });
+    await page.$eval('[data-testid="manual-view"] .m-set-reset', (b) => b.click());
+    await until("the reading settings bring it back", async () => page.$eval("aside.m-tone-tip", (a) => !a.hidden), 2000);
+    const tipBox = await page.$eval("aside.m-tone-tip", (a) => getComputedStyle(a).position);
+    check(tipBox === "relative", `a tip is part of the text, not floating over it (${tipBox})`);
+    await page.click('[data-testid="manual-view-btn"]');
+    // A glossary term explains itself in a card under it, and the card closes.
+    await page.click('[data-testid="manual-toc-home"]');
+    await page.waitForSelector('[data-testid="manual-topic-home"] dfn.m-term', { timeout: 3000 });
+    await page.$eval('[data-testid="manual-topic-home"] dfn.m-term', (d) => d.click());
+    await page.waitForSelector('[data-testid="manual-gloss"] .m-gloss-x', { timeout: 2000 });
+    const glossBelow = await page.evaluate(() => {
+      const t = document.querySelector('[data-testid="manual-topic-home"] dfn.m-term').getBoundingClientRect();
+      const g = document.querySelector('[data-testid="manual-gloss"]').getBoundingClientRect();
+      return g.top >= t.bottom - 1 || g.bottom <= t.top + 1;
+    });
+    check(glossBelow, "a term's card sits beside the term, clear of it");
+    await page.click('[data-testid="manual-gloss"] .m-gloss-x');
+    await until("the card closes, and the manual stays open", async () => !(await page.$('[data-testid="manual-gloss"]')) && !!(await page.$('[data-testid="manual"]')), 2000);
     await page.click('[data-testid="manual-toc-getting-started"]');
     await page.waitForSelector(".m-cover", { timeout: 3000 });
     check(
@@ -876,7 +909,29 @@ try {
     (await page.$$('[data-testid="config"] input')).length > 3,
     "the configuration is shown, a field per setting",
   );
-  await until("the engine card reads the engine", async () =>
+
+  // Settings are settings: the start source is a choice, and a value out of range is caught before Save.
+  check(!!(await page.$('[data-testid="cfg-group.start_source"] [role="radio"]')), "what plays at start is a choice in Configuration");
+  await page.$eval('[data-testid="cfg-api.http_port"]', (i) => i.scrollIntoView({ block: "center" }));
+  await page.click('[data-testid="cfg-api.http_port"]', { clickCount: 3 });
+  await page.type('[data-testid="cfg-api.http_port"]', "70000");
+  await page.$eval('[data-testid="config-save"]', (b) => b.click());
+  await until("a port out of range is caught before it is sent", async () => !!(await page.$('.g-cfg-row[data-error] .g-cfg-err')), 3000);
+  await page.$eval('[data-testid="cfg-pending"] .g-btn-ghost', (b) => b.click());
+  await until("Discard puts it back", async () => !(await page.$('[data-testid="cfg-pending"]')), 3000);
+  // Nothing on any page shows plumbing: no stream names, no device addresses.
+  {
+    const raw = /\b(capture|loopback|network):\S|\b([0-9A-F]{2}:){5}[0-9A-F]{2}\b/;
+    const seen = [];
+    for (const area of ["home", "speakers", "sound", "room", "settings"]) {
+      await tab(area);
+      const text = await page.$eval("main", (m) => m.innerText);
+      const hit = raw.exec(text);
+      if (hit) seen.push(`${area}: ${hit[0]}`);
+    }
+    check(seen.length === 0, `no page shows a stream's name or a device address${seen.length ? `: ${seen.join(", ")}` : ""}`);
+  }
+  await openSection("receivers", "mqtt", "profiles", "engine", "config", "health", "zones");  await until("the engine card reads the engine", async () =>
     (await text()).includes("in the group"),
   );
   await page.waitForSelector('[data-testid="doctor"]', { timeout: 5000 });

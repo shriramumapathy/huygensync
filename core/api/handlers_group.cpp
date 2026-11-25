@@ -71,6 +71,9 @@ void register_group_commands(CommandExecutor& ex, ServerContext& ctx) {
                       {param::choice("kind", {"speakers", "earphones"}).optional(),
                        param::boolean("auto_calibrate").optional(), param::boolean("auto_join").optional(),
                        param::choice("codec_policy", {"fixed", "auto"}).optional(),
+                       param::choice("start_source", {"loopback", "capture", "none"})
+                           .optional()
+                           .note("what the main zone plays when the daemon starts"),
                        param::boolean("self_heal")
                            .optional()
                            .note("check timing quietly while music plays; the microphone listens")}},
@@ -81,6 +84,7 @@ void register_group_commands(CommandExecutor& ex, ServerContext& ctx) {
                          group["auto_calibrate"] = *calibrate;
                        if (const auto join = a.opt_flag("auto_join")) group["auto_join"] = *join;
                        if (const auto policy = a.opt_str("codec_policy")) group["codec_policy"] = *policy;
+                       if (const auto start = a.opt_str("start_source")) group["start_source"] = *start;
                        if (const auto heal = a.opt_flag("self_heal")) group["self_heal"] = *heal;
                        if (ctx.services.config && !group.empty()) {
                          auto saved = ctx.services.config->set(Json{{"group", group}});

@@ -198,8 +198,20 @@
 }
 
 /* Scrolled, the header's bar is all but solid: rows passing under the title no longer ghost through. */
+/* The header's bar as the page scrolls under it (Issues, second look, 7): it stays inside the content
+   column, clear of the sidebar's rounded corner, and has no hard foot: the last 22 px fade, so a card
+   going under it dissolves instead of leaving a sliver below a ruled line. */
 .g-hdr-bg {
+  inset: -8px -16px -22px 0;
   background: color-mix(in srgb, var(--g-wall-base) 97%, transparent);
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), rgb(0 0 0 / 0.55) calc(100% - 14px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), rgb(0 0 0 / 0.55) calc(100% - 14px), transparent);
+}
+@media (max-width: 860px) {
+  .g-hdr-bg {
+    inset: -8px -8px -22px -8px;
+  }
 }
 /* A toast hidden at the back of the stack is not there for the pointer either. */
 .g-toast[aria-hidden="true"] {
@@ -1203,7 +1215,7 @@
   width: 132px;
   height: 132px;
   flex: none;
-  overflow: visible;
+  overflow: hidden;
 }
 .g-gst-orbit {
   fill: none;
@@ -1215,7 +1227,7 @@
 }
 .g-gst-spin {
   transform-box: view-box;
-  transform-origin: center;
+  transform-origin: 60px 60px;
   animation: g-gst-spin 40s linear infinite;
 }
 @keyframes g-gst-spin {
@@ -1689,4 +1701,589 @@ button.g-gst-seat:active {
 :root[data-motion="reduced"] .g-lost,
 :root[data-motion="reduced"] .g-lost-bob {
   animation: none !important;
+}
+
+/* ---------- The halo's words: what the figure means, then what plays and how long video waits ---------- */
+.g-hero-meaning {
+  color: var(--g-ink-2);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.g-hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.g-hero-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  color: var(--g-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--g-ink) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-ink) 8%, transparent);
+}
+.g-hero-fact svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.8;
+}
+
+/* ---------- What plays: the source by name, and every other one as a tile ---------- */
+.g-src-now {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.g-src-what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.g-src-icon {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  color: var(--g-ink-2);
+  background: color-mix(in srgb, var(--g-ink) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-ink) 10%, transparent);
+}
+.g-src-icon[data-on] {
+  color: var(--g-acc);
+  background: color-mix(in srgb, var(--g-acc) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-acc) 40%, transparent);
+  animation: g-src-breathe 2.4s ease-in-out infinite;
+}
+@keyframes g-src-breathe {
+  50% {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--g-acc) 40%, transparent),
+      0 0 0 5px color-mix(in srgb, var(--g-acc) 10%, transparent);
+  }
+}
+.g-src-icon svg,
+.g-src-tile svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.g-src-more {
+  display: block;
+  margin: 20px 0 8px;
+}
+.g-src-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: 8px;
+}
+.g-src-tile {
+  all: unset;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 3px;
+  align-items: start;
+  align-content: start;
+  padding: 12px 12px 13px;
+  border-radius: 14px;
+  cursor: pointer;
+  color: var(--g-ink-2);
+  background: color-mix(in srgb, var(--g-ink) 4%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-ink) 8%, transparent);
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s var(--g-ease);
+}
+.g-src-tile svg {
+  grid-row: span 2;
+  align-self: start;
+  margin-top: 1px;
+}
+.g-src-tile b {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--g-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.g-src-tile small {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--g-ink-3);
+}
+.g-src-tile:hover {
+  background: color-mix(in srgb, var(--g-ink) 8%, transparent);
+}
+.g-src-tile:active {
+  transform: scale(0.98);
+}
+.g-src-tile:focus-visible {
+  box-shadow: 0 0 0 2px var(--g-acc);
+}
+.g-src-tile[aria-pressed="true"] {
+  color: var(--g-acc);
+  background: color-mix(in srgb, var(--g-acc) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-acc) 45%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-src-icon[data-on] {
+    animation: none;
+  }
+}
+:root[data-motion="reduced"] .g-src-icon[data-on] {
+  animation: none;
+}
+
+/* ---------- Technical details: ids and addresses, one fold away from the words people read ---------- */
+.g-tech {
+  margin-top: 18px;
+  border-top: 1px solid color-mix(in srgb, var(--g-ink) 8%, transparent);
+  padding-top: 12px;
+}
+.g-tech summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--g-ink-3);
+}
+.g-tech summary::-webkit-details-marker {
+  display: none;
+}
+.g-tech summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.2s var(--g-ease);
+}
+.g-tech[open] summary::before {
+  transform: rotate(45deg);
+}
+.g-tech summary:hover {
+  color: var(--g-ink-2);
+}
+.g-tech dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  font-size: 12.5px;
+}
+.g-tech dt {
+  color: var(--g-ink-3);
+}
+.g-tech dd {
+  margin: 0;
+  color: var(--g-ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Selecting text ----------
+   An app, not a page: dragging across a control never paints it blue. What someone may want to copy can
+   be selected: fields, commands and code, links and addresses, ids, and the manual's prose. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+input,
+textarea,
+[contenteditable="true"],
+pre,
+code,
+kbd,
+.g-selectable,
+.g-token,
+.g-gst-link,
+.m-body,
+.m-head .m-summary,
+.m-tip {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* ---------- Configuration (views/config/ConfigEditor.tsx): settings as settings ---------- */
+.g-cfg {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  container: cfg / inline-size;
+}
+.g-cfg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.g-cfg-filter {
+  flex: 1 1 220px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
+  color: var(--g-ink-3);
+  background: var(--g-thin);
+  box-shadow: inset 0 0 0 1px var(--g-rim-thin);
+}
+.g-cfg-filter:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--g-acc),
+    0 0 0 3px var(--g-acc-soft);
+}
+.g-cfg-filter input {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  color: var(--g-ink);
+  font-size: 13.5px;
+}
+.g-cfg-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--g-ink) 6%, transparent);
+}
+.g-cfg-seg button {
+  all: unset;
+  cursor: pointer;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--g-ink-2);
+  white-space: nowrap;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.g-cfg-seg button:hover:not(:disabled) {
+  color: var(--g-ink);
+}
+.g-cfg-seg button[aria-checked="true"] {
+  color: var(--g-ink);
+  background: var(--g-sel);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.g-cfg-seg button:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.g-cfg-seg button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.g-cfg-sec {
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--g-ink) 3%, transparent);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+  overflow: hidden;
+}
+.g-cfg-sec > header {
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--g-line);
+}
+.g-cfg-sec h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--g-ink);
+}
+.g-cfg-sec header p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--g-ink-3);
+}
+.g-cfg-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 360px);
+  gap: 8px 24px;
+  align-items: center;
+  padding: 14px 18px;
+  transition: background-color 0.2s;
+}
+.g-cfg-row + .g-cfg-row {
+  border-top: 1px solid color-mix(in srgb, var(--g-ink) 6%, transparent);
+}
+/* An edit not yet saved: a bar of the accent at the row's left edge. */
+.g-cfg-row[data-dirty] {
+  background: color-mix(in srgb, var(--g-acc) 5%, transparent);
+}
+.g-cfg-row[data-dirty]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--g-acc);
+}
+.g-cfg-row[data-error]::before {
+  background: var(--g-bad, var(--g-warn));
+}
+.g-cfg-what {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.g-cfg-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--g-ink);
+}
+.g-cfg-off {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--g-acc);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--g-acc) 20%, transparent);
+}
+.g-cfg-what small {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--g-ink-3);
+}
+/* The file's own name: quiet until the row is looked at. */
+.g-cfg-key {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font: 11px var(--g-mono);
+  color: var(--g-ink-3);
+  background: color-mix(in srgb, var(--g-ink) 5%, transparent);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.g-cfg-row:hover .g-cfg-key,
+.g-cfg-row:focus-within .g-cfg-key {
+  opacity: 1;
+}
+@media (hover: none) {
+  .g-cfg-key {
+    opacity: 1;
+  }
+}
+.g-cfg-ctl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.g-cfg-switch {
+  padding: 0;
+}
+.g-cfg-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 280px;
+}
+.g-cfg-input input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--g-ink);
+  background: var(--g-well, color-mix(in srgb, var(--g-ink) 6%, transparent));
+  box-shadow: inset 0 0 0 1px var(--g-line);
+  outline: none;
+}
+.g-cfg-input[data-unit] input {
+  padding-right: 44px;
+}
+.g-cfg-input input:focus {
+  box-shadow:
+    inset 0 0 0 1px var(--g-acc),
+    0 0 0 3px var(--g-acc-soft);
+}
+.g-cfg-row[data-error] .g-cfg-input input {
+  box-shadow: inset 0 0 0 1px var(--g-bad, var(--g-warn));
+}
+.g-cfg-input i {
+  position: absolute;
+  right: 12px;
+  font-style: normal;
+  font-size: 12.5px;
+  color: var(--g-ink-3);
+  pointer-events: none;
+}
+.g-cfg-err {
+  font-size: 12.5px;
+  color: var(--g-bad, var(--g-warn));
+}
+.g-cfg-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 11.5px;
+  color: var(--g-ink-3);
+}
+.g-cfg-reset {
+  all: unset;
+  cursor: pointer;
+  color: var(--g-acc);
+}
+.g-cfg-reset:hover {
+  text-decoration: underline;
+}
+.g-cfg-reset:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.g-cfg-file {
+  position: relative;
+  border-radius: 16px;
+  background: var(--g-well, color-mix(in srgb, var(--g-ink) 5%, transparent));
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.g-cfg-file pre {
+  margin: 0;
+  padding: 16px 18px;
+  overflow-x: auto;
+  font: 12.5px/1.6 var(--g-mono);
+  color: var(--g-ink-2);
+}
+.g-cfg-file > .g-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.g-cfg-note {
+  margin: 0;
+}
+/* Unsaved changes wait at the foot of the window, each one old → new. */
+.g-cfg-save {
+  position: sticky;
+  bottom: 14px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 18px;
+  border-radius: 18px;
+  background: var(--g-toast);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--g-acc) 40%, transparent),
+    0 16px 40px var(--g-lift);
+  animation: g-cfg-up 0.3s var(--g-ease) both;
+}
+@keyframes g-cfg-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.g-cfg-changes {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.g-cfg-changes > span {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.g-cfg-chip {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--g-ink-2);
+  background: color-mix(in srgb, var(--g-ink) 7%, transparent);
+  white-space: nowrap;
+}
+.g-cfg-chip s {
+  color: var(--g-ink-3);
+}
+.g-cfg-chip[data-error] {
+  color: var(--g-bad, var(--g-warn));
+}
+@container cfg (max-width: 620px) {
+  .g-cfg-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .g-cfg-input {
+    max-width: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-cfg-save {
+    animation: none;
+  }
+}
+.g-cfg-later {
+  padding: 1px 7px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--g-warn) 12%, transparent);
+  color: color-mix(in srgb, var(--g-warn) 80%, var(--g-ink));
+}
+
+/* The manual's moving pictures, used in the app where a page is waiting for its first use. */
+.g-app-fig {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--g-acc) 7%, transparent), transparent 70%),
+    color-mix(in srgb, var(--g-ink) 3%, transparent);
+}
+.g-app-fig .m-fig {
+  width: 100%;
+  max-width: 360px;
+  height: auto;
 }

@@ -126,6 +126,8 @@ struct ServerContext {
   // What room.apply replaced, by output: its equaliser and gain. Empty when nothing is applied.
   std::map<std::string, std::pair<dsp::EqSettings, float>> room_undo;
   std::string source_kind;                   // what source.select last chose; empty until then
+  std::string start_source = "loopback";     // [group] start_source: what the main zone plays at start
+  std::string display_name = "Main zone";    // the zone as people see it (the desktop's name for its sink)
   std::map<std::string, std::string> names;  // [names]: outputs the owner renamed (device.rename)
   // The name to show for an output: the owner's, else what its backend calls it.
   [[nodiscard]] std::string name_of(const DeviceId& id, const std::string& own) const;
@@ -261,6 +263,8 @@ void join_known_async(ServerContext& ctx, const DeviceId& id, std::function<void
 // Lets every known output that is present join: at start, at once (`now`: before the first client sees
 // the state), and off the control thread when automatic joining is switched on.
 void join_all_known(ServerContext& ctx, bool now = true);
+// Replaces what the zone plays (source.select, and [group] start_source when the daemon starts).
+Result<Json> select_source(ServerContext& ctx, const std::string& kind, const Json& params);
 // The group no longer wants `id` back by itself.
 void forget_member(ServerContext& ctx, const DeviceId& id);
 // The id of a Bluetooth output is its address, alone or after a backend's prefix; nullopt for others.

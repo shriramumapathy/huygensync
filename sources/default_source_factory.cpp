@@ -131,10 +131,11 @@ Made DefaultSourceFactory::create(std::string_view kind, const api::Json& params
     return upcast(CaptureSource::open(std::move(dev).value()));
   }
   if (kind == "loopback" && loopback_) {
+    const auto label = r.string("label", 64, false);
     if (auto s = r.finish(); !s) return s.error();
-    auto dev = loopback_->open_loopback();
+    auto dev = loopback_->open_loopback(label.value_or("HuygenSync"));
     if (!dev) return dev.error();
-    return upcast(CaptureSource::open(std::move(dev).value()));
+    return upcast(CaptureSource::open(std::move(dev).value(), "loopback"));
   }
   return Error{ErrorCode::kNotFound, "unknown source kind"};
 }

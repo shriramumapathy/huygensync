@@ -6,6 +6,8 @@ order: 1
 ---
 HuygenSync is a daemon, `huysyncd`, with three front ends that do the same things: this web interface, the terminal interface (`huysyncctl ui`) and the command line (`huysyncctl`). Every action in one has its equivalent in the others; this version of the manual gives the command for each.
 
+:::figure clocks Every speaker keeps its own time, a little fast or slow. The time line nudges each one back.:::
+
 ## The pieces
 
 - **huysyncd** holds the outputs, plays the sound and keeps every output on one time line. It answers requests on a local socket and, with `--http`, serves this interface on 127.0.0.1.

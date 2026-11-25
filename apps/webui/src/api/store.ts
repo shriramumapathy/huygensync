@@ -57,6 +57,7 @@ export interface DaemonState {
     auto_calibrate: boolean;
     auto_join: boolean;
     codec_policy?: "fixed" | "auto"; // absent from a daemon before P15
+    start_source?: "loopback" | "capture" | "none"; // the main zone, when the daemon starts (U17)
     // P23: quiet timing checks during playback; `listening` names the output while the microphone is on.
     self_heal?: {
       enabled: boolean;

@@ -414,6 +414,17 @@
           "type": "choice"
         },
         {
+          "choices": [
+            "loopback",
+            "capture",
+            "none"
+          ],
+          "doc": "what the main zone plays when the daemon starts",
+          "name": "start_source",
+          "required": false,
+          "type": "choice"
+        },
+        {
           "doc": "check timing quietly while music plays; the microphone listens",
           "name": "self_heal",
           "required": false,

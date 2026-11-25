@@ -6,6 +6,8 @@ order: 11
 ---
 When the microphone cannot help (earphones, a noisy room), line the speakers up by ear.
 
+:::figure drift Move a speaker earlier or later until its clicks land on the others’.:::
+
 ## The latency map
 
 Each speaker is a lane on one time line. Its marker is where it plays: its [[lag]] plus any [[trim]] you gave it. Pick a lane to work on it; the star makes a speaker the one the others are matched to.

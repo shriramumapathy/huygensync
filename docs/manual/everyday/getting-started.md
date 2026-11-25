@@ -6,7 +6,7 @@ order: 1
 ---
 HuygenSync plays one sound on several speakers at once and keeps them in time with each other: Bluetooth speakers of different brands, the computer's own speakers, the headphone jack, HDMI and USB outputs. You hear one room of sound instead of an echo.
 
-The name comes from Christiaan Huygens, who in 1665, ill in bed, noticed that two pendulum clocks hanging from the same beam always ended up swinging together. He called it "an odd sympathy". HuygenSync does on purpose what his clocks did by accident.
+:::figure drift Three speakers, one a little late. HuygenSync pulls it back into line, and keeps it there.:::
 
 ## The first time
 

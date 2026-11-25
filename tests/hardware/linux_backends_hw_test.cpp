@@ -32,7 +32,7 @@ TEST_CASE("PipeWire: the HuygenSync virtual sink can be captured", "[hardware]")
   auto s = backends::pipewire::connect(clock);
   REQUIRE(s.ok());
   auto lb = backends::pipewire::make_loopback(*s);
-  auto cap = lb->open_loopback();
+  auto cap = lb->open_loopback("HuygenSync test");
   REQUIRE(cap.ok());
   REQUIRE((*cap)->open(device::StreamRequest{}).ok());
   std::vector<float> buf(2 * 4800);

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Card, Heading, SegmentedControl, SegmentedControlItem, Text, TextInput } from '../ui/kit';
 
+import { Figure } from '../manual/figures';
+import { wordsForName } from '../ui/sources';
 import { useHuysync } from '../api/HuysyncContext';
 
 export interface ZoneInfo {
@@ -39,10 +41,15 @@ export function ZoneSwitcher() {
   return (
     <SegmentedControl label="Zone" size="sm" value={zone} onChange={setZone} data-testid="zone-switcher">
       {zones.map((z) => (
-        <SegmentedControlItem key={z.name} value={z.name} label={z.name} />
+        <SegmentedControlItem key={z.name} value={z.name} label={zoneTitle(z.name)} />
       ))}
     </SegmentedControl>
   );
+}
+
+/** A zone as people see it: the main one by name, the others as they were called. */
+export function zoneTitle(name: string): string {
+  return name === 'main' ? 'Main zone' : name;
 }
 
 export function ZonesCard() {
@@ -53,11 +60,16 @@ export function ZonesCard() {
     <Card padding={5} data-testid="zones">
       <Heading level={3}>Zones</Heading>
       <Text color="secondary">Several groups at once, each with its own speakers and its own music.</Text>
+      {zones.length < 2 && (
+        <div className="g-app-fig" aria-hidden="true">
+          <Figure name="zones" />
+        </div>
+      )}
       {zones.map((z) => (
         <div key={z.name} className="hs-row" style={{ justifyContent: 'space-between', padding: '6px 0' }}>
           <div>
-            <Text weight="semibold">{z.name}</Text>
-            <Text color="secondary" size="sm">{`${z.members.length} outputs · ${z.source || 'nothing playing'}`}</Text>
+            <Text weight="semibold">{zoneTitle(z.name)}</Text>
+            <Text color="secondary" size="sm">{`${z.members.length} ${z.members.length === 1 ? 'speaker' : 'speakers'} · ${wordsForName(z.source)}${z.source && !z.playing ? ', silent' : ''}`}</Text>
           </div>
           <div className="hs-row">
             {z.name !== zone && <Button label="Show" size="sm" variant="secondary" onClick={() => setZone(z.name)} />}

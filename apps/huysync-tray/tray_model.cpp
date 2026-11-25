@@ -4,6 +4,8 @@
 #include <cmath>
 #include <iterator>
 
+#include "huysync/api/source_words.hpp"
+
 namespace huysync::tray {
 namespace {
 
@@ -67,7 +69,7 @@ double TrayModel::volume() const { return std::min(1.0, gain_); }
 
 std::string TrayModel::title() const {
   if (!scene_.empty()) return scene_;
-  if (!source_.empty()) return source_;
+  if (!source_.empty()) return api::source_words(source_);
   return "HuygenSync";
 }
 

@@ -92,6 +92,7 @@ Json ServerContext::build_state() const {
         {"auto_calibrate", auto_calibrate},
         {"auto_join", auto_join},
         {"codec_policy", codec_auto ? "auto" : "fixed"},
+        {"start_source", start_source},
         {"self_heal", heal_json()},
         {"voice",
          {{"dialogue", engine.voice().dialogue},

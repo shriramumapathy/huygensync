@@ -6,6 +6,8 @@ order: 4
 ---
 Phones on your home network can do two things with HuygenSync: be a remote control, or be one of the speakers.
 
+:::figure guests Guests’ phones take seats around the music.:::
+
 ## Turning it on
 
 Both need the **phone remote**, which is off until you turn it on. It is set up in [Settings](#settings) under Phone remote. If guests' phones cannot reach your computer yet, the Guests card on Speakers says why and has a button that takes you there.

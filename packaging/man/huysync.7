@@ -12,7 +12,7 @@ HuygenSync plays one stream on several speakers at once and keeps them in time: 
 .PP
 HuygenSync plays one sound on several speakers at once and keeps them in time with each other: Bluetooth speakers of different brands, the computer's own speakers, the headphone jack, HDMI and USB outputs. You hear one room of sound instead of an echo.
 .PP
-The name comes from Christiaan Huygens, who in 1665, ill in bed, noticed that two pendulum clocks hanging from the same beam always ended up swinging together. He called it "an odd sympathy". HuygenSync does on purpose what his clocks did by accident.
+\fIThree speakers, one a little late. HuygenSync pulls it back into line, and keeps it there.\fR
 .SS The first time
 .PP
 The first page asks three things.
@@ -37,13 +37,15 @@ While HuygenSync runs it has the speakers to itself: other programs cannot play 
 \fIHow in time your speakers are, the volume, and each speaker at a glance.\fR
 .PP
 Home is what you see most. It answers one question first: are my speakers together?
+.PP
+\fIA bead for each speaker. The closer they sit to the middle of the arc, the closer they are in time.\fR
 .SS The halo
 .PP
 The ring on the left is the halo. Each speaker is a small bead on a ring of its own. The arc at the top is the together zone, a millisecond either side of perfect. Beads inside the arc are together; beads that drift out of it are early or late.
 .PP
-The figure in the middle is the spread: how far apart the earliest and the latest speaker are, right now . Next to it HuygenSync says it in words () and what it is playing.
+The figure in the middle is the spread: how far apart the earliest and the latest speaker are, right now . Next to it HuygenSync says it in words () and what that means: under a millisecond apart is closer than ears can tell.
 .PP
-The last line says what video players are told, . That is for lip sync.
+Under that, two small labels: what is playing, and how long video waits for the sound, . Players hold the picture back by that much, so lips and voices meet: see lip sync.
 .SS The volume
 .PP
 \fBVolume, all speakers\fR turns everything up or down together, in decibels. 0 dB is as loud as the speakers were set. The slider snaps gently at 0 dB when you drag it, and the arrow keys move it in small steps.
@@ -72,6 +74,8 @@ The two buttons at the top right of every page:
 \fIEvery output this computer knows: find, pair, add and move speakers.\fR
 .PP
 Speakers lists every output HuygenSync can play on, grouped by the zone that plays it, then the ones that are free, then Bluetooth speakers that are paired but not connected.
+.PP
+\fIBluetooth carries sound in packets. A richer codec sends bigger ones, so fewer speakers fit the radio.\fR
 .SS Finding a speaker
 .PP
 Type in the search box at the top of the page: on Speakers it searches your speakers as you type, and lights the letters that match. The filter above the list (All, Bluetooth, Wired, HDMI) shows how many of each there are.
@@ -117,6 +121,8 @@ Guests' phones can play along too: see Guests and the phone remote.
 \fIControl HuygenSync from your phone, and let guests' phones play along.\fR
 .PP
 Phones on your home network can do two things with HuygenSync: be a remote control, or be one of the speakers.
+.PP
+\fIGuests\(cq phones take seats around the music.\fR
 .SS Turning it on
 .PP
 Both need the \fBphone remote\fR, which is off until you turn it on. It is set up in Settings under Phone remote. If guests' phones cannot reach your computer yet, the Guests card on Speakers says why and has a button that takes you there.
@@ -142,6 +148,8 @@ In Settings, under Invite a guest, choose \fBTheir own headphones\fR. Their link
 \fIShape the sound of the whole group, or of one speaker.\fR
 .PP
 The equalizer makes some frequencies louder or quieter: more bass, softer treble, clearer voices.
+.PP
+\fITen bands, each a range of sound you can lift or lower.\fR
 .SS For everything, or one speaker
 .PP
 At the top, choose what you are shaping: \fBthe whole group\fR, or one speaker. A small speaker that booms can be tamed on its own while the rest stay as they are.
@@ -212,6 +220,8 @@ A scene changes sound, not speakers. To save which speakers play, use a profile:
 \fIMake the picture wait for the sound, so lips match words.\fR
 .PP
 Speakers, Bluetooth ones most of all, play sound a little after they receive it. On a film you would see lips move before you hear the words. The fix is to hold the picture back by the same amount.
+.PP
+\fIThe picture waits for its sound, and both arrive together.\fR
 .SS The figure
 .PP
 Sound, Lip sync shows one number: \fBDelay video by\fR . The two lanes under it show why. The sound spends that long getting out of the speakers, the picture waits as long, and the two arrive at the "together" line at once.
@@ -228,22 +238,25 @@ If lips still look early or late, play the flash\-and\-click test page and film 
 .PP
 \fBSound, What plays\fR chooses where the sound comes from.
 .PP
-.IP "tone, click" 4
-Test sounds, for setting up
-.IP "silence" 4
-Nothing, while staying ready
-.IP "file" 4
+.IP "This computer's sound" 4
+Whatever your apps play: music, films, calls. The usual choice
+.IP "Line\-in" 4
+A microphone or line input on this computer
+.IP "A file" 4
 A sound file on this computer
-.IP "pipe" 4
-Sound another program sends to HuygenSync
-.IP "network" 4
-Sound sent from another computer on your network, with a key
-.IP "capture" 4
-A sound card's input, such as line in
-.IP "mix" 4
-Several of these at once
+.IP "Another computer" 4
+Sound sent over your network, with a key
+.IP "Another program" 4
+Sound a program sends to HuygenSync through a pipe
+.IP "Several at once" 4
+Any of these together, each at its own level
+.IP "Test tone, Clicks, Silence" 4
+For setting up: a steady note, a tick each second, or nothing
 .PP
 Pick one, fill in what it asks (a file's path, say), and press \fBPlay\fR. \fBStop\fR stops playing but keeps the speakers ready.
+.SS When HuygenSync starts
+.PP
+The main zone starts with \fBthis computer's sound\fR, so whatever your apps play comes out of every speaker straight away. Your computer's volume control and sound settings show it under the zone's name ("Main zone"). To start with the line\-in, or with nothing, choose in \fBSettings, Group, When HuygenSync starts, play\fR.
 .SS Several at once
 .PP
 \fBMix\fR plays several sources together, each at its own level. One of them can \fBlower the others while it sounds\fR: a doorbell or an announcement over the music.
@@ -254,6 +267,8 @@ AirPlay and Spotify Connect can play into HuygenSync too: see AirPlay, Spotify a
 \fILet the microphone line the speakers up, and even out how each one sounds.\fR
 .PP
 The most precise way to line speakers up is to listen to them. HuygenSync plays a short rising sweep from each speaker in turn and hears, with the computer's microphone, when each one arrives.
+.PP
+\fIEach speaker plays a sweep in turn; the microphone hears it, and the room\(cqs echoes.\fR
 .SS Measuring
 .IP 1. 3
 Put the computer where you sit, with its microphone uncovered.
@@ -275,6 +290,8 @@ Earphones cannot be measured this way (the microphone cannot hear them): use Tun
 \fILine speakers up by listening, down to a tenth of a millisecond.\fR
 .PP
 When the microphone cannot help (earphones, a noisy room), line the speakers up by ear.
+.PP
+\fIMove a speaker earlier or later until its clicks land on the others\(cq.\fR
 .SS The latency map
 .PP
 Each speaker is a lane on one time line. Its marker is where it plays: its lag plus any trim you gave it. Pick a lane to work on it; the star makes a speaker the one the others are matched to.
@@ -296,6 +313,8 @@ The map zooms from two seconds either side, to see the whole group, down to two 
 \fIDifferent music in different rooms, each with its own speakers.\fR
 .PP
 A zone is a group of speakers with its own sound: the living room plays a film while the kitchen plays the radio.
+.PP
+\fITwo rooms, two kinds of music, one computer.\fR
 .IP \(bu 3
 \fBCreate\fR a zone in Settings, Zones (or \fBNew zone\fR in the sidebar), and give it a name.
 .IP \(bu 3
@@ -328,7 +347,7 @@ A profile remembers which speakers play, with their settings. Save "Living room"
 A list of anything that looks wrong, with what to do about it. Nothing listed means nothing found.
 .SS Configuration
 .PP
-The saved settings, as the file has them, for when you want to see or change everything at once.
+Every saved setting in one place, each with a line saying what it does. A dot marks one that differs from a fresh install, with a way to put it back. Changes wait in a bar at the foot of the window, old value to new, until you press \fBSave\fR; a value that cannot be right (a port above 65535, say) is caught first. Most settings take effect at once; those marked \fBAt the next start\fR wait until HuygenSync starts again. \fBAs the file\fR shows the settings as they are written, to read or copy.
 .PP
 Phone remote, Receivers, Home Assistant, Keyboard shortcuts and Outputs have pages of their own in this manual.
 .SS AirPlay, Spotify and Home Assistant
@@ -360,6 +379,8 @@ Settings, Keyboard shortcuts lets you give your own keys to the actions you use 
 \fIWhy other programs go quiet while HuygenSync runs, and how everything goes back.\fR
 .PP
 To keep speakers in time to a fraction of a millisecond, HuygenSync talks to them directly, with nothing in between. While it runs it has them to itself: other programs play into HuygenSync instead, and it plays them on every speaker.
+.PP
+\fIWhile HuygenSync runs, the outputs are its own. When it stops, they go home.\fR
 .PP
 When HuygenSync stops, however it stops, it gives everything back: your computer's sound settings are as they were, with nothing for you to do. \fBGive back\fR in Settings, Outputs does the same without stopping it; \fBTake over\fR takes them again.
 .SS The headphone jack
@@ -416,6 +437,8 @@ If a problem stays, \fBDiagnose\fR (from the terminal: \fBhuysyncctl diagnose\fR
 \fIWhat runs where, the first run, and the three ways to control it.\fR
 .PP
 HuygenSync is a daemon, \fBhuysyncd\fR, with three front ends that do the same things: this web interface, the terminal interface (\fBhuysyncctl ui\fR) and the command line (\fBhuysyncctl\fR). Every action in one has its equivalent in the others; this version of the manual gives the command for each.
+.PP
+\fIEvery speaker keeps its own time, a little fast or slow. The time line nudges each one back.\fR
 .SS The pieces
 .IP \(bu 3
 \fBhuysyncd\fR holds the outputs, plays the sound and keeps every output on one time line. It answers requests on a local socket and, with \fB\-\-http\fR, serves this interface on 127.0.0.1.
@@ -445,6 +468,8 @@ While running, the daemon has exclusive use of the outputs it manages: Bluetooth
 .SS How sync works, and Home
 .PP
 \fIThe time line, the delay\-locked loop, the controller, the spread and the halo.\fR
+.PP
+\fIOne output late on the time line, steered back until it meets the others at the same moment.\fR
 .SS One time line
 .PP
 Timeline frame n is due to become sound at \fBT(n) = T0 + n / 48000 + G\fR on every output. \fBG\fR, the group latency, is the largest output latency in the group plus a host buffer target and headroom. Every output is steered to meet \fBT(n)\fR.
@@ -481,6 +506,8 @@ API: \fBengine.status\fR, \fBgroup.list\fR, \fBtelemetry.subscribe\fR (the halo'
 .SS Outputs, Bluetooth and codecs
 .PP
 \fIProviders, joining without blocking, Bluetooth operations, codecs and the radio.\fR
+.PP
+\fISmall packets often (SBC, AAC) or large ones seldom (LDAC): the radio has room for only so much.\fR
 .SS Where outputs come from
 .PP
 Each backend is a provider that lists its devices and reports them appearing, going and changing: ALSA for wired, HDMI and USB outputs, BlueALSA for Bluetooth, guests' browsers for phones. \fBhuysyncctl devices\fR lists them all.
@@ -519,6 +546,8 @@ API: \fBdevice.list\fR, \fBgroup.add\fR, \fBgroup.remove\fR, \fBdevice.scan\fR, 
 .SS The phone remote and guests
 .PP
 \fIThe remote listener, its certificate authority, pairing, guest grants and guest speakers.\fR
+.PP
+\fIUp to eight phones, each with a link of its own.\fR
 .SS The remote listener
 .PP
 \fB\-\-remote [PORT]\fR (or \fBremote = true\fR under \fB[api]\fR) serves the interface to the home network, off by default. Phones use HTTPS with a certificate from the daemon's own certificate authority, made on first use: a phone trusts it once through the setup page, and the page shows its fingerprint to compare.
@@ -549,6 +578,8 @@ API: \fBremote.status\fR, \fBremote.pair\fR, \fBremote.invite\fR, \fBremote.revo
 \fIThe group equalizer, per\-output equalizers, presets and what each costs.\fR
 .PP
 There are two equalizers in each output's chain: the group's, the same for every output, and the output's own. Both are parametric, up to ten bands each (peaking, low and high shelf, low\- and high\-pass; \-24 to +12 dB), computed as biquads at the output's rate.
+.PP
+\fIUp to ten bands, each a peak, a shelf or a cut, worked out per output.\fR
 .PP
 .RS 4
 .nf
@@ -642,6 +673,8 @@ API: \fBscene.save\fR, \fBscene.apply\fR, \fBscene.list\fR, \fBscene.schedule\fR
 .SS Lip sync
 .PP
 \fIThe figure players are told, how it is made, and the camera check.\fR
+.PP
+\fIThe players are told how late the sound is, and hold the picture back by as much.\fR
 .SS The figure
 .PP
 Video players need to hold the picture back by the time between handing sound to HuygenSync and it being heard: the group latency \fBG\fR, which is at least the slowest output's latency, plus the ingest path, plus any lip\-sync trim. Now: .
@@ -673,6 +706,8 @@ A WAV file, pulled at the master rate
 Raw PCM written by another program
 .IP "network" 4
 A stream from another computer, with a sender key
+.IP "loopback" 4
+The desktop's sound: a PipeWire sink named after the zone, read from its monitor
 .IP "capture" 4
 An ALSA capture device
 .IP "mix" 4
@@ -686,6 +721,17 @@ huysyncctl source mix tone:0.2 file:0.8 \-\-duck 0
 huysyncctl source stop
 .fi
 .RE
+.SS At start
+.PP
+\fB[group] start_source\fR names what the main zone plays when the daemon starts: \fBloopback\fR (the default), \fBcapture\fR or \fBnone\fR. The other zones start silent. A kind this daemon does not have (no PipeWire, so no loopback) leaves the zone silent. While the loopback plays, its sink is the one the desktop lists, under the zone's name and above the sound cards' own sinks in priority, so the desktop's volume keys and sound settings reach it.
+.PP
+.RS 4
+.nf
+huysyncctl group start\-source none
+.fi
+.RE
+.PP
+API: \fBgroup.configure\fR with \fBstart_source\fR.
 .SS Clocks
 .PP
 A live source with its own clock (network, capture) passes through one adaptive resampler at ingest, driven by the ingest buffer's fill level: that is the only place a source's clock difference is absorbed, so it never reaches the outputs. Files and generated sources need none.
@@ -699,6 +745,8 @@ API: \fBsource.list\fR, \fBsource.select\fR (kind \fBmix\fR with its parts), \fB
 \fIThe sweep, the analysis, the confidence gate, verify, the phone, and room correction.\fR
 .PP
 Acoustic measurement is the only source of an output's latency that sees the whole chain: codec, radio, the speaker's own buffer and DSP. The estimator ranks five sources and keeps a confidence for each output:
+.PP
+\fIOne sweep per speaker. Its arrival is the earliest peak close to the strongest, so a loud echo is not taken for it.\fR
 .PP
 .IP "Acoustic measurement" 4
 Ground truth
@@ -737,6 +785,8 @@ API: \fBcalibration.start\fR, \fBcalibration.verify\fR, \fBcalibration.report\fR
 .SS Tune by ear
 .PP
 \fILag, trim, the latency map, and what a trim changes.\fR
+.PP
+\fIEars hear a tenth of a millisecond; the clocks hold what you set.\fR
 .SS Lag and trim
 .PP
 An output's lag is its estimated downstream latency, from the best source the estimator has. A trim is added on top by hand, within \(+-500 ms. The engine is given lag + trim, clamped to 0 to 2000 ms; nothing else forms that sum, so a new measurement replaces the lag and keeps your trim.
@@ -760,6 +810,8 @@ API: \fBoutput.set_trim\fR, \fBoutput.set_latency\fR.
 \fIAn engine per zone, routing, and one zone per output.\fR
 .PP
 Each zone is a group with its own engine, source, control thread, jobs and time line. The API routes a request to a zone by its \fBzone\fR field (\fB\-\-zone NAME\fR from the terminal); without one it goes to the main zone. An output plays in one zone at a time: adding it to a second is refused until it leaves the first.
+.PP
+\fIEach zone has its own engine, its own time line and its own source.\fR
 .PP
 .RS 4
 .nf
@@ -814,7 +866,7 @@ huysyncctl profile list
 \fBhuysyncctl doctor\fR checks the installation and the running daemon: the socket, BlueALSA and its codecs, the outputs held, permissions, real\-time priority, the configuration. Each finding has a fix.
 .SS The file
 .PP
-Settings are kept in \fB$XDG_CONFIG_HOME/huysync/config.toml\fR; state in \fB$XDG_STATE_HOME/huysync\fR. \fBconfig get\fR and \fBconfig set section.key=value\fR read and change it with validation; the web interface's Configuration section edits it whole.
+Settings are kept in \fB$XDG_CONFIG_HOME/huysync/config.toml\fR; state in \fB$XDG_STATE_HOME/huysync\fR. \fBconfig get\fR and \fBconfig set section.key=value\fR read and change it with validation; the web interface's Configuration section edits every key with its own control, checks ranges before sending, and says which keys wait for the next start (\fB[api]\fR, \fB[controller]\fR, \fB[ownership]\fR, \fB[mqtt]\fR, the lip\-sync trim; \fB[group]\fR and the engine's latency and resampler apply at once).
 .PP
 API: \fBgroup.configure\fR, \fBengine.set_latency_mode\fR, \fBengine.set_resampler_quality\fR, \fBgroup.save_profile\fR, \fBgroup.load_profile\fR, \fBgroup.list_profiles\fR, \fBsystem.doctor\fR, \fBconfig.get\fR, \fBconfig.set\fR.
 .SS Receivers and Home Assistant
@@ -855,6 +907,8 @@ API: \fBshortcuts.get\fR, \fBshortcuts.set\fR, \fBshortcuts.reset\fR.
 .SS Ownership
 .PP
 \fIThe takeover, its journal, the mixer, and giving back.\fR
+.PP
+\fIEvery step out is written down first, so every step back can be made, even after a crash.\fR
 .SS Why it takes the outputs
 .PP
 Sync to a fraction of a millisecond needs the device's own timing, without a sound server's buffering in the path. So while it runs, the daemon has exclusive use of what it manages: Bluetooth speakers through BlueALSA, wired outputs through ALSA \fBhw:\fR devices. PipeWire stays as an input: desktop programs play into HuygenSync.

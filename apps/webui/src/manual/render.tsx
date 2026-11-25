@@ -2,6 +2,7 @@
 // and only these tags and attributes are drawn, whatever the tree holds. Text is text.
 import { createElement, type ReactNode } from "react";
 
+import { Figure } from "./figures";
 import type { ManualNode } from "./manual.gen";
 
 const TAGS = new Set(["h2", "h3", "p", "ul", "ol", "li", "code", "pre", "div", "aside", "b", "strong", "em", "a", "table", "thead", "tbody", "tr", "th", "td", "button", "span", "dfn"]);
@@ -13,6 +14,7 @@ const ATTRS: Record<string, string> = {
   rel: "rel",
   type: "type",
   tabindex: "tabIndex",
+  "aria-label": "aria-label",
 };
 
 function props(attrs: Record<string, string>, key: string): Record<string, unknown> {
@@ -32,6 +34,8 @@ export function renderNodes(nodes: ManualNode[], prefix = "n"): ReactNode[] {
     if (typeof n === "string") return n;
     const [tag, attrs, ...kids] = n;
     if (!TAGS.has(tag)) return null;
-    return createElement(tag, props(attrs, key), ...renderNodes(kids, `${key}.`));
+    // A figure's drawing comes from the page's own library (figures.tsx), by name; its caption from the text.
+    const figure = tag === "div" && attrs["data-figure"] ? createElement(Figure, { key: "fig", name: attrs["data-figure"] }) : null;
+    return createElement(tag, props(attrs, key), figure, ...renderNodes(kids, `${key}.`));
   });
 }

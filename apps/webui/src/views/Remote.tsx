@@ -96,9 +96,14 @@ export function RemoteCard() {
             ) : (
               <>
                 <Text color="secondary" size="sm">
-                  {hasAddress
-                    ? `Phones on this network reach HuygenSync at ${status.urls!.join(", ")}.`
-                    : "This computer has no address on a private network yet."}
+                  {hasAddress ? (
+                    <>
+                      Phones on this network reach HuygenSync at{" "}
+                      <span className="g-selectable">{status.urls!.join(", ")}</span>.
+                    </>
+                  ) : (
+                    "This computer has no address on a private network yet."
+                  )}
                 </Text>
                 {computer && (
                   <Button

@@ -8,15 +8,19 @@ order: 9
 
 | Source | Plays |
 |---|---|
-| tone, click | Test sounds, for setting up |
-| silence | Nothing, while staying ready |
-| file | A sound file on this computer |
-| pipe | Sound another program sends to HuygenSync |
-| network | Sound sent from another computer on your network, with a key |
-| capture | A sound card's input, such as line in |
-| mix | Several of these at once |
+| This computer's sound | Whatever your apps play: music, films, calls. The usual choice |
+| Line-in | A microphone or line input on this computer |
+| A file | A sound file on this computer |
+| Another computer | Sound sent over your network, with a key |
+| Another program | Sound a program sends to HuygenSync through a pipe |
+| Several at once | Any of these together, each at its own level |
+| Test tone, Clicks, Silence | For setting up: a steady note, a tick each second, or nothing |
 
 Pick one, fill in what it asks (a file's path, say), and press **Play**. **Stop** stops playing but keeps the speakers ready.
+
+## When HuygenSync starts
+
+The main zone starts with **this computer's sound**, so whatever your apps play comes out of every speaker straight away. Your computer's volume control and sound settings show it under the zone's name ("Main zone"). To start with the line-in, or with nothing, choose in **Settings, Group, When HuygenSync starts, play**.
 
 ## Several at once
 

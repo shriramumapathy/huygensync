@@ -26,7 +26,9 @@ namespace huysync::backends::pipewire {
 
 namespace {
 constexpr const char* kVirtualSinkName = "huysync_sink";
-constexpr const char* kVirtualSinkDescription = "HuygenSync";
+// Above the desktop's own sinks, so the desktop plays into this one while it exists (WirePlumber picks
+// the default sink by priority.session; a card's sinks sit at about 1000).
+constexpr const char* kVirtualSinkPriority = "2000";
 }  // namespace
 
 // --- lock-free stereo float ring between our thread and PipeWire's process callback -----------------
@@ -238,14 +240,15 @@ std::optional<double> volume_of(const spa_pod* param) {
 class LoopbackCapture final : public device::CaptureDevice {
  public:
   LoopbackCapture(std::shared_ptr<Session> s, std::shared_ptr<SinkLatency> latency,
-                  std::shared_ptr<SinkVolume> volume)
-      : session_(std::move(s)),
+                  std::shared_ptr<SinkVolume> volume, std::string label)
+      : label_(label.empty() ? std::string("HuygenSync") : std::move(label)),
+        session_(std::move(s)),
         latency_(std::move(latency)),
         volume_(std::move(volume)),
         ready_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
         wake_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {
     info_.id = DeviceId{std::string("pw:") + kVirtualSinkName};
-    info_.name = kVirtualSinkDescription;
+    info_.name = label_;
     info_.kind = device::DeviceKind::kVirtual;
   }
   ~LoopbackCapture() override { close(); }
@@ -255,10 +258,10 @@ class LoopbackCapture final : public device::CaptureDevice {
     close();
     ring_ = std::make_unique<FloatRing>(48000);
     const Session::Lock lock(*session_);
-    pw_properties* sink =
-        pw_properties_new("factory.name", "support.null-audio-sink", PW_KEY_NODE_NAME, kVirtualSinkName,
-                          PW_KEY_NODE_DESCRIPTION, kVirtualSinkDescription, PW_KEY_MEDIA_CLASS, "Audio/Sink",
-                          "audio.position", "FL,FR", "object.linger", "false", nullptr);
+    pw_properties* sink = pw_properties_new(
+        "factory.name", "support.null-audio-sink", PW_KEY_NODE_NAME, kVirtualSinkName,
+        PW_KEY_NODE_DESCRIPTION, label_.c_str(), PW_KEY_MEDIA_CLASS, "Audio/Sink", PW_KEY_PRIORITY_SESSION,
+        kVirtualSinkPriority, "audio.position", "FL,FR", "object.linger", "false", nullptr);
     sink_ = static_cast<pw_proxy*>(pw_core_create_object(session_->core(), "adapter", PW_TYPE_INTERFACE_Node,
                                                          PW_VERSION_NODE, &sink->dict, 0));
     pw_properties_free(sink);
@@ -365,6 +368,7 @@ class LoopbackCapture final : public device::CaptureDevice {
     signal_fd(self->ready_.get());
   }
 
+  std::string label_;  // the sink's description: what the desktop shows
   std::shared_ptr<Session> session_;
   std::shared_ptr<SinkLatency> latency_;
   std::shared_ptr<SinkVolume> volume_;
@@ -385,9 +389,9 @@ class PipeWireLoopback final : public source::LoopbackProvider,
                                public source::DesktopVolume {
  public:
   explicit PipeWireLoopback(std::shared_ptr<Session> s) : session_(std::move(s)) {}
-  Result<std::unique_ptr<device::CaptureDevice>> open_loopback() override {
+  Result<std::unique_ptr<device::CaptureDevice>> open_loopback(const std::string& label) override {
     return std::unique_ptr<device::CaptureDevice>(
-        std::make_unique<LoopbackCapture>(session_, latency_, volume_));
+        std::make_unique<LoopbackCapture>(session_, latency_, volume_, label));
   }
   void set(double gain) override {
     const Session::Lock lock(*session_);

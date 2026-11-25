@@ -4,6 +4,8 @@ summary: The figure players are told, how it is made, and the camera check.
 areas: sound/lip
 order: 8
 ---
+:::figure lipsync The players are told how late the sound is, and hold the picture back by as much.:::
+
 ## The figure
 
 Video players need to hold the picture back by the time between handing sound to HuygenSync and it being heard: the group latency `G`, which is at least the slowest output's latency, plus the ingest path, plus any lip-sync trim. Now: {live:lipsync}.

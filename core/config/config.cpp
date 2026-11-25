@@ -95,6 +95,8 @@ Status validate(const Config& c) {
   }
   if (c.codec_policy != "fixed" && c.codec_policy != "auto")
     return Error{ErrorCode::kInvalidArgument, "codec policy must be \"fixed\" or \"auto\""};
+  if (c.start_source != "loopback" && c.start_source != "capture" && c.start_source != "none")
+    return Error{ErrorCode::kInvalidArgument, "start_source must be \"loopback\", \"capture\" or \"none\""};
   if (!device::jack_route_from_string(c.jack_route))
     return Error{ErrorCode::kInvalidArgument,
                  "jack_route must be \"auto\", \"speakers\", \"headphones\" or \"both\""};
@@ -257,10 +259,11 @@ Result<Config> parse_config(std::string_view text) {
       c.controller_ki = ki->value_or(c.controller_ki);
     }
     if (const auto* g = root.get_as<toml::table>("group")) {
-      if (auto s = only_keys(*g,
-                             {"kind", "auto_calibrate", "auto_join", "self_heal", "codec_policy",
-                              "battery_warn", "battery_low", "battery_leave", "battery_rejoin"},
-                             "[group]");
+      if (auto s =
+              only_keys(*g,
+                        {"kind", "auto_calibrate", "auto_join", "self_heal", "codec_policy", "start_source",
+                         "battery_warn", "battery_low", "battery_leave", "battery_rejoin"},
+                        "[group]");
           !s)
         return s.error();
       auto kind = get<std::string>(*g, "kind", "[group]");
@@ -278,6 +281,9 @@ Result<Config> parse_config(std::string_view text) {
       auto cp = get<std::string>(*g, "codec_policy", "[group]");
       if (!cp) return cp.error();
       c.codec_policy = cp->value_or(c.codec_policy);
+      auto ss = get<std::string>(*g, "start_source", "[group]");
+      if (!ss) return ss.error();
+      c.start_source = ss->value_or(c.start_source);
       for (auto [key, field] :
            {std::pair{"battery_warn", &c.battery_warn}, std::pair{"battery_low", &c.battery_low},
             std::pair{"battery_leave", &c.battery_leave}, std::pair{"battery_rejoin", &c.battery_rejoin}}) {
@@ -316,6 +322,7 @@ std::string serialize_config(const Config& c) {
                                          {"auto_join", c.auto_join},
                                          {"self_heal", c.self_heal},
                                          {"codec_policy", c.codec_policy},
+                                         {"start_source", c.start_source},
                                          {"battery_warn", static_cast<int64_t>(c.battery_warn)},
                                          {"battery_low", static_cast<int64_t>(c.battery_low)},
                                          {"battery_leave", static_cast<int64_t>(c.battery_leave)},

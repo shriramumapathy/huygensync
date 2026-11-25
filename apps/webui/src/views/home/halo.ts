@@ -48,7 +48,7 @@ export function haloModel(
     n < 2 ? "0.00" : spread < 10 ? spread.toFixed(2) : spread.toFixed(1);
   const words =
     verdict === "together"
-      ? "all inside the together zone"
+      ? "in sync"
       : verdict === "drifting"
         ? "drifting"
         : "out of sync";

@@ -28,6 +28,6 @@ A list of anything that looks wrong, with what to do about it. Nothing listed me
 
 ## Configuration
 
-The saved settings, as the file has them, for when you want to see or change everything at once.
+Every saved setting in one place, each with a line saying what it does. A dot marks one that differs from a fresh install, with a way to put it back. Changes wait in a bar at the foot of the window, old value to new, until you press **Save**; a value that cannot be right (a port above 65535, say) is caught first. Most settings take effect at once; those marked **At the next start** wait until HuygenSync starts again. **As the file** shows the settings as they are written, to read or copy.
 
 Phone remote, Receivers, Home Assistant, Keyboard shortcuts and Outputs have pages of their own in this manual.

@@ -5,6 +5,7 @@
 // before and after drawn for the speaker picked. Beside them: which microphone (on a phone over HTTPS, the
 // phone's own, at the seat), checking timing while music plays, and what was measured last.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Figure } from "../manual/figures";
 
 import { DataTable } from "../ui/DataTable";
 import { ProgressRing } from "../ui/Feedback";
@@ -204,6 +205,11 @@ export function Room() {
           </div>
           {calJob === null ? (
             <>
+              {!report?.devices && (
+                <div className="g-app-fig" aria-hidden="true">
+                  <Figure name="room" />
+                </div>
+              )}
               <Text color="secondary">
                 Each speaker plays a short sweep in turn while the microphone
                 listens; its lag is set from when the sweep arrives. It takes

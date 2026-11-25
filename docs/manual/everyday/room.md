@@ -6,6 +6,8 @@ order: 10
 ---
 The most precise way to line speakers up is to listen to them. HuygenSync plays a short rising sweep from each speaker in turn and hears, with the computer's microphone, when each one arrives.
 
+:::figure room Each speaker plays a sweep in turn; the microphone hears it, and the room’s echoes.:::
+
 ## Measuring
 
 1. Put the computer where you sit, with its microphone uncovered.

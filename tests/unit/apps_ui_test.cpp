@@ -47,7 +47,7 @@ Json device(const char* id, const char* name, double gain = 1.0) {
 }
 Json frame(Json devices, double volume = 1.0) {
   return Json{{"engine",
-               {{"source", "capture:HuygenSync"},
+               {{"source", "loopback:Main zone"},
                 {"source_active", true},
                 {"latency_mode", "balanced"},
                 {"group_latency_ms", 90.0},
@@ -454,7 +454,7 @@ TEST_CASE("ui_13_now_shows_the_halo_the_engine_and_every_speaker", "[apps][ui][v
   REQUIRE(d.has("✓ In sync"));
   REQUIRE(d.has("together zone"));
   REQUIRE(d.has("spread, last minute"));
-  REQUIRE(d.has("capture:HuygenSync"));
+  REQUIRE(d.has("This computer's sound"));  // the source in words, not its stream name
   REQUIRE(d.has("playing"));
   REQUIRE(d.has("balanced"));
   REQUIRE(d.has("group 90 ms"));

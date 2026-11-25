@@ -12,6 +12,7 @@ order: 9
 | file | A WAV file, pulled at the master rate |
 | pipe | Raw PCM written by another program |
 | network | A stream from another computer, with a sender key |
+| loopback | The desktop's sound: a PipeWire sink named after the zone, read from its monitor |
 | capture | An ALSA capture device |
 | mix | Several of these, each with its own gain |
 
@@ -21,6 +22,16 @@ huysyncctl source select file path=/home/me/song.wav
 huysyncctl source mix tone:0.2 file:0.8 --duck 0
 huysyncctl source stop
 ```
+
+## At start
+
+`[group] start_source` names what the main zone plays when the daemon starts: `loopback` (the default), `capture` or `none`. The other zones start silent. A kind this daemon does not have (no PipeWire, so no loopback) leaves the zone silent. While the loopback plays, its sink is the one the desktop lists, under the zone's name and above the sound cards' own sinks in priority, so the desktop's volume keys and sound settings reach it.
+
+```sh
+huysyncctl group start-source none
+```
+
+API: `group.configure` with `start_source`.
 
 ## Clocks
 

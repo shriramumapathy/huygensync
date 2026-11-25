@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 
 import { useHuysync } from "../api/HuysyncContext";
 import {
-  Badge,
   Button,
   Card,
   Heading,
@@ -17,6 +16,7 @@ import {
   Text,
   TextInput,
 } from "../ui/kit";
+import { bySourceOrder, sourceLook, sourceTitle } from "../ui/sources";
 import { GainSlider } from "./controls";
 
 const WITH_FORM = ["file", "pipe", "network", "mix"];
@@ -105,7 +105,7 @@ function MixForm({ kinds, onDone }: { kinds: string[]; onDone: () => void }) {
       {offered.map((k) => (
         <Switch
           key={k}
-          label={`Mix in ${k}`}
+          label={`Mix in: ${sourceTitle(k)}`}
           value={picked.includes(k)}
           onChange={(on) =>
             setPicked(on ? [...picked, k] : picked.filter((x) => x !== k))
@@ -121,7 +121,7 @@ function MixForm({ kinds, onDone }: { kinds: string[]; onDone: () => void }) {
       >
         <SegmentedControlItem value="none" label="None" />
         {picked.map((k) => (
-          <SegmentedControlItem key={k} value={k} label={k} />
+          <SegmentedControlItem key={k} value={k} label={sourceTitle(k)} />
         ))}
       </SegmentedControl>
       <div className="g-chips">
@@ -167,7 +167,7 @@ function SourceForm({ kind, onDone }: { kind: string; onDone: () => void }) {
               ...(port.trim() ? { port: Number(port) } : {}),
             };
     if (
-      (await act("source.select", { kind, params }, `Playing ${kind}`)) !== null
+      (await act("source.select", { kind, params }, `Playing: ${sourceTitle(kind, kind === "file" ? path : "")}`)) !== null
     )
       onDone();
   };
@@ -255,58 +255,72 @@ export function SourceCard() {
       .catch(() => setKinds([]));
   }, [call]);
   const [editing, setEditing] = useState<string | null>(null);
+  const kind = state?.source.kind ?? "";
+  const now = sourceLook(kind);
+  const notes = [
+    state?.group.scene.current
+      ? `${state.group.scene.current} scene${state.group.scene.crossfading ? ", crossfading" : ""}`
+      : null,
+    state?.group.night ? "night mode" : null,
+    state?.source.loudness.enabled && e?.loudness_gain_db !== undefined
+      ? `loudness ${e.loudness_gain_db > 0 ? "+" : ""}${e.loudness_gain_db.toFixed(1)} dB`
+      : null,
+  ].filter(Boolean);
   return (
     <Card padding={4} data-testid="source-card">
-      <div className="hs-panel-title">
-        <span className="g-label">Playing</span>
-        <Badge
-          variant={e?.source_active ? "success" : "neutral"}
-          label={e?.source_active ? "playing" : "silent"}
-        />
-      </div>
-      <Heading level={3}>{e?.source || "Nothing selected"}</Heading>
-      <Text color="secondary" size="sm">
-        {[
-          state?.group.scene.current
-            ? `scene ${state.group.scene.current}${state.group.scene.crossfading ? " (crossfading)" : ""}`
-            : null,
-          state?.group.night ? "night mode" : null,
-          state?.source.loudness.enabled && e?.loudness_gain_db !== undefined
-            ? `loudness ${e.loudness_gain_db > 0 ? "+" : ""}${e.loudness_gain_db.toFixed(1)} dB`
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · ") || "no scene · night mode off"}
-      </Text>
-      <div className="hs-row" style={{ gap: 6 }}>
-        {kinds.map((k) => (
+      <div className="g-src-now">
+        <span className="g-src-icon" data-on={e?.source_active || undefined}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d={now.icon} />
+          </svg>
+        </span>
+        <div className="g-src-what">
+          {kind && <span className="g-label">{e?.source_active ? "Playing" : "Chosen, silent now"}</span>}
+          <Heading level={3}>{sourceTitle(kind, state?.source.name)}</Heading>
+          {(notes.length > 0 || now.about) && (
+            <Text color="secondary" size="sm">
+              {notes.length ? notes.join(" · ") : now.about}
+            </Text>
+          )}
+        </div>
+        {kind && (
           <Button
-            key={k.kind}
-            label={k.kind}
-            tooltip={k.description}
+            label="Stop"
             size="sm"
-            variant={
-              state?.source.kind === k.kind || editing === k.kind
-                ? "primary"
-                : "secondary"
-            }
-            data-testid={`source-${k.kind}`}
-            clickAction={async () => {
-              if (WITH_FORM.includes(k.kind)) {
-                setEditing(editing === k.kind ? null : k.kind);
-                return;
-              }
-              setEditing(null);
-              void (await act("source.select", { kind: k.kind }));
-            }}
+            variant="ghost"
+            clickAction={async () => void (await act("source.stop", {}))}
           />
-        ))}
-        <Button
-          label="Stop"
-          size="sm"
-          variant="ghost"
-          clickAction={async () => void (await act("source.stop", {}))}
-        />
+        )}
+      </div>
+      <span className="g-label g-src-more">Play something else</span>
+      <div className="g-src-grid">
+        {[...kinds].sort((a, b) => bySourceOrder(a.kind, b.kind)).map((k) => {
+          const look = sourceLook(k.kind);
+          const on = state?.source.kind === k.kind || editing === k.kind;
+          return (
+            <button
+              key={k.kind}
+              type="button"
+              className="g-src-tile"
+              aria-pressed={on}
+              data-testid={`source-${k.kind}`}
+              onClick={() => {
+                if (WITH_FORM.includes(k.kind)) {
+                  setEditing(editing === k.kind ? null : k.kind);
+                  return;
+                }
+                setEditing(null);
+                void act("source.select", { kind: k.kind }, `Playing: ${look.title}`);
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d={look.icon} />
+              </svg>
+              <b>{look.title}</b>
+              <small>{look.about || k.description}</small>
+            </button>
+          );
+        })}
       </div>
       {editing && (
         <Sheet
@@ -323,7 +337,7 @@ export function SourceCard() {
       {(state?.source.mix ?? []).map((m, i) => (
         <GainSlider
           key={`${m.kind}-${i}`}
-          label={`${i}: ${m.kind}`}
+          label={sourceTitle(m.kind)}
           gain={m.gain}
           onSend={(g) => void act("source.set_mix_gain", { index: i, gain: g })}
           testId={`mix-${i}`}

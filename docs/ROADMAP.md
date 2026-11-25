@@ -22,6 +22,9 @@ Done when: two runs on the same speaker agree within 0.1 ms on the owner's lapto
 
 ## After release
 
+- **Android TV**: proposed in `docs/ANDROID_TV_PLAN.md` (the TV as a screen, as a speaker, and a spike on
+  the TV as the hub); waits for the owner to choose.
+
 ### LE Audio
 The standard makes earbuds play each sample at a signalled instant (the presentation delay), so the latency
 is a contract instead of a guess, and an earbud's microphone can run with the music. BlueALSA 4.3.1 does not

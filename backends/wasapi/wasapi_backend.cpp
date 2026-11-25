@@ -420,7 +420,8 @@ class WasapiProvider final : public device::DeviceProvider {
 class WasapiLoopback final : public source::LoopbackProvider {
  public:
   explicit WasapiLoopback(util::Clock& clock) : clock_(clock) {}
-  Result<std::unique_ptr<device::CaptureDevice>> open_loopback() override {
+  // The label names nothing here: WASAPI loopback reads the default endpoint, which Windows names.
+  Result<std::unique_ptr<device::CaptureDevice>> open_loopback(const std::string& /*label*/) override {
     auto e = enumerator();
     if (!e) return e.error();
     ComPtr<IMMDevice> dev;

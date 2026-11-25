@@ -6,13 +6,15 @@ order: 2
 ---
 Home is what you see most. It answers one question first: are my speakers together?
 
+:::figure halo A bead for each speaker. The closer they sit to the middle of the arc, the closer they are in time.:::
+
 ## The halo
 
 The ring on the left is the [[halo]]. Each speaker is a small bead on a ring of its own. The arc at the top is the [[together zone]], a millisecond either side of perfect. Beads inside the arc are together; beads that drift out of it are early or late.
 
-The figure in the middle is the [[spread]]: how far apart the earliest and the latest speaker are, right now {live:spread}. Next to it HuygenSync says it in words ({live:verdict}) and what it is playing.
+The figure in the middle is the [[spread]]: how far apart the earliest and the latest speaker are, right now {live:spread}. Next to it HuygenSync says it in words ({live:verdict}) and what that means: under a millisecond apart is closer than ears can tell.
 
-The last line says what video players are told, {live:lipsync}. That is for [lip sync](#lip-sync).
+Under that, two small labels: what is playing, and how long video waits for the sound, {live:lipsync}. Players hold the picture back by that much, so lips and voices meet: see [lip sync](#lip-sync).
 
 ## The volume
 

@@ -6,6 +6,8 @@ order: 8
 ---
 Speakers, Bluetooth ones most of all, play sound a little after they receive it. On a film you would see lips move before you hear the words. The fix is to hold the picture back by the same amount.
 
+:::figure lipsync The picture waits for its sound, and both arrive together.:::
+
 ## The figure
 
 Sound, Lip sync shows one number: **Delay video by** {live:lipsync}. The two lanes under it show why. The sound spends that long getting out of the speakers, the picture waits as long, and the two arrive at the "together" line at once.

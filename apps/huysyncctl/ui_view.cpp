@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "huysync/api/source_words.hpp"
+
 #include "ui_view_parts.hpp"
 
 namespace huysync::ctl {
@@ -95,7 +97,8 @@ Element top_bar(const UiModel& m, const Palette& p, UiHits& hits) {
   const std::size_t n = m.outputs().size();
   const SoundModel& s = m.sound();
   std::string about = std::to_string(n) + (n == 1 ? " speaker" : " speakers");
-  if (const std::string src = json_text(m.engine(), "source"); !src.empty()) about += ", " + clean(src);
+  if (const std::string src = json_text(m.engine(), "source"); !src.empty())
+    about += ", " + clean(api::source_words(src));
   if (!s.scene().empty()) about += ", " + clean(s.scene()) + " scene";
   if (m.screen() == UiScreen::kMixer && m.selected() < n) {
     const UiOutput& o = m.outputs()[m.selected()];

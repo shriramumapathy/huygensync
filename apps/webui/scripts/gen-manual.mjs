@@ -115,6 +115,9 @@ export function blocks(body, file) {
     } else if ((m = /^(#{2,3}) (.+)$/.exec(line))) {
       out.push({ kind: m[1].length === 2 ? "h2" : "h3", text: m[2].trim() });
       i++;
+    } else if ((m = /^:::figure ([a-z-]+)(?: (.+))?:::$/.exec(line))) {
+      out.push({ kind: "figure", name: m[1], caption: (m[2] ?? "").trim() });
+      i++;
     } else if ((m = /^:::try ([a-z/-]+) (.+):::$/.exec(line))) {
       out.push({ kind: "try", area: m[1], label: m[2].trim() });
       i++;
@@ -147,7 +150,7 @@ export function blocks(body, file) {
       while (
         i < lines.length &&
         lines[i].trim() &&
-        !/^(```|#{2,3} |:::try |> (Tip|Note|Careful): |\||- |\d+\. )/.test(lines[i])
+        !/^(```|#{2,3} |:::try |:::figure |> (Tip|Note|Careful): |\||- |\d+\. )/.test(lines[i])
       )
         text.push(lines[i++].trim());
       out.push({ kind: "p", text: text.join(" ") });
@@ -173,8 +176,16 @@ function toHtml(bs, ctx) {
           return `<div class="m-code${b.lang === "sh" ? " m-cmd" : ""}"><pre><code>${esc(b.text)}</code></pre>${
             b.lang === "sh" ? '<button type="button" class="m-copy" data-copy="">Copy</button>' : ""
           }</div>`;
-        case "callout":
-          return `<aside class="m-callout m-${b.tone}"><b>${b.tone === "careful" ? "Careful" : b.tone === "tip" ? "Tip" : "Note"}</b> ${inline(b.text, ctx)}</aside>`;
+        case "callout": {
+          // Each callout has an address of its own, so a reader can put away a tip they have read.
+          ctx.callouts = (ctx.callouts ?? 0) + 1;
+          const label = b.tone === "careful" ? "Careful" : b.tone === "tip" ? "Tip" : "Note";
+          const hide = b.tone === "tip" ? '<button type="button" class="m-callout-x" aria-label="Hide this tip">Hide</button>' : "";
+          return `<aside class="m-callout m-tone-${b.tone}" data-callout="${ctx.id}-${ctx.callouts}"><b class="m-callout-label">${label}</b><span class="m-callout-text">${inline(b.text, ctx)}</span>${hide}</aside>`;
+        }
+        case "figure":
+          ctx.figures = [...(ctx.figures ?? []), b.name];
+          return `<div class="m-figure" data-figure="${esc(b.name)}">${b.caption ? `<span class="m-figcap">${inline(b.caption, ctx)}</span>` : ""}</div>`;
         case "table":
           return `<div class="m-table"><table><thead><tr>${b.head.map((h) => `<th>${inline(h, ctx)}</th>`).join("")}</tr></thead><tbody>${b.rows
             .map((r) => `<tr>${r.map((c) => `<td>${inline(c, ctx)}</td>`).join("")}</tr>`)
@@ -198,7 +209,9 @@ function toText(bs) {
           ? [...b.head, ...b.rows.flat()].map(plainInline).join(" ")
           : b.kind === "try"
             ? b.label
-            : plainInline(b.text ?? ""),
+            : b.kind === "figure"
+              ? plainInline(b.caption)
+              : plainInline(b.text ?? ""),
     )
     .join(" ")
     .replace(/\s+/g, " ")
@@ -240,7 +253,8 @@ function toRoff(bs) {
       out.push(".PP");
       for (const r of b.rows) out.push(`.IP "${roffText(r[0]).replace(/"/g, "")}" 4\n${r.slice(1).map(roffInline).join(" \\(em ")}`);
     }
-    // "try" buttons go somewhere in the app; the man page has nowhere to go.
+    else if (b.kind === "figure" && b.caption) out.push(`.PP\n\\fI${roffInline(b.caption)}\\fR`);
+    // "try" buttons go somewhere in the app; the man page has nowhere to go; a figure moves only there.
   }
   return out.join("\n");
 }

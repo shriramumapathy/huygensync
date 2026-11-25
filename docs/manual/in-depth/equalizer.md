@@ -6,6 +6,8 @@ order: 5
 ---
 There are two equalizers in each output's chain: the group's, the same for every output, and the output's own. Both are parametric, up to ten bands each (peaking, low and high shelf, low- and high-pass; −24 to +12 dB), computed as biquads at the output's rate.
 
+:::figure eq Up to ten bands, each a peak, a shelf or a cut, worked out per output.:::
+
 ```sh
 huysyncctl presets
 huysyncctl group eq preset warm

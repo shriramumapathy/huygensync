@@ -4,13 +4,14 @@
 
 namespace huysync::sources {
 
-Result<std::unique_ptr<CaptureSource>> CaptureSource::open(std::unique_ptr<device::CaptureDevice> device) {
+Result<std::unique_ptr<CaptureSource>> CaptureSource::open(std::unique_ptr<device::CaptureDevice> device,
+                                                           std::string_view kind) {
   if (!device) return Error{ErrorCode::kInvalidArgument, "no capture device"};
   device::StreamRequest req;
   auto fmt = device->open(req);
   if (!fmt) return fmt.error();
   std::unique_ptr<CaptureSource> s(new CaptureSource());
-  s->info_.name = "capture:" + device->info().name;
+  s->info_.name = std::string(kind) + ":" + device->info().name;
   s->info_.format = timeline::AudioFormat{fmt->rate, fmt->channels, timeline::SampleFormat::kF32};
   s->info_.clock = source::SourceClock::kLive;
   if (auto v = timeline::validate(s->info_.format); !v) {

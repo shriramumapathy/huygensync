@@ -11,7 +11,7 @@ using huysync::tray::TrayModel;
 
 namespace {
 Json frame(double volume, bool active, bool night = false, double sleep_s = 0.0, const char* scene = "") {
-  return Json{{"engine", {{"volume", volume}, {"source_active", active}, {"source", "capture:HuygenSync"}}},
+  return Json{{"engine", {{"volume", volume}, {"source_active", active}, {"source", "loopback:Main zone"}}},
               {"group",
                {{"night", night},
                 {"sleep_remaining_s", sleep_s},
@@ -29,7 +29,7 @@ TEST_CASE("the tray shows the group as media controls: playing, paused (muted) o
   REQUIRE(m.update(frame(0.8, true)));
   REQUIRE_FALSE(m.update(frame(0.8, true)));  // nothing changed: the desktop is not bothered
   REQUIRE(m.playback_status() == "Playing");
-  REQUIRE(m.title() == "capture:HuygenSync");
+  REQUIRE(m.title() == "This computer's sound");  // what it is, not the stream's name
   // Pause mutes; Play goes back to the volume it had.
   auto r = m.play_pause();
   REQUIRE(r->method == "group.set_volume");

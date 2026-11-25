@@ -4,6 +4,8 @@ summary: Lag, trim, the latency map, and what a trim changes.
 areas: tune
 order: 11
 ---
+:::figure clocks Ears hear a tenth of a millisecond; the clocks hold what you set.:::
+
 ## Lag and trim
 
 An output's [[lag]] is its estimated downstream latency, from the best source the estimator has. A [[trim]] is added on top by hand, within ±500 ms. The engine is given lag + trim, clamped to 0 to 2000 ms; nothing else forms that sum, so a new measurement replaces the lag and keeps your trim.

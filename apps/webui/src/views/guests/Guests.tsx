@@ -97,15 +97,16 @@ export function hueOf(name: string): number {
 }
 
 /** Phones around a speaker, slowly circling: guests are not set up yet. */
-function Gathering() {
+export function Gathering() {
   const phones = [0, 72, 144, 216, 288];
   return (
-    <svg className="g-gst-art" viewBox="-60 -60 120 120" aria-hidden="true">
-      <circle className="g-gst-orbit" r="40" />
-      <circle className="g-gst-orbit g-gst-orbit2" r="24" />
+    // Drawn about (60, 60): CSS turns the ring about a point measured from the view box's corner.
+    <svg className="g-gst-art" viewBox="0 0 120 120" aria-hidden="true">
+      <circle className="g-gst-orbit" cx="60" cy="60" r="40" />
+      <circle className="g-gst-orbit g-gst-orbit2" cx="60" cy="60" r="24" />
       <g className="g-gst-spin">
         {phones.map((a) => (
-          <g key={a} transform={`rotate(${a}) translate(0 -40) rotate(${-a})`}>
+          <g key={a} transform={`translate(60 60) rotate(${a}) translate(0 -40) rotate(${-a})`}>
             <g className="g-gst-phone" style={{ animationDelay: `${a / 120}s` }}>
               <rect x="-6" y="-10" width="12" height="20" rx="3" />
               <line x1="-2" y1="7" x2="2" y2="7" />
@@ -113,7 +114,7 @@ function Gathering() {
           </g>
         ))}
       </g>
-      <g className="g-gst-hub">
+      <g className="g-gst-hub" transform="translate(60 60)">
         <rect x="-11" y="-15" width="22" height="30" rx="6" />
         <circle cy="4" r="5.5" />
         <circle cy="-8" r="1.6" />

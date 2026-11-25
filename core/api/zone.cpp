@@ -24,6 +24,7 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
       opener_(clock, config.threaded),
       telemetry_([this](TimePoint now, bool spectrum) { return snapshot(now, spectrum); }),
       send_(std::move(send)) {
+  ctx_.display_name = name_ == kMainZone ? "Main zone" : name_;
   ctx_.executor = &executor_;
   ctx_.jobs = &jobs_;
   ctx_.opener = &opener_;
@@ -73,6 +74,14 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
   ctx_.load_remembered();
   load_scene_times(ctx_);
   join_all_known(ctx_);
+  // The main zone starts playing what [group] start_source names (loopback by default: the desktop's
+  // sound), when this daemon has that source; the other zones start silent.
+  if (name_ == kMainZone && ctx_.start_source != "none" && ctx_.services.sources) {
+    const auto kinds = ctx_.services.sources->kinds();
+    if (std::any_of(kinds.begin(), kinds.end(),
+                    [&](const SourceKind& k) { return k.name == ctx_.start_source; }))
+      (void)select_source(ctx_, ctx_.start_source, Json::object());
+  }
   for (auto* p : ctx_.services.providers) {
     subscriptions_.push_back(p->on_change([this](device::DeviceChange c, const device::DeviceInfo& info) {
       // Providers call from their own threads: the work is done on the executor's.

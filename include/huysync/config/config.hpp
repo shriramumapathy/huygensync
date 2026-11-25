@@ -24,6 +24,8 @@
 //   auto_join = true               # an output the group had before joins again when it appears
 //   self_heal = false              # check timing quietly while music plays (the microphone listens)
 //   codec_policy = "fixed"         # fixed | auto (Bluetooth codecs chosen so the group fits the radio)
+//   start_source = "loopback"      # loopback | capture | none: what the main zone plays when the daemon
+//                                  # starts (loopback: whatever the desktop plays into HuygenSync)
 //   battery_warn = 20              # percent: say so
 //   battery_low = 10               # percent: say so again
 //   battery_leave = 5              # percent: fade the speaker out of the group (0: never)
@@ -81,6 +83,7 @@ struct Config {
   bool auto_join = true;
   bool self_heal = false;
   std::string codec_policy = "fixed";
+  std::string start_source = "loopback";
   int battery_warn = 20;
   int battery_low = 10;
   int battery_leave = 5;

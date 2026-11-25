@@ -40,6 +40,6 @@ huysyncctl profile list
 
 ## The file
 
-Settings are kept in `$XDG_CONFIG_HOME/huysync/config.toml`; state in `$XDG_STATE_HOME/huysync`. `config get` and `config set section.key=value` read and change it with validation; the web interface's Configuration section edits it whole.
+Settings are kept in `$XDG_CONFIG_HOME/huysync/config.toml`; state in `$XDG_STATE_HOME/huysync`. `config get` and `config set section.key=value` read and change it with validation; the web interface's Configuration section edits every key with its own control, checks ranges before sending, and says which keys wait for the next start (`[api]`, `[controller]`, `[ownership]`, `[mqtt]`, the lip-sync trim; `[group]` and the engine's latency and resampler apply at once).
 
 API: `group.configure`, `engine.set_latency_mode`, `engine.set_resampler_quality`, `group.save_profile`, `group.load_profile`, `group.list_profiles`, `system.doctor`, `config.get`, `config.set`.

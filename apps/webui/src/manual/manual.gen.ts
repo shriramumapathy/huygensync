@@ -29,9 +29,18 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     ],
     "\n",
     [
-     "p",
-     {},
-     "The name comes from Christiaan Huygens, who in 1665, ill in bed, noticed that two pendulum clocks hanging from the same beam always ended up swinging together. He called it \"an odd sympathy\". HuygenSync does on purpose what his clocks did by accident."
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "drift"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Three speakers, one a little late. HuygenSync pulls it back into line, and keeps it there."
+     ]
     ],
     "\n",
     [
@@ -166,14 +175,32 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     [
      "aside",
      {
-      "class": "m-callout m-tip"
+      "class": "m-callout m-tone-tip",
+      "data-callout": "getting-started-1"
      },
      [
       "b",
-      {},
+      {
+       "class": "m-callout-label"
+      },
       "Tip"
      ],
-     " Put the computer where you usually sit before the first measurement. HuygenSync lines the speakers up for the spot where its microphone is."
+     [
+      "span",
+      {
+       "class": "m-callout-text"
+      },
+      "Put the computer where you usually sit before the first measurement. HuygenSync lines the speakers up for the spot where its microphone is."
+     ],
+     [
+      "button",
+      {
+       "type": "button",
+       "class": "m-callout-x",
+       "aria-label": "Hide this tip"
+      },
+      "Hide"
+     ]
     ],
     "\n",
     [
@@ -232,6 +259,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
      "p",
      {},
      "Home is what you see most. It answers one question first: are my speakers together?"
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "halo"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "A bead for each speaker. The closer they sit to the middle of the arc, the closer they are in time."
+     ]
     ],
     "\n",
     [
@@ -300,13 +342,13 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
       },
       "…"
      ],
-     ") and what it is playing."
+     ") and what that means: under a millisecond apart is closer than ears can tell."
     ],
     "\n",
     [
      "p",
      {},
-     "The last line says what video players are told, ",
+     "Under that, two small labels: what is playing, and how long video waits for the sound, ",
      [
       "span",
       {
@@ -315,7 +357,7 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
       },
       "…"
      ],
-     ". That is for ",
+     ". Players hold the picture back by that much, so lips and voices meet: see ",
      [
       "a",
       {
@@ -526,6 +568,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     ],
     "\n",
     [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "codecs"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Bluetooth carries sound in packets. A richer codec sends bigger ones, so fewer speakers fit the radio."
+     ]
+    ],
+    "\n",
+    [
      "h2",
      {
       "class": "m-h2",
@@ -601,14 +658,23 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     [
      "aside",
      {
-      "class": "m-callout m-note"
+      "class": "m-callout m-tone-note",
+      "data-callout": "speakers-1"
      },
      [
       "b",
-      {},
+      {
+       "class": "m-callout-label"
+      },
       "Note"
      ],
-     " Bluetooth speakers delay sound more than wired ones, often by a tenth of a second or more. HuygenSync holds the others back by just as much, so all of them still play together."
+     [
+      "span",
+      {
+       "class": "m-callout-text"
+      },
+      "Bluetooth speakers delay sound more than wired ones, often by a tenth of a second or more. HuygenSync holds the others back by just as much, so all of them still play together."
+     ]
     ],
     "\n",
     [
@@ -801,6 +867,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     ],
     "\n",
     [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "guests"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Guests’ phones take seats around the music."
+     ]
+    ],
+    "\n",
+    [
      "h2",
      {
       "class": "m-h2",
@@ -942,14 +1023,23 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     [
      "aside",
      {
-      "class": "m-callout m-careful"
+      "class": "m-callout m-tone-careful",
+      "data-callout": "guests-1"
      },
      [
       "b",
-      {},
+      {
+       "class": "m-callout-label"
+      },
       "Careful"
      ],
-     " A link is a key. Anyone with it can join until it ends or you revoke it."
+     [
+      "span",
+      {
+       "class": "m-callout-text"
+      },
+      "A link is a key. Anyone with it can join until it ends or you revoke it."
+     ]
     ]
    ],
    "headings": [
@@ -986,6 +1076,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
      "p",
      {},
      "The equalizer makes some frequencies louder or quieter: more bass, softer treble, clearer voices."
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "eq"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Ten bands, each a range of sound you can lift or lower."
+     ]
     ],
     "\n",
     [
@@ -1038,14 +1143,32 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     [
      "aside",
      {
-      "class": "m-callout m-tip"
+      "class": "m-callout m-tone-tip",
+      "data-callout": "equalizer-1"
      },
      [
       "b",
-      {},
+      {
+       "class": "m-callout-label"
+      },
       "Tip"
      ],
-     " Small changes go a long way. A few decibels is usually enough; big boosts make speakers strain."
+     [
+      "span",
+      {
+       "class": "m-callout-text"
+      },
+      "Small changes go a long way. A few decibels is usually enough; big boosts make speakers strain."
+     ],
+     [
+      "button",
+      {
+       "type": "button",
+       "class": "m-callout-x",
+       "aria-label": "Hide this tip"
+      },
+      "Hide"
+     ]
     ],
     "\n",
     [
@@ -1500,6 +1623,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     ],
     "\n",
     [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "lipsync"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "The picture waits for its sound, and both arrive together."
+     ]
+    ],
+    "\n",
+    [
      "h2",
      {
       "class": "m-h2",
@@ -1651,12 +1789,12 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
         [
          "td",
          {},
-         "tone, click"
+         "This computer's sound"
         ],
         [
          "td",
          {},
-         "Test sounds, for setting up"
+         "Whatever your apps play: music, films, calls. The usual choice"
         ]
        ],
        [
@@ -1665,12 +1803,12 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
         [
          "td",
          {},
-         "silence"
+         "Line-in"
         ],
         [
          "td",
          {},
-         "Nothing, while staying ready"
+         "A microphone or line input on this computer"
         ]
        ],
        [
@@ -1679,7 +1817,7 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
         [
          "td",
          {},
-         "file"
+         "A file"
         ],
         [
          "td",
@@ -1693,12 +1831,12 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
         [
          "td",
          {},
-         "pipe"
+         "Another computer"
         ],
         [
          "td",
          {},
-         "Sound another program sends to HuygenSync"
+         "Sound sent over your network, with a key"
         ]
        ],
        [
@@ -1707,12 +1845,12 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
         [
          "td",
          {},
-         "network"
+         "Another program"
         ],
         [
          "td",
          {},
-         "Sound sent from another computer on your network, with a key"
+         "Sound a program sends to HuygenSync through a pipe"
         ]
        ],
        [
@@ -1721,12 +1859,12 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
         [
          "td",
          {},
-         "capture"
+         "Several at once"
         ],
         [
          "td",
          {},
-         "A sound card's input, such as line in"
+         "Any of these together, each at its own level"
         ]
        ],
        [
@@ -1735,12 +1873,12 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
         [
          "td",
          {},
-         "mix"
+         "Test tone, Clicks, Silence"
         ],
         [
          "td",
          {},
-         "Several of these at once"
+         "For setting up: a steady note, a tick each second, or nothing"
         ]
        ]
       ]
@@ -1763,6 +1901,33 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
       "Stop"
      ],
      " stops playing but keeps the speakers ready."
+    ],
+    "\n",
+    [
+     "h2",
+     {
+      "class": "m-h2",
+      "id": "what-plays--when-huygensync-starts"
+     },
+     "When HuygenSync starts"
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "The main zone starts with ",
+     [
+      "strong",
+      {},
+      "this computer's sound"
+     ],
+     ", so whatever your apps play comes out of every speaker straight away. Your computer's volume control and sound settings show it under the zone's name (\"Main zone\"). To start with the line-in, or with nothing, choose in ",
+     [
+      "strong",
+      {},
+      "Settings, Group, When HuygenSync starts, play"
+     ],
+     "."
     ],
     "\n",
     [
@@ -1809,6 +1974,10 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
    ],
    "headings": [
     {
+     "id": "what-plays--when-huygensync-starts",
+     "text": "When HuygenSync starts"
+    },
+    {
      "id": "what-plays--several-at-once",
      "text": "Several at once"
     }
@@ -1828,6 +1997,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
      "p",
      {},
      "The most precise way to line speakers up is to listen to them. HuygenSync plays a short rising sweep from each speaker in turn and hears, with the computer's microphone, when each one arrives."
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "room"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Each speaker plays a sweep in turn; the microphone hears it, and the room’s echoes."
+     ]
     ],
     "\n",
     [
@@ -1890,20 +2074,38 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     [
      "aside",
      {
-      "class": "m-callout m-tip"
+      "class": "m-callout m-tone-tip",
+      "data-callout": "room-1"
      },
      [
       "b",
-      {},
+      {
+       "class": "m-callout-label"
+      },
       "Tip"
      ],
-     " Measuring from your phone puts the microphone exactly where you sit: open the phone remote and choose ",
      [
-      "strong",
-      {},
-      "Measure from here"
+      "span",
+      {
+       "class": "m-callout-text"
+      },
+      "Measuring from your phone puts the microphone exactly where you sit: open the phone remote and choose ",
+      [
+       "strong",
+       {},
+       "Measure from here"
+      ],
+      "."
      ],
-     "."
+     [
+      "button",
+      {
+       "type": "button",
+       "class": "m-callout-x",
+       "aria-label": "Hide this tip"
+      },
+      "Hide"
+     ]
     ],
     "\n",
     [
@@ -1993,6 +2195,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
      "p",
      {},
      "When the microphone cannot help (earphones, a noisy room), line the speakers up by ear."
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "drift"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Move a speaker earlier or later until its clicks land on the others’."
+     ]
     ],
     "\n",
     [
@@ -2092,14 +2309,23 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     [
      "aside",
      {
-      "class": "m-callout m-note"
+      "class": "m-callout m-tone-note",
+      "data-callout": "tune-1"
      },
      [
       "b",
-      {},
+      {
+       "class": "m-callout-label"
+      },
       "Note"
      ],
-     " A marker moves the moment you touch it; the speaker follows a moment later, with a soft shimmer while it settles."
+     [
+      "span",
+      {
+       "class": "m-callout-text"
+      },
+      "A marker moves the moment you touch it; the speaker follows a moment later, with a soft shimmer while it settles."
+     ]
     ]
    ],
    "headings": [
@@ -2127,6 +2353,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
      "p",
      {},
      "A zone is a group of speakers with its own sound: the living room plays a film while the kitchen plays the radio."
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "zones"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Two rooms, two kinds of music, one computer."
+     ]
     ],
     "\n",
     [
@@ -2324,7 +2565,25 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     [
      "p",
      {},
-     "The saved settings, as the file has them, for when you want to see or change everything at once."
+     "Every saved setting in one place, each with a line saying what it does. A dot marks one that differs from a fresh install, with a way to put it back. Changes wait in a bar at the foot of the window, old value to new, until you press ",
+     [
+      "strong",
+      {},
+      "Save"
+     ],
+     "; a value that cannot be right (a port above 65535, say) is caught first. Most settings take effect at once; those marked ",
+     [
+      "strong",
+      {},
+      "At the next start"
+     ],
+     " wait until HuygenSync starts again. ",
+     [
+      "strong",
+      {},
+      "As the file"
+     ],
+     " shows the settings as they are written, to read or copy."
     ],
     "\n",
     [
@@ -2485,6 +2744,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
      "p",
      {},
      "To keep speakers in time to a fraction of a millisecond, HuygenSync talks to them directly, with nothing in between. While it runs it has them to itself: other programs play into HuygenSync instead, and it plays them on every speaker."
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "takeover"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "While HuygenSync runs, the outputs are its own. When it stops, they go home."
+     ]
     ],
     "\n",
     [
@@ -2937,6 +3211,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     ],
     "\n",
     [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "clocks"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Every speaker keeps its own time, a little fast or slow. The time line nudges each one back."
+     ]
+    ],
+    "\n",
+    [
      "h2",
      {
       "class": "m-h2",
@@ -3156,6 +3445,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
    ],
    "order": 2,
    "nodes": [
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "drift"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "One output late on the time line, steered back until it meets the others at the same moment."
+     ]
+    ],
+    "\n",
     [
      "h2",
      {
@@ -3539,6 +3843,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
    "order": 3,
    "nodes": [
     [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "codecs"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Small packets often (SBC, AAC) or large ones seldom (LDAC): the radio has room for only so much."
+     ]
+    ],
+    "\n",
+    [
      "h2",
      {
       "class": "m-h2",
@@ -3792,6 +4111,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
    "order": 4,
    "nodes": [
     [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "guests"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Up to eight phones, each with a link of its own."
+     ]
+    ],
+    "\n",
+    [
      "h2",
      {
       "class": "m-h2",
@@ -3985,6 +4319,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
      "p",
      {},
      "There are two equalizers in each output's chain: the group's, the same for every output, and the output's own. Both are parametric, up to ten bands each (peaking, low and high shelf, low- and high-pass; −24 to +12 dB), computed as biquads at the output's rate."
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "eq"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Up to ten bands, each a peak, a shelf or a cut, worked out per output."
+     ]
     ],
     "\n",
     [
@@ -4556,6 +4905,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
    "order": 8,
    "nodes": [
     [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "lipsync"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "The players are told how late the sound is, and hold the picture back by as much."
+     ]
+    ],
+    "\n",
+    [
      "h2",
      {
       "class": "m-h2",
@@ -4800,6 +5164,20 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
         [
          "td",
          {},
+         "loopback"
+        ],
+        [
+         "td",
+         {},
+         "The desktop's sound: a PipeWire sink named after the zone, read from its monitor"
+        ]
+       ],
+       [
+        "tr",
+        {},
+        [
+         "td",
+         {},
          "capture"
         ],
         [
@@ -4849,6 +5227,87 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
       },
       "Copy"
      ]
+    ],
+    "\n",
+    [
+     "h2",
+     {
+      "class": "m-h2",
+      "id": "what-plays--at-start"
+     },
+     "At start"
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     [
+      "code",
+      {},
+      "[group] start_source"
+     ],
+     " names what the main zone plays when the daemon starts: ",
+     [
+      "code",
+      {},
+      "loopback"
+     ],
+     " (the default), ",
+     [
+      "code",
+      {},
+      "capture"
+     ],
+     " or ",
+     [
+      "code",
+      {},
+      "none"
+     ],
+     ". The other zones start silent. A kind this daemon does not have (no PipeWire, so no loopback) leaves the zone silent. While the loopback plays, its sink is the one the desktop lists, under the zone's name and above the sound cards' own sinks in priority, so the desktop's volume keys and sound settings reach it."
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-code m-cmd"
+     },
+     [
+      "pre",
+      {},
+      [
+       "code",
+       {},
+       "huysyncctl group start-source none"
+      ]
+     ],
+     [
+      "button",
+      {
+       "type": "button",
+       "class": "m-copy",
+       "data-copy": ""
+      },
+      "Copy"
+     ]
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "API: ",
+     [
+      "code",
+      {},
+      "group.configure"
+     ],
+     " with ",
+     [
+      "code",
+      {},
+      "start_source"
+     ],
+     "."
     ],
     "\n",
     [
@@ -4934,6 +5393,10 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
      "text": "Kinds"
     },
     {
+     "id": "what-plays--at-start",
+     "text": "At start"
+    },
+    {
      "id": "what-plays--clocks",
      "text": "Clocks"
     },
@@ -4957,6 +5420,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
      "p",
      {},
      "Acoustic measurement is the only source of an output's latency that sees the whole chain: codec, radio, the speaker's own buffer and DSP. The estimator ranks five sources and keeps a confidence for each output:"
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "room"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "One sweep per speaker. Its arrival is the earliest peak close to the strongest, so a loud echo is not taken for it."
+     ]
     ],
     "\n",
     [
@@ -5216,6 +5694,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
    "order": 11,
    "nodes": [
     [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "clocks"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Ears hear a tenth of a millisecond; the clocks hold what you set."
+     ]
+    ],
+    "\n",
+    [
      "h2",
      {
       "class": "m-h2",
@@ -5351,6 +5844,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
       "--zone NAME"
      ],
      " from the terminal); without one it goes to the main zone. An output plays in one zone at a time: adding it to a second is refused until it leaves the first."
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "zones"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Each zone has its own engine, its own time line and its own source."
+     ]
     ],
     "\n",
     [
@@ -5682,7 +6190,37 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
       {},
       "config set section.key=value"
      ],
-     " read and change it with validation; the web interface's Configuration section edits it whole."
+     " read and change it with validation; the web interface's Configuration section edits every key with its own control, checks ranges before sending, and says which keys wait for the next start (",
+     [
+      "code",
+      {},
+      "[api]"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "[controller]"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "[ownership]"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "[mqtt]"
+     ],
+     ", the lip-sync trim; ",
+     [
+      "code",
+      {},
+      "[group]"
+     ],
+     " and the engine's latency and resampler apply at once)."
     ],
     "\n",
     [
@@ -5976,6 +6514,21 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
    ],
    "order": 16,
    "nodes": [
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "takeover"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Every step out is written down first, so every step back can be made, even after a crash."
+     ]
+    ],
+    "\n",
     [
      "h2",
      {

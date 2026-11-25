@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "huysync/api/source_words.hpp"
+
 #include "ui_view_parts.hpp"
 
 namespace huysync::ctl::view {
@@ -80,7 +82,7 @@ Element engine_panel(const UiModel& m, const Palette& p) {
   std::string listening;
   for (const auto& x : on) listening += (listening.empty() ? "" : ", ") + x;
   Elements rows{
-      row("source", json_text(e, "source", "-"), active ? "playing" : "silent"),
+      row("source", api::source_words(json_text(e, "source")), active ? "playing" : "silent"),
       row("scene", s.scene().empty() ? "-" : s.scene(), s.crossfading() ? "crossfading" : ""),
       row("listening", listening.empty() ? "plain" : listening, ""),
       row("latency", json_text(e, "latency_mode", "-"),

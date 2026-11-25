@@ -185,6 +185,7 @@ What the group is made of, whether joining it starts a measurement, whether outp
 | `auto_calibrate` | boolean | no |  |  |
 | `auto_join` | boolean | no |  |  |
 | `codec_policy` | choice | no | `fixed`, `auto` |  |
+| `start_source` | choice | no | `loopback`, `capture`, `none` | what the main zone plays when the daemon starts |
 | `self_heal` | boolean | no |  | check timing quietly while music plays; the microphone listens |
 
 ### `group.list`

@@ -4,6 +4,7 @@
 // the last minute, its figures, and everything the old mixer had for one output (solo, polarity,
 // balance, route).
 import { useCallback, useEffect, useState } from "react";
+import { sourceLook, sourceTitle } from "../../ui/sources";
 
 import { useHuysync } from "../../api/HuysyncContext";
 import type { OutputSettings, TelemetryDevice } from "../../api/store";
@@ -151,20 +152,18 @@ export function Home() {
         : model.verdict === "drifting"
           ? "Drifting"
           : "Out of sync";
-  const source = state.source?.name ? state.source.name : "Nothing playing";
+  const playing = state.source?.kind ? sourceLook(state.source.kind) : null;
+  const source = sourceTitle(state.source?.kind ?? "", state.source?.name);
   const scene = state.group.scene?.current;
-  const statusText =
-    n === 1
-      ? `${source}${scene ? `, ${scene} scene` : ""}`
+  // The halo already says how far apart they are; the words say what that means.
+  const meaning =
+    n < 2
+      ? "One speaker: nothing to keep in step"
       : model.verdict === "together"
-        ? `${source}${scene ? `, ${scene} scene` : ""}, every speaker within ${Math.max(0.1, model.spread).toFixed(1)} ms`
-        : `${model.figure} ms between the furthest two; HuygenSync is pulling them together`;
-  const legend =
-    model.verdict === "together" || n < 2
-      ? "Inside the together zone, ±1 ms"
-      : model.verdict === "drifting"
-        ? "Just outside the together zone"
-        : "Far outside the together zone";
+        ? "Closer than ears can tell apart"
+        : model.verdict === "drifting"
+          ? "A little apart, being corrected"
+          : "Pulling them back together";
   const available = listed.filter((l) => !l.in_group && !l.zone);
   const allOpen = members.every(isOpen);
   const o: OutputSettings | undefined = state.outputs[selected];
@@ -187,14 +186,27 @@ export function Home() {
             >
               {title}
             </span>
-            <span className="g-c-secondary">{statusText}</span>
-            <span className="g-hero-legend">
-              <i />
-              {legend}
+            <span className="g-hero-meaning">{meaning}</span>
+            <span className="g-hero-facts">
+              <span className="g-hero-fact" data-testid="hero-source">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={playing?.icon ?? "M5 9.5h3l4-4v13l-4-4H5z"} />
+                </svg>
+                {source}
+                {scene ? <span className="g-c-tertiary">{` · ${scene}`}</span> : null}
+              </span>
+              {lipsync !== undefined && (
+                <span
+                  className="g-hero-fact"
+                  title="Video players hold the picture back this long, so lips and voices meet"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3.5 6.5h12v11h-12zM15.5 10.5l5-3v9l-5-3" />
+                  </svg>
+                  {`Video waits ${lipsync.toFixed(0)} ms`}
+                </span>
+              )}
             </span>
-            {lipsync !== undefined && (
-              <span className="g-c-tertiary g-s-sm">{`video players are told ${lipsync.toFixed(0)} ms`}</span>
-            )}
           </div>
           <div className="g-hero-vol">
             <GainSlider
@@ -310,7 +322,7 @@ export function Home() {
                     </div>
                     {confirm === id ? (
                       <div className="g-confirm g-thin">
-                        <span>{`Remove ${out.name} from this zone? It stays paired and appears under Available.`}</span>
+                        <span>{`Remove ${out.name} from this zone? Add it back any time from Available.`}</span>
                         <button
                           type="button"
                           className="g-btn g-btn-ghost g-btn-sm"

@@ -4,6 +4,8 @@ summary: The remote listener, its certificate authority, pairing, guest grants a
 areas: settings/remote
 order: 4
 ---
+:::figure guests Up to eight phones, each with a link of its own.:::
+
 ## The remote listener
 
 `--remote [PORT]` (or `remote = true` under `[api]`) serves the interface to the home network, off by default. Phones use HTTPS with a certificate from the daemon's own certificate authority, made on first use: a phone trusts it once through the setup page, and the page shows its fingerprint to compare.

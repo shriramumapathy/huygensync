@@ -4,6 +4,7 @@
 #pragma once
 
 #include <memory>
+#include <string>
 
 #include "huysync/device/capture_device.hpp"
 
@@ -12,7 +13,9 @@ namespace huysync::source {
 class LoopbackProvider {
  public:
   virtual ~LoopbackProvider() = default;
-  virtual Result<std::unique_ptr<device::CaptureDevice>> open_loopback() = 0;
+  // `label`: what the desktop calls the endpoint while it is open (its volume pop-up, its sound
+  // settings): the zone's name, so people see "Main zone", not plumbing.
+  virtual Result<std::unique_ptr<device::CaptureDevice>> open_loopback(const std::string& label) = 0;
 };
 
 }  // namespace huysync::source

@@ -12,6 +12,7 @@ import { Banner } from "./ui/kit";
 import { useScrollProgress } from "./ui/Scroll";
 import { Scrollbars } from "./ui/Scrollbars";
 import { ConnectionLost, PageSkeleton } from "./ui/Feedback";
+import { sourceTitle } from "./ui/sources";
 import { Toasts } from "./ui/Toasts";
 import { useLiveValue } from "./api/actions";
 import { CommandBar } from "./views/CommandBar";
@@ -333,7 +334,7 @@ export function App() {
   const title = current.value === "home" ? zoneTitle : current.label;
   const subtitle =
     current.value === "home"
-      ? `${members} ${members === 1 ? "speaker" : "speakers"}${state?.source?.name ? `, ${state.source.name}` : ""}`
+      ? `${members} ${members === 1 ? "speaker" : "speakers"}${state?.source?.kind ? ` · ${sourceTitle(state.source.kind, state.source.name)}` : ""}`
       : current.subtitle;
   const go = (v: string) => changePage(() => setTab(v));
   // The manual opens on the topic for where the reader is, in the version they read last.

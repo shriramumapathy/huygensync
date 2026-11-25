@@ -81,3 +81,42 @@ describe("the manual", () => {
     expect(parseHash("#nope")).toBeNull();
   });
 });
+
+describe("the manual's figures and tips", () => {
+  it("names only figures the page can draw", async () => {
+    const { FIGURE_NAMES } = await import("./figureNames");
+    const known = new Set<string>(FIGURE_NAMES);
+    let seen = 0;
+    for (const { value: v } of VERSIONS)
+      for (const t of MANUAL[v])
+        for (const [, attrs] of elements(t.nodes))
+          if (attrs["data-figure"]) {
+            seen++;
+            expect(known.has(attrs["data-figure"]), `${v}/${t.id}: ${attrs["data-figure"]}`).toBe(true);
+          }
+    expect(seen).toBeGreaterThanOrEqual(18);
+  });
+
+  it("gives every callout an address of its own, and every tip a way to hide it", () => {
+    const ids = new Set<string>();
+    for (const { value: v } of VERSIONS)
+      for (const t of MANUAL[v]) {
+        const walk = (nodes: ManualNode[]) => {
+          for (const n of nodes) {
+            if (typeof n === "string") continue;
+            const [tag, attrs, ...kids] = n;
+            if (tag === "aside" && attrs["data-callout"]) {
+              const key = `${v}:${attrs["data-callout"]}`;
+              expect(ids.has(key), key).toBe(false);
+              ids.add(key);
+              const hides = kids.some((k) => typeof k !== "string" && k[0] === "button" && k[1].class === "m-callout-x");
+              expect(hides, key).toBe((attrs.class ?? "").includes("m-tone-tip"));
+            }
+            walk(kids);
+          }
+        };
+        walk(t.nodes);
+      }
+    expect(ids.size).toBeGreaterThan(0);
+  });
+});

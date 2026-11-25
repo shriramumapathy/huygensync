@@ -719,6 +719,42 @@ speakers.
   and after, the manual, the new parts), version 53.
 - **Commits:** e8d734a, 385953d, 39c129a, 4fce000 (UI), e267441 (group.add and the manual). Waiting for the
   owner; nothing pushed.
+- **The owner's second look (2026-11-25):**
+  - **A stopped daemon** (05d79c7): it shows in the command bar's place, at its size; the page dims and goes
+    inert. "HuygenSync has stopped" with a ring to the next try and Try now; "Reconnecting" while trying;
+    "HuygenSync restarted" when the address answers and the socket does not (a new token).
+  - **What plays at start:** `[group] start_source` = loopback (default) | capture | none, for the main zone;
+    `group.configure`, `huysyncctl group start-source`, Settings, Group. A kind the daemon lacks leaves it
+    silent.
+  - **The desktop's name for it:** the PipeWire sink is named after the zone ("Main zone"), not
+    "HuygenSync", and sits above the cards' sinks in priority, so the volume keys and the volume pop-up
+    reach it. "Dummy Output" came from no sink at all (nothing played loopback); loopback at start ends
+    that. UNVERIFIED on the owner's desktop.
+  - **No plumbing on screen:** sources by what they are ("This computer's sound"), in the web interface,
+    the tray and the terminal interface (`api::source_words`, `ui/sources.ts`); the loopback source is now
+    named `loopback:<zone>`. Bluetooth addresses, output ids and drivers moved into a "Technical details"
+    fold. Text is not selectable by default; fields, commands, links, addresses and the manual's text are.
+  - **Halo and wording:** what the figure means ("Closer than ears can tell apart") and two small labels
+    (what plays, "Video waits N ms") in place of the together-zone line; removing a speaker no longer
+    says it "stays paired".
+  - **What plays:** tiles with a name, a line and an icon per source, the usual ones first.
+  - **Guests' art:** the phones circled a point off the drawing (CSS turns a view box about its corner);
+    drawn about its real centre now, and inside its box.
+  - **The manual:** Back and Forward (Alt+arrows), reading settings (text size, line length, panel width,
+    tips, still pictures), tips that were floating over the contents (a class shared with the glossary's
+    card) are part of the text again and can be hidden; the glossary card sits under its term with a close
+    button; twelve moving figures (`:::figure NAME:::`), placed in 20 topics and used in Room and Zones
+    while they are unused; the cover sets Huygens' clocks beside your speakers, line by line, with the
+    clocks on one beam (settling as mirror images, as his did) or on separate walls.
+  - **Configuration:** a real editor: a control per setting, words for each, the file's name one step
+    away, a dot for what differs from a fresh install with a reset, "At the next start" where that is so,
+    a bar of unsaved changes (old → new), ranges checked before Save, a filter, and the file as TOML.
+  - **The header's bar** (issue 7): it reached 12 px over the sidebar's rounded corner and ended in a ruled
+    line that sliced the cards scrolling under it; it keeps to the content column now and its foot fades.
+  - **Android TV:** a proposal in `docs/ANDROID_TV_PLAN.md`; nothing built.
+  - **Tests:** start source (config, persistence, the zone's label), `source_words`, the tray and TUI
+    wording, the CLI; vitest for the editor's rules, source names, figures and tips; browser run for the
+    stopped daemon, the manual's Back, tips and glossary card, the editor, and no plumbing on any page.
 
 ### Part 4, U13-U16: the UI rebuilt, responsive, never blocking; audited (2026-11-24/25, branch `feat/u14-ui-foundation`)
 Waiting for the owner's review. Commits on top of feat/u12-hardware-and-ui; nothing pushed.
@@ -1420,6 +1456,10 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- U17: the main zone starts with loopback by default (`[group] start_source`), so the desktop always has
+  the HuygenSync sink to play into; the sink carries the zone's name.
+- U17: another zone's source is named from its stream name (`loopback:`, `capture:`, `network:`), not read
+  from that zone's context: zone.list runs on the main zone's thread.
 - U17: deferred replies over a reply-shaped job: a handler takes its reply (CallContext::defer) and answers
   later with the request's id, because every client already matches replies by id; nothing in any transport
   or client changed.

@@ -6,6 +6,8 @@ order: 5
 ---
 The equalizer makes some frequencies louder or quieter: more bass, softer treble, clearer voices.
 
+:::figure eq Ten bands, each a range of sound you can lift or lower.:::
+
 ## For everything, or one speaker
 
 At the top, choose what you are shaping: **the whole group**, or one speaker. A small speaker that booms can be tamed on its own while the rest stay as they are.

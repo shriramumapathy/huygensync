@@ -6,6 +6,8 @@ order: 10
 ---
 Acoustic measurement is the only source of an output's latency that sees the whole chain: codec, radio, the speaker's own buffer and DSP. The estimator ranks five sources and keeps a confidence for each output:
 
+:::figure room One sweep per speaker. Its arrival is the earliest peak close to the strongest, so a loud echo is not taken for it.:::
+
 | Source | Role |
 |---|---|
 | Acoustic measurement | Ground truth |

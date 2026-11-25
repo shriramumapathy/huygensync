@@ -1,3 +1,143 @@
+.m-icon-btn {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  color: var(--g-ink-2);
+  background: var(--g-hover);
+  font-weight: 650;
+  font-size: 13px;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    opacity 0.15s;
+}
+.m-icon-btn:hover:not(:disabled) {
+  color: var(--g-ink);
+  background: color-mix(in srgb, var(--g-ink) 12%, transparent);
+}
+.m-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.m-icon-btn:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.m-icon-btn[aria-expanded="true"] {
+  color: var(--g-acc);
+  background: color-mix(in srgb, var(--g-acc) 14%, transparent);
+}
+.m-nav {
+  display: inline-flex;
+  gap: 4px;
+}
+.m-view-wrap {
+  position: relative;
+}
+/* Reading settings: a small card under the Aa button. */
+.m-view-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(330px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--g-toast);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+  box-shadow:
+    inset 0 0 0 1px var(--g-rim-reg),
+    0 18px 40px var(--g-lift);
+  animation: m-pop 0.18s var(--g-ease) both;
+}
+@keyframes m-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.m-set-row {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--g-ink-3);
+}
+.m-set-seg {
+  display: flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--g-ink) 6%, transparent);
+}
+.m-set-seg button {
+  all: unset;
+  flex: 1;
+  cursor: pointer;
+  text-align: center;
+  padding: 5px 6px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--g-ink-2);
+  white-space: nowrap;
+}
+.m-set-seg button[aria-checked="true"] {
+  color: var(--g-ink);
+  background: var(--g-sel);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.m-set-seg button:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.m-set-reset {
+  all: unset;
+  cursor: pointer;
+  align-self: flex-start;
+  font-size: 12.5px;
+  color: var(--g-acc);
+}
+.m-set-reset:hover {
+  text-decoration: underline;
+}
+.m-set-reset:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+/* The settings themselves */
+.m-shell[data-size="small"] {
+  --m-k: 0.92;
+}
+.m-shell[data-size="large"] {
+  --m-k: 1.15;
+}
+.m-shell[data-measure="narrow"] {
+  --m-measure: 58ch;
+}
+.m-shell[data-measure="wide"] {
+  --m-measure: 92ch;
+}
+.m-sheet:has(.m-shell[data-width="wide"]) {
+  width: min(1440px, calc(100vw - 20px));
+}
+.m-sheet:has(.m-shell[data-width="full"]) {
+  width: calc(100vw - 20px);
+}
+.m-shell[data-still] .m-fig,
+.m-shell[data-still] .m-fig *,
+.m-shell[data-still] .g-gst-spin,
+.m-shell[data-still] .g-gst-phone {
+  animation: none !important;
+}
+
 /* The manual (Manual.tsx): a wide sheet from the right over the app, the whole screen on a phone, and a page
    of its own at /manual. Contents on the left, the article in a readable measure, the app's glass. */
 .m-scrim {
@@ -224,7 +364,7 @@
 .m-body,
 .m-foot,
 .m-cover {
-  max-width: 70ch;
+  max-width: var(--m-measure, 70ch);
 }
 .m-kicker {
   font: 600 11px var(--g-mono);
@@ -234,7 +374,7 @@
 }
 .m-title {
   margin: 6px 0 6px;
-  font-size: clamp(26px, 4cqi, 34px);
+  font-size: calc(clamp(26px, 4cqi, 34px) * var(--m-k, 1));
   font-weight: 650;
   font-stretch: 112%;
   letter-spacing: -0.02em;
@@ -242,7 +382,7 @@
 }
 .m-summary {
   margin: 0 0 14px;
-  font-size: 16px;
+  font-size: calc(16px * var(--m-k, 1));
   color: var(--g-ink-2);
 }
 .m-twin {
@@ -265,7 +405,7 @@
 
 .m-body {
   margin-top: 22px;
-  font-size: 15px;
+  font-size: calc(15px * var(--m-k, 1));
   line-height: 1.65;
   color: var(--g-ink);
 }
@@ -286,14 +426,14 @@
 }
 .m-h2 {
   margin: 30px 0 10px;
-  font-size: 20px;
+  font-size: calc(20px * var(--m-k, 1));
   font-weight: 650;
   letter-spacing: -0.01em;
   scroll-margin-top: 16px;
 }
 .m-h3 {
   margin: 22px 0 8px;
-  font-size: 16px;
+  font-size: calc(16px * var(--m-k, 1));
   font-weight: 650;
 }
 .m-body code {
@@ -350,20 +490,102 @@
 .m-copy:focus-visible {
   outline: 2px solid var(--g-acc);
 }
+/* Callouts: part of the text, a tinted card with its kind as a small label; a tip can be put away. */
 .m-callout {
-  margin: 0 0 16px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  font-size: 14.5px;
-  background: color-mix(in srgb, var(--g-acc) 9%, transparent);
-  box-shadow: inset 3px 0 0 var(--g-acc);
+  position: relative;
+  margin: 0 0 18px;
+  padding: 12px 16px 12px 44px;
+  border-radius: 14px;
+  font-size: calc(14.5px * var(--m-k, 1));
+  line-height: 1.55;
+  background: color-mix(in srgb, var(--g-acc) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-acc) 22%, transparent);
 }
-.m-callout b {
-  margin-right: 4px;
+.m-callout[hidden] {
+  display: none;
 }
-.m-careful {
-  background: color-mix(in srgb, var(--g-warn) 10%, transparent);
-  box-shadow: inset 3px 0 0 var(--g-warn);
+/* Its mark: a lit dot for a tip, an i for a note, a ! for care. */
+.m-callout::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 14px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--g-acc) 0 4px, color-mix(in srgb, var(--g-acc) 25%, transparent) 5px 9px);
+}
+.m-tone-note::before {
+  content: "i";
+  display: grid;
+  place-items: center;
+  font: 700 11px/1 var(--g-mono);
+  color: var(--g-wall-base);
+  background: var(--g-ink-3);
+}
+.m-tone-careful::before {
+  content: "!";
+  display: grid;
+  place-items: center;
+  font: 800 12px/1 var(--g-mono);
+  color: var(--g-wall-base);
+  background: var(--g-warn);
+}
+.m-callout-label {
+  display: block;
+  margin-bottom: 2px;
+  font: 650 11px var(--g-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--g-acc);
+}
+.m-tone-note {
+  background: color-mix(in srgb, var(--g-ink) 5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.m-tone-note .m-callout-label {
+  color: var(--g-ink-3);
+}
+.m-tone-careful {
+  background: color-mix(in srgb, var(--g-warn) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-warn) 30%, transparent);
+}
+.m-tone-careful .m-callout-label {
+  color: var(--g-warn);
+}
+.m-callout-x {
+  all: unset;
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  padding: 2px 9px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--g-ink-3);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    background-color 0.15s;
+}
+.m-callout:hover .m-callout-x,
+.m-callout-x:focus-visible {
+  opacity: 1;
+}
+.m-callout-x:hover {
+  color: var(--g-ink);
+  background: color-mix(in srgb, var(--g-ink) 8%, transparent);
+}
+.m-callout-x:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+@media (pointer: coarse) {
+  .m-callout-x {
+    opacity: 1;
+  }
+}
+.m-tone-tip {
+  padding-right: 64px;
 }
 .m-table {
   margin: 0 0 16px;
@@ -441,36 +663,6 @@
 .m-page .m-try {
   display: none;
 }
-.m-tip {
-  position: fixed;
-  z-index: 60;
-  max-width: 280px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--g-ink);
-  background: var(--g-toast);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
-  box-shadow:
-    inset 0 0 0 1px var(--g-rim-reg),
-    0 12px 30px var(--g-lift);
-  transform: translate(-50%, calc(-100% - 8px));
-  pointer-events: none;
-  animation: m-tip 0.18s var(--g-ease) both;
-}
-.m-tip b {
-  display: block;
-  margin-bottom: 2px;
-  text-transform: capitalize;
-}
-@keyframes m-tip {
-  from {
-    opacity: 0;
-    translate: 0 4px;
-  }
-}
 .m-foot {
   display: flex;
   justify-content: space-between;
@@ -505,51 +697,199 @@
   outline: 2px solid var(--g-acc);
 }
 
-/* The cover: Huygens' two clocks settling into step. */
-.m-cover {
-  margin: 0 0 26px;
+/* A glossary term's card: under the term, with a small arrow pointing at it; closable when clicked open. */
+.m-gloss {
+  position: fixed;
+  z-index: 60;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 24px));
   display: flex;
-  align-items: center;
-  gap: 22px;
-  padding: 20px 22px;
-  border-radius: 20px;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 34px 11px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--g-ink-2);
+  background: var(--g-toast);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    inset 0 0 0 1px var(--g-rim-reg),
+    0 12px 30px var(--g-lift);
+  transform: translateX(-50%);
+  animation: m-gloss 0.16s var(--g-ease) both;
+}
+.m-gloss[role="tooltip"] {
+  padding-right: 14px;
+  pointer-events: none;
+}
+.m-gloss[data-place="above"] {
+  transform: translate(-50%, -100%);
+}
+.m-gloss::before {
+  content: "";
+  position: absolute;
+  left: calc(50% + var(--m-arrow, 0px) - 6px);
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  rotate: 45deg;
+  background: inherit;
+  box-shadow: inset 1px 1px 0 var(--g-rim-reg);
+}
+.m-gloss[data-place="above"]::before {
+  top: auto;
+  bottom: -6px;
+  box-shadow: inset -1px -1px 0 var(--g-rim-reg);
+}
+.m-gloss b {
+  color: var(--g-ink);
+  text-transform: capitalize;
+}
+.m-gloss-x {
+  all: unset;
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--g-ink-3);
+}
+.m-gloss-x:hover {
+  color: var(--g-ink);
+  background: var(--g-hover);
+}
+.m-gloss-x:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+@keyframes m-gloss {
+  from {
+    opacity: 0;
+    translate: 0 3px;
+  }
+}
+
+/* The cover: Huygens' clocks beside your speakers, line by line. */
+.m-cover {
+  margin: 0 0 28px;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: start;
+  gap: 26px;
+  padding: 22px 24px;
+  border-radius: 22px;
   background:
-    radial-gradient(110% 120% at 20% 10%, color-mix(in srgb, var(--g-acc) 14%, transparent), transparent 60%),
+    radial-gradient(110% 120% at 15% 0%, color-mix(in srgb, var(--g-acc) 14%, transparent), transparent 60%),
     color-mix(in srgb, var(--g-ink) 3%, transparent);
   box-shadow: inset 0 0 0 1px var(--g-line);
 }
-.m-cover svg {
-  width: 170px;
-  flex: none;
-  overflow: visible;
+.m-cover-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
 }
-.m-cover-beam {
-  fill: var(--g-ink-2);
+.m-cover-stage .m-fig {
+  width: 100%;
 }
-.m-cover-rod {
-  stroke: var(--g-ink-3);
-  stroke-width: 2;
-}
-.m-cover-bob {
-  fill: var(--g-acc);
+.m-cover-switch {
+  width: 100%;
 }
 .m-cover figcaption {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: 14px;
-  color: var(--g-ink-2);
+  gap: 10px;
+  min-width: 0;
+  font-size: calc(14px * var(--m-k, 1));
   line-height: 1.5;
+  color: var(--g-ink-2);
 }
-.m-cover figcaption b {
-  font-size: 18px;
+.m-cover figcaption > b {
+  font-size: calc(20px * var(--m-k, 1));
   color: var(--g-ink);
   font-stretch: 112%;
 }
-@container manual (max-width: 560px) {
+.m-cover-rows {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.m-cover-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.m-cover-row > span {
+  padding: 9px 14px;
+}
+.m-cover-row > span + span {
+  color: var(--g-ink);
+  background: color-mix(in srgb, var(--g-acc) 6%, transparent);
+}
+.m-cover-row + .m-cover-row > span {
+  border-top: 1px solid var(--g-line);
+}
+.m-cover-heads > span {
+  font: 650 10.5px var(--g-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--g-ink-3) !important;
+}
+/* Each line lights up in turn, so the eye goes across, then down. */
+.m-cover-row:not(.m-cover-heads) {
+  animation: m-cover-row 12s ease-in-out infinite;
+}
+.m-cover-row:nth-child(3) {
+  animation-delay: 3s;
+}
+.m-cover-row:nth-child(4) {
+  animation-delay: 6s;
+}
+.m-cover-row:nth-child(5) {
+  animation-delay: 9s;
+}
+@keyframes m-cover-row {
+  0%,
+  25%,
+  100% {
+    background: transparent;
+  }
+  6%,
+  18% {
+    background: color-mix(in srgb, var(--g-acc) 9%, transparent);
+  }
+}
+.m-shell[data-still] .m-cover-row {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-cover-row {
+    animation: none !important;
+  }
+}
+@container manual (max-width: 640px) {
   .m-cover {
-    flex-direction: column;
-    text-align: center;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m-cover-stage {
+    max-width: 240px;
+    margin: 0 auto;
+  }
+  .m-cover-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .m-cover-row > span + span {
+    border-top: 0 !important;
+  }
+  .m-cover-heads {
+    display: none !important;
   }
 }
 
@@ -560,4 +900,402 @@
   justify-content: center;
   font-weight: 700;
   font-size: 15px;
+}
+
+/* ---------- Figures (figures.tsx): small looping drawings in the text ---------- */
+.m-figure {
+  margin: 22px 0;
+  padding: 18px 18px 14px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--g-acc) 7%, transparent), transparent 70%),
+    color-mix(in srgb, var(--g-ink) 3%, transparent);
+  box-shadow: inset 0 0 0 1px var(--g-line);
+}
+.m-figure .m-fig,
+.m-figure .g-gst-art {
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+}
+.m-figure .g-gst-art {
+  max-width: 180px;
+}
+.m-figcap {
+  font-size: 13px;
+  color: var(--g-ink-3);
+  text-align: center;
+  max-width: 52ch;
+}
+.m-fig {
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.m-fig-label {
+  fill: var(--g-ink-3);
+  stroke: none;
+  font: 600 10px var(--g-mono, ui-monospace, monospace);
+  letter-spacing: 0.04em;
+}
+.m-fig-figure {
+  fill: var(--g-ink);
+  stroke: none;
+  font: 650 18px var(--g-mono, ui-monospace, monospace);
+  text-anchor: middle;
+}
+.m-fig-now {
+  stroke: var(--g-acc);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 4;
+}
+.m-fig-lane {
+  stroke: var(--g-line);
+  stroke-width: 1.5;
+}
+.m-fig-walls {
+  stroke: color-mix(in srgb, var(--g-ink) 18%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+}
+.m-fig-spk {
+  fill: color-mix(in srgb, var(--g-ink) 10%, var(--g-wall-base));
+  stroke: var(--g-ink-2);
+  stroke-width: 1.5;
+}
+.m-fig-ring {
+  stroke: var(--g-acc);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* Pendulums (and the cover) */
+.m-fig-beam {
+  fill: var(--g-ink-3);
+}
+.m-fig-rod {
+  stroke: var(--g-ink-3);
+  stroke-width: 1.5;
+}
+.m-fig-bob {
+  fill: var(--g-acc);
+}
+/* Drift: the late wave slides back into line, waits, and the cycle starts again. */
+.m-fig-wave path {
+  stroke: var(--g-ink-2);
+  stroke-width: 2;
+}
+.m-fig-mark {
+  fill: var(--g-acc);
+  stroke: none;
+}
+.m-fig-wave-1 {
+  animation: m-fig-drift 6s var(--g-ease) infinite;
+}
+.m-fig-wave-1 path {
+  stroke: var(--g-warn);
+}
+@keyframes m-fig-drift {
+  0%,
+  12% {
+    transform: translate(18px, 72px);
+  }
+  55%,
+  100% {
+    transform: translate(0, 72px);
+  }
+}
+.m-fig-wave-1 path {
+  animation: m-fig-settle 6s var(--g-ease) infinite;
+}
+@keyframes m-fig-settle {
+  0%,
+  30% {
+    stroke: var(--g-warn);
+  }
+  60%,
+  100% {
+    stroke: var(--g-ink-2);
+  }
+}
+/* Clocks */
+.m-fig-dial {
+  fill: color-mix(in srgb, var(--g-ink) 5%, transparent);
+  stroke: var(--g-ink-3);
+  stroke-width: 1.5;
+}
+.m-fig-hand {
+  stroke: var(--g-ink);
+  stroke-width: 2.4;
+}
+.m-fig-hub {
+  fill: var(--g-acc);
+}
+.m-fig-pulse {
+  stroke: var(--g-acc);
+  stroke-width: 2;
+}
+/* Lip sync: the click moves at once; the picture waits, then both reach "now" together. */
+.m-fig-flash {
+  fill: var(--g-acc);
+  animation: m-fig-flash 4s linear infinite;
+}
+.m-fig-click circle {
+  fill: var(--g-ink-2);
+}
+.m-fig-click {
+  animation: m-fig-click 4s linear infinite;
+}
+@keyframes m-fig-click {
+  0% {
+    transform: translateX(80px);
+  }
+  60%,
+  100% {
+    transform: translateX(240px);
+  }
+}
+@keyframes m-fig-flash {
+  0%,
+  25% {
+    transform: translateX(80px);
+  }
+  60%,
+  100% {
+    transform: translateX(240px);
+  }
+}
+.m-fig-meet {
+  fill: var(--g-acc);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: m-fig-meet 4s ease-out infinite;
+}
+@keyframes m-fig-meet {
+  0%,
+  58% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  62% {
+    opacity: 0.6;
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+/* Room: each speaker answers in turn */
+.m-fig-room .m-fig-ring {
+  opacity: 0;
+  animation: m-fig-ring 4.5s ease-out infinite;
+}
+.m-fig-ring-1 {
+  animation-delay: 1.5s !important;
+}
+.m-fig-ring-2 {
+  animation-delay: 3s !important;
+}
+@keyframes m-fig-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  45%,
+  100% {
+    opacity: 0;
+    transform: scale(9);
+  }
+}
+.m-fig-mic rect {
+  fill: var(--g-acc);
+}
+.m-fig-mic line {
+  stroke: var(--g-acc);
+  stroke-width: 2;
+}
+/* Equaliser */
+.m-fig-band {
+  fill: color-mix(in srgb, var(--g-acc) 70%, transparent);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: m-fig-band 5s var(--g-ease) infinite alternate;
+}
+@keyframes m-fig-band {
+  from {
+    transform: scaleY(0.15);
+  }
+  to {
+    transform: scaleY(var(--m-h, 0.6));
+  }
+}
+.m-fig-band-0 { --m-h: 0.85; }
+.m-fig-band-1 { --m-h: 0.75; animation-delay: -0.3s; }
+.m-fig-band-2 { --m-h: 0.55; animation-delay: -0.6s; }
+.m-fig-band-3 { --m-h: 0.35; animation-delay: -0.9s; }
+.m-fig-band-4 { --m-h: 0.3; animation-delay: -1.2s; }
+.m-fig-band-5 { --m-h: 0.4; animation-delay: -1.5s; }
+.m-fig-band-6 { --m-h: 0.6; animation-delay: -1.8s; }
+.m-fig-band-7 { --m-h: 0.7; animation-delay: -2.1s; }
+.m-fig-band-8 { --m-h: 0.5; animation-delay: -2.4s; }
+.m-fig-band-9 { --m-h: 0.3; animation-delay: -2.7s; }
+/* Zones: two beats */
+.m-fig-zones .m-fig-ring {
+  opacity: 0;
+  animation: m-fig-beat 1.2s ease-out infinite;
+}
+.m-fig-beat-1 .m-fig-ring {
+  stroke: var(--g-warn);
+  animation-duration: 0.8s;
+}
+@keyframes m-fig-beat {
+  0% {
+    opacity: 0.8;
+    transform: scale(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+/* Codecs: small packets often, big ones seldom */
+.m-fig-pc {
+  stroke: var(--g-acc);
+}
+.m-fig-pkt {
+  stroke: none;
+  opacity: 0;
+  animation: m-fig-pkt 2s linear infinite;
+}
+.m-fig-pkt-a {
+  fill: var(--g-acc);
+}
+.m-fig-pkt-b {
+  fill: var(--g-warn);
+  animation-duration: 3s;
+}
+.m-fig-pkt-1 { animation-delay: -0.5s; }
+.m-fig-pkt-2 { animation-delay: -1s; }
+.m-fig-pkt-3 { animation-delay: -1.5s; }
+@keyframes m-fig-pkt {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  10%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(196px);
+  }
+}
+/* Taking over and giving back */
+.m-fig-hs {
+  stroke: color-mix(in srgb, var(--g-acc) 60%, transparent);
+}
+.m-fig-out {
+  fill: color-mix(in srgb, var(--g-ink) 10%, var(--g-wall-base));
+  stroke: var(--g-ink-2);
+  stroke-width: 1.5;
+  animation: m-fig-take 7s var(--g-ease) infinite;
+}
+.m-fig-out-1 { animation-delay: 0.15s; }
+.m-fig-out-2 { animation-delay: 0.3s; }
+@keyframes m-fig-take {
+  0%,
+  12% {
+    transform: translateX(0);
+    stroke: var(--g-ink-2);
+  }
+  38%,
+  62% {
+    transform: translateX(180px);
+    stroke: var(--g-acc);
+  }
+  88%,
+  100% {
+    transform: translateX(0);
+    stroke: var(--g-ink-2);
+  }
+}
+/* Halo: beads close on the centre */
+.m-fig-arc {
+  stroke: color-mix(in srgb, var(--g-ink) 16%, transparent);
+  stroke-width: 5;
+}
+.m-fig-arc-ok {
+  stroke: color-mix(in srgb, var(--g-ok, var(--g-acc)) 70%, transparent);
+}
+.m-fig-bead {
+  fill: var(--g-ink);
+  stroke: var(--g-wall-base);
+  stroke-width: 2;
+}
+.m-fig-bead-turn {
+  transform-box: view-box;
+  transform-origin: 160px 120px;
+  animation: m-fig-bead 6s var(--g-ease) infinite;
+}
+.m-fig-bead-0 { --m-from: -38deg; --m-to: -4deg; }
+.m-fig-bead-1 { --m-from: 30deg; --m-to: 3deg; animation-delay: 0.2s; }
+.m-fig-bead-2 { --m-from: -14deg; --m-to: 0deg; animation-delay: 0.4s; }
+@keyframes m-fig-bead {
+  0%,
+  15% {
+    transform: rotate(var(--m-from));
+  }
+  60%,
+  100% {
+    transform: rotate(var(--m-to));
+  }
+}
+/* Still: each figure holds its most telling frame. */
+@media (prefers-reduced-motion: reduce) {
+  .m-fig *,
+  .m-fig {
+    animation: none !important;
+  }
+  .m-fig-flash,
+  .m-fig-click {
+    transform: translateX(240px);
+  }
+  .m-fig-pkt-0 {
+    opacity: 1;
+    transform: translateX(90px);
+  }
+  .m-fig-bead-0 {
+    transform: rotate(-4deg);
+  }
+  .m-fig-bead-1 {
+    transform: rotate(3deg);
+  }
+}
+:root[data-motion="reduced"] .m-fig,
+:root[data-motion="reduced"] .m-fig * {
+  animation: none !important;
+}
+:root[data-motion="reduced"] {
+  & .m-fig-flash,
+  & .m-fig-click {
+    transform: translateX(240px);
+  }
+  & .m-fig-pkt-0 {
+    opacity: 1;
+    transform: translateX(90px);
+  }
+  & .m-fig-bead-0 {
+    transform: rotate(-4deg);
+  }
+  & .m-fig-bead-1 {
+    transform: rotate(3deg);
+  }
 }

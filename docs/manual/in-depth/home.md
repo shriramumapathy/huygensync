@@ -4,6 +4,8 @@ summary: The time line, the delay-locked loop, the controller, the spread and th
 areas: home
 order: 2
 ---
+:::figure drift One output late on the time line, steered back until it meets the others at the same moment.:::
+
 ## One time line
 
 Timeline frame *n* is due to become sound at `T(n) = T0 + n / 48000 + G` on every output. `G`, the group latency, is the largest output latency in the group plus a host buffer target and headroom. Every output is steered to meet `T(n)`.

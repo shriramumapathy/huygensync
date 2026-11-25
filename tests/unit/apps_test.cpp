@@ -62,6 +62,8 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE_FALSE(cmd({"group", "auto-calibrate", "maybe"}).ok());
   REQUIRE(cmd({"group", "auto-join", "off"})->params["auto_join"] == false);
   REQUIRE(cmd({"group", "codecs", "auto"})->params["codec_policy"] == "auto");
+  REQUIRE(cmd({"group", "start-source", "none"})->params["start_source"] == "none");
+  REQUIRE_FALSE(cmd({"group", "start-source", "radio"}).ok());
   // Hearing and dialogue (part 3, P17).
   REQUIRE(cmd({"voice", "dialogue", "on", "0.7"})->params["amount"] == 0.7);
   REQUIRE(cmd({"voice", "mono", "off"})->params["mono"] == false);
