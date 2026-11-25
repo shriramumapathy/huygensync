@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-22 (U10), debug asan tsan release clang + layering + packaging + parity + web UI check, PASS 497/497 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-25 (U17), debug asan tsan release clang + layering + forbidden + format + parity + packaging + web UI check (with the browser run), PASS 541/541 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -712,6 +712,13 @@ speakers.
     Night toast, the scrollbar (shows, fades, drags, names the section), guests' seats and links, the
     manual ("?", counterpart, live figures, Try it, help, /manual without a token); it waits for a sheet to
     settle or go before clicking (two races in the test itself).
+- **Checks:** the gate above; `npm run audit` 0 findings in 156 pages. `npm run perf` still over its budget
+  at 4 × CPU slowdown (Settings p95 26-38 ms, run to run; Speakers and Home barely scroll), as in U14;
+  hiding the drawn scrollbar made no measurable difference, so it is not the cause.
+- **Design canvas:** App v2 boards regenerated from the template; three new boards (the ten issues before
+  and after, the manual, the new parts), version 53.
+- **Commits:** e8d734a, 385953d, 39c129a, 4fce000 (UI), e267441 (group.add and the manual). Waiting for the
+  owner; nothing pushed.
 
 ### Part 4, U13-U16: the UI rebuilt, responsive, never blocking; audited (2026-11-24/25, branch `feat/u14-ui-foundation`)
 Waiting for the owner's review. Commits on top of feat/u12-hardware-and-ui; nothing pushed.
