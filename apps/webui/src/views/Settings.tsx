@@ -21,7 +21,7 @@ import { ReceiversCard } from "./Receivers";
 import { RemoteCard } from "./Remote";
 import { ShortcutsCard } from "./Shortcuts";
 import { useZones, ZonesCard } from "./Zones";
-import { useSubNav } from "./nav";
+import { useHelpArea, useSubNav } from "./nav";
 
 interface Finding {
   code: string;
@@ -242,6 +242,7 @@ export function Settings() {
     );
   };
   useSubNav(shownSections, spy, goTo);
+  useHelpArea(`settings/${spy}`);
   // Sent here for one section ("Set up the phone remote" on Speakers): open it and go to it, once.
   const asked = /^#set-([a-z]+)$/.exec(location.hash)?.[1];
   const loadedState = !!state;

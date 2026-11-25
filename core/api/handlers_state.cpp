@@ -105,6 +105,7 @@ Json ServerContext::build_state() const {
         {"eq", group_eq_to_json(engine.group_eq())},
         {"layout", layout_name(all)},
         {"members", std::move(members)},
+        {"joining", joining_json()},
         {"waiting", std::move(waiting)}}},
       {"outputs", std::move(outputs)},
       {"source",
@@ -114,6 +115,15 @@ Json ServerContext::build_state() const {
         {"loudness", loudness_to_json(st.loudness)},
         {"mix", source_kind == "mix" && services.sources ? services.sources->mix_state() : Json::array()}}},
       {"ownership", ownership_json(*this)}};
+}
+
+// The outputs on their way into the group (found and opened off the control thread), by name.
+Json ServerContext::joining_json() const {
+  Json out = Json::array();
+  for (const auto& [id, j] : joining) {
+    if (!j.cancelled && j.epoch == group_epoch) out.push_back(Json{{"id", id.str()}, {"name", j.name}});
+  }
+  return out;
 }
 
 void ServerContext::publish_state() {

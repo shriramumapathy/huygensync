@@ -35,20 +35,22 @@ OutputStatus describe(const detail::Output& o) {
 
 }  // namespace
 
-Status Engine::Impl::add_output(std::unique_ptr<device::OutputDevice> dev, const OutputSettings& settings) {
+Result<std::unique_ptr<detail::Output>> Engine::Impl::prepare_output(
+    std::unique_ptr<device::OutputDevice> dev, const OutputSettings& settings) {
   if (!dev) return Error{ErrorCode::kInvalidArgument, "no device"};
   if (settings.downstream_latency < Duration{0} ||
       settings.downstream_latency > sync::kMaxDownstreamLatency) {
     return Error{ErrorCode::kOutOfRange, "downstream latency must be within 0..2000 ms"};
   }
-  if (auto v = dsp::validate(settings.params.mix); !v) return v;
-  if (auto v = dsp::validate(settings.params.crossover); !v) return v;
+  if (auto v = dsp::validate(settings.params.mix); !v) return v.error();
+  if (auto v = dsp::validate(settings.params.crossover); !v) return v.error();
   const DeviceId id = dev->info().id;
   {
     const std::lock_guard lock(mutex_);
     if (outputs_.contains(id)) return Error{ErrorCode::kAlreadyExists, "output already in the group"};
   }
-  // Build and open everything off the audio path.
+  // Built on the control thread: the group's gain, equaliser and compressor are the control thread's to
+  // read. Opening it (the slow part) may then happen anywhere, off the audio path.
   auto out = std::make_unique<Output>();
   out->settings = settings;
   out->settings.params.master_gain = master_gain_;
@@ -60,10 +62,15 @@ Status Engine::Impl::add_output(std::unique_ptr<device::OutputDevice> dev, const
   out->device = std::move(dev);
   out->worker =
       std::make_unique<OutputWorker>(*out->device, out->channel, ring_, schedule_, clock_, worker_config());
-  if (auto s = out->worker->open(); !s) return s;
   out->backoff = config_.reconnect_backoff_min;
+  return out;
+}
 
+Status Engine::Impl::commit_output(std::unique_ptr<detail::Output> out) {
+  if (!out || !out->device) return Error{ErrorCode::kInvalidArgument, "no output"};
+  const DeviceId id = out->device->info().id;
   const std::lock_guard lock(mutex_);
+  if (outputs_.contains(id)) return Error{ErrorCode::kAlreadyExists, "output already in the group"};
   if (!sync_.add(out->channel)) return Error{ErrorCode::kBusy, "sync hand-over queue full; retry"};
   Output& ref = *out;
   outputs_.emplace(id, std::move(out));
@@ -71,6 +78,13 @@ Status Engine::Impl::add_output(std::unique_ptr<device::OutputDevice> dev, const
   publish_schedule_locked();
   if (running_ && !config_.deterministic) start_output_thread(ref);
   return ok_status();
+}
+
+Status Engine::Impl::add_output(std::unique_ptr<device::OutputDevice> dev, const OutputSettings& settings) {
+  auto out = prepare_output(std::move(dev), settings);
+  if (!out) return out.error();
+  if (auto s = out.value()->worker->open(); !s) return s;
+  return commit_output(std::move(out).value());
 }
 
 Status Engine::Impl::remove_output(const DeviceId& id) {

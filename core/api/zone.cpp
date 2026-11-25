@@ -21,10 +21,12 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
                                                   {"result", ev.result}}));
           },
           config.threaded),
+      opener_(clock, config.threaded),
       telemetry_([this](TimePoint now, bool spectrum) { return snapshot(now, spectrum); }),
       send_(std::move(send)) {
   ctx_.executor = &executor_;
   ctx_.jobs = &jobs_;
+  ctx_.opener = &opener_;
   ctx_.telemetry = &telemetry_;
   ctx_.broadcast = std::move(broadcast);
   ctx_.held_elsewhere = std::move(held);
@@ -100,6 +102,7 @@ Zone::~Zone() { stop(); }
 void Zone::start() {
   stopped_ = false;
   executor_.start();
+  opener_.start();
   jobs_.start();
 }
 
@@ -109,14 +112,26 @@ void Zone::stop() {
   if (auto* desk = ctx_.services.desktop_volume) desk->on_change({});
   subscriptions_.clear();
   jobs_.stop();
+  // Work still with the opener is dropped: an output half-way in is closed, its client told "cancelled".
+  opener_.stop();
   executor_.stop();
   ctx_.remember_members(true);
 }
 
 std::size_t Zone::run_pending() {
-  std::size_t n = executor_.run_pending();
+  // An output joining goes control thread -> opener -> control thread -> opener -> control thread: run the
+  // two in turn until both are idle, so a request is answered within one run_pending, as before.
+  const auto settle = [this] {
+    std::size_t n = 0;
+    for (;;) {
+      const std::size_t step = executor_.run_pending() + opener_.run_pending();
+      if (step == 0) return n;
+      n += step;
+    }
+  };
+  std::size_t n = settle();
   n += jobs_.run_pending();
-  n += executor_.run_pending();  // results jobs posted back
+  n += settle();  // results jobs posted back
   return n;
 }
 

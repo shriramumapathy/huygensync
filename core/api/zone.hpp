@@ -12,6 +12,7 @@
 #include "huysync/api/spectrum.hpp"
 #include "huysync/api/telemetry_hub.hpp"
 
+#include "device_opener.hpp"
 #include "server_context.hpp"
 
 namespace huysync::api::detail {
@@ -51,6 +52,7 @@ class Zone {
   ServerContext ctx_;
   CommandExecutor executor_;
   JobManager jobs_;
+  DeviceOpener opener_;  // after the executor: stopped and destroyed before it
   TelemetryHub telemetry_;
   SpectrumAnalyzer spectrum_;
   Send send_;

@@ -26,7 +26,10 @@ import { Sound } from "./views/Sound";
 import { Speaker } from "./views/Speaker";
 import { Tune } from "./views/Tune";
 import { Home } from "./views/home/Home";
-import { NavContext, PageSearchContext, SubNavContext, type PageSearch, type SubNav } from "./views/nav";
+import { HelpAreaContext, NavContext, PageSearchContext, SubNavContext, type PageSearch, type SubNav } from "./views/nav";
+import { ManualSheet, type LiveFigures, type ManualAt } from "./manual/Manual";
+import { search as searchManual, topicFor } from "./manual/topics";
+import type { ManualVersion } from "./manual/manual.gen";
 import { useZones } from "./views/Zones";
 
 interface AreaDef {
@@ -215,14 +218,14 @@ export function App() {
   const look = useAppearance();
   const shortcuts = useShortcutTable();
   const { zones } = useZones();
-  // The key handler reads these when a key comes, not when it was set up.
-  const live = useRef({ shortcuts, state, act, call, guest });
-  useEffect(() => {
-    live.current = { shortcuts, state, act, call, guest };
-  });
+  const live = useRef({ shortcuts, state, act, call, guest, openManual: () => {} });
+
   const [tab, setTab] = useState(initialTab);
   const [pageSearch, setPageSearch] = useState<PageSearch | null>(null);
   const [subNav, setSubNav] = useState<SubNav | null>(null);
+  // The manual: where it is open (null: closed), and where the reader is in the app, for the "?".
+  const [manualAt, setManualAt] = useState<ManualAt | null>(null);
+  const [helpArea, setHelpArea] = useState<string | null>(null);
   const header = useRef<HTMLElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
@@ -271,6 +274,11 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
+      if (e.key === "?") {
+        e.preventDefault();
+        live.current.openManual();
+        return;
+      }
       const n = Number(e.key);
       if (Number.isInteger(n) && n >= 1 && n <= DESK.length) {
         changePage(() => setTab(DESK[n - 1]!.value));
@@ -324,6 +332,51 @@ export function App() {
       ? `${members} ${members === 1 ? "speaker" : "speakers"}${state?.source?.name ? `, ${state.source.name}` : ""}`
       : current.subtitle;
   const go = (v: string) => changePage(() => setTab(v));
+  // The manual opens on the topic for where the reader is, in the version they read last.
+  const manualVersion = (): ManualVersion => {
+    try {
+      return localStorage.getItem("huysync.manual") === "in-depth" ? "in-depth" : "everyday";
+    } catch {
+      return "everyday";
+    }
+  };
+  const openManual = (id?: string) => {
+    const version = manualVersion();
+    setManualAt({ version, id: id ?? topicFor(version, helpArea ?? current.value).id });
+  };
+  const navigateManual = (at: ManualAt) => {
+    try {
+      localStorage.setItem("huysync.manual", at.version);
+    } catch {
+      // a private window: the version is not remembered
+    }
+    setManualAt(at);
+  };
+  // A place in the app from the manual's "Try it": an area, or one of Sound's tabs or Settings' sections.
+  const goPlace = (place: string) => {
+    const [area, part] = place.split("/");
+    if (area === "settings" && part) history.replaceState(null, "", `#set-${part}`);
+    if (area === "sound" && part) {
+      try {
+        sessionStorage.setItem("huysync.sound.tab", part);
+      } catch {
+        // goes to Sound's first tab instead
+      }
+    }
+    if (area && TABS.some((t) => t.value === area)) go(area);
+  };
+  // The key handler reads these when a key comes, not when it was set up.
+  useEffect(() => {
+    live.current = { shortcuts, state, act, call, guest, openManual };
+  });
+  const liveFigures: LiveFigures = {
+    speakers: String(members),
+    spread: sync ? `${sync.skew_ms.toFixed(2)} ms apart` : undefined,
+    verdict: sync ? sync.verdict.replace(/_/g, " ") : undefined,
+    lipsync: state?.engine.lipsync_ms !== undefined ? `${state.engine.lipsync_ms.toFixed(0)} ms` : undefined,
+    mode: state?.engine.latency_mode,
+    volume: state ? `${(20 * Math.log10(Math.max(1e-6, state.engine.volume))).toFixed(1)} dB` : undefined,
+  };
   // The tab's icon: the mark, its bobs in the colour of the sync level (served beside the page).
   const iconLevel =
     sync?.verdict === "in_sync"
@@ -351,6 +404,7 @@ export function App() {
     <NavContext.Provider value={go}>
     <PageSearchContext.Provider value={setPageSearch}>
     <SubNavContext.Provider value={setSubNav}>
+    <HelpAreaContext.Provider value={setHelpArea}>
       <div className="g-app" data-sidebar={look.sidebar ? "open" : "closed"}>
         <nav className="g-sidebar g-thick" aria-label="Zones and setup" ref={sidebar}>
           <span className="g-nav-pill" ref={pill} aria-hidden="true" />
@@ -492,9 +546,29 @@ export function App() {
             </div>
             </div>
             <div className="g-hc">
-              {!guest && <CommandBar areas={TABS} go={go} page={pageSearch} />}
+              {!guest && (
+                <CommandBar
+                  areas={TABS}
+                  go={go}
+                  page={pageSearch}
+                  manual={{
+                    find: (q) => searchManual(manualVersion(), q, 4).map((h) => ({ id: h.topic.id, title: h.topic.title, about: h.topic.summary })),
+                    open: (id) => openManual(id),
+                  }}
+                />
+              )}
             </div>
             <div className="g-hr">
+              <button
+                type="button"
+                className="g-btn g-btn-secondary g-btn-md g-help-btn"
+                aria-label="Open the manual for this page (?)"
+                title="Manual (?)"
+                data-testid="header-help"
+                onClick={() => openManual()}
+              >
+                ?
+              </button>
               {state?.group.self_heal?.listening && (
                 <span
                   className="g-pill g-pill-info"
@@ -598,7 +672,18 @@ export function App() {
 
         <Scrollbars />
         <Toasts notice={notice} />
+        {manualAt && (
+          <ManualSheet
+            at={manualAt}
+            onNavigate={navigateManual}
+            onClose={() => setManualAt(null)}
+            go={goPlace}
+            live={liveFigures}
+            say={(text, tone) => say(text, tone ?? "info", undefined, "manual")}
+          />
+        )}
       </div>
+    </HelpAreaContext.Provider>
     </SubNavContext.Provider>
     </PageSearchContext.Provider>
     </NavContext.Provider>

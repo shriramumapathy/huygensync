@@ -172,6 +172,12 @@ TEST_CASE("web UI: static files, tokens, origins and telemetry", "[webui][integr
     REQUIRE(r.find("font-src 'self' data:;") != std::string::npos);
     REQUIRE(r.find("script-src") == std::string::npos);
   }
+  // The manual is the same page at its own address, readable without a session token.
+  {
+    const auto manual = get(port, "/manual");
+    REQUIRE(status_of(manual) == 200);
+    REQUIRE(manual.substr(manual.find("\r\n\r\n")) == get(port, "/").substr(get(port, "/").find("\r\n\r\n")));
+  }
   const auto index = get(port, "/");
   REQUIRE(index.find("text/html") != std::string::npos);
   for (const char* external : {"src=\"http", "href=\"http", "src=\"//", "href=\"//", "@import"}) {

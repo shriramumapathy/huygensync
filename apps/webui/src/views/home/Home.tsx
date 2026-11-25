@@ -371,6 +371,17 @@ export function Home() {
               </div>
             );
           })}
+          {(state.group.joining ?? []).map((j) => (
+            <div key={`joining-${j.id}`} className="g-hb g-joining" data-testid={`joining-${j.id}`} aria-busy="true">
+              <span className="g-orb g-joining-orb" aria-hidden="true">
+                <span className="g-spin" />
+              </span>
+              <span className="g-ri-name">
+                <span>{j.name}</span>
+                <span className="g-c-tertiary g-s-sm">Joining: opening its connection; everything else carries on</span>
+              </span>
+            </div>
+          ))}
           <button
             type="button"
             className="g-acc-h"

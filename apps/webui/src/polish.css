@@ -1519,3 +1519,27 @@ button.g-gst-seat:active {
 :root[data-motion="reduced"] .g-gst-seat-phone i {
   animation: none;
 }
+
+/* An output on its way into the group (its device is opening off the daemon's control thread): a quiet
+   shimmer passes over its row until it is in. */
+.g-joining {
+  position: relative;
+  overflow: hidden;
+  opacity: 0.85;
+}
+.g-joining::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--g-ink) 7%, transparent) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: g-sweep 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.g-joining-orb {
+  display: grid;
+  place-items: center;
+}
+:root[data-motion="reduced"] .g-joining::after {
+  animation: none;
+}

@@ -1,6 +1,7 @@
 // Command group: ownership (taking the outputs from the desktop and giving them back).
 #include "huysync/api/params.hpp"
 
+#include "device_opener.hpp"
 #include "server_context.hpp"
 
 namespace huysync::api::detail {
@@ -74,17 +75,27 @@ void register_ownership_commands(CommandExecutor& ex, ServerContext& ctx) {
   ex.register_method({"ownership.release",
                       "Empties the group and gives the outputs back to the desktop. Returns a job.",
                       {}},
-                     [&ctx, submit](const Args&, const CallContext&) -> Result<Json> {
+                     [&ctx, submit](const Args&, const CallContext& call) -> Result<Json> {
                        if (!ctx.services.ownership) {
                          return Error{ErrorCode::kUnavailable,
                                       "this daemon does not manage device ownership"};
                        }
+                       // Outputs still opening for the group are not added when they open (and are closed).
+                       ++ctx.group_epoch;
                        // Nothing may be playing on a device at the moment it goes back to the desktop: the
                        // group is emptied first, here on the control thread, so every output thread is joined
                        // and every device closed.
                        for (const auto& o : ctx.engine.outputs()) {
                          if (auto s = ctx.engine.remove_output(o.id); !s) return s.error();
                          ctx.broadcast(make_event("group_changed", Json{{"removed", o.id.str()}}));
+                       }
+                       // A device may be opening on the opener right now: the release starts behind it, once
+                       // whatever it was doing is finished and closed again.
+                       if (ctx.opener != nullptr && ctx.executor != nullptr) {
+                         ctx.opener->post([ex = ctx.executor, submit, respond = call.defer()] {
+                           ex->post([submit, respond] { respond(submit(false)); });
+                         });
+                         return Json::object();
                        }
                        return submit(false);
                      });

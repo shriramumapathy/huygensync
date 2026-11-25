@@ -67,10 +67,32 @@ bool join_known(ServerContext& ctx, const DeviceId& id) {
   return true;
 }
 
-void join_all_known(ServerContext& ctx) {
+void join_known_async(ServerContext& ctx, const DeviceId& id, std::function<void()> joined) {
+  if (!ctx.auto_join || ctx.engine.output(id) || ctx.joining.contains(id)) return;
+  const auto it = ctx.remembered.find(id.str());
+  if (it == ctx.remembered.end()) return;
+  const auto m = member_from_json(it->second);
+  if (!m) return;
+  (void)ctx.offsets.set_trim(m->id, m->trim);
+  add_to_group_async(ctx, m->id, std::nullopt, m->params,
+                     [&ctx, id, joined = std::move(joined)](const Status& s) {
+                       if (!s) return;
+                       // No measurement here: the output had its latency before, and a sweep would interrupt
+                       // the music.
+                       ctx.broadcast(make_event("group_changed", Json{{"added", id.str()}, {"auto", true}}));
+                       if (joined) joined();
+                     });
+}
+
+void join_all_known(ServerContext& ctx, bool now) {
   std::vector<DeviceId> ids;
   for (const auto& [id, m] : ctx.remembered) ids.emplace_back(id);
-  for (const auto& id : ids) (void)join_known(ctx, id);
+  for (const auto& id : ids) {
+    if (now)
+      (void)join_known(ctx, id);
+    else
+      join_known_async(ctx, id, nullptr);
+  }
 }
 
 void forget_member(ServerContext& ctx, const DeviceId& id) {
@@ -85,8 +107,10 @@ void on_device_change(ServerContext& ctx, device::DeviceChange change, const dev
       // A member that was lost is back: reopen it now rather than when its backoff runs out.
       (void)ctx.engine.retry_output(info.id);
       heal_trigger(ctx, info.id, HealTrigger::kReconnect);
-    } else if (join_known(ctx, info.id)) {
-      heal_trigger(ctx, info.id, HealTrigger::kReconnect);
+    } else {
+      // Found and opened off the control thread; checked once it has joined.
+      join_known_async(ctx, info.id,
+                       [&ctx, id = info.id] { heal_trigger(ctx, id, HealTrigger::kReconnect); });
     }
   }
   if (change == device::DeviceChange::kChanged && ctx.engine.output(info.id) && info.reported_latency) {
@@ -99,7 +123,9 @@ void on_device_change(ServerContext& ctx, device::DeviceChange change, const dev
                                                   {"name", info.name},
                                                   {"kind", std::string(device::to_string(info.kind))},
                                                   {"known", ctx.remembered.contains(info.id.str())},
-                                                  {"in_group", ctx.engine.output(info.id).has_value()}}));
+                                                  {"in_group", ctx.engine.output(info.id).has_value()},
+                                                  // on its way in: found and opened off the control thread
+                                                  {"joining", ctx.joining.contains(info.id)}}));
 }
 
 std::optional<device::BluetoothDevice> bluetooth_of(const ServerContext& ctx, const DeviceId& id) {

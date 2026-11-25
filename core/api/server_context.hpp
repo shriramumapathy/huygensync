@@ -66,6 +66,19 @@ struct ServerContext {
   sync::LatencyEstimator estimator;  // where each base latency came from, and how sure we are
   CommandExecutor* executor = nullptr;
   JobManager* jobs = nullptr;
+  // Finds and opens devices off the control thread (absent: add_to_group_async adds at once).
+  class DeviceOpener* opener = nullptr;
+  // Outputs on their way into the group (found and opened by the opener): shown as joining, refused as a
+  // second add, and dropped instead of added if the group changed under them (group_epoch moved on: the
+  // outputs were given back, a profile replaced the group) or the owner took them out meanwhile.
+  struct Joining {
+    std::string name;
+    TimePoint since{};
+    std::uint64_t epoch = 0;
+    bool cancelled = false;
+  };
+  std::map<DeviceId, Joining> joining;
+  std::uint64_t group_epoch = 0;
   TelemetryHub* telemetry = nullptr;
   std::function<void(const Json&)> broadcast;
   GroupKind group_kind = GroupKind::kSpeakers;
@@ -127,6 +140,8 @@ struct ServerContext {
   [[nodiscard]] Json describe(const engine::OutputStatus& o) const;
   // The group's kind and its sync level: {"kind", "auto_calibrate", "sync": {...}}.
   [[nodiscard]] Json group_summary() const;
+  // The state's group.joining: [{id, name}] of the outputs on their way in.
+  [[nodiscard]] Json joining_json() const;
   // Takes [group] settings in the config's JSON shape; unknown or invalid values are ignored here because
   // the config service has already validated them.
   void adopt_group_config(const Json& group);
@@ -177,9 +192,14 @@ void add_frequency(Json& j, const dsp::ChainParams& p);
 std::string layout_name(const std::vector<engine::OutputStatus>& outputs);
 
 // Creates the device from whichever provider has it and adds it to the engine with latency + trim, and
-// with `params` when it has settings to start with.
+// with `params` when it has settings to start with. All of it on the calling (control) thread.
 Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency,
                     const dsp::ChainParams* params = nullptr);
+// The same without holding up the control thread: finding the device and opening it run on ctx.opener,
+// everything that touches the group on the control thread, and `done` is called there once with the
+// outcome. Meanwhile the output is listed as joining. Without an opener it is add_to_group, at once.
+void add_to_group_async(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency,
+                        std::optional<dsp::ChainParams> params, std::function<void(Status)> done);
 
 // One member of the group as profiles and the member store keep it.
 struct MemberSettings {
@@ -234,10 +254,13 @@ void load_scene_times(ServerContext& ctx);
 // was lost, and lets it join if the group had it before.
 void on_device_change(ServerContext& ctx, device::DeviceChange change, const device::DeviceInfo& info);
 // Adds `id` with its remembered settings if the group had it before, automatic joining is on and it is
-// not a member. Returns whether it joined.
+// not a member. Returns whether it joined. At once (at start, before the first client).
 bool join_known(ServerContext& ctx, const DeviceId& id);
-// Lets every known output that is present join: at start, and when automatic joining is switched on.
-void join_all_known(ServerContext& ctx);
+// The same off the control thread (hot-plug): `joined` runs on the control thread if it did.
+void join_known_async(ServerContext& ctx, const DeviceId& id, std::function<void()> joined);
+// Lets every known output that is present join: at start, at once (`now`: before the first client sees
+// the state), and off the control thread when automatic joining is switched on.
+void join_all_known(ServerContext& ctx, bool now = true);
 // The group no longer wants `id` back by itself.
 void forget_member(ServerContext& ctx, const DeviceId& id);
 // The id of a Bluetooth output is its address, alone or after a backend's prefix; nullopt for others.

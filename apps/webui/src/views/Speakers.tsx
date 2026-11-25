@@ -334,6 +334,7 @@ export function Speakers() {
   };
 
   const phaseOf = new Map(present.map((p) => [p.key, p.phase]));
+  const joining = new Set((state?.group.joining ?? []).map((j) => j.id));
   const lagOf = (o: OutputRow) =>
     o.in_group ? state?.outputs[o.id]?.latency_ms : undefined;
   const codecs = (selOut?.codecs ?? []).filter(isCodec);
@@ -452,11 +453,12 @@ export function Speakers() {
                 {open &&
                   g.items.map((o) => {
                     const lag = lagOf(o);
+                    const coming = joining.has(o.id);
                     return (
                       <button
                         key={o.id}
                         type="button"
-                        className={`g-hb g-spk-row${phaseOf.get(o.id) === "in" ? " g-arrived" : ""}`}
+                        className={`g-hb g-spk-row${phaseOf.get(o.id) === "in" ? " g-arrived" : ""}${coming ? " g-joining" : ""}`}
                         aria-pressed={sel === o.id}
                         data-testid={`device-${o.id}`}
                         onClick={() => pick(o.id)}
@@ -483,7 +485,7 @@ export function Speakers() {
                                 : "var(--g-ink-3)",
                             }}
                           />
-                          {zoneOf(o) ? "Playing" : "Idle"}
+                          {coming ? "Joining…" : zoneOf(o) ? "Playing" : "Idle"}
                         </span>
                         <span className="g-num g-ri-vol">
                           {lag !== undefined ? `${lag.toFixed(0)} ms` : "–"}

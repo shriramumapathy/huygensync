@@ -23,23 +23,37 @@ void register_group_commands(CommandExecutor& ex, ServerContext& ctx) {
             .optional()
             .note("the output's own delay, if known; absent: the best stored or reported value"),
         param::boolean("calibrate").optional().note("absent: true")}},
-      [&ctx](const Args& a, const CallContext&) -> Result<Json> {
+      [&ctx](const Args& a, const CallContext& call) -> Result<Json> {
+        // The reply comes once the output is open: finding and opening it run off the control thread, so
+        // other requests (a volume change, the state) are answered meanwhile.
         const DeviceId id = a.id();
         const auto latency = a.opt_num("latency_ms");
+        const bool calibrate = a.opt_flag("calibrate").value_or(true);
         std::optional<Duration> l;
         if (latency) l = from_ms(*latency);
-        if (auto s = add_to_group(ctx, id, l); !s) return s.error();
-        ctx.broadcast(make_event("group_changed", Json{{"added", id.str()}}));
-        Json j = ctx.describe(*ctx.engine.output(id));
-        j["calibration"] = a.opt_flag("calibrate").value_or(true)
-                               ? ctx.calibrate_after_add(id, latency.has_value())
-                               : Json{{"skipped", "not asked for"}};
-        return j;
+        add_to_group_async(ctx, id, l, std::nullopt,
+                           [&ctx, id, explicit_latency = latency.has_value(), calibrate,
+                            respond = call.defer()](const Status& s) {
+                             if (!s) return respond(s.error());
+                             ctx.broadcast(make_event("group_changed", Json{{"added", id.str()}}));
+                             Json j = ctx.describe(*ctx.engine.output(id));
+                             j["calibration"] = calibrate ? ctx.calibrate_after_add(id, explicit_latency)
+                                                          : Json{{"skipped", "not asked for"}};
+                             respond(std::move(j));
+                           });
+        return Json::object();
       });
 
   ex.register_method({"group.remove", "Takes an output out of the group.", {param::device_id()}},
                      [&ctx](const Args& a, const CallContext&) -> Result<Json> {
                        const DeviceId id = a.id();
+                       // Still on its way in: it is not added when its device opens.
+                       if (const auto it = ctx.joining.find(id);
+                           it != ctx.joining.end() && !ctx.engine.output(id)) {
+                         it->second.cancelled = true;
+                         forget_member(ctx, id);
+                         return Json{{"removed", id.str()}, {"cancelled_add", true}};
+                       }
                        if (auto s = ctx.engine.remove_output(id); !s) return s.error();
                        // Taken out on purpose: it does not come back by itself.
                        forget_member(ctx, id);
@@ -74,7 +88,7 @@ void register_group_commands(CommandExecutor& ex, ServerContext& ctx) {
                        }
                        const bool was_joining = ctx.auto_join;
                        ctx.adopt_group_config(group);
-                       if (ctx.auto_join && !was_joining) join_all_known(ctx);
+                       if (ctx.auto_join && !was_joining) join_all_known(ctx, false);
                        if (!group.empty())
                          ctx.broadcast(make_event("group_changed", Json{{"configured", group}}));
                        return ctx.group_summary();

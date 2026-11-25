@@ -106,7 +106,8 @@ std::string usage() {
          "  zone list | create NAME | remove NAME   groups with their own outputs and source\n"
          "  remote | remote pair | remote revoke ID  the phone remote: where, pair a phone, revoke one\n"
          "  diagnose [--out FILE]           bundle status, devices, config and telemetry for a bug report\n"
-         "  shutdown                        stop the daemon\n";
+         "  shutdown                        stop the daemon\n"
+         "More: man huysync (the manual), or /manual in the web interface.\n";
 }
 
 Result<GlobalOptions> parse_globals(std::span<const std::string_view> args, std::size_t& first) {

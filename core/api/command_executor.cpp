@@ -5,6 +5,68 @@
 
 namespace huysync::api {
 
+struct Respond::Pending {
+  Json id;
+  Reply reply;
+  std::string method;
+  TimePoint began;
+  CommandExecutor* executor = nullptr;
+  util::Clock* clock = nullptr;
+  std::atomic<bool> done{false};
+
+  Pending() = default;
+  Pending(const Pending&) = delete;
+  Pending& operator=(const Pending&) = delete;
+  ~Pending() {
+    // Never answered (the work was dropped): say so, rather than leave the client waiting.
+    if (!done.load() && reply) {
+      const Error e{ErrorCode::kCancelled, "the request was cancelled before it finished"};
+      reply(dump(make_error(id, rpc_code_for(e.code), e)));
+    }
+  }
+};
+
+struct CallContext::Deferral {
+  const Json* id = nullptr;
+  const Reply* reply = nullptr;
+  std::string_view method;
+  TimePoint began{};
+  CommandExecutor* executor = nullptr;
+  util::Clock* clock = nullptr;
+  bool taken = false;
+};
+
+Respond CallContext::defer() const {
+  if (deferral == nullptr) return Respond{};
+  deferral->taken = true;
+  auto p = std::make_shared<Respond::Pending>();
+  p->id = *deferral->id;
+  if (deferral->reply != nullptr) p->reply = *deferral->reply;
+  p->method = std::string(deferral->method);
+  p->began = deferral->began;
+  p->executor = deferral->executor;
+  p->clock = deferral->clock;
+  return Respond{std::move(p)};
+}
+
+void Respond::operator()(Result<Json> result) const {
+  if (!p_ || p_->done.exchange(true)) return;
+  if (p_->executor != nullptr && p_->clock != nullptr)
+    p_->executor->note_reply(p_->method, p_->clock->now() - p_->began);
+  if (!p_->reply) return;
+  if (!result) {
+    p_->reply(dump(make_error(p_->id, rpc_code_for(result.error().code), result.error())));
+  } else {
+    p_->reply(dump(make_response(p_->id, std::move(result).value())));
+  }
+}
+
+void CommandExecutor::note_reply(const std::string& method, Duration took) {
+  MethodTiming& t = timings_[method];
+  ++t.deferred;
+  t.slowest_reply = std::max(t.slowest_reply, took);
+}
+
 CommandExecutor::CommandExecutor(util::Clock& clock, bool threaded)
     : clock_(clock), threaded_(threaded), waiter_(clock.make_waiter()) {}
 
@@ -48,8 +110,9 @@ void CommandExecutor::stop() {
 void CommandExecutor::submit(ClientId client, std::string raw, Reply reply) {
   post([this, client, raw = std::move(raw), reply = std::move(reply)] {
     bool notification = false;
-    std::string out = execute(client, raw, &notification);
-    if (!notification && reply) reply(std::move(out));
+    bool deferred = false;
+    std::string out = dispatch(client, raw, &reply, &notification, &deferred);
+    if (!notification && !deferred && reply) reply(std::move(out));
   });
 }
 
@@ -62,6 +125,12 @@ void CommandExecutor::post(std::function<void()> fn) {
 }
 
 std::string CommandExecutor::execute(ClientId client, std::string_view raw, bool* is_notification) {
+  bool deferred = false;
+  return dispatch(client, raw, nullptr, is_notification, &deferred);
+}
+
+std::string CommandExecutor::dispatch(ClientId client, std::string_view raw, const Reply* reply,
+                                      bool* is_notification, bool* is_deferred) {
   RpcError rpc;
   auto req = parse_request(raw, &rpc);
   if (!req) return dump(make_error(nullptr, rpc.code, rpc.error));
@@ -79,8 +148,12 @@ std::string CommandExecutor::execute(ClientId client, std::string_view raw, bool
   if (!args) return dump(make_error(req->id, rpc_code_for(args.error().code), args.error()));
   Result<Json> result = Error{ErrorCode::kInternal};
   const TimePoint began = clock_.now();
+  CallContext::Deferral deferral{&req->id, req->id.is_null() ? nullptr : reply, req->method, began, this,
+                                 &clock_};
+  CallContext ctx{client};
+  ctx.deferral = &deferral;
   try {
-    result = method.handler(*args, CallContext{client});
+    result = method.handler(*args, ctx);
   } catch (const std::exception&) {
     // Handlers report errors through Result; an exception is a bug. Contain it to this request.
     result = Error{ErrorCode::kInternal, "internal error"};
@@ -90,6 +163,10 @@ std::string CommandExecutor::execute(ClientId client, std::string_view raw, bool
   ++t.calls;
   t.total += took;
   t.slowest = std::max(t.slowest, took);
+  if (deferral.taken) {
+    *is_deferred = true;
+    return {};
+  }
   if (!result) return dump(make_error(req->id, rpc_code_for(result.error().code), result.error()));
   return dump(make_response(req->id, std::move(result).value()));
 }

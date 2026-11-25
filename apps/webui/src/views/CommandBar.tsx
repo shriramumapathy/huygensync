@@ -39,7 +39,7 @@ export function parseCommand(
 }
 
 interface Hit {
-  kind: "page" | "area" | "method";
+  kind: "page" | "help" | "area" | "method";
   key: string;
   label: string;
   about: string;
@@ -50,10 +50,13 @@ export function CommandBar({
   areas,
   go,
   page,
+  manual,
 }: {
   areas: Area[];
   go: (area: string) => void;
   page?: PageSearch | null;
+  /** The manual's topics: "help speakers" (or "? speakers") lists them first; any query also finds a few. */
+  manual?: { find: (q: string) => { id: string; title: string; about: string }[]; open: (id: string) => void };
 }) {
   const { call, act } = useHuysync();
   const [text, setText] = useState("");
@@ -99,6 +102,22 @@ export function CommandBar({
         setOpen(false);
       },
     }));
+    const asking = /^(help|\?)(\s|$)/.exec(q);
+    const helpQuery = asking ? q.slice(asking[0].length).trim() : q;
+    const h: Hit[] = manual
+      ? (helpQuery ? manual.find(helpQuery) : manual.find("getting started"))
+          .slice(0, asking ? 6 : 2)
+          .map((x) => ({
+            kind: "help" as const,
+            key: x.id,
+            label: x.title,
+            about: x.about,
+            run: () => {
+              manual.open(x.id);
+              clear();
+            },
+          }))
+      : [];
     const a: Hit[] = areas
       .filter((x) => x.label.toLowerCase().includes(q))
       .map((x) => ({
@@ -125,10 +144,10 @@ export function CommandBar({
         about: x.about,
         run: () => type(`${x.name} `),
       }));
-    return [...p, ...a, ...m].slice(0, 9);
+    return (asking ? [...h, ...p, ...a, ...m] : [...p, ...a, ...h, ...m]).slice(0, 9);
     // `type` and `clear` only set state; `go` and `page` are what can change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, areas, methods, page, go]);
+  }, [q, areas, methods, page, go, manual]);
 
   const run = async () => {
     const area = areas.find(
@@ -219,9 +238,11 @@ export function CommandBar({
                 i === firstOf(h.kind)
                   ? h.kind === "page"
                     ? page?.group
-                    : h.kind === "area"
-                      ? "Go to"
-                      : "Do"
+                    : h.kind === "help"
+                      ? "Manual"
+                      : h.kind === "area"
+                        ? "Go to"
+                        : "Do"
                   : undefined
               }
             >

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useHuysync } from "../api/HuysyncContext";
 import { Switch, Text, TextInput } from "../ui/kit";
 import { LiveSlider } from "./controls";
+import { useHelpArea } from "./nav";
 import { Equalizer } from "./Equalizer";
 import { HearingCheck } from "./Hearing";
 import { LayoutCard } from "./Layout";
@@ -461,7 +462,19 @@ function LipSync() {
 }
 
 export function Sound() {
-  const [tab, setTab] = useState<Tab>("eq");
+  // Opens on the tab the manual's "Try it" asked for, once; otherwise on the equalizer.
+  const [tab, setTab] = useState<Tab>(() => {
+    try {
+      const asked = sessionStorage.getItem("huysync.sound.tab");
+      sessionStorage.removeItem("huysync.sound.tab");
+      const hit = TABS.find(([id]) => id === asked);
+      if (hit) return hit[0];
+    } catch {
+      // no storage: the first tab
+    }
+    return "eq";
+  });
+  useHelpArea(`sound/${tab}`);
   return (
     <div className="g-sound">
       <div className="g-tabs" role="tablist" aria-label="Sound">

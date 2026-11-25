@@ -3,14 +3,19 @@
 // hot-plug. It also runs posted work (job results) and a periodic tick (telemetry).
 // Contract: submit() never runs a handler on the caller's thread (unless in deterministic mode, where
 // run_pending() does it on the test's thread). Handlers must not block for long; long work belongs in a job.
+// A handler whose slow part runs elsewhere (opening a device) takes its reply with ctx.defer() and calls
+// the Respond later, on this thread: the next request runs meanwhile, and the reply carries the request's
+// id, so clients match it as they match any other.
 // Every method is registered with its MethodSpec; a request is checked against it, and against the
 // entitlements if there are any, before the handler sees it.
 // Thread-safety: submit()/post() from any thread. Not real-time safe.
 #pragma once
 
+#include <atomic>
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <stop_token>
 #include <string>
@@ -25,12 +30,38 @@
 
 namespace huysync::api {
 
+using Reply = std::function<void(std::string message)>;
+class CommandExecutor;
+
+// A reply given later. Call it once, on the control thread (post() it there from elsewhere); later calls
+// do nothing. If every copy is dropped without a call (the daemon stopping with the work still out), the
+// client is answered "cancelled", so no one waits for ever. A default one, or one for a notification,
+// answers no one.
+class Respond {
+ public:
+  Respond() = default;
+  void operator()(Result<Json> result) const;
+
+  struct Pending;  // the request it answers
+
+ private:
+  friend class CommandExecutor;
+  friend struct CallContext;
+  explicit Respond(std::shared_ptr<Pending> p) : p_(std::move(p)) {}
+  std::shared_ptr<Pending> p_;
+};
+
 struct CallContext {
   ClientId client = 0;
+  // Takes the reply: the handler's own return value is then ignored, and the client is answered when the
+  // Respond is called. From the handler, on the control thread.
+  [[nodiscard]] Respond defer() const;
+
+  struct Deferral;  // set by the executor
+  Deferral* deferral = nullptr;
 };
 
 using Handler = std::function<Result<Json>(const Args& args, const CallContext& ctx)>;
-using Reply = std::function<void(std::string message)>;
 
 class CommandExecutor {
  public:
@@ -60,15 +91,19 @@ class CommandExecutor {
   // Deterministic mode: run everything queued, then the tick if it is due. Returns items run.
   std::size_t run_pending();
 
-  // Executes one request synchronously on the calling thread (used by run_pending and the thread).
+  // Executes one request synchronously on the calling thread. A method that defers its reply returns ""
+  // here and its later reply goes nowhere: submit() is how a client gets one.
   std::string execute(ClientId client, std::string_view raw, bool* is_notification = nullptr);
 
   // How long each method's handler takes on the control thread, where one slow call holds up every
   // other request: every handler is timed. Read on the control thread (a handler, or between requests).
   struct MethodTiming {
     std::uint64_t calls = 0;
-    Duration slowest{0};
+    Duration slowest{0};  // on the control thread: what held up other requests
     Duration total{0};
+    // For replies given later: the longest from request to reply (nothing waited on it but its caller).
+    std::uint64_t deferred = 0;
+    Duration slowest_reply{0};
   };
   [[nodiscard]] const std::map<std::string, MethodTiming, std::less<>>& timings() const noexcept {
     return timings_;
@@ -82,6 +117,11 @@ class CommandExecutor {
   };
   void loop(const std::stop_token& st);
   bool maybe_tick();
+  // Runs one request; returns its reply, or "" when there is none now (a notification, or deferred).
+  std::string dispatch(ClientId client, std::string_view raw, const Reply* reply, bool* is_notification,
+                       bool* is_deferred);
+  void note_reply(const std::string& method, Duration took);
+  friend class Respond;
 
   util::Clock& clock_;
   bool threaded_;

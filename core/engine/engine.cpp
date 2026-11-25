@@ -237,8 +237,36 @@ void Engine::step() { impl_->step(); }
 void Engine::set_source(std::unique_ptr<source::AudioSource> src) {
   (void)impl_->set_source_checked(std::move(src));
 }
+PreparedOutput::PreparedOutput() = default;
+PreparedOutput::PreparedOutput(std::unique_ptr<State> state) : state_(std::move(state)) {}
+PreparedOutput::~PreparedOutput() = default;
+PreparedOutput::PreparedOutput(PreparedOutput&&) noexcept = default;
+PreparedOutput& PreparedOutput::operator=(PreparedOutput&&) noexcept = default;
+Status PreparedOutput::open() {
+  if (!state_ || !state_->out) return Error{ErrorCode::kInvalidArgument, "no output"};
+  if (state_->opened) return ok_status();
+  if (auto s = state_->out->worker->open(); !s) return s;
+  state_->opened = true;
+  return ok_status();
+}
+DeviceId PreparedOutput::id() const {
+  return state_ && state_->out && state_->out->device ? state_->out->device->info().id : DeviceId{};
+}
 Status Engine::add_output(std::unique_ptr<device::OutputDevice> d, const OutputSettings& s) {
   return impl_->add_output(std::move(d), s);
+}
+Result<PreparedOutput> Engine::prepare_output(std::unique_ptr<device::OutputDevice> d,
+                                              const OutputSettings& s) {
+  auto out = impl_->prepare_output(std::move(d), s);
+  if (!out) return out.error();
+  auto state = std::make_unique<PreparedOutput::State>();
+  state->out = std::move(out).value();
+  return PreparedOutput{std::move(state)};
+}
+Status Engine::commit_output(PreparedOutput output) {
+  if (!output.state_ || !output.state_->out) return Error{ErrorCode::kInvalidArgument, "no output"};
+  if (!output.state_->opened) return Error{ErrorCode::kInvalidArgument, "the output was not opened"};
+  return impl_->commit_output(std::move(output.state_->out));
 }
 Status Engine::remove_output(const DeviceId& id) { return impl_->remove_output(id); }
 Status Engine::retry_output(const DeviceId& id) { return impl_->retry_output(id); }

@@ -1,7 +1,8 @@
 // Engine: owns the timeline, the ingest, sync and supervisor threads and one thread per output.
 // Contract:
 //   - Outputs are owned objects. add_output() builds and opens one off the audio path and hands it to the
-//     engine in one step; remove_output() stops and joins its thread before closing the device. Slots are
+//     engine in one step (or prepare_output / PreparedOutput::open / commit_output, so the open can run
+//     on another thread); remove_output() stops and joins its thread before closing the device. Slots are
 //     never reused in place (finding 8).
 //   - Every frame of the timeline is scheduled for one host time; each output is steered to it (see
 //     huysync/sync). Control-side changes reach audio threads through mailboxes only.
@@ -111,6 +112,32 @@ struct EngineStatus {
   std::size_t outputs = 0;
 };
 
+// An output built for the group but not yet in it, so the slow part of adding one (opening its device: a
+// Bluetooth link can take hundreds of milliseconds) can run off the control thread. Engine::prepare_output
+// builds it on the control thread; open() opens its device on any one thread; Engine::commit_output hands
+// it to the engine on the control thread, in one step. Dropped before it is handed over, it closes its
+// device. Thread-safety: one thread at a time. Not real-time safe.
+class PreparedOutput {
+ public:
+  PreparedOutput();
+  ~PreparedOutput();
+  PreparedOutput(PreparedOutput&&) noexcept;
+  PreparedOutput& operator=(PreparedOutput&&) noexcept;
+  PreparedOutput(const PreparedOutput&) = delete;
+  PreparedOutput& operator=(const PreparedOutput&) = delete;
+
+  // Opens the device and builds what depends on its format. Once.
+  Status open();
+  [[nodiscard]] DeviceId id() const;
+
+  struct State;  // the engine's; opaque here
+
+ private:
+  friend class Engine;
+  explicit PreparedOutput(std::unique_ptr<State> state);
+  std::unique_ptr<State> state_;
+};
+
 class Engine {
  public:
   Engine(EngineConfig config, util::Clock& clock);
@@ -130,6 +157,11 @@ class Engine {
 
   void set_source(std::unique_ptr<source::AudioSource> src);
   Status add_output(std::unique_ptr<device::OutputDevice> device, const OutputSettings& settings);
+  // add_output in three steps (see PreparedOutput): build on the control thread, open anywhere, hand
+  // over on the control thread. commit_output refuses an output that is not open, or one already in.
+  Result<PreparedOutput> prepare_output(std::unique_ptr<device::OutputDevice> device,
+                                        const OutputSettings& settings);
+  Status commit_output(PreparedOutput output);
   Status remove_output(const DeviceId& id);
   // A lost output is reopened now instead of when its backoff runs out: the provider has just reported
   // the device back. Nothing happens to an output that is playing.

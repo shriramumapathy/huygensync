@@ -251,7 +251,9 @@ TEST_CASE("an output joins, drops out and rejoins while the others stay in sync 
   INFO("joined after " << to_ms(*w.playing_at - appeared) << " ms");
   REQUIRE(*w.playing_at - appeared <= 3s);
   REQUIRE(has_event(h, "device_changed", [](const api::Json& d) {
-    return d["id"] == "spk2" && d["change"] == "added" && d["known"] == true && d["in_group"] == true;
+    // Known: it starts joining at once (its device is opened off the control thread, so the event goes
+    // out while it is on its way in; it is playing within 3 s, checked above).
+    return d["id"] == "spk2" && d["change"] == "added" && d["known"] == true && d["joining"] == true;
   }));
   REQUIRE(has_event(h, "group_changed", [](const api::Json& d) { return d.value("auto", false); }));
   REQUIRE(w.skew.worst <= api::kSkewTargetMs);

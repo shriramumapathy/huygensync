@@ -211,6 +211,9 @@ try {
   };
   // Sound's own tabs (U4): eq, listening, scenes, lip, source.
   // A form in a sheet: there, and done sliding up (a click while it moves can land off the window).
+  // The previous sheet gone (it closes once its request is answered, a moment after the daemon's state
+  // shows the change): a click while it closes would land on its scrim.
+  const sheetGone = () => page.waitForFunction(() => !document.querySelector(".g-sheet"), { timeout: 5000 });
   const sheetOpen = async (id) => {
     await page.waitForSelector(`[data-testid="${id}"]`, { timeout: 5000 });
     await page.waitForFunction(
@@ -297,6 +300,7 @@ try {
   await tab("sound");
   await soundTab("source");
   await page.waitForSelector('[data-testid="source-tone"]', { timeout: 5000 });
+  await sheetGone();
   await page.click('[data-testid="source-tone"]');
   await tab("home");
   await until(
@@ -371,6 +375,7 @@ try {
     b.writeUInt32LE(frames * 4, 40);
     writeFileSync(wav, b);
   }
+  await sheetGone();
   await page.click('[data-testid="source-file"]');
   await sheetOpen("source-form-file");
   await page.type('[data-testid="source-form-file"] input', wav);
@@ -379,6 +384,7 @@ try {
     "the file plays",
     async () => (await api.call("state.get")).result.source.kind === "file",
   );
+  await sheetGone();
   await page.click('[data-testid="source-mix"]');
   await sheetOpen("source-form-mix");
   await page.click('[data-testid="mix-pick-tone"]');
@@ -388,6 +394,7 @@ try {
     "the mix plays",
     async () => (await api.call("state.get")).result.source.mix.length === 2,
   );
+  await sheetGone();
   await page.click('[data-testid="source-tone"]');
   await tab("home");
   await until(
@@ -783,6 +790,49 @@ try {
       ),
       "no area that scrolls shows the browser's scrollbar",
     );
+  }
+  // The manual: "?" opens the topic for where you are, its counterpart is one tap away, "Try it" goes
+  // there, the command bar finds topics, and /manual is a page of its own that needs no daemon.
+  {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await tab("room");
+    await page.click('[data-testid="header-help"]');
+    await page.waitForSelector('[data-testid="manual-topic-room"]', { timeout: 5000 });
+    check(true, "? on Room opens the manual at Room");
+    await page.click('[data-testid="manual-twin"]');
+    await page.waitForSelector('[data-testid="manual-in-depth"][aria-checked="true"]', { timeout: 3000 });
+    check(
+      (await page.$eval('[data-testid="manual-topic-room"] .m-title', (h) => h.textContent)) === "Acoustic measurement",
+      "an Everyday page links to its In depth counterpart",
+    );
+    await page.click('[data-testid="manual-everyday"]');
+    await page.click('[data-testid="manual-toc-getting-started"]');
+    await page.waitForSelector(".m-cover", { timeout: 3000 });
+    check(
+      (await page.$eval('[data-live="spread"]', (e) => e.textContent)).includes("ms apart"),
+      "the manual shows live figures from the daemon",
+    );
+    await page.$eval(".m-try", (b) => b.click());
+    await until("Try it goes to the screen and closes the manual", async () => !(await page.$('[data-testid="manual"]')), 3000);
+    await page.click('[data-testid="command-bar"]');
+    await page.type('[data-testid="command-bar"]', "help speakers");
+    await sleep(200);
+    await page.keyboard.press("Enter");
+    await page.waitForSelector('[data-testid="manual-topic-speakers"]', { timeout: 3000 });
+    check(true, "help speakers in the command bar opens the manual at Speakers");
+    await page.keyboard.press("Escape");
+    await until("Escape closes the manual", async () => !(await page.$('[data-testid="manual"]')), 3000);
+    const alone = await browser.newPage();
+    await alone.goto(new URL("/manual#in-depth/tune", page.url()).href.replace(/#token=[^#]*/, ""));
+    await alone.waitForSelector('[data-testid="manual-topic-tune"]', { timeout: 5000 });
+    check(
+      (await alone.$eval('[data-testid="manual-topic-tune"] .m-title', (h) => h.textContent)) === "Tune by ear",
+      "/manual opens a topic from its address, with no session token",
+    );
+    await alone.close();
+    // Back to Settings, with its sections open, as the checks after this expect.
+    await tab("settings");
+    await openSection("receivers", "mqtt", "profiles", "engine", "config", "health", "zones");
   }
   // P25: the simulated daemon's receivers (made up: it never reads the session bus) and what plays.
   await until(

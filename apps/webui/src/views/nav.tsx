@@ -75,3 +75,15 @@ export function useSubNav(items: [string, string][], current: string, go: (id: s
   }, [set, items, current]);
   useEffect(() => () => set(null), [set]);
 }
+
+/** Where in the app the reader is, finer than the area (Sound's tab, Settings' section): the "?" opens the
+ * manual there. */
+export const HelpAreaContext = createContext<(area: string | null) => void>(() => {});
+
+export function useHelpArea(area: string): void {
+  const set = useContext(HelpAreaContext);
+  useEffect(() => {
+    set(area);
+  }, [set, area]);
+  useEffect(() => () => set(null), [set]);
+}

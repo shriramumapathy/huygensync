@@ -26,6 +26,16 @@ void register_engine_commands(CommandExecutor& ex, ServerContext& ctx) {
                             {"mean_ms", to_ms(t.total) / static_cast<double>(t.calls)}});
           }
           j["slow_api"] = std::move(slow);
+          // Requests answered later (group.add: the device opens off the control thread): how long the
+          // caller waited, which held up no one else.
+          Json later = Json::array();
+          for (const auto& [name, t] : ctx.executor->timings()) {
+            if (t.deferred > 0) {
+              later.push_back(
+                  {{"method", name}, {"calls", t.deferred}, {"slowest_reply_ms", to_ms(t.slowest_reply)}});
+            }
+          }
+          j["answered_later"] = std::move(later);
         }
         return j;
       });

@@ -57,6 +57,9 @@ class Engine::Impl {
   Status set_source_checked(std::unique_ptr<source::AudioSource> src);
 
   Status add_output(std::unique_ptr<device::OutputDevice> dev, const OutputSettings& settings);
+  Result<std::unique_ptr<detail::Output>> prepare_output(std::unique_ptr<device::OutputDevice> dev,
+                                                         const OutputSettings& settings);
+  Status commit_output(std::unique_ptr<detail::Output> out);
   Status remove_output(const DeviceId& id);
   Status retry_output(const DeviceId& id);
   Status set_params(const DeviceId& id, const dsp::ChainParams& params);
@@ -129,6 +132,12 @@ class Engine::Impl {
   std::jthread ingest_thread_;
   std::jthread sync_thread_;
   std::jthread supervisor_thread_;
+};
+
+// An output between prepare_output and commit_output. Dropped, the Output closes its device.
+struct PreparedOutput::State {
+  std::unique_ptr<detail::Output> out;
+  bool opened = false;
 };
 
 }  // namespace huysync::engine

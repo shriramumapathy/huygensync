@@ -113,3 +113,41 @@ TEST_CASE("close_outputs closes every device and keeps the outputs listed", "[en
   e.close_outputs();  // idempotent
   REQUIRE(pa->calls_after_close.load() == 0);
 }
+
+TEST_CASE("an output prepared but never handed over closes its device", "[engine]") {
+  SimRig rig;
+  auto& e = rig.engine();
+  auto probe = std::make_shared<backends::fake::FakeOutputProbe>();
+  auto c = fake_config("p", 48000, 0, 20ms);
+  c.probe = probe;
+  {
+    auto prepared = e.prepare_output(std::make_unique<FakeOutput>(c, rig.clock()), {});
+    REQUIRE(prepared.ok());
+    REQUIRE(prepared.value().id() == DeviceId{"p"});
+    REQUIRE(prepared.value().open().ok());
+    REQUIRE_FALSE(probe->closed.load());
+  }
+  REQUIRE(probe->closed.load());
+  REQUIRE(probe->destroyed.load());
+  REQUIRE(e.outputs().empty());
+}
+
+TEST_CASE("an output is handed over only once it is open, and only once", "[engine]") {
+  SimRig rig;
+  auto& e = rig.engine();
+  auto unopened =
+      e.prepare_output(std::make_unique<FakeOutput>(fake_config("q", 48000, 0, 20ms), rig.clock()), {});
+  REQUIRE(unopened.ok());
+  REQUIRE(e.commit_output(std::move(unopened).value()).error().code == ErrorCode::kInvalidArgument);
+  auto first =
+      e.prepare_output(std::make_unique<FakeOutput>(fake_config("q", 48000, 0, 20ms), rig.clock()), {});
+  auto second =
+      e.prepare_output(std::make_unique<FakeOutput>(fake_config("q", 48000, 0, 20ms), rig.clock()), {});
+  REQUIRE(first.ok());
+  REQUIRE(second.ok());
+  REQUIRE(first.value().open().ok());
+  REQUIRE(second.value().open().ok());
+  REQUIRE(e.commit_output(std::move(first).value()).ok());
+  REQUIRE(e.commit_output(std::move(second).value()).error().code == ErrorCode::kAlreadyExists);
+  REQUIRE(e.outputs().size() == 1);
+}

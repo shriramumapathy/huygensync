@@ -18,22 +18,7 @@ through every chunk, every repeat in the report). What remains:
 - Known on the owner's buds: in-ear detection silences a bud held to the microphone; the prompt says so.
 Done when: two runs on the same speaker agree within 0.1 ms on the owner's laptop, buds included.
 
-### The manual (post-testing, pre-release)
-Two versions of one manual, each page linked to its counterpart in the other:
-- **Everyday**: casual, no jargon, task-led ("play music on two speakers", "the sound is out of sync").
-- **In depth**: how sync, lag and trim, calibration, codecs and ownership work, with the CLI equivalent of
-  every action.
-Reachable from a "?" in every page's header (opening that page's section), from the command bar
-(`help <topic>`), at `/manual` served by the daemon, and as `man huysync`.
-Done when: every screen's "?" opens a section that exists, and every Everyday page links to its In depth page.
-
-### Moving `group.add` off the control thread
-Measured (U14): `group.add` takes 20 to 27 ms on the simulated backend (it enumerates the providers and opens
-the device), longer for a Bluetooth speaker on real hardware; every other request waits behind it. Every
-other handler stays under 5 ms. Needs asynchronous replies in the command executor (a handler that answers
-later), because every interface expects the reply to describe the new output. `engine.status` lists any slow
-handler as `slow_api`.
-Done when: adding a speaker never delays another request by more than 5 ms.
+(The manual and a `group.add` that never holds up other requests shipped in U17: see PROGRESS.md.)
 
 ## After release
 

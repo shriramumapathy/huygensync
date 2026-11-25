@@ -72,6 +72,8 @@ export interface DaemonState {
     eq: { bands: Band[]; bypass: boolean; preset: string };
     layout: string;
     members: string[];
+    /** Outputs on their way in: their devices are being found and opened (the daemon keeps answering). */
+    joining?: { id: string; name: string }[];
     waiting: string[];
   };
   outputs: Record<string, OutputSettings>;

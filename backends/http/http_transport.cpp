@@ -79,6 +79,8 @@ const std::map<std::string_view, StaticFile>& static_files() {
   static const std::map<std::string_view, StaticFile> files{
       {"/", {"index.html", "text/html; charset=utf-8"}},
       {"/index.html", {"index.html", "text/html; charset=utf-8"}},
+      // The manual, a page of the same bundle (it needs no session token to read).
+      {"/manual", {"index.html", "text/html; charset=utf-8"}},
       {"/app.js", {"app.js", "text/javascript; charset=utf-8"}},
       {"/style.css", {"style.css", "text/css; charset=utf-8"}},
       {"/favicon.svg", {"favicon.svg", "image/svg+xml"}},

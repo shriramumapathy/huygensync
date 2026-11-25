@@ -21,7 +21,9 @@ Json profile_from_engine(ServerContext& ctx, const std::string& name) {
               {"latency_mode", std::string(sync::to_string(ctx.engine.status().latency_mode))}};
 }
 
-Result<Json> apply_profile(ServerContext& ctx, const Json& prof) {
+// Replaces the group with a profile. The members' devices are found and opened off the control thread
+// (add_to_group_async); `done` gets the reply once the last of them has joined or failed to.
+void apply_profile(ServerContext& ctx, const Json& prof, std::function<void(Result<Json>)> done) {
   ParamReader r(prof);
   const auto name = r.string("name", 64);
   const auto members = r.array("members", 32);
@@ -29,18 +31,20 @@ Result<Json> apply_profile(ServerContext& ctx, const Json& prof) {
   const auto mode = r.choice("latency_mode", {"low", "balanced", "safe", "custom"});
   // Profiles saved before the group had an equaliser have none.
   const auto group_bands = r.array("group_eq", dsp::kMaxEqBands, false);
-  if (auto s = r.finish(); !s) return Error{ErrorCode::kCorrupt, "profile is invalid: " + s.error().message};
+  if (auto s = r.finish(); !s)
+    return done(Error{ErrorCode::kCorrupt, "profile is invalid: " + s.error().message});
   // Validate everything before changing anything.
   auto group_eq = eq_from_json(group_bands.value_or(Json::array()));
   if (!group_eq)
-    return Error{ErrorCode::kCorrupt, "profile group EQ is invalid: " + group_eq.error().message};
+    return done(Error{ErrorCode::kCorrupt, "profile group EQ is invalid: " + group_eq.error().message});
   std::vector<MemberSettings> list;
   for (const auto& m : *members) {
     auto parsed = member_from_json(m);
-    if (!parsed) return Error{ErrorCode::kCorrupt, "profile " + parsed.error().message};
+    if (!parsed) return done(Error{ErrorCode::kCorrupt, "profile " + parsed.error().message});
     list.push_back(std::move(*parsed));
   }
-  // Replace the group.
+  // Replace the group; outputs still on their way into the old one are not added.
+  ++ctx.group_epoch;
   for (const auto& o : ctx.engine.outputs()) (void)ctx.engine.remove_output(o.id);
   if (*mode != "custom") (void)ctx.engine.set_latency_mode(*sync::latency_mode_from_string(*mode));
   (void)ctx.engine.set_master_gain(static_cast<float>(*volume));
@@ -48,15 +52,28 @@ Result<Json> apply_profile(ServerContext& ctx, const Json& prof) {
   (void)ctx.engine.set_group_eq({*group_eq, false});
   // The profile says who belongs to the group: a member that is not here now joins when it appears.
   ctx.remembered.clear();
-  Json missing = Json::array();
   for (std::size_t i = 0; i < list.size(); ++i) {
-    const auto& m = list[i];
-    ctx.remembered[m.id.str()] = (*members)[i];
-    (void)ctx.offsets.set_trim(m.id, m.trim);
-    if (auto s = add_to_group(ctx, m.id, std::nullopt, &m.params); !s) missing.push_back(m.id.str());
+    ctx.remembered[list[i].id.str()] = (*members)[i];
+    (void)ctx.offsets.set_trim(list[i].id, list[i].trim);
   }
   ctx.remembered_dirty = true;
-  return Json{{"loaded", *name}, {"missing", missing}};
+  // Every member is asked for at once; the reply waits for the last answer.
+  struct FanIn {
+    std::size_t left = 0;
+    Json missing = Json::array();
+  };
+  auto fan = std::make_shared<FanIn>();
+  fan->left = list.size();
+  auto reply = std::make_shared<std::function<void(Result<Json>)>>(std::move(done));
+  const std::string loaded = *name;
+  if (list.empty()) return (*reply)(Json{{"loaded", loaded}, {"missing", Json::array()}});
+  for (const auto& m : list) {
+    add_to_group_async(ctx, m.id, std::nullopt, m.params,
+                       [fan, reply, loaded, id = m.id.str()](const Status& s) {
+                         if (!s) fan->missing.push_back(id);
+                         if (--fan->left == 0) (*reply)(Json{{"loaded", loaded}, {"missing", fan->missing}});
+                       });
+  }
 }
 
 }  // namespace
@@ -184,14 +201,16 @@ void register_output_commands(CommandExecutor& ex, ServerContext& ctx) {
 
   ex.register_method(
       {"group.load_profile", "Replaces the group with a saved profile.", {param::string("name", 64)}},
-      [&ctx](const Args& a, const CallContext&) -> Result<Json> {
-        const std::string& name = a.str("name");
+      [&ctx](const Args& a, const CallContext& call) -> Result<Json> {
+        const std::string name = a.str("name");
         if (!ctx.services.profiles) return Error{ErrorCode::kUnavailable, "profiles are not available"};
         auto prof = ctx.services.profiles->load(name);
         if (!prof) return prof.error();
-        auto res = apply_profile(ctx, *prof);
-        if (res) ctx.broadcast(make_event("group_changed", Json{{"profile", name}}));
-        return res;
+        apply_profile(ctx, *prof, [&ctx, name, respond = call.defer()](Result<Json> res) {
+          if (res) ctx.broadcast(make_event("group_changed", Json{{"profile", name}}));
+          respond(std::move(res));
+        });
+        return Json::object();
       });
 
   ex.register_method({"group.list_profiles", "The names of the saved profiles.", {}},

@@ -4,6 +4,7 @@
 
 #include "huysync/api/params.hpp"
 
+#include "device_opener.hpp"
 #include "server_context.hpp"
 
 namespace huysync::api::detail {
@@ -33,45 +34,141 @@ void put_codecs(Json& j, const device::BluetoothDevice& d) {
 
 }  // namespace
 
-Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency,
-                    const dsp::ChainParams* params) {
+namespace {
+
+struct Found {
+  std::unique_ptr<device::OutputDevice> device;
+  device::DeviceInfo info;
+};
+
+// The device from whichever provider has it. From any thread: providers may be called from any (they guard
+// their own state; the zones already share them).
+std::optional<Found> find_device(const std::vector<device::DeviceProvider*>& providers, const DeviceId& id) {
+  for (auto* p : providers) {
+    for (const auto& info : p->enumerate()) {
+      if (info.id == id) {
+        auto dev = p->create(id);
+        if (!dev) return std::nullopt;
+        return Found{std::move(dev), info};
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+Status check_joinable(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency) {
   if (ctx.held_elsewhere) {
     if (const auto zone = ctx.held_elsewhere(id))
       return Error{ErrorCode::kAlreadyExists, "this output plays in zone \"" + *zone + "\""};
   }
-  std::unique_ptr<device::OutputDevice> dev;
-  for (auto* p : ctx.services.providers) {
-    for (const auto& info : p->enumerate()) {
-      if (info.id == id) {
-        dev = p->create(id);
-        // Feed every source we have; the estimator ranks them.
-        seed_from_database(ctx, id);
-        if (info.reported_latency) {
-          ctx.estimator.set(id, sync::LatencySource::kDelayReport, *info.reported_latency,
-                            std::chrono::milliseconds(5));
-        }
-        break;
-      }
-    }
-    if (dev) break;
+  if (latency && (*latency < Duration{0} || *latency > sync::kMaxDownstreamLatency)) {
+    return Error{ErrorCode::kOutOfRange, "latency must be within 0..2000 ms"};
   }
-  if (!dev) return Error{ErrorCode::kNotFound, "no such output device"};
-  if (latency) {
-    // An explicit value from the user is a manual measurement.
-    if (*latency < Duration{0} || *latency > sync::kMaxDownstreamLatency) {
-      return Error{ErrorCode::kOutOfRange, "latency must be within 0..2000 ms"};
-    }
-    ctx.estimator.set(id, sync::LatencySource::kCached, *latency, Duration{0});
+  return ok_status();
+}
+
+// What the output plays with: everything known about its delay goes to the estimator (it ranks them),
+// then latency + trim. On the control thread.
+Result<engine::OutputSettings> settings_for(ServerContext& ctx, const DeviceId& id,
+                                            const device::DeviceInfo& info, std::optional<Duration> latency,
+                                            const dsp::ChainParams* params) {
+  seed_from_database(ctx, id);
+  if (info.reported_latency) {
+    ctx.estimator.set(id, sync::LatencySource::kDelayReport, *info.reported_latency,
+                      std::chrono::milliseconds(5));
   }
+  // An explicit value from the user is a manual measurement.
+  if (latency) ctx.estimator.set(id, sync::LatencySource::kCached, *latency, Duration{0});
   if (const auto e = ctx.estimator.estimate(id)) {
-    if (auto s = ctx.offsets.set_latency(id, e->value); !s) return s;
+    if (auto s = ctx.offsets.set_latency(id, e->value); !s) return s.error();
   }
   engine::OutputSettings settings;
   if (params) settings.params = *params;
   const Duration base = ctx.offsets.latency(id).value_or(ctx.default_latency);
   settings.downstream_latency =
       std::clamp(base + ctx.offsets.trim(id), Duration{0}, sync::kMaxDownstreamLatency);
-  return ctx.engine.add_output(std::move(dev), settings);
+  return settings;
+}
+
+// Whether an output on its way in is still wanted: not taken out meanwhile, and the group it was asked
+// into is still the group (not given back, not replaced by a profile).
+bool still_wanted(const ServerContext& ctx, const DeviceId& id) {
+  const auto it = ctx.joining.find(id);
+  return it != ctx.joining.end() && !it->second.cancelled && it->second.epoch == ctx.group_epoch;
+}
+
+}  // namespace
+
+Status add_to_group(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency,
+                    const dsp::ChainParams* params) {
+  if (auto s = check_joinable(ctx, id, latency); !s) return s;
+  auto found = find_device(ctx.services.providers, id);
+  if (!found) return Error{ErrorCode::kNotFound, "no such output device"};
+  auto settings = settings_for(ctx, id, found->info, latency, params);
+  if (!settings) return settings.error();
+  return ctx.engine.add_output(std::move(found->device), *settings);
+}
+
+void add_to_group_async(ServerContext& ctx, const DeviceId& id, std::optional<Duration> latency,
+                        std::optional<dsp::ChainParams> params, std::function<void(Status)> done) {
+  if (ctx.opener == nullptr || ctx.executor == nullptr) {
+    done(add_to_group(ctx, id, latency, params ? &*params : nullptr));
+    return;
+  }
+  if (ctx.joining.contains(id)) {
+    done(Error{ErrorCode::kAlreadyExists, "this output is already joining the group"});
+    return;
+  }
+  if (ctx.engine.output(id)) {
+    done(Error{ErrorCode::kAlreadyExists, "output already in the group"});
+    return;
+  }
+  if (auto s = check_joinable(ctx, id, latency); !s) {
+    done(s);
+    return;
+  }
+  ctx.joining[id] =
+      ServerContext::Joining{ctx.name_of(id, id.str()), ctx.clock.now(), ctx.group_epoch, false};
+  ctx.broadcast(make_event("group_changed", Json{{"joining", id.str()}}));
+
+  // Every step that touches the group runs on the control thread; the opener only finds and opens.
+  auto finish = std::make_shared<std::function<void(Status)>>([&ctx, id, done = std::move(done)](Status s) {
+    ctx.joining.erase(id);
+    if (!s)
+      ctx.broadcast(make_event("group_changed", Json{{"not_joined", id.str()}, {"why", s.error().message}}));
+    done(std::move(s));
+  });
+  const auto cancelled = [] {
+    return Status{Error{ErrorCode::kCancelled, "the group changed while the output was opening"}};
+  };
+  auto* ex = ctx.executor;
+  auto* op = ctx.opener;
+  op->post([&ctx, ex, op, id, latency, params, finish, cancelled, providers = ctx.services.providers] {
+    auto found = std::make_shared<std::optional<Found>>(find_device(providers, id));
+    ex->post([&ctx, ex, op, id, latency, params, finish, cancelled, found] {
+      if (!still_wanted(ctx, id)) return (*finish)(cancelled());
+      if (!*found) return (*finish)(Error{ErrorCode::kNotFound, "no such output device"});
+      auto settings = settings_for(ctx, id, (*found)->info, latency, params ? &*params : nullptr);
+      if (!settings) return (*finish)(settings.error());
+      auto prepared = ctx.engine.prepare_output(std::move((*found)->device), *settings);
+      if (!prepared) return (*finish)(prepared.error());
+      auto out = std::make_shared<engine::PreparedOutput>(std::move(prepared).value());
+      op->post([&ctx, ex, id, out, finish, cancelled] {
+        auto opened = std::make_shared<Status>(out->open());
+        ex->post([&ctx, id, out, opened, finish, cancelled] {
+          // A device opened for a group that no longer wants it is closed (dropping `out` closes it).
+          if (!still_wanted(ctx, id)) return (*finish)(cancelled());
+          if (!*opened) return (*finish)(*opened);
+          if (ctx.held_elsewhere) {
+            if (const auto zone = ctx.held_elsewhere(id))
+              return (*finish)(
+                  Error{ErrorCode::kAlreadyExists, "this output plays in zone \"" + *zone + "\""});
+          }
+          (*finish)(ctx.engine.commit_output(std::move(*out)));
+        });
+      });
+    });
+  });
 }
 
 void register_device_commands(CommandExecutor& ex, ServerContext& ctx) {

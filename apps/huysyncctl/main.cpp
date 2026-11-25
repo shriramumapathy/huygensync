@@ -14,6 +14,8 @@
 #if defined(_WIN32)
 #include "winpipe/named_pipe_transport.hpp"  // UNTESTED on Windows: never compiled locally
 #else
+#include <unistd.h>
+
 #include "huysync/util/system_clock.hpp"
 
 #include "posix/unix_socket_transport.hpp"
@@ -32,7 +34,9 @@ using api::Json;
 #if defined(_WIN32)
 using ControlClient = backends::winpipe::NamedPipeClient;
 std::string default_socket() { return backends::winpipe::default_pipe_name(); }
+bool stderr_is_terminal() { return false; }
 #else
+bool stderr_is_terminal() { return ::isatty(STDERR_FILENO) != 0; }
 using ControlClient = backends::posix::UnixSocketClient;
 std::string default_socket() {
   auto paths = config::make_xdg_paths(config::process_environment());
@@ -316,6 +320,10 @@ int main(int argc, char** argv) {
   if (cmd->kind == ctl::Command::Kind::kUi) return ui(s, cmd->theme);
   if (cmd->kind == ctl::Command::Kind::kDiagnose) return diagnose(s, cmd->out_file);
 
+  // Adding a speaker waits for its device to open (a Bluetooth link can take a moment); the daemon goes
+  // on answering everyone else meanwhile. On a terminal, say what is happening.
+  if (cmd->method == "group.add" && !g->json && stderr_is_terminal())
+    std::fprintf(stderr, "joining %s ...\n", cmd->params.value("id", std::string()).c_str());
   auto r = s.call(cmd->method, cmd->params);
   if (!r) {
     std::fprintf(stderr, "huysyncctl: %s\n", r.error().describe().c_str());
