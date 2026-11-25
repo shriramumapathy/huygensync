@@ -116,3 +116,26 @@ TEST_CASE("a handler exception is contained to its request", "[api]") {
   REQUIRE(reply["error"]["data"]["kind"] == "internal");
   REQUIRE(reply["id"] == 5);
 }
+
+TEST_CASE("executor_timing_every_handler_is_timed_and_slow_ones_are_named", "[api]") {
+  // One slow handler holds up every other request on the control thread; the daemon reports which.
+  util::FakeClock clock;
+  CommandExecutor ex(clock, /*threaded=*/false);
+  ex.register_method({"test.slow", "", {}}, [&](const Args&, const CallContext&) -> Result<Json> {
+    clock.advance(std::chrono::milliseconds(30));  // opening a device, writing a file
+    return Json::object();
+  });
+  ex.register_method({"test.fast", "", {}}, [&](const Args&, const CallContext&) -> Result<Json> {
+    clock.advance(std::chrono::microseconds(200));
+    return Json::object();
+  });
+  for (int i = 0; i < 3; ++i) {
+    (void)ex.execute(1, R"({"jsonrpc":"2.0","id":1,"method":"test.fast"})");
+  }
+  (void)ex.execute(1, R"({"jsonrpc":"2.0","id":2,"method":"test.slow"})");
+  REQUIRE(ex.timings().at("test.fast").calls == 3);
+  REQUIRE(ex.timings().at("test.slow").slowest == std::chrono::milliseconds(30));
+  const auto slow = ex.slow_methods(std::chrono::milliseconds(5));
+  REQUIRE(slow.size() == 1);
+  REQUIRE(slow.front().first == "test.slow");
+}

@@ -527,6 +527,13 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     }
     return c;
   }
+  // Every complete "output ..." form was matched above: say what is missing rather than "unknown command".
+  if (cmd == "output") {
+    return usage_error(
+        "output " + (args.empty() ? std::string("SETTING") : std::string(args[0])) +
+        " ID VALUE: an output's ID and a value are needed (e.g. 'output trim alsa:hw:0,0 1.5'; "
+        "'huysyncctl devices' lists the IDs)");
+  }
   return usage_error("unknown command '" + std::string(cmd) + "'");
 }
 

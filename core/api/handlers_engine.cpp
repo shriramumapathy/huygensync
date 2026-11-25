@@ -7,16 +7,28 @@
 namespace huysync::api::detail {
 
 void register_engine_commands(CommandExecutor& ex, ServerContext& ctx) {
-  ex.register_method({"engine.status", "What the engine is doing now, and the group's sync level.", {}},
-                     [&ctx](const Args&, const CallContext&) -> Result<Json> {
-                       const auto st = ctx.engine.status();
-                       Json j = to_json(st);
-                       j["protocol"] = kProtocolVersion;
-                       j["lipsync_ms"] = to_ms(std::max(
-                           Duration{0}, lipsync_latency(st, ctx.engine.config()) + ctx.lipsync_trim));
-                       j["group"] = ctx.group_summary();
-                       return j;
-                     });
+  ex.register_method(
+      {"engine.status", "What the engine is doing now, and the group's sync level.", {}},
+      [&ctx](const Args&, const CallContext&) -> Result<Json> {
+        const auto st = ctx.engine.status();
+        Json j = to_json(st);
+        j["protocol"] = kProtocolVersion;
+        j["lipsync_ms"] =
+            to_ms(std::max(Duration{0}, lipsync_latency(st, ctx.engine.config()) + ctx.lipsync_trim));
+        j["group"] = ctx.group_summary();
+        // Handlers that held up the control thread (every other request waits behind them).
+        if (ctx.executor != nullptr) {
+          Json slow = Json::array();
+          for (const auto& [name, t] : ctx.executor->slow_methods(std::chrono::milliseconds(5))) {
+            slow.push_back({{"method", name},
+                            {"calls", t.calls},
+                            {"slowest_ms", to_ms(t.slowest)},
+                            {"mean_ms", to_ms(t.total) / static_cast<double>(t.calls)}});
+          }
+          j["slow_api"] = std::move(slow);
+        }
+        return j;
+      });
 
   ex.register_method(
       {"engine.set_latency_mode",

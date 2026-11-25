@@ -265,13 +265,13 @@ std::string render(const std::string& method, const Json& r) {
     return o.str();
   }
   if (method == "room.proposal") {
-    o << pad("ID", 22) << pad("FLATNESS NOW", 14) << pad("AFTER", 9) << pad("GAIN dB", 9) << "BANDS\n";
+    o << pad("ID", 28) << pad("FLATNESS NOW", 14) << pad("AFTER", 9) << pad("GAIN dB", 9) << "BANDS\n";
     for (const auto& d : r.value("devices", Json::array())) {
       if (!d.value("ok", false)) {
-        o << pad(str(d, "id"), 22) << "not measured: " << str(d, "reason") << "\n";
+        o << pad(str(d, "id"), 28) << "not measured: " << str(d, "reason") << "\n";
         continue;
       }
-      o << pad(str(d, "id"), 22) << pad("±" + num(d, "deviation_before_db") + " dB", 14)
+      o << pad(str(d, "id"), 28) << pad("±" + num(d, "deviation_before_db") + " dB", 14)
         << pad("±" + num(d, "deviation_after_db") + " dB", 9) << pad(num(d, "gain_db"), 9)
         << d.value("eq", Json::array()).size() << "\n";
     }
@@ -410,10 +410,10 @@ std::string render(const std::string& method, const Json& r) {
   if (method == "calibration.report" && r.contains("devices")) {
     o << (r.value("ok", false) ? "calibration succeeded" : "calibration failed") << " (" << str(r, "kind")
       << ")\n";
-    o << pad("ID", 22) << pad("RESULT", 8) << pad("MEASURED ms", 13) << pad("ERROR ms", 10)
+    o << pad("ID", 28) << pad("RESULT", 8) << pad("MEASURED ms", 13) << pad("ERROR ms", 10)
       << pad("SPREAD ms", 11) << "REASON\n";
     for (const auto& d : r["devices"]) {
-      o << pad(str(d, "id"), 22) << pad(d.value("ok", false) ? "ok" : "failed", 8)
+      o << pad(str(d, "id"), 28) << pad(d.value("ok", false) ? "ok" : "failed", 8)
         << pad(num(d, "measured_ms", 2), 13) << pad(num(d, "error_ms", 2), 10)
         << pad(num(d, "spread_ms", 2), 11) << str(d, "reason") << "\n";
     }

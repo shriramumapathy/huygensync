@@ -501,3 +501,19 @@ TEST_CASE("cli_calibrate_family_words_are_commands_not_outputs", "[apps]") {
   REQUIRE(run->params["devices"].size() == 2);
   REQUIRE_FALSE(cmd({"calibrate", "fake-0", "--frob"}).ok());
 }
+
+TEST_CASE("cli_a_short_output_command_says_what_is_missing_and_ids_fit", "[apps]") {
+  auto cmd = [](std::vector<std::string_view> v) {
+    return ctl::parse_command(std::span<const std::string_view>(v));
+  };
+  const auto short_trim = cmd({"output", "trim", "0"});
+  REQUIRE_FALSE(short_trim.ok());
+  REQUIRE(short_trim.error().message.find("ID VALUE") != std::string::npos);
+  REQUIRE(cmd({"output", "trim", "alsa:hw:0,0", "1.5"})->method == "output.set_trim");
+  // A Bluetooth output's whole ID fits the calibration table (it was cut to "bluealsa:F8:BA:98:15~").
+  const api::Json report{
+      {"ok", true},
+      {"kind", "calibration"},
+      {"devices", api::Json::array({{{"id", "bluealsa:F8:BA:98:15:B9:C5"}, {"ok", true}}})}};
+  REQUIRE(ctl::render("calibration.report", report).find("bluealsa:F8:BA:98:15:B9:C5") != std::string::npos);
+}

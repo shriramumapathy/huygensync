@@ -1,5 +1,6 @@
 #include "huysync/api/command_executor.hpp"
 
+#include <algorithm>
 #include <exception>
 
 namespace huysync::api {
@@ -77,14 +78,31 @@ std::string CommandExecutor::execute(ClientId client, std::string_view raw, bool
   const auto args = check(method.spec.params, req->params);
   if (!args) return dump(make_error(req->id, rpc_code_for(args.error().code), args.error()));
   Result<Json> result = Error{ErrorCode::kInternal};
+  const TimePoint began = clock_.now();
   try {
     result = method.handler(*args, CallContext{client});
   } catch (const std::exception&) {
     // Handlers report errors through Result; an exception is a bug. Contain it to this request.
     result = Error{ErrorCode::kInternal, "internal error"};
   }
+  const Duration took = clock_.now() - began;
+  MethodTiming& t = timings_[req->method];
+  ++t.calls;
+  t.total += took;
+  t.slowest = std::max(t.slowest, took);
   if (!result) return dump(make_error(req->id, rpc_code_for(result.error().code), result.error()));
   return dump(make_response(req->id, std::move(result).value()));
+}
+
+std::vector<std::pair<std::string, CommandExecutor::MethodTiming>> CommandExecutor::slow_methods(
+    Duration over) const {
+  std::vector<std::pair<std::string, MethodTiming>> out;
+  for (const auto& [name, t] : timings_) {
+    if (t.slowest > over) out.emplace_back(name, t);
+  }
+  std::sort(out.begin(), out.end(),
+            [](const auto& a, const auto& b) { return a.second.slowest > b.second.slowest; });
+  return out;
 }
 
 bool CommandExecutor::maybe_tick() {

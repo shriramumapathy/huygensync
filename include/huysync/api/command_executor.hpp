@@ -63,6 +63,19 @@ class CommandExecutor {
   // Executes one request synchronously on the calling thread (used by run_pending and the thread).
   std::string execute(ClientId client, std::string_view raw, bool* is_notification = nullptr);
 
+  // How long each method's handler takes on the control thread, where one slow call holds up every
+  // other request: every handler is timed. Read on the control thread (a handler, or between requests).
+  struct MethodTiming {
+    std::uint64_t calls = 0;
+    Duration slowest{0};
+    Duration total{0};
+  };
+  [[nodiscard]] const std::map<std::string, MethodTiming, std::less<>>& timings() const noexcept {
+    return timings_;
+  }
+  // Methods whose slowest call took longer than `over`, slowest first.
+  [[nodiscard]] std::vector<std::pair<std::string, MethodTiming>> slow_methods(Duration over) const;
+
  private:
   struct Item {
     std::function<void()> fn;
@@ -77,6 +90,7 @@ class CommandExecutor {
     Handler handler;
   };
   std::map<std::string, Method, std::less<>> handlers_;
+  std::map<std::string, MethodTiming, std::less<>> timings_;
   const Entitlements* entitlements_ = nullptr;
   std::function<void()> after_work_;
   std::unique_ptr<util::Waiter> waiter_;
