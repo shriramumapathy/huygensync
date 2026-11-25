@@ -38,6 +38,8 @@ export interface Notice {
   at: number;
   /** Puts back what the change did; the toast offers it as "Undo". */
   undo?: () => void;
+  /** Notices with the same key are one toast that changes ("Night mode on", then "off"), not a pile. */
+  key?: string;
 }
 
 export interface Huysync {
@@ -56,7 +58,7 @@ export interface Huysync {
     done?: string,
     zone?: string,
   ): Promise<unknown>;
-  say(text: string, tone?: Notice["tone"], undo?: () => void): void;
+  say(text: string, tone?: Notice["tone"], undo?: () => void, key?: string): void;
   /** This session's changes the daemon confirmed, newest first (at most 30): Settings shows them. */
   changes: Notice[];
   events: Record<string, unknown>[];
@@ -113,8 +115,8 @@ export function HuysyncProvider({ children }: { children: ReactNode }) {
   const [guest, setGuest] = useState<Huysync["guest"]>(null);
   const zoneRef = useRef("main");
 
-  const say = useCallback((text: string, tone: Notice["tone"] = "info", undo?: () => void) => {
-    const n: Notice = { text, tone, at: Date.now(), undo };
+  const say = useCallback((text: string, tone: Notice["tone"] = "info", undo?: () => void, key?: string) => {
+    const n: Notice = { text, tone, at: Date.now(), undo, key };
     setNotice(n);
     if (tone === "success") setChanges((c) => [n, ...c].slice(0, 30));
   }, []);

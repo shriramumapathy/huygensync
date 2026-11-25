@@ -1,0 +1,207 @@
+/* U17: the owner's review of the U14–U16 UI (Issues/ISSUE_1..10.png). Loaded after styles.css. */
+
+/* ---------- The header: three columns, so the command bar sits on the page's centre line ----------
+   The title's column and the buttons' column are always equally wide, whatever each holds ("Sleep 30 min",
+   the microphone pill), so the command bar is centred on the page and never moves. The large title and
+   its subtitle are one block centred in the bar; as the page scrolls the title shrinks and moves down
+   onto the bar's centre line (the subtitle takes no room of its own: it hangs under the title), so the
+   collapsed title, the command bar and the buttons share one line. Transforms only, nothing re-laid out
+   per frame. */
+.g-hdr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 520px) minmax(0, 1fr);
+  grid-template-areas: "l c r";
+  align-items: center;
+  column-gap: 16px;
+  padding: 0 4px;
+  container: hdr / inline-size;
+}
+.g-hl {
+  grid-area: l;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.g-hc {
+  grid-area: c;
+  min-width: 0;
+}
+.g-hc .g-cmd-wrap {
+  max-width: none;
+}
+.g-hr {
+  grid-area: r;
+  justify-self: end;
+  min-width: 0;
+}
+.g-ttl {
+  position: relative;
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.g-ttl h1 {
+  transform: translateY(calc((1 - var(--p)) * -8px)) scale(calc(1 - var(--p) * 0.37));
+}
+.g-ttl > span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 7px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translateY(calc(var(--p) * -6px));
+  pointer-events: none;
+}
+/* When the header is narrow, Night and Sleep keep their icons and say their names as tooltips. */
+@container hdr (max-width: 900px) {
+  .g-hr-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .g-hr .g-btn {
+    padding-inline: 10px;
+  }
+  .g-hr .g-btn svg {
+    margin-right: 0;
+  }
+}
+@media (max-width: 860px) {
+  .g-hdr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "l r"
+      "c c";
+    row-gap: 8px;
+  }
+}
+
+/* ---------- The sidebar stays put ----------
+   A full-height panel beside the page that does not scroll away with it (a late `position: relative`,
+   added for the nav pill, had undone its stickiness; a sticky box anchors the pill just as well). Its own
+   list scrolls inside it only on a window too short for it. */
+.g-sidebar {
+  position: sticky;
+  top: 8px;
+  align-self: start;
+  height: calc(100dvh - 24px);
+}
+
+/* ---------- Notices: one condensed stack (ui/Toasts.tsx) ---------- */
+.g-toasts {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: 20px;
+  width: min(440px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  transition: height 0.3s var(--g-ease);
+  pointer-events: none;
+}
+.g-toast {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 16px;
+  background: var(--g-toast);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+  box-shadow:
+    inset 0 0 0 1px var(--g-rim-reg),
+    inset 0 1px 0 var(--g-hi-reg),
+    0 14px 34px var(--g-lift);
+  transform-origin: 50% 0;
+  pointer-events: auto;
+  transition:
+    transform 0.42s cubic-bezier(0.25, 1.15, 0.5, 1),
+    opacity 0.3s;
+  animation: g-toast-arrive 0.45s cubic-bezier(0.25, 1.15, 0.5, 1) both;
+}
+@keyframes g-toast-arrive {
+  from {
+    opacity: 0;
+    translate: 0 22px;
+    scale: 0.94;
+  }
+}
+/* Behind the front one, a toast is only an edge: its words wait until the stack is opened. */
+.g-toasts:not([data-open]) .g-toast:not([data-front]) > * {
+  opacity: 0;
+}
+.g-toasts:not([data-open]) .g-toast:not([data-front]) {
+  cursor: pointer;
+  background: color-mix(in srgb, var(--g-toast) 80%, var(--g-wall-base));
+}
+.g-toast > * {
+  transition: opacity 0.2s;
+}
+.g-toast-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+  animation: g-toast-swap 0.35s var(--g-ease);
+}
+/* The same toast saying something new (Night on, then off): the words roll in, the toast stays. */
+@keyframes g-toast-swap {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.g-toast-more {
+  all: unset;
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font: 600 11.5px var(--g-mono);
+  color: var(--g-ink-2);
+  background: var(--g-hover);
+}
+.g-toast-more:hover {
+  color: var(--g-ink);
+}
+.g-toast-more:focus-visible,
+.g-toast-x:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.g-toast-x {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  color: var(--g-ink-3);
+}
+@media (max-width: 860px) {
+  .g-toasts {
+    bottom: 92px;
+  }
+}
+
+/* ---------- Home's timing chart ---------- */
+.g-timing {
+  box-shadow: inset 0 0 0 1px var(--g-rim-thin);
+}
+.g-timing-svg {
+  display: block;
+  overflow: hidden;
+}
+
+/* Scrolled, the header's bar is all but solid: rows passing under the title no longer ghost through. */
+.g-hdr-bg {
+  background: color-mix(in srgb, var(--g-wall-base) 97%, transparent);
+}
+/* A toast hidden at the back of the stack is not there for the pointer either. */
+.g-toast[aria-hidden="true"] {
+  pointer-events: none;
+}

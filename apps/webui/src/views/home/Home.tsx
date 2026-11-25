@@ -17,6 +17,7 @@ import { GainSlider, LiveSlider } from "../controls";
 import { Spectrum } from "../../charts/Spectrum";
 import { useNav } from "../nav";
 import { Wizard } from "../Wizard";
+import { timingGeometry } from "./timing";
 import { Halo } from "./Halo";
 import { haloModel } from "./halo";
 import { SpeakerIcon } from "./SpeakerIcon";
@@ -54,54 +55,49 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
-// The last minute of one speaker's sync error, the together zone (±1 ms) dotted.
+// The last minute of one speaker's sync error, the together zone (±1 ms) dotted. The geometry
+// (views/home/timing.ts) keeps every sample inside the box and in a fixed slot, so the line slides as
+// samples come and never flickers past the top; errors beyond ±3 ms are marked on the edge.
 function Timing({ samples }: { samples: number[] }) {
   const w = 320;
   const h = 96;
-  const pts = samples.slice(-120);
-  const y = (e: number) => h / 2 - Math.max(-3, Math.min(3, e)) * 18;
-  const line = pts
-    .map(
-      (e, i) =>
-        `${i === 0 ? "M" : "L"}${((i / Math.max(1, pts.length - 1)) * w).toFixed(1)},${y(e).toFixed(1)}`,
-    )
-    .join(" ");
+  const g = timingGeometry(samples, w, h);
+  const now = samples.at(-1) ?? 0;
   return (
     <svg
+      className="g-timing-svg"
       width="100%"
       height={h}
       viewBox={`0 0 ${w} ${h}`}
       preserveAspectRatio="none"
       role="img"
-      aria-label={`Sync error over the last minute, now ${(pts.at(-1) ?? 0).toFixed(2)} ms`}
-      style={{ display: "block", overflow: "visible" }}
+      aria-label={`Sync error over the last minute, now ${now.toFixed(2)} ms`}
     >
-      <line
-        x1="0"
-        x2={w}
-        y1={y(1)}
-        y2={y(1)}
-        stroke="var(--g-ring)"
-        strokeDasharray="2 5"
-      />
-      <line
-        x1="0"
-        x2={w}
-        y1={y(-1)}
-        y2={y(-1)}
-        stroke="var(--g-ring)"
-        strokeDasharray="2 5"
-      />
-      {line && (
+      {g.zone.map((zy) => (
+        <line key={zy} x1="0" x2={w} y1={zy} y2={zy} stroke="var(--g-ring)" strokeDasharray="2 5" vectorEffect="non-scaling-stroke" />
+      ))}
+      {g.line && (
         <path
-          d={line}
+          d={g.line}
           fill="none"
           stroke="var(--g-acc)"
           strokeWidth="1.7"
           strokeLinecap="round"
+          strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
         />
       )}
+      {g.beyond.map((b) => (
+        <path
+          key={b.x}
+          d={b.up ? `M${b.x - 3},${b.y + 4}L${b.x},${b.y}L${b.x + 3},${b.y + 4}` : `M${b.x - 3},${b.y - 4}L${b.x},${b.y}L${b.x + 3},${b.y - 4}`}
+          fill="none"
+          stroke="var(--g-warn)"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
     </svg>
   );
 }

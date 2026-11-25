@@ -5,12 +5,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { onThisComputer } from "./api/client";
-import { useHuysync, type Notice } from "./api/HuysyncContext";
+import { useHuysync } from "./api/HuysyncContext";
 import { useAppearance } from "./ui/ThemeProvider";
 import { BrandMark } from "./ui/BrandMark";
 import { Banner } from "./ui/kit";
 import { PageScrollbar, useScrollProgress } from "./ui/Scroll";
 import { PageSkeleton, Reconnecting } from "./ui/Feedback";
+import { Toasts } from "./ui/Toasts";
 import { useLiveValue } from "./api/actions";
 import { CommandBar } from "./views/CommandBar";
 import { Speakers } from "./views/Speakers";
@@ -187,7 +188,8 @@ export function App() {
   const header = useRef<HTMLElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   const pill = useRef<HTMLSpanElement>(null);
-  // The sidebar's pill slides to the item for the page shown (a transform, so it stays smooth).
+  // The sidebar's pill slides to the item for the page shown (a transform, so it stays smooth). Placed
+  // again when the page, the zones or the sidebar change, and when the sidebar's size does.
   useLayoutEffect(() => {
     const nav = sidebar.current;
     const p = pill.current;
@@ -207,7 +209,7 @@ export function App() {
     const ro = new ResizeObserver(place);
     ro.observe(nav);
     return () => ro.disconnect();
-  });
+  }, [tab, zone, zones.length, look.sidebar, guest]);
   useScrollProgress(header);
   const [nightPing, setNightPing] = useState(0);
   const night = useLiveValue(
@@ -224,20 +226,10 @@ export function App() {
       on ? "Night mode on: quieter peaks, clearer voices" : "Night mode off",
       "success",
       () => night.set(!on),
+      "night",
     );
   };
   const [paired, setPaired] = useState<number | null>(null);
-  // A stack of the latest three notices, newest first; each goes after a while (longer when it can be
-  // undone or something went wrong), or when dismissed.
-  const [toasts, setToasts] = useState<Notice[]>([]);
-  const dismiss = (n: Notice) => setToasts((all) => all.filter((x) => x !== n));
-  useEffect(() => {
-    if (!notice) return;
-    setToasts((all) => [notice, ...all.filter((x) => x !== notice)].slice(0, 3));
-    const ms = notice.tone === "error" || notice.tone === "warning" ? 8000 : notice.undo ? 6000 : 3000;
-    const t = setTimeout(() => setToasts((all) => all.filter((x) => x !== notice)), ms);
-    return () => clearTimeout(t);
-  }, [notice]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || isTyping(e.target)) return;
@@ -428,6 +420,7 @@ export function App() {
         <div className="g-page">
           <header className="g-hdr" ref={header}>
             <div className="g-hdr-bg" aria-hidden="true" />
+            <div className="g-hl">
             <button
               type="button"
               className="g-chev"
@@ -455,6 +448,7 @@ export function App() {
               <h1 className="g-wide">{title}</h1>
               <span className="g-c-tertiary g-s-sm">{subtitle}</span>
             </div>
+            </div>
             <div className="g-hc">
               {!guest && <CommandBar areas={TABS} go={go} />}
             </div>
@@ -480,7 +474,7 @@ export function App() {
                     <span className="g-night-icon" key={nightPing}>
                       <Icon d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z" />
                     </span>
-                    Night
+                    <span className="g-hr-label">Night</span>
                   </button>
                   <button
                     type="button"
@@ -492,9 +486,11 @@ export function App() {
                     }
                   >
                     <Icon d="M12 5.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 1 0 0-15zM12 9.5V13l2.5 1.5" />
-                    {sleeping
-                      ? `Sleep ${Math.ceil(state.group.sleep_minutes)} min`
-                      : "Sleep"}
+                    <span className="g-hr-label">
+                      {sleeping
+                        ? `Sleep ${Math.ceil(state.group.sleep_minutes)} min`
+                        : "Sleep"}
+                    </span>
                   </button>
                 </>
               )}
@@ -559,38 +555,7 @@ export function App() {
         )}
 
         <PageScrollbar />
-        <div className="g-toasts" aria-live="polite">
-          {toasts.map((n) => (
-            <div
-              key={n.at + n.text}
-              className="g-toast"
-              role={n.tone === "error" ? "alert" : "status"}
-              data-testid="notice"
-            >
-              <span
-                className={`g-led g-led-${n.tone === "error" ? "bad" : n.tone === "warning" ? "warn" : "ok"}`}
-                aria-hidden="true"
-              />
-              <span>{n.text}</span>
-              {n.undo && (
-                <button
-                  type="button"
-                  className="g-toast-undo"
-                  data-testid="notice-undo"
-                  onClick={() => {
-                    n.undo?.();
-                    dismiss(n);
-                  }}
-                >
-                  Undo
-                </button>
-              )}
-              <button type="button" className="g-icon-btn" aria-label="Dismiss" onClick={() => dismiss(n)}>
-                ×
-              </button>
-            </div>
-          ))}
-        </div>
+        <Toasts notice={notice} />
       </div>
     </NavContext.Provider>
   );

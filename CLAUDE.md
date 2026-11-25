@@ -226,6 +226,11 @@ Development happens on a Linux laptop. Assume no root and assume the laptop is s
   packages globally, never run a package's code outside `apps/webui/`, and never let a package's install
   script download a browser or a binary: use the browser already on the machine for headless checks.
   `node_modules/` is never committed; the built bundle the daemon serves is.
+  One exception, approved by the owner on 2026-11-25: `agent-browser` (Apache-2.0, vercel-labs) is
+  installed globally under the owner's nvm with its Claude Code skill, for looking at the web UI by eye.
+  It drives the installed Chrome (`AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/google-chrome`); never run
+  `agent-browser install`, and only open pages served by a test daemon on 127.0.0.1. The puppeteer
+  scripts in `apps/webui/e2e/` stay the gate's checks.
 - The daemon binds to localhost only, and only inside tests that pick a free port or a socket in a temp directory.
 - Network behaviour the owner approved for part 3 (2026-11-21), each off by default and LAN only: the
   phone remote over HTTPS with the daemon's own certificate authority (P19), guest links on the remote

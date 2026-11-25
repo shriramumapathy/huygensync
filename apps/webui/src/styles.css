@@ -390,40 +390,6 @@ textarea {
   display: none;
 }
 
-.g-toast {
-  position: fixed;
-  z-index: 30;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%);
-  max-width: min(560px, calc(100vw - 32px));
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 10px 10px 16px;
-  border-radius: 16px;
-  background: var(--g-toast);
-  -webkit-backdrop-filter: blur(28px);
-  backdrop-filter: blur(28px);
-  box-shadow:
-    inset 0 0 0 1px var(--g-rim-reg),
-    0 12px 32px var(--g-lift);
-  animation: g-toast-in 0.38s cubic-bezier(0.2, 0.9, 0.25, 1.1) both;
-  pointer-events: auto;
-}
-.g-toast .g-led {
-  margin-left: 0;
-}
-@keyframes g-toast-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 14px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-}
 
 /* Phone width: the tab bar takes the sidebar's place; the header keeps the title and the quick buttons. */
 @media (max-width: 860px) {
@@ -483,9 +449,6 @@ textarea {
   }
   .g-tabbar button:focus-visible {
     outline: 2px solid var(--g-acc);
-  }
-  .g-toast {
-    bottom: 92px;
   }
 }
 
@@ -3720,9 +3683,6 @@ kbd {
     transform: translateY(8px);
   }
 }
-.g-sidebar {
-  position: relative;
-}
 .g-nav-pill {
   position: absolute;
   top: 0;
@@ -3986,37 +3946,6 @@ kbd {
   pointer-events: none;
 }
 
-/* The toast stack: newest at the bottom, the others lifted above it. */
-.g-toasts {
-  position: fixed;
-  z-index: 30;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 8px;
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  pointer-events: none;
-}
-.g-toasts .g-toast {
-  position: static;
-  transform: none;
-  animation: g-toast-rise 0.38s cubic-bezier(0.2, 0.9, 0.25, 1.1) both;
-}
-@keyframes g-toast-rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.96);
-  }
-}
-@media (max-width: 860px) {
-  .g-toasts {
-    bottom: 92px;
-  }
-}
 
 /* Very wide screens: the page keeps a readable width and centres in the room; screens add columns of
    their own as their container grows (container "content"). */

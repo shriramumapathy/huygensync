@@ -6,6 +6,7 @@ import { App } from './App';
 import { ThemeProvider } from './ui/ThemeProvider';
 import './fonts.css';
 import './styles.css';
+import './polish.css';
 
 const root = document.getElementById('root');
 if (root) {

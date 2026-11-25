@@ -29,6 +29,13 @@ export function RollingNumber({ text, className }: { text: string; className?: s
   );
 }
 
+/** Which keys arrived: none on the first list that has anything (that is what was already there). */
+export function arrivals(before: string[], now: string[], seeded: boolean): string[] {
+  if (!seeded) return [];
+  const had = new Set(before);
+  return now.filter((k) => !had.has(k));
+}
+
 export interface Present<T> {
   item: T;
   key: string;
@@ -38,7 +45,11 @@ export interface Present<T> {
 
 /** A list whose items stay a moment after they are gone, so a leaving row can close instead of vanishing,
  * and whose new items are marked so they can open and glow once. Only a change in the set of keys starts
- * anything; the items' own data is always the latest. */
+ * anything; the items' own data is always the latest.
+ *
+ * The first list that has anything in it is what was already there, not arrivals: a screen that mounts
+ * empty and then loads its list (every visit to Speakers) must not light up every row. Only items that
+ * join after that are marked "in". */
 export function usePresence<T>(items: T[], keyOf: (t: T) => string, leaveMs = 320, enterMs = 1600): Present<T>[] {
   const sig = items.map(keyOf).join("\u0000");
   const [st, setSt] = useState<{ order: string[]; phase: Record<string, "in" | "out">; ghosts: Record<string, T> }>(
@@ -46,6 +57,7 @@ export function usePresence<T>(items: T[], keyOf: (t: T) => string, leaveMs = 32
   );
   const prevItems = useRef(items);
   const prevSig = useRef(sig);
+  const seeded = useRef(items.length > 0);
   const keyRef = useRef(keyOf);
   useEffect(() => {
     if (prevSig.current === sig) return;
@@ -54,7 +66,8 @@ export function usePresence<T>(items: T[], keyOf: (t: T) => string, leaveMs = 32
     const now = sig ? sig.split("\u0000") : [];
     const present = new Set(now);
     const leaving = prevItems.current.filter((t) => !present.has(key(t)));
-    const entered = now.filter((k) => !prevItems.current.some((t) => key(t) === k));
+    const entered = arrivals(prevItems.current.map(key), now, seeded.current);
+    if (now.length) seeded.current = true;
     setSt((p) => {
       const order = [...now];
       p.order.forEach((k, i) => {
