@@ -1,5 +1,4 @@
 // TlsServer and TlsSession over Mbed TLS, on a non-blocking socket owned by the HTTP transport.
-#include <errno.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
 #include <mbedtls/error.h>
@@ -8,32 +7,34 @@
 #include <mbedtls/ssl.h>
 #include <mbedtls/x509_crt.h>
 #include <psa/crypto.h>
-#include <sys/socket.h>
 
+#include "net/net.hpp"
 #include "tls.hpp"
 
 namespace huysync::backends::tls {
 namespace {
 
+// Mbed TLS moves its records through these, on the socket the caller owns (net.hpp: Unix or Windows).
 int send_cb(void* ctx, const unsigned char* buf, std::size_t len) {
-  const int fd = *static_cast<int*>(ctx);
-  const ssize_t n = ::send(fd, buf, len, MSG_NOSIGNAL);
-  if (n >= 0) return static_cast<int>(n);
-  if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return MBEDTLS_ERR_SSL_WANT_WRITE;
+  const auto h = *static_cast<net::Handle*>(ctx);
+  const auto r = net::send_some(h, {reinterpret_cast<const char*>(buf), len});
+  if (r.state == net::Io::kOk) return static_cast<int>(r.n);
+  if (r.state == net::Io::kWouldBlock) return MBEDTLS_ERR_SSL_WANT_WRITE;
   return MBEDTLS_ERR_NET_SEND_FAILED;
 }
 
 int recv_cb(void* ctx, unsigned char* buf, std::size_t len) {
-  const int fd = *static_cast<int*>(ctx);
-  const ssize_t n = ::recv(fd, buf, len, 0);
-  if (n >= 0) return static_cast<int>(n);  // 0: the peer closed
-  if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return MBEDTLS_ERR_SSL_WANT_READ;
+  const auto h = *static_cast<net::Handle*>(ctx);
+  const auto r = net::recv_some(h, {reinterpret_cast<char*>(buf), len});
+  if (r.state == net::Io::kOk) return static_cast<int>(r.n);
+  if (r.state == net::Io::kClosed) return 0;  // the peer closed
+  if (r.state == net::Io::kWouldBlock) return MBEDTLS_ERR_SSL_WANT_READ;
   return MBEDTLS_ERR_NET_RECV_FAILED;
 }
 
 class MbedSession final : public TlsSession {
  public:
-  MbedSession(int fd, const mbedtls_ssl_config& conf) : fd_(fd) {
+  MbedSession(net::Handle fd, const mbedtls_ssl_config& conf) : fd_(fd) {
     mbedtls_ssl_init(&ssl_);
     ok_ = mbedtls_ssl_setup(&ssl_, &conf) == 0;
     mbedtls_ssl_set_bio(&ssl_, &fd_, send_cb, recv_cb, nullptr);
@@ -84,7 +85,7 @@ class MbedSession final : public TlsSession {
     return false;
   }
 
-  int fd_;
+  net::Handle fd_;
   mbedtls_ssl_context ssl_;
   bool ok_ = false;
   bool done_ = false;
@@ -137,7 +138,7 @@ class MbedServer final : public TlsServer {
     return ok_status();
   }
 
-  Result<std::unique_ptr<TlsSession>> accept(int fd) override {
+  Result<std::unique_ptr<TlsSession>> accept(net::Handle fd) override {
     auto s = std::make_unique<MbedSession>(fd, conf_);
     if (!s->ok()) return Error{ErrorCode::kInternal, "TLS session could not start"};
     return std::unique_ptr<TlsSession>(std::move(s));
@@ -182,7 +183,7 @@ class MbedClient final : public TlsClient {
     return ok_status();
   }
 
-  Result<std::unique_ptr<TlsSession>> connect(int fd) override {
+  Result<std::unique_ptr<TlsSession>> connect(net::Handle fd) override {
     auto s = std::make_unique<MbedSession>(fd, conf_);
     if (!s->ok()) return Error{ErrorCode::kInternal, "TLS session could not start"};
     return std::unique_ptr<TlsSession>(std::move(s));

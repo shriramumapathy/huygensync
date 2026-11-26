@@ -97,5 +97,17 @@ TEST_CASE("net_04_udp_to_itself_and_the_waker_wakes_poll", "[net]") {
 }
 
 TEST_CASE("net_05_this_machines_addresses_are_never_loopback", "[net]") {
-  for (const auto& a : net::lan_ipv4_addresses()) CHECK(a.rfind("127.", 0) != 0);
+  for (const auto& i : net::ipv4_interfaces()) {
+    CHECK(i.address.rfind("127.", 0) != 0);
+    CHECK(net::ipv4_value(i.address));
+  }
+}
+
+TEST_CASE("net_06_dotted_addresses_only", "[net]") {
+  CHECK(net::ipv4_value("192.168.1.20") ==
+        std::optional<std::uint32_t>((192U << 24) | (168U << 16) | (1U << 8) | 20U));
+  CHECK(net::ipv4_value("0.0.0.0") == std::optional<std::uint32_t>(0));
+  for (const char* bad :
+       {"", "1.2.3", "1.2.3.4.5", "256.1.1.1", "1.2.3.4 ", "a.b.c.d", "1..2.3", "0001.2.3.4"})
+    CHECK_FALSE(net::ipv4_value(bad));
 }

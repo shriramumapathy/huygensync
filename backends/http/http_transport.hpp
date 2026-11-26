@@ -29,7 +29,7 @@
 #include "huysync/api/transport.hpp"
 
 #include "http_parse.hpp"
-#include "posix/unique_fd.hpp"
+#include "net/net.hpp"
 #include "tls/tls.hpp"
 #include "webaudio/stream_endpoint.hpp"
 
@@ -102,7 +102,7 @@ class HttpTransport final : public api::Transport {
  private:
   enum class State { kHead, kBody, kWebSocket, kRpc, kStream, kClosing };
   struct Conn {
-    backends::posix::UniqueFd fd;
+    backends::net::Socket fd;
     State state = State::kHead;
     std::string in;
     std::string out;
@@ -118,7 +118,7 @@ class HttpTransport final : public api::Transport {
     std::unique_ptr<backends::tls::TlsSession> tls;
   };
   void loop(const std::stop_token& st);
-  void accept_all(int listen_fd, bool remote);
+  void accept_all(const backends::net::Socket& listener, bool remote);
   void handle_remote(Conn& c);
   void serve_setup(Conn& c, const std::string& host);
   void pair(Conn& c);
@@ -136,15 +136,15 @@ class HttpTransport final : public api::Transport {
   HttpConfig config_;
   std::uint16_t port_ = 0;
   api::TransportSink* sink_ = nullptr;
-  backends::posix::UniqueFd listen_;
-  backends::posix::UniqueFd remote_listen_;
+  backends::net::Socket listen_;
+  backends::net::Socket remote_listen_;
   std::uint16_t remote_port_ = 0;
   std::vector<std::string> remote_hosts_;  // "ip:port" a phone may name
-  backends::posix::UniqueFd wake_;
+  mutable backends::net::Waker wake_;
   std::uint64_t seen_revision_ = 0;  // I/O thread only
   mutable std::mutex mutex_;         // guards conns_ and by_client_ (send() comes from other threads)
-  std::map<int, Conn> conns_;
-  std::map<api::ClientId, int> by_client_;
+  std::map<backends::net::Handle, Conn> conns_;
+  std::map<api::ClientId, backends::net::Handle> by_client_;
   // The clients that came in on the phone listener. Its own lock: restricted() is asked while the I/O
   // thread holds mutex_ (a one-shot request is handed to the API from inside the loop).
   mutable std::mutex remote_mutex_;

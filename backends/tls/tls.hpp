@@ -20,6 +20,8 @@
 
 #include "huysync/util/result.hpp"
 
+#include "net/net.hpp"
+
 namespace huysync::backends::tls {
 
 struct KeyPair {
@@ -87,7 +89,7 @@ class TlsServer {
   static Result<std::shared_ptr<TlsServer>> create(const KeyPair& server, const std::string& chain_pem);
   virtual ~TlsServer() = default;
   // A session on `fd`, which stays owned by the caller and must outlive the session.
-  virtual Result<std::unique_ptr<TlsSession>> accept(int fd) = 0;
+  virtual Result<std::unique_ptr<TlsSession>> accept(net::Handle fd) = 0;
 };
 
 // A TLS client for talking to Google Cast receivers on the home network. It does not check the receiver's
@@ -99,7 +101,7 @@ class TlsClient {
   virtual ~TlsClient() = default;
   // A session on `fd` (connected; owned by the caller, outliving the session). This client must outlive
   // the session too.
-  virtual Result<std::unique_ptr<TlsSession>> connect(int fd) = 0;
+  virtual Result<std::unique_ptr<TlsSession>> connect(net::Handle fd) = 0;
 };
 
 }  // namespace huysync::backends::tls

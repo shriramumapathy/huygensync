@@ -122,12 +122,12 @@ Result<Socket> connect_tcp(std::string_view host, std::uint16_t port, int timeou
   return s;
 }
 
-IoResult send_some(const Socket& s, std::span<const char> data) {
-  return io_result(::send(fd(s.get()), data.data(), data.size(), MSG_NOSIGNAL));
+IoResult send_some(Handle h, std::span<const char> data) {
+  return io_result(::send(fd(h), data.data(), data.size(), MSG_NOSIGNAL));
 }
 
-IoResult recv_some(const Socket& s, std::span<char> into, bool peek) {
-  return io_result(::recv(fd(s.get()), into.data(), into.size(), peek ? MSG_PEEK : 0));
+IoResult recv_some(Handle h, std::span<char> into, bool peek) {
+  return io_result(::recv(fd(h), into.data(), into.size(), peek ? MSG_PEEK : 0));
 }
 
 void shutdown_send(const Socket& s) { ::shutdown(fd(s.get()), SHUT_WR); }
@@ -222,15 +222,16 @@ void Waker::drain() noexcept {
     const auto n = ::read(fd(read_), &v, sizeof(v));
 }
 
-std::vector<std::string> lan_ipv4_addresses() {
-  std::vector<std::string> out;
+std::vector<Interface> ipv4_interfaces() {
+  std::vector<Interface> out;
   ifaddrs* all = nullptr;
   if (::getifaddrs(&all) != 0) return out;
   for (const ifaddrs* i = all; i != nullptr; i = i->ifa_next) {
     if (i->ifa_addr == nullptr || i->ifa_addr->sa_family != AF_INET) continue;
     if ((i->ifa_flags & IFF_LOOPBACK) != 0 || (i->ifa_flags & IFF_UP) == 0) continue;
     const auto* in = reinterpret_cast<const sockaddr_in*>(i->ifa_addr);
-    if (std::string a = text_of(in->sin_addr); !a.empty()) out.push_back(std::move(a));
+    if (std::string a = text_of(in->sin_addr); !a.empty())
+      out.push_back({i->ifa_name != nullptr ? i->ifa_name : "", std::move(a)});
   }
   ::freeifaddrs(all);
   return out;

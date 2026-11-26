@@ -149,12 +149,12 @@ Result<Socket> connect_tcp(std::string_view host, std::uint16_t port, int timeou
   return s;
 }
 
-IoResult send_some(const Socket& s, std::span<const char> data) {
-  return io_result(::send(sock(s.get()), data.data(), len_of(data.size()), 0));  // Windows has no SIGPIPE
+IoResult send_some(Handle h, std::span<const char> data) {
+  return io_result(::send(sock(h), data.data(), len_of(data.size()), 0));  // Windows has no SIGPIPE
 }
 
-IoResult recv_some(const Socket& s, std::span<char> into, bool peek) {
-  return io_result(::recv(sock(s.get()), into.data(), len_of(into.size()), peek ? MSG_PEEK : 0));
+IoResult recv_some(Handle h, std::span<char> into, bool peek) {
+  return io_result(::recv(sock(h), into.data(), len_of(into.size()), peek ? MSG_PEEK : 0));
 }
 
 void shutdown_send(const Socket& s) { ::shutdown(sock(s.get()), SD_SEND); }
@@ -263,8 +263,8 @@ void Waker::drain() noexcept {
   }
 }
 
-std::vector<std::string> lan_ipv4_addresses() {
-  std::vector<std::string> out;
+std::vector<Interface> ipv4_interfaces() {
+  std::vector<Interface> out;
   ULONG size = 16 * 1024;
   std::vector<unsigned char> buf(size);
   auto* list = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buf.data());
@@ -278,7 +278,12 @@ std::vector<std::string> lan_ipv4_addresses() {
     if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
     for (auto* u = a->FirstUnicastAddress; u != nullptr; u = u->Next) {
       const auto* in = reinterpret_cast<const sockaddr_in*>(u->Address.lpSockaddr);
-      if (std::string s = text_of(in->sin_addr); !s.empty()) out.push_back(std::move(s));
+      if (std::string s = text_of(in->sin_addr); !s.empty()) {
+        // The friendly name ("Wi-Fi", "vEthernet (WSL)") as UTF-8.
+        char name[256] = {};
+        ::WideCharToMultiByte(CP_UTF8, 0, a->FriendlyName, -1, name, sizeof(name), nullptr, nullptr);
+        out.push_back({name, std::move(s)});
+      }
     }
   }
   return out;

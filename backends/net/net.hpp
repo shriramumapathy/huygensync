@@ -84,9 +84,13 @@ struct IoResult {
   std::size_t n = 0;  // bytes moved when kOk
 };
 // As much as the socket takes now. Never raises SIGPIPE.
-IoResult send_some(const Socket& s, std::span<const char> data);
+IoResult send_some(Handle h, std::span<const char> data);
 // As much as is there now; `peek` leaves it there.
-IoResult recv_some(const Socket& s, std::span<char> into, bool peek = false);
+IoResult recv_some(Handle h, std::span<char> into, bool peek = false);
+inline IoResult send_some(const Socket& s, std::span<const char> data) { return send_some(s.get(), data); }
+inline IoResult recv_some(const Socket& s, std::span<char> into, bool peek = false) {
+  return recv_some(s.get(), into, peek);
+}
 // Stops sending (the peer reads the end of the stream).
 void shutdown_send(const Socket& s);
 
@@ -143,7 +147,14 @@ class Waker {
 
 // --- The machine ------------------------------------------------------------------------------------
 
-// This machine's IPv4 addresses on its networks (not loopback), for the addresses a phone can reach.
-std::vector<std::string> lan_ipv4_addresses();
+struct Interface {
+  std::string name;     // "wlp2s0", "docker0"; on Windows the adapter's friendly name ("Wi-Fi")
+  std::string address;  // its IPv4 address
+};
+// This machine's IPv4 interfaces that are up, loopback left out: where a phone could reach it.
+std::vector<Interface> ipv4_interfaces();
+
+// "192.168.1.20" as a number (host order), or nothing when it is not a dotted IPv4 address.
+std::optional<std::uint32_t> ipv4_value(std::string_view text);
 
 }  // namespace huysync::backends::net

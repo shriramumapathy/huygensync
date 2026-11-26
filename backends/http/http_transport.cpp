@@ -7,14 +7,6 @@
 #include <random>
 #include <vector>
 
-#include <arpa/inet.h>
-#include <ifaddrs.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/eventfd.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
 #include "huysync/api/protocol.hpp"
 
 #ifndef HUYSYNC_WEBUI_DIR
@@ -93,29 +85,6 @@ const std::map<std::string_view, StaticFile>& static_files() {
   return files;
 }
 
-// One listening TCP socket on `bind`:`port`.
-Result<backends::posix::UniqueFd> listen_on(const std::string& bind, std::uint16_t port,
-                                            std::uint16_t& bound) {
-  backends::posix::UniqueFd fd(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
-  if (!fd.valid()) return Error{ErrorCode::kIo, "socket failed"};
-  const int one = 1;
-  ::setsockopt(fd.get(), SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-  sockaddr_in addr{};
-  addr.sin_family = AF_INET;
-  addr.sin_port = htons(port);
-  if (::inet_pton(AF_INET, bind.c_str(), &addr.sin_addr) != 1)
-    return Error{ErrorCode::kInvalidArgument, "bad address " + bind};
-  if (::bind(fd.get(), reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0 ||
-      ::listen(fd.get(), 16) != 0) {
-    return Error{ErrorCode::kIo,
-                 "cannot listen on " + bind + ":" + std::to_string(port) + ": " + std::strerror(errno)};
-  }
-  socklen_t len = sizeof(addr);
-  ::getsockname(fd.get(), reinterpret_cast<sockaddr*>(&addr), &len);
-  bound = ntohs(addr.sin_port);
-  return fd;
-}
-
 }  // namespace
 
 bool lan_peer(std::uint32_t a) noexcept {
@@ -125,23 +94,19 @@ bool lan_peer(std::uint32_t a) noexcept {
 
 std::vector<std::string> private_addresses() {
   std::vector<std::string> out;
-  ifaddrs* list = nullptr;
-  if (::getifaddrs(&list) != 0) return out;
-  for (const ifaddrs* i = list; i != nullptr; i = i->ifa_next) {
-    if (i->ifa_addr == nullptr || i->ifa_addr->sa_family != AF_INET) continue;
-    const auto* in = reinterpret_cast<const sockaddr_in*>(i->ifa_addr);
-    const std::uint32_t a = ntohl(in->sin_addr.s_addr);
-    if (!lan_peer(a) || (a >> 24) == 127) continue;  // loopback is not reachable from a phone
-    // Bridges for containers and virtual machines are not where a phone is.
-    const std::string_view name(i->ifa_name != nullptr ? i->ifa_name : "");
+  for (const auto& i : backends::net::ipv4_interfaces()) {
+    const auto a = backends::net::ipv4_value(i.address);
+    if (!a || !lan_peer(*a) || (*a >> 24) == 127) continue;  // loopback is not reachable from a phone
+    // Bridges for containers and virtual machines are not where a phone is (Linux's names, and Windows'
+    // Hyper-V and WSL switches).
+    const std::string_view name = i.name;
     if (name.starts_with("docker") || name.starts_with("br-") || name.starts_with("virbr") ||
         name.starts_with("veth") || name.starts_with("vmnet") || name.starts_with("vboxnet") ||
-        name.starts_with("lxc") || name.starts_with("podman") || name.starts_with("cni"))
+        name.starts_with("lxc") || name.starts_with("podman") || name.starts_with("cni") ||
+        name.starts_with("vEthernet"))
       continue;
-    char buf[INET_ADDRSTRLEN] = {};
-    if (::inet_ntop(AF_INET, &in->sin_addr, buf, sizeof(buf)) != nullptr) out.emplace_back(buf);
+    out.push_back(i.address);
   }
-  ::freeifaddrs(list);
   return out;
 }
 
@@ -163,27 +128,20 @@ Status HttpTransport::start(api::TransportSink& sink) {
     return Error{ErrorCode::kPermission, "the web UI only listens on 127.0.0.1"};
   }
   sink_ = &sink;
-  listen_.reset(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
-  if (!listen_.valid()) return Error{ErrorCode::kIo, "socket failed"};
-  const int one = 1;
-  ::setsockopt(listen_.get(), SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-  sockaddr_in addr{};
-  addr.sin_family = AF_INET;
-  addr.sin_port = htons(config_.port);
-  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  if (::bind(listen_.get(), reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) != 0 ||
-      ::listen(listen_.get(), 16) != 0) {
-    return Error{ErrorCode::kIo, std::string("cannot listen: ") + std::strerror(errno)};
-  }
-  socklen_t len = sizeof(addr);
-  ::getsockname(listen_.get(), reinterpret_cast<sockaddr*>(&addr), &len);
-  port_ = ntohs(addr.sin_port);
+  auto local = backends::net::listen_tcp("127.0.0.1", config_.port);
+  if (!local) return Error{ErrorCode::kIo, "cannot listen: " + local.error().message};
+  listen_ = std::move(*local);
+  port_ = backends::net::local_port(listen_);
   if (config_.remote_port) {
     if (!config_.pair || !config_.authorise_device)
       return Error{ErrorCode::kInvalidArgument, "the phone remote needs pairing"};
-    auto fd = listen_on(config_.remote_bind, *config_.remote_port, remote_port_);
-    if (!fd) return fd.error();
+    auto fd = backends::net::listen_tcp(config_.remote_bind, *config_.remote_port);
+    if (!fd) {
+      return Error{ErrorCode::kIo, "cannot listen on " + config_.remote_bind + ":" +
+                                       std::to_string(*config_.remote_port) + ": " + fd.error().message};
+    }
     remote_listen_ = std::move(*fd);
+    remote_port_ = backends::net::local_port(remote_listen_);
     // Listening on one address: that is the only one a phone can use. On all of them: this machine's
     // private addresses.
     if (config_.remote_bind != "0.0.0.0") {
@@ -193,7 +151,7 @@ Status HttpTransport::start(api::TransportSink& sink) {
         remote_hosts_.push_back(a + ":" + std::to_string(remote_port_));
     }
   }
-  wake_.reset(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
+  if (!wake_.valid()) return Error{ErrorCode::kIo, "cannot make a wake-up for the web server"};
   thread_ = std::jthread([this](const std::stop_token& st) { loop(st); });
   return ok_status();
 }
@@ -218,11 +176,7 @@ void HttpTransport::stop() {
   remote_listen_.reset();
 }
 
-void HttpTransport::wake() const noexcept {
-  const std::uint64_t one = 1;
-  if (wake_.valid()) [[maybe_unused]]
-    const auto n = ::write(wake_.get(), &one, sizeof(one));
-}
+void HttpTransport::wake() const noexcept { wake_.notify(); }
 
 std::vector<std::string> HttpTransport::remote_hosts() const { return remote_hosts_; }
 
@@ -538,12 +492,12 @@ bool HttpTransport::on_readable(Conn& c) {
   char buf[8192];
   if (c.remote && config_.remote_tls && !c.sniffed) {
     // A TLS connection opens with a handshake record (0x16); anything else is plain HTTP.
-    unsigned char first = 0;
-    const ssize_t n = ::recv(c.fd.get(), &first, 1, MSG_PEEK);
-    if (n == 0) return false;
-    if (n < 0) return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+    char first = 0;
+    const auto r = backends::net::recv_some(c.fd, {&first, 1}, true);
+    if (r.state == backends::net::Io::kClosed || r.state == backends::net::Io::kError) return false;
+    if (r.state == backends::net::Io::kWouldBlock) return true;
     c.sniffed = true;
-    if (first == 0x16) {
+    if (static_cast<unsigned char>(first) == 0x16) {
       auto s = config_.remote_tls->accept(c.fd.get());
       if (!s) return false;
       c.tls = std::move(*s);
@@ -558,13 +512,10 @@ bool HttpTransport::on_readable(Conn& c) {
       if (c.in.size() > kMaxHeadBytes + kMaxBodyBytes) return false;
       continue;
     }
-    const ssize_t n = ::recv(c.fd.get(), buf, sizeof(buf), 0);
-    if (n == 0) return false;
-    if (n < 0) {
-      if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) break;
-      return false;
-    }
-    c.in.append(buf, static_cast<std::size_t>(n));
+    const auto r = backends::net::recv_some(c.fd, buf);
+    if (r.state == backends::net::Io::kWouldBlock) break;
+    if (r.state != backends::net::Io::kOk) return false;
+    c.in.append(buf, r.n);
     if (c.in.size() > kMaxHeadBytes + kMaxBodyBytes) return false;
   }
   if (c.state == State::kHead) {
@@ -626,18 +577,14 @@ bool HttpTransport::on_readable(Conn& c) {
   return true;
 }
 
-void HttpTransport::accept_all(int listen_fd, bool remote) {
-  for (;;) {
-    sockaddr_in peer{};
-    socklen_t len = sizeof(peer);
-    backends::posix::UniqueFd fd(
-        ::accept4(listen_fd, reinterpret_cast<sockaddr*>(&peer), &len, SOCK_CLOEXEC | SOCK_NONBLOCK));
-    if (!fd.valid()) return;
+void HttpTransport::accept_all(const backends::net::Socket& listener, bool remote) {
+  while (auto a = backends::net::accept(listener)) {
     if (conns_.size() >= 64) continue;  // a hard cap on connections
     // The phone remote serves this network only: a peer from anywhere else is closed at once.
-    if (remote && (peer.sin_family != AF_INET || !lan_peer(ntohl(peer.sin_addr.s_addr)))) continue;
-    const int key = fd.get();
-    conns_[key].fd = std::move(fd);
+    const auto peer = backends::net::ipv4_value(a->peer);
+    if (remote && (!peer || !lan_peer(*peer))) continue;
+    const backends::net::Handle key = a->socket.get();
+    conns_[key].fd = std::move(a->socket);
     conns_[key].remote = remote;
   }
 }
@@ -676,7 +623,8 @@ void HttpTransport::close(api::ClientId client) {
 }
 
 void HttpTransport::loop(const std::stop_token& st) {
-  std::vector<pollfd> fds;
+  using backends::net::PollEntry;
+  std::vector<PollEntry> fds;
   int drain_rounds = 0;
   for (;;) {
     if (st.stop_requested()) {
@@ -690,9 +638,12 @@ void HttpTransport::loop(const std::stop_token& st) {
     }
     recheck_devices();
     fds.clear();
-    fds.push_back({listen_.get(), POLLIN, 0});
-    fds.push_back({wake_.get(), POLLIN, 0});
-    fds.push_back({remote_listen_.valid() ? remote_listen_.get() : -1, POLLIN, 0});  // -1: ignored by poll
+    fds.push_back({listen_.get(), true, false});
+    fds.push_back({wake_.handle(), true, false});
+    // The phone listener only when there is one: Windows' poll does not skip an invalid entry as poll(2)
+    // skips -1.
+    const std::size_t first_conn = remote_listen_.valid() ? 3 : 2;
+    if (remote_listen_.valid()) fds.push_back({remote_listen_.get(), true, false});
     bool streaming = false;
     {
       const std::lock_guard lock(mutex_);
@@ -704,47 +655,43 @@ void HttpTransport::loop(const std::stop_token& st) {
           while (c.out.size() < kMaxStreamBacklog && c.stream->next_block(block))
             c.out += ws_frame(WsOpcode::kBinary, block);
         }
-        short ev = POLLIN;
-        if (!c.out.empty() || (c.tls && c.tls->wants_write())) ev = static_cast<short>(ev | POLLOUT);
-        fds.push_back({fd, ev, 0});
+        const bool write = !c.out.empty() || (c.tls && c.tls->wants_write());
+        fds.push_back({fd, true, write});
       }
     }
     // Audio for guest speakers arrives from the output threads without a wake-up (they may not make system
     // calls): it is collected every 10 ms while any guest speaker is connected.
     const int timeout_ms = st.stop_requested() ? 50 : streaming ? 10 : -1;
-    if (::poll(fds.data(), fds.size(), timeout_ms) < 0 && errno != EINTR) break;
-    if ((fds[1].revents & POLLIN) != 0) {
-      std::uint64_t v = 0;
-      [[maybe_unused]] const auto n = ::read(wake_.get(), &v, sizeof(v));
-    }
+    if (backends::net::poll(fds, timeout_ms) < 0) break;
+    if (fds[1].readable) wake_.drain();
     std::vector<api::ClientId> opened;
     std::vector<api::ClientId> closed;
     {
       const std::lock_guard lock(mutex_);
-      if ((fds[0].revents & POLLIN) != 0 && !st.stop_requested()) accept_all(listen_.get(), false);
-      if ((fds[2].revents & POLLIN) != 0 && !st.stop_requested()) accept_all(remote_listen_.get(), true);
-      for (std::size_t i = 3; i < fds.size(); ++i) {
-        auto it = conns_.find(fds[i].fd);
+      if (fds[0].readable && !st.stop_requested()) accept_all(listen_, false);
+      if (first_conn == 3 && fds[2].readable && !st.stop_requested()) accept_all(remote_listen_, true);
+      for (std::size_t i = first_conn; i < fds.size(); ++i) {
+        auto it = conns_.find(fds[i].handle);
         if (it == conns_.end()) continue;
         Conn& c = it->second;
         bool alive = true;
         const bool was_ws = c.state == State::kWebSocket;
-        if ((fds[i].revents & POLLIN) != 0) alive = on_readable(c);
+        if (fds[i].readable) alive = on_readable(c);
         if (!was_ws && c.state == State::kWebSocket) opened.push_back(c.client);
-        if (alive && c.tls && c.out.empty() && c.tls->wants_write() && (fds[i].revents & POLLOUT) != 0)
+        if (alive && c.tls && c.out.empty() && c.tls->wants_write() && fds[i].writable)
           alive = on_readable(c);  // the handshake waits to write: driving it reads whatever comes too
-        if (alive && !c.out.empty() && (fds[i].revents & POLLOUT) != 0) {
+        if (alive && !c.out.empty() && fds[i].writable) {
           if (c.tls) {
             const long n = c.tls->write(c.out.data(), c.out.size());
             if (n > 0) c.out.erase(0, static_cast<std::size_t>(n));
             if (n == backends::tls::TlsSession::kFail) alive = false;
           } else {
-            const ssize_t n = ::send(c.fd.get(), c.out.data(), c.out.size(), MSG_NOSIGNAL);
-            if (n > 0) c.out.erase(0, static_cast<std::size_t>(n));
-            if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) alive = false;
+            const auto r = backends::net::send_some(c.fd, c.out);
+            if (r.state == backends::net::Io::kOk) c.out.erase(0, r.n);
+            if (r.state == backends::net::Io::kError || r.state == backends::net::Io::kClosed) alive = false;
           }
         }
-        if ((fds[i].revents & (POLLERR | POLLHUP)) != 0 && (fds[i].revents & POLLIN) == 0) alive = false;
+        if (fds[i].failed && !fds[i].readable) alive = false;
         if (c.state == State::kClosing && c.out.empty()) alive = false;
         if (!alive) {
           if (c.client != 0) {
