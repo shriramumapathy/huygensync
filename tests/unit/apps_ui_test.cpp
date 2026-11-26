@@ -1217,7 +1217,7 @@ TEST_CASE("ui_devices_screen_draws_rows_battery_and_hostile_names", "[apps][ui][
   m.on_input("\x1bOQ");
   Drawn d;
   draw(m, 120, 30, d);
-  REQUIRE(d.has("asking the daemon"));
+  REQUIRE(d.has("Asking the daemon"));
   serve(m, 0, device_list());
   for (const auto& [cols, rows] : {std::pair{1, 1}, std::pair{40, 10}, std::pair{200, 60}}) {
     draw(m, cols, rows, d);
@@ -1225,14 +1225,17 @@ TEST_CASE("ui_devices_screen_draws_rows_battery_and_hostile_names", "[apps][ui][
   }
   draw(m, 140, 30, d);
   REQUIRE(d.has("Kitchen"));
-  REQUIRE(d.has("in group"));
-  REQUIRE(d.has("▮ 80%"));
-  REQUIRE(d.has("▮ 12%"));
-  REQUIRE(d.has("-55 dBm"));
-  REQUIRE(d.has("sbc +2"));
-  REQUIRE(d.has("HDMI ?[2J"));
-  REQUIRE(d.has("auto-join on"));
+  INFO(d.frame());
+  REQUIRE(d.has("playing here"));
+  REQUIRE(d.has("80%"));
+  REQUIRE(d.has("12%"));
+  REQUIRE(d.has("▂▄▆█"));  // -55 dBm: full signal
+  REQUIRE(d.has("SBC +2"));
+  REQUIRE(d.has("HDMI ?[2J"));  // a hostile name is drawn, its control characters are not
+  REQUIRE(d.has("auto-join    on"));
   REQUIRE(d.has("s find"));
+  REQUIRE_FALSE(d.has("dBm"));  // the plumbing stays out
+  REQUIRE_FALSE(d.has("AA:BB"));
   REQUIRE(d.hits.devices.size() == 4);
   // A click on a row selects it.
   REQUIRE(ctl::on_mouse(m, d.hits, at(d.hits.devices[3], ftxui::Mouse::Left)));

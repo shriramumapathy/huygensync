@@ -9,6 +9,10 @@ namespace huysync::ctl {
 
 // "Bluetooth", "HDMI", "USB", "Wired", "Phone", "Simulated", from an output's id and name.
 std::string kind_word(std::string_view id, std::string_view name);
+// A device type as the daemon lists it ("bluetooth", "analog", "hdmi", "usb", "virtual") in words.
+std::string type_word(std::string_view type);
+// A Bluetooth signal strength (dBm) as four bars: "▂▄▆█" full, fainter bars as spaces.
+std::string signal_bars(int rssi_dbm);
 // An output's state as people say it: "in step", "joining", "catching up", "lost", "opening".
 std::string state_word(std::string_view state);
 // Where an output's delay comes from: "measured", "saved", "from the speaker",
