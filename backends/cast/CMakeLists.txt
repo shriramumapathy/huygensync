@@ -3,5 +3,5 @@
 huysync_module(huysync_backend_cast
   SOURCES cast_logic.cpp cast.cpp
   PUBLIC_LINKS huysync_api
-  PRIVATE_LINKS huysync_backend_posix huysync_backend_tls)
+  PRIVATE_LINKS huysync_backend_net huysync_backend_tls)
 target_include_directories(huysync_backend_cast PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/.. ${PROJECT_SOURCE_DIR}/backends)

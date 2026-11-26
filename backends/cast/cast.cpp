@@ -1,23 +1,15 @@
 #include "cast.hpp"
 
-#include <cerrno>
 #include <deque>
 #include <functional>
 #include <map>
 #include <mutex>
 #include <thread>
 
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/eventfd.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
 #include "huysync/api/protocol.hpp"
 
 #include "cast_logic.hpp"
-#include "posix/unique_fd.hpp"
+#include "net/net.hpp"
 #include "tls/tls.hpp"
 
 namespace huysync::backends::cast {
@@ -41,25 +33,21 @@ class Link {
     auto client = tls::TlsClient::create();
     if (!client) return client.error();
     client_ = *client;
-    fd_ = posix::UniqueFd(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
-    sockaddr_in a{};
-    a.sin_family = AF_INET;
-    a.sin_port = htons(static_cast<std::uint16_t>(port));
-    if (!fd_.valid() || ::inet_pton(AF_INET, ip.c_str(), &a.sin_addr) != 1)
+    if (!net::ipv4_value(ip) || port <= 0 || port > 65535)
       return Error{ErrorCode::kInvalidArgument, "not an address: " + ip};
-    if (::connect(fd_.get(), reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0 && errno != EINPROGRESS)
-      return Error{ErrorCode::kUnavailable, "cannot reach the TV"};
-    if (!wait(POLLOUT, clock_.now() + kTimeout)) return Error{ErrorCode::kTimeout, "the TV did not answer"};
-    int err = 0;
-    socklen_t len = sizeof(err);
-    ::getsockopt(fd_.get(), SOL_SOCKET, SO_ERROR, &err, &len);
-    if (err != 0) return Error{ErrorCode::kUnavailable, "cannot reach the TV"};
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(kTimeout).count();
+    auto c = net::connect_tcp(ip, static_cast<std::uint16_t>(port), static_cast<int>(ms));
+    if (!c) {
+      return c.error().code == ErrorCode::kTimeout ? Error{ErrorCode::kTimeout, "the TV did not answer"}
+                                                   : Error{ErrorCode::kUnavailable, "cannot reach the TV"};
+    }
+    fd_ = std::move(*c);
     auto s = client_->connect(fd_.get());
     if (!s) return s.error();
     tls_ = std::move(*s);
     return ok_status();
   }
-  [[nodiscard]] int fd() const { return fd_.get(); }
+  [[nodiscard]] net::Handle fd() const { return fd_.get(); }
 
   Status send(const std::string& dst, const char* ns, const Json& payload) {
     const std::string f = encode_frame(CastMessage{kSender, dst, ns, payload.dump()});
@@ -71,7 +59,7 @@ class Link {
         done += static_cast<std::size_t>(n);
         continue;
       }
-      if (n == tls::TlsSession::kFail || !wait(tls_->wants_write() ? POLLOUT : POLLIN, end))
+      if (n == tls::TlsSession::kFail || !wait(tls_->wants_write(), end))
         return Error{ErrorCode::kIo, "the connection to the TV broke"};
     }
     return ok_status();
@@ -97,20 +85,20 @@ class Link {
         continue;
       }
       if (r == 0 || r == tls::TlsSession::kFail) return Error{ErrorCode::kIo, "the TV closed the connection"};
-      if (!wait(tls_->wants_write() ? POLLOUT : POLLIN, end)) return std::optional<CastMessage>{};
+      if (!wait(tls_->wants_write(), end)) return std::optional<CastMessage>{};
     }
   }
 
  private:
-  bool wait(short ev, TimePoint end) {
+  bool wait(bool write, TimePoint end) {
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - clock_.now()).count();
     if (ms <= 0) return false;
-    pollfd p{fd_.get(), ev, 0};
-    return ::poll(&p, 1, static_cast<int>(ms)) > 0;
+    std::array<net::PollEntry, 1> p{{{fd_.get(), !write, write}}};
+    return net::poll(p, static_cast<int>(ms)) > 0;
   }
   util::Clock& clock_;
   std::shared_ptr<tls::TlsClient> client_;
-  posix::UniqueFd fd_;
+  net::Socket fd_;
   std::unique_ptr<tls::TlsSession> tls_;
   std::string in_;
 };
@@ -118,11 +106,7 @@ class Link {
 class CastTarget final : public api::VideoTarget {
  public:
   CastTarget(util::Clock& clock, std::string ip, int port)
-      : clock_(clock),
-        link_(clock),
-        ip_(std::move(ip)),
-        port_(port),
-        wake_(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)) {}
+      : clock_(clock), link_(clock), ip_(std::move(ip)), port_(port) {}
   ~CastTarget() override {
     thread_.request_stop();
     signal();
@@ -246,11 +230,8 @@ class CastTarget final : public api::VideoTarget {
     }
     signal();
   }
-  void signal() const {
-    const std::uint64_t one = 1;
-    if (wake_.valid()) [[maybe_unused]]
-      const auto n = ::write(wake_.get(), &one, sizeof(one));
-  }
+  void signal() const { wake_.notify(); }
+
   // Work in order; between jobs, heartbeats both ways (the receiver drops a silent sender).
   void run(const std::stop_token& st) {
     TimePoint last_ping = clock_.now();
@@ -271,13 +252,12 @@ class CastTarget final : public api::VideoTarget {
         (void)link_.send(kReceiver, kHeartbeat, Json{{"type", "PING"}});
         last_ping = clock_.now();
       }
-      std::array<pollfd, 2> p{pollfd{wake_.get(), POLLIN, 0}, pollfd{link_.fd(), POLLIN, 0}};
-      if (::poll(p.data(), 2, 1000) <= 0) continue;
-      if ((p[0].revents & POLLIN) != 0) {
-        std::uint64_t v = 0;
-        [[maybe_unused]] const auto n = ::read(wake_.get(), &v, sizeof(v));
-      }
-      if ((p[1].revents & POLLIN) != 0) {
+      // The TV's connection only once there is one: Windows' poll does not skip an invalid entry.
+      const bool linked = link_.fd() != net::kInvalid;
+      std::array<net::PollEntry, 2> p{{{wake_.handle(), true, false}, {link_.fd(), true, false}}};
+      if (net::poll(std::span(p.data(), linked ? 2 : 1), 1000) <= 0) continue;
+      if (p[0].readable) wake_.drain();
+      if (linked && p[1].readable) {
         auto m = link_.next(clock_.now());
         if (m && *m) {
           auto j = Json::parse((*m)->payload, nullptr, false);
@@ -295,7 +275,7 @@ class CastTarget final : public api::VideoTarget {
   std::string transport_;
   std::int64_t media_session_ = 0;
   int request_id_ = 0;
-  posix::UniqueFd wake_;
+  mutable net::Waker wake_;
   std::mutex mutex_;
   std::deque<std::function<void()>> queue_;
   std::jthread thread_;  // last: joined first
@@ -352,24 +332,20 @@ class Finder final : public CastFinder {
   };
   std::vector<Receiver> mdns_search(const std::stop_token& st) {
     std::vector<Receiver> out;
-    posix::UniqueFd fd(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0));
-    if (!fd.valid()) return out;
-    sockaddr_in to{};
-    to.sin_family = AF_INET;
-    to.sin_port = htons(5353);
-    ::inet_pton(AF_INET, "224.0.0.251", &to.sin_addr);
+    auto sock = net::udp_socket("0.0.0.0", 0, false);
+    if (!sock) return out;
+    const net::Socket& fd = *sock;
     const std::string q = mdns_query();
-    for (int i = 0; i < 2; ++i)
-      (void)::sendto(fd.get(), q.data(), q.size(), 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
+    for (int i = 0; i < 2; ++i) (void)net::send_to(fd, q, "224.0.0.251", 5353);
     const TimePoint end = clock_.now() + std::chrono::milliseconds(2500);
     while (clock_.now() < end && !st.stop_requested() && out.size() < 32) {
-      pollfd p{fd.get(), POLLIN, 0};
-      if (::poll(&p, 1, 200) <= 0) continue;
+      std::array<net::PollEntry, 1> p{{{fd.get(), true, false}}};
+      if (net::poll(p, 200) <= 0) continue;
       char buf[9000];
-      const ssize_t n = ::recv(fd.get(), buf, sizeof(buf), 0);
-      if (n <= 0) continue;
-      for (auto& r : parse_mdns(std::string_view(buf, static_cast<std::size_t>(n))))
-        out.push_back(std::move(r));
+      net::From from;
+      const auto r = net::recv_from(fd, buf, from);
+      if (r.state != net::Io::kOk || r.n == 0) continue;
+      for (auto& rcv : parse_mdns(std::string_view(buf, r.n))) out.push_back(std::move(rcv));
     }
     return out;
   }
