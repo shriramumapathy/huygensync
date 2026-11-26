@@ -85,26 +85,27 @@ logic above the sockets is platform-free. The steps:
   Windows.
 - Every network test passes on Linux.
 
-**Next, step 3: one daemon for both systems.** The Windows service (`apps/windows/service`) wires only
-outputs, Bluetooth, loopback and the pipe. The Linux daemon (`apps/huysyncd/daemon.cpp`) wires everything,
-already behind feature flags. Copying that wiring into a second file would drift, so the plan is to make
-`huysyncd` itself build on Windows behind a small platform seam (`apps/huysyncd/platform.hpp`):
+**Step 3 is done too (39bc1bf), written but never compiled.** `huysyncd` reaches the operating system
+through `apps/huysyncd/platform.hpp`, with a POSIX side (tested here) and a Windows side.
 
-- **Stop signals:** signalfd and eventfd on Linux; a console control handler and an event on Windows.
-- **One instance only:** flock on Linux, a named mutex on Windows.
-- **Local control:** a Unix socket on Linux, the named pipe on Windows.
-- **Paths and files:** XDG and POSIX on Linux; `%APPDATA%`, `%LOCALAPPDATA%` and the std filesystem on
-  Windows.
-- **Real-time priority:** rtkit on Linux, MMCSS "Pro Audio" on Windows.
-- **Outputs, Bluetooth, the computer's sound:** ALSA, BlueALSA, PipeWire and BlueZ on Linux; WASAPI,
-  WinRT and WASAPI loopback on Windows.
-- **The takeover:** Linux's ownership code; on Windows W4.
+- `--backend wasapi` (the default on Windows) gives WASAPI outputs, WinRT Bluetooth, WASAPI loopback and
+  the default microphone.
+- The Windows app starts `huysyncd --backend wasapi --http`, so the web server, the phone remote, guests,
+  Home Assistant and the TV finders run on Windows as on Linux.
+- The old `huysync-service` is no longer used by the app.
 
-Then the Windows app starts `huysyncd.exe --backend wasapi` instead of `huysync-service.exe`, and every
-feature the daemon has (the web server, the phone remote, guests, Home Assistant, Watch, the TV finders)
-comes along.
+What a person must check on a Windows PC, in order:
+1. The CI job compiles.
+2. The app starts the daemon and the page says "connected".
+3. Sound plays on two outputs.
+4. The phone remote opens from a phone on the same Wi-Fi (Windows' firewall asks once).
+5. Home Assistant connects to a broker.
 
 ### W3. Watch on Windows
+
+Not done: the Windows build has no FFmpeg yet (Linux finds it with pkg-config), so Watch says "built without
+video support" there. Next: FFmpeg's shared LGPL build in the CI job (vcpkg or the official Windows
+builds), with the DLLs installed beside the program.
 
 FFmpeg exists for Windows (LGPL DLLs beside the program: allowed, linked dynamically and never vendored).
 With W2's sockets the media server, Cast and DLNA follow, and the player page runs in WebView2 or any

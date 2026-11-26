@@ -18,8 +18,8 @@ but **nothing has run on a Windows machine with real audio**: every Windows cell
 | The web interface | Served by the daemon on 127.0.0.1 | Inside the Windows app (WebView2, over a named pipe); never run |
 | Watch: a video's picture on a screen or TV, its sound on the speakers | This computer's screens (its own player), Google Cast and DLNA TVs; tested against fakes and a browser, never on a real TV | **No**: the media server, Cast and DLNA use POSIX sockets, and the player needs the web server (W2) |
 | Picking a file to play with a dialog | The desktop's file chooser (xdg-desktop-portal); new, never run on the desktop | **No** (type the path); the app could open Windows' own dialog (W2) |
-| Phone remote, guests' phones, HTTPS | Yes | **No**: the web server, TLS and the guest-speaker backend are built for Unix only |
-| Home Assistant (MQTT) | Yes | **No** (Unix sockets only) |
+| Phone remote, guests' phones, HTTPS | Yes | Written (W2): the same daemon and web server through `backends/net` (Winsock); never compiled or run |
+| Home Assistant (MQTT) | Yes | Written (W2), through `backends/net`; never compiled or run |
 | AirPlay and Spotify receivers | Through shairport-sync / spotifyd and MPRIS | **No** |
 | Terminal interface (`huysyncctl ui`) | Yes | **No** (built for Unix) |
 | Command line (`huysyncctl`) | Yes | Yes, over the named pipe; never run |
