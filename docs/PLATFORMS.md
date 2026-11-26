@@ -10,7 +10,7 @@ but **nothing has run on a Windows machine with real audio**: every Windows cell
 | The engine: one time line, sync, resampling, per-output EQ and dynamics | Tested; on hardware | Same code; compiled, never run |
 | Wired, HDMI and USB outputs | ALSA `hw:`, held exclusively; on hardware | WASAPI **shared** mode; never run. Shared mode adds Windows' own mixer and its timing to each output |
 | Bluetooth speakers | BlueALSA: SBC, AAC, aptX, aptX HD, LDAC, codec per speaker, the codec governor; on hardware | Windows' own Bluetooth stack (WinRT): scan, pair, connect; **no codec choice** (Windows picks); never run |
-| Taking the outputs from the desktop, and giving them back | Yes (the journal, the mixer); on hardware | **No**: Windows has no equivalent; outputs stay shared with other programs |
+| Taking the outputs from the desktop, and giving them back | Yes (the journal, the mixer); on hardware | Written (W4): the desktop's default output moves to a spare output that HuygenSync captures, through the same journal; outputs stay in shared mode (exclusive mode not written yet). Never compiled or run |
 | The computer's sound (loopback) | A PipeWire sink named after the zone; never run on the owner's desktop yet | WASAPI loopback of the default device, which itself plays **undelayed** (out of step with the rest); the virtual audio driver that would fix this is design notes only |
 | Lip sync: players told the delay | The PipeWire sink reports it; mpv and VLC add-ons | **No** report to players; the add-ons are unverified there |
 | Lip-sync check (camera, phone) | Needs the phone remote | Needs the phone remote, which Windows lacks (below) |
@@ -20,7 +20,7 @@ but **nothing has run on a Windows machine with real audio**: every Windows cell
 | Picking a file to play with a dialog | The desktop's file chooser (xdg-desktop-portal); new, never run on the desktop | Windows' own file dialog in the app (U21); never compiled or run |
 | Phone remote, guests' phones, HTTPS | Yes | Written (W2): the same daemon and web server through `backends/net` (Winsock); never compiled or run |
 | Home Assistant (MQTT) | Yes | Written (W2), through `backends/net`; never compiled or run |
-| AirPlay and Spotify receivers | Through shairport-sync / spotifyd and MPRIS | **No** |
+| AirPlay and Spotify receivers | Through shairport-sync / spotifyd and MPRIS | Written (W6): any receiver that plays to Windows' default output is captured through the takeover (W4): the Spotify app, librespot, shairport-sync in WSL2; `packaging/receivers/WINDOWS.md`. What they play is not shown (no MPRIS). Never tried |
 | Terminal interface (`huysyncctl ui`) | Yes | **No** (built for Unix) |
 | Command line (`huysyncctl`) | Yes | Yes, over the named pipe; never run |
 | Tray | StatusNotifier and MPRIS; never run | The app's tray menu; never compiled with a Windows SDK here |

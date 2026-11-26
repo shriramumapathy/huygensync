@@ -144,6 +144,12 @@ certificate and Partner Center. Until then W4 does the job when a spare output e
 
 ### W6. AirPlay and Spotify
 
+**Done (2026-11-26), as instructions:** with the takeover (W4) routing the desktop's sound through
+HuygenSync, any receiver that plays to Windows' default output is synced with no code of ours. That
+covers the Spotify app, librespot, and shairport-sync in WSL2 with mirrored networking.
+`packaging/receivers/WINDOWS.md` gives the steps. Not done: showing what they play (Windows' media
+session manager in place of MPRIS).
+
 - **Spotify Connect:** librespot builds and runs on Windows (MIT). As on Linux it is the owner's to
   install, and it plays into HuygenSync (a pipe or the loopback).
 - **AirPlay:** there is no maintained native Windows receiver. Choices:
