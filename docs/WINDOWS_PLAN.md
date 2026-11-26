@@ -79,6 +79,31 @@ logic above the sockets is platform-free. The steps:
    the daemon's own certificate authority), guests, `/manual` and Watch's player page work.
 4. The Windows firewall asks once when the remote is turned on; the manual says so.
 
+**Progress (2026-11-26, branch feat/u21-windows):** steps 1 and 2 are done.
+- `backends/net` is in place: POSIX tested here; Winsock written, never compiled.
+- The web server and TLS, the media server, MQTT, DLNA and Cast are on it, and CMake builds them on
+  Windows.
+- Every network test passes on Linux.
+
+**Next, step 3: one daemon for both systems.** The Windows service (`apps/windows/service`) wires only
+outputs, Bluetooth, loopback and the pipe. The Linux daemon (`apps/huysyncd/daemon.cpp`) wires everything,
+already behind feature flags. Copying that wiring into a second file would drift, so the plan is to make
+`huysyncd` itself build on Windows behind a small platform seam (`apps/huysyncd/platform.hpp`):
+
+- **Stop signals:** signalfd and eventfd on Linux; a console control handler and an event on Windows.
+- **One instance only:** flock on Linux, a named mutex on Windows.
+- **Local control:** a Unix socket on Linux, the named pipe on Windows.
+- **Paths and files:** XDG and POSIX on Linux; `%APPDATA%`, `%LOCALAPPDATA%` and the std filesystem on
+  Windows.
+- **Real-time priority:** rtkit on Linux, MMCSS "Pro Audio" on Windows.
+- **Outputs, Bluetooth, the computer's sound:** ALSA, BlueALSA, PipeWire and BlueZ on Linux; WASAPI,
+  WinRT and WASAPI loopback on Windows.
+- **The takeover:** Linux's ownership code; on Windows W4.
+
+Then the Windows app starts `huysyncd.exe --backend wasapi` instead of `huysync-service.exe`, and every
+feature the daemon has (the web server, the phone remote, guests, Home Assistant, Watch, the TV finders)
+comes along.
+
 ### W3. Watch on Windows
 
 FFmpeg exists for Windows (LGPL DLLs beside the program: allowed, linked dynamically and never vendored).

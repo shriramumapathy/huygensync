@@ -2128,3 +2128,40 @@ draws the same shape in pixels. Motion: two coupled oscillators falling into ste
 Tests: 7 vitest, tray icon test extended. Gate: five presets, 569 each, pass. Commit 55deda2.
 Canvas version 58: "U19, the mark" board; the App v2 boards' sidebar carries the new mark.
 
+
+### U20: the terminal interface, redone (feat/u20-tui, waiting for the owner)
+- **Built:** terminal-native, as the owner chose.
+  - Seven tabs as the web's (1–7, F1–F7), the web's six accents dark or light, one line of keys with `?`
+    for all.
+  - Home, Speakers, Watch (new), Room, Tune by ear and Settings drawn from data in words: no ids,
+    addresses, "cached" or codes.
+  - Home is laid out by width (130/96).
+  - Fixed: inside tmux it quit at once (tmux's reply to a query held a `q`).
+- **Not done:** the Sound screen and a speaker's details keep their old look; width tests for every
+  screen; a "Terminal" board on the canvas.
+- **Commits:** 9fc9913, 94665ad, 725fcba, 0ecdc4e, 5bebdfa, fe042f3.
+- **Tests:** unit_apps_ui (46), unit_apps. The full gate has not run on these.
+
+### U21 and W2: Windows like a Windows program, and the network on Windows (feat/u21-windows)
+- **U21 (838f711), every part UNTESTED, never compiled:**
+  - Mica, the Windows accent, the native title bar.
+  - Windows' file dialog and notifications.
+  - An NSIS per-user installer; the app starts the engine itself.
+  - An app icon. docs/WINDOWS_PLAN.md.
+- **W2:**
+  - `backends/net` (a10c2a6).
+  - Moved onto it: the web server and TLS (9db332c), the media server (eeceb0b), MQTT (7817674), DLNA
+    (8617309) and Cast (79c6e35).
+  - Built on Windows (6e467a5).
+  - Every network test passes on Linux. Winsock is written, never compiled.
+- **Next:** W2 step 3, one daemon for both systems behind a platform seam (WINDOWS_PLAN.md), then W4
+  (the takeover without a driver) and W6 (librespot, AirPlay through WSL2).
+- **Owner, 2026-11-26:**
+  - No money for signing now; use what works.
+  - `IPolicyConfig`, WSL2 for AirPlay and the no-driver takeover are approved.
+  - Signing: SignPath (free for open source) if HuygenSync is open source; otherwise unsigned.
+- **Also:** the xrun fix (u19, 4a62db0) on the owner's laptop: 0 xruns in about 27 minutes.
+  - Wired outputs resynced in one burst (19:03) while this machine compiled; the cause is not found yet.
+  - A reconnect of the buds still moves the group (about 4 resyncs each).
+  - Stopping huysyncd leaves Bluetooth earphones disconnected when they were connected after the
+    takeover (the release only reconnects speakers it took over). Not fixed yet.
