@@ -93,6 +93,11 @@ class SystemModel final : public PanelModel {
   void set_zone(std::string zone) { zone_ = std::move(zone); }
   [[nodiscard]] const std::string& zone() const { return zone_; }
   [[nodiscard]] const std::vector<std::string>& zones() const { return zones_; }
+  // What was read, as the daemon sent it: drawn as cards, never as the CLI's text.
+  [[nodiscard]] const api::Json& doctor() const { return doctor_; }
+  [[nodiscard]] const api::Json& ownership() const { return ownership_; }
+  [[nodiscard]] const api::Json& zone_list() const { return zone_list_; }
+  [[nodiscard]] const api::Json& engine_status() const { return engine_status_; }
 
  private:
   void on_read(const std::string& method, const api::Json& result) override;
@@ -102,6 +107,10 @@ class SystemModel final : public PanelModel {
   std::string latency_mode_;
   std::string quality_;
   std::string jack_route_;
+  api::Json doctor_ = api::Json::object();
+  api::Json ownership_ = api::Json::object();
+  api::Json zone_list_ = api::Json::object();
+  api::Json engine_status_ = api::Json::object();
 };
 
 // Watch: the video open, where its picture plays, and the keys that steer it. space plays or pauses, the

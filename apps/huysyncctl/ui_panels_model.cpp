@@ -188,6 +188,10 @@ void SystemModel::on_event(const Json& e) {
 }
 
 void SystemModel::on_read(const std::string& method, const Json& result) {
+  if (method == "system.doctor") doctor_ = result;
+  if (method == "ownership.get") ownership_ = result;
+  if (method == "engine.status") engine_status_ = result;
+  if (method == "zone.list") zone_list_ = result;
   if (method == "state.get") {
     const Json engine = json_object(result, "engine");
     latency_mode_ = json_text(engine, "latency_mode", latency_mode_);

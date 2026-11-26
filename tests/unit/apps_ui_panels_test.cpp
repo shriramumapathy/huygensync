@@ -158,7 +158,7 @@ TEST_CASE("ui_panels_04_system_screen_steps_settings_and_zones", "[apps][ui]") {
   REQUIRE(m.system_panel().jack_route() == "auto");
   m.on_input("j");
   REQUIRE(find(m.take_requests(0), "ownership.set_jack_route")->params["route"] == "speakers");
-  REQUIRE(drawn(m).find("headphone jack speakers") != std::string::npos);
+  REQUIRE(drawn(m).find("● speakers") != std::string::npos);  // the choice in front, lit
   m.on_input("t");
   REQUIRE(has_request(m.take_requests(0), "ownership.takeover"));
   m.on_input("g");
@@ -175,7 +175,7 @@ TEST_CASE("ui_panels_04_system_screen_steps_settings_and_zones", "[apps][ui]") {
   REQUIRE(m.system_panel().zone() == "kitchen");
   REQUIRE(has_request(m.take_requests(0), "zone.list"));  // the screen reads the new zone
   const std::string d = drawn(m);
-  REQUIRE(d.find("zone kitchen") != std::string::npos);
+  REQUIRE(d.find(" kitchen  ·  ") != std::string::npos);  // the zone line names the zone
   REQUIRE(d.find("Health") != std::string::npos);
   // And from the command line.
   m.on_input(":use main\r");
