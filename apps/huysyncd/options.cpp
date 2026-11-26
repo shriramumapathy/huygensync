@@ -7,7 +7,7 @@ namespace huysync::daemon {
 
 std::string usage() {
   return "usage: huysyncd [options]\n"
-         "  --backend auto|owned|fake           owned: the daemon takes the sound cards and Bluetooth "
+         "  --backend auto|owned|fake|wasapi    owned: the daemon takes the sound cards and Bluetooth "
          "speakers\n"
          "                                      from the desktop and gives them back when it stops;\n"
          "                                      fake: simulated speakers; auto: owned if built in (default)\n"
@@ -50,7 +50,7 @@ Result<Options> parse_options(std::span<const std::string_view> args) {
     } else if (a == "--backend") {
       auto v = value(i, a);
       if (!v) return v.error();
-      if (*v != "auto" && *v != "owned" && *v != "fake") {
+      if (*v != "auto" && *v != "owned" && *v != "fake" && *v != "wasapi") {
         return Error{ErrorCode::kInvalidArgument, "unknown backend '" + std::string(*v) + "'"};
       }
       o.backend = *v;

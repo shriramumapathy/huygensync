@@ -6,8 +6,15 @@ else()
 endif()
 add_library(huysyncd_lib STATIC options.cpp logger.cpp realtime.cpp ownership.cpp daemon.cpp ${_huysyncd_platform})
 target_link_libraries(huysyncd_lib
-  PUBLIC huysync_api huysync_config huysync_sources huysync_ownership huysync_backend_fake huysync_backend_posix
+  PUBLIC huysync_api huysync_config huysync_sources huysync_ownership huysync_backend_fake
   PRIVATE huysync_warnings)
+if(WIN32)
+  # Windows (UNTESTED): WASAPI outputs and loopback, Windows' Bluetooth, the named pipe, MMCSS.
+  target_link_libraries(huysyncd_lib PUBLIC huysync_backend_wasapi huysync_backend_winrt_bt huysync_backend_winpipe avrt)
+  target_compile_definitions(huysyncd_lib PUBLIC HUYSYNC_HAVE_WASAPI_BACKEND)
+else()
+  target_link_libraries(huysyncd_lib PUBLIC huysync_backend_posix)
+endif()
 target_include_directories(huysyncd_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 if(HUYSYNC_HAVE_ALSA)
   target_link_libraries(huysyncd_lib PUBLIC huysync_backend_alsa)

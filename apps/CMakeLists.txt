@@ -4,6 +4,7 @@ if(UNIX AND NOT APPLE)
   add_subdirectory(huysync-tray)
 endif()
 if(WIN32)
+  add_subdirectory(huysyncd)  # the same daemon, through its platform seam (UNTESTED on Windows)
   add_subdirectory(huysyncctl)
   add_subdirectory(huysync-tray)  # the tray model; the Windows app draws its menu from it
   add_subdirectory(windows)

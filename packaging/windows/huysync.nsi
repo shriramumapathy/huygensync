@@ -1,8 +1,8 @@
 ; UNTESTED: written on Linux, never built or run locally. Built by the windows-latest CI job with makensis.
 ;
 ; HuygenSync's Windows installer (NSIS, zlib licence). Per user, no administrator: the programs go to
-; %LOCALAPPDATA%\Programs\HuygenSync; the app starts the engine itself (huysync-service --console, no
-; window), so nothing is installed as a service. A Start menu entry opens the app; a login entry starts it
+; %LOCALAPPDATA%\Programs\HuygenSync; the app starts the engine itself (huysyncd, no window), so nothing is
+; installed as a service. A Start menu entry opens the app; a login entry starts it
 ; in the notification area. The WebView2 runtime is part of Windows 11 and of current Windows 10: if it
 ; is missing, the installer says where to get it.
 ;
@@ -57,7 +57,7 @@ Section "HuygenSync"
   Sleep 1500
   SetOutPath "$INSTDIR"
   File "${STAGE}\bin\huysync-app.exe"
-  File "${STAGE}\bin\huysync-service.exe"
+  File "${STAGE}\bin\huysyncd.exe"
   File /nonfatal "${STAGE}\bin\huysyncctl.exe"
   File /nonfatal "${STAGE}\bin\*.dll"
   File "${STAGE}\bin\huysync.ico"

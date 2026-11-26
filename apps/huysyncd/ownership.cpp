@@ -7,8 +7,6 @@
 #include "fake/fake_takeover.hpp"
 #include "fake/memory_store.hpp"
 #include "platform.hpp"
-#include "posix/instance_lock.hpp"
-#include "posix/posix_filesystem.hpp"
 #if defined(HUYSYNC_HAVE_OWNERSHIP_BACKEND)
 #include "linux_ownership/hda_logic.hpp"
 #include "linux_ownership/linux_takeover.hpp"
@@ -68,7 +66,7 @@ Directories resolve_directories(const Options& o) {
 int headphones_report() {
 #if defined(HUYSYNC_HAVE_OWNERSHIP_BACKEND)
   namespace lo = backends::linux_ownership;
-  const auto fs = backends::posix::make_posix_filesystem();
+  const auto fs = platform::make_filesystem();
   const std::filesystem::path asound = "/proc/asound";
   for (const auto& c : lo::scan_codecs(*fs, asound))
     std::printf("codec %s %s %s\n", c.card.c_str(), c.address.c_str(), c.can_split ? "can_split" : "cannot");
@@ -87,7 +85,7 @@ int release_only(const Options& o, Logger& log) {
     log.log(Level::kError, "cannot work out the state directory");
     return 1;
   }
-  const auto fs = backends::posix::make_posix_filesystem();
+  const auto fs = platform::make_filesystem();
   config::FileStore state(*fs, dirs.state);
   {
     // Look before touching anything: with no record there is nothing to give back and no bus to open.
@@ -103,7 +101,7 @@ int release_only(const Options& o, Logger& log) {
     }
   }
   // A running daemon gives back what it took when it stops; undoing its record under it would not.
-  const auto instance = backends::posix::InstanceLock::acquire(dirs.state);
+  const auto instance = platform::lock_instance(dirs.state);
   if (!instance) {
     log.log(Level::kError, "nothing was released", {{"error", instance.error().describe()}});
     return 1;

@@ -5,17 +5,45 @@
 #include <fstream>
 #include <string_view>
 
+#if defined(_WIN32)
+// clang-format off
+#include <windows.h>
+#include <avrt.h>
+// clang-format on
+#else
 #include <dirent.h>
 #include <sched.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#endif
 
 #if defined(HUYSYNC_HAVE_SDBUS)
 #include <systemd/sd-bus.h>
 #endif
 
 namespace huysync::daemon {
+#if defined(_WIN32)
+
+// Windows (UNTESTED): audio threads ask MMCSS for "Pro Audio" scheduling, which needs no rights and no
+// service; there are no helper threads of another library to raise.
+std::string request_realtime(engine::ThreadRole role) {
+  if (role == engine::ThreadRole::kSync || role == engine::ThreadRole::kSupervisor) return "normal priority";
+  DWORD task = 0;
+  return AvSetMmThreadCharacteristicsW(L"Pro Audio", &task) != nullptr ? std::string("MMCSS Pro Audio")
+                                                                       : std::string("MMCSS refused");
+}
+
+std::string request_realtime_for(std::uint64_t, std::uint32_t) { return "not on Windows"; }
+
+HelperThreadPromoter::HelperThreadPromoter(util::Clock& clock, Report report, Raise raise)
+    : clock_(clock), report_(std::move(report)), raise_(std::move(raise)), waiter_(clock.make_waiter()) {}
+
+HelperThreadPromoter::~HelperThreadPromoter() = default;
+
+int HelperThreadPromoter::scan() { return 0; }
+
+#else
 
 namespace {
 constexpr std::uint32_t kOutputPriority = 18;
@@ -105,5 +133,7 @@ int HelperThreadPromoter::scan() {
   std::erase_if(seen_, [&](std::uint64_t t) { return !alive.contains(t); });  // ids are reused
   return raised;
 }
+
+#endif  // _WIN32
 
 }  // namespace huysync::daemon

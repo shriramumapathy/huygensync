@@ -2,13 +2,13 @@
 // HuygenSync for Windows: the web UI in a WebView2 window, with a notification-area icon. The page is the
 // same bundle the Linux daemon serves (apps/webui/dist, installed next to this program as webui\), shown
 // from a local virtual host. Its API messages go through WebView2's message channel to this program, which
-// carries them to and from huysync-service over the named pipe (src/api/bridge.ts is the page's end).
+// carries them to and from huysyncd over the named pipe (src/api/bridge.ts is the page's end).
 // Closing the window hides it; the tray menu shows it again or quits. No engine logic is here.
 //
 // To feel like a Windows program (U21): the window has Windows 11's Mica backdrop where the system offers
 // it (the page lets it through), the page can take Windows' accent colour, "Choose a file" opens Windows'
 // own file dialog, notifications go through the notification area when the window is hidden, and the app
-// starts the engine (huysync-service --console, no window) when none answers, so a per-user install needs
+// starts the engine (huysyncd, no window) when none answers, so a per-user install needs
 // no service and no administrator. "--hidden" starts it in the notification area (the login entry).
 #include <atomic>
 #include <cctype>
@@ -215,12 +215,13 @@ void notify(App& app, const std::string& title, const std::string& body) {
   Shell_NotifyIconW(NIM_MODIFY, &n);
 }
 
-// The engine, started by the app when none answers: the service program in console mode, with no window.
-// Once per run: if it cannot start, the app keeps trying to connect and says so on the page.
+// The engine, started by the app when none answers: huysyncd, the same daemon as on Linux (WASAPI, Windows'
+// Bluetooth, the named pipe; its web server on 127.0.0.1 for the phone remote, guests and Watch's player),
+// with no window. Once per run: if it cannot start, the app keeps trying to connect.
 void start_engine(App& app) {
   if (app.engine_tried.exchange(true)) return;
-  const std::wstring exe = (program_dir() / L"huysync-service.exe").wstring();
-  std::wstring cmd = L"\"" + exe + L"\" --console";
+  const std::wstring exe = (program_dir() / L"huysyncd.exe").wstring();
+  std::wstring cmd = L"\"" + exe + L"\" --backend wasapi --http";
   STARTUPINFOW si{sizeof(si)};
   PROCESS_INFORMATION pi{};
   if (CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr,

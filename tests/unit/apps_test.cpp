@@ -5,7 +5,9 @@
 #include <thread>
 #include <vector>
 
+#if !defined(_WIN32)
 #include <pthread.h>
+#endif
 
 #include "huysync/util/fake_clock.hpp"
 
@@ -535,6 +537,7 @@ TEST_CASE("cli_a_short_output_command_says_what_is_missing_and_ids_fit", "[apps]
   REQUIRE(ctl::render("calibration.report", report).find("bluealsa:F8:BA:98:15:B9:C5") != std::string::npos);
 }
 
+#if !defined(_WIN32)  // BlueALSA and pthread names are Linux's
 TEST_CASE("xrun_03_bluealsa_pcm_io_thread_is_raised_once", "[apps]") {
   // BlueALSA's plugin starts "pcm-io" inside the daemon to carry the Bluetooth audio; it did not inherit
   // real-time priority and ran late under load (an underrun each time). The promoter finds it and raises it
@@ -569,3 +572,4 @@ TEST_CASE("xrun_03_bluealsa_pcm_io_thread_is_raised_once", "[apps]") {
   REQUIRE(raised_tid == helper_tid);
   REQUIRE(raised_prio == 18);  // the output threads' own priority
 }
+#endif

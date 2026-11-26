@@ -33,6 +33,10 @@
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
 #include "pipewire/pipewire_backend.hpp"
 #endif
+#if defined(HUYSYNC_HAVE_WASAPI_BACKEND)
+#include "wasapi/wasapi_backend.hpp"
+#include "winrt_bt/winrt_bluetooth.hpp"
+#endif
 #if defined(HUYSYNC_HAVE_BLUEZ_BACKEND)
 #include "bluez/bluez_manager.hpp"
 #include "mpris/receiver_monitor.hpp"
@@ -97,6 +101,9 @@ struct Daemon::Parts {
   std::unique_ptr<engine::Engine> engine;
   // BlueALSA's pcm-io threads raised to real time as they appear (with --realtime).
   std::unique_ptr<HelperThreadPromoter> rt_helpers;
+#if defined(HUYSYNC_HAVE_WASAPI_BACKEND)
+  std::unique_ptr<source::LoopbackProvider> wasapi_loopback;  // Windows: the computer's sound
+#endif
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
   std::shared_ptr<backends::pipewire::Session> pipewire;
   std::unique_ptr<source::LoopbackProvider> loopback;
@@ -161,6 +168,8 @@ std::filesystem::path default_webui_dir() {
   if (!exe.empty()) {
     const auto installed = exe.parent_path().parent_path() / "share" / "huysync" / "webui";
     if (std::filesystem::exists(installed / "index.html", ec)) return installed;
+    const auto beside = exe.parent_path() / "webui";  // Windows: the installer puts it next to the program
+    if (std::filesystem::exists(beside / "index.html", ec)) return beside;
   }
   return {};  // HttpTransport falls back to the directory configured at build time
 }
@@ -272,6 +281,9 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
 #if defined(HUYSYNC_HAVE_ALSA_BACKEND)
   if (backend == "auto") backend = "owned";
 #endif
+#if defined(HUYSYNC_HAVE_WASAPI_BACKEND)
+  if (backend == "auto") backend = "wasapi";
+#endif
   if (backend == "auto") backend = "fake";
   p.backend = backend;
   if (backend == "fake") {
@@ -288,6 +300,19 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
       (void)p.ownership.coordinator->set_jack_route(*r);
     }
     (void)p.ownership.coordinator->take_over();
+  } else if (backend == "wasapi") {
+#if defined(HUYSYNC_HAVE_WASAPI_BACKEND)
+    // Windows (UNTESTED): WASAPI outputs, Windows' own Bluetooth, WASAPI loopback for the computer's sound.
+    // The outputs stay shared with other programs until W4 (docs/WINDOWS_PLAN.md) takes them.
+    p.providers.push_back(backends::wasapi::make_provider(p.clock));
+    if (auto bt = backends::winrt_bt::make_manager())
+      p.bluetooth = std::move(bt).value();
+    else
+      log.log(Level::kWarn, "no Bluetooth", {{"error", bt.error().describe()}});
+    p.wasapi_loopback = backends::wasapi::make_loopback(p.clock);
+#else
+    return Error{ErrorCode::kUnsupported, "this build has no WASAPI backend"};
+#endif
   } else if (auto s = d->start_owned(o); !s) {
     return s.error();
   }
@@ -319,9 +344,16 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     return backends::alsa::make_capture(info, device, clock);
   };
 #endif
+#if defined(HUYSYNC_HAVE_WASAPI_BACKEND)
+  if (backend == "wasapi")
+    capture = [&clock = p.clock] { return backends::wasapi::open_default_capture(clock); };
+#endif
   source::LoopbackProvider* loopback = nullptr;
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
   loopback = p.loopback.get();
+#endif
+#if defined(HUYSYNC_HAVE_WASAPI_BACKEND)
+  if (p.wasapi_loopback) loopback = p.wasapi_loopback.get();
 #endif
   p.sources = std::make_unique<sources::DefaultSourceFactory>(decoder, capture, loopback);
 
