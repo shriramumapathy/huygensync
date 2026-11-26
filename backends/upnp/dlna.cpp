@@ -1,5 +1,6 @@
 #include "dlna.hpp"
 
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -9,15 +10,10 @@
 #include <set>
 #include <thread>
 
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-
 #include "huysync/util/clock.hpp"
 
 #include "http_client.hpp"
-#include "posix/unique_fd.hpp"
+#include "net/net.hpp"
 #include "upnp_logic.hpp"
 
 namespace huysync::backends::upnp {
@@ -205,28 +201,24 @@ class Finder final : public DlnaFinder {
   // Asks the network who renders media, and lists where each describes itself (2.5 s).
   static std::vector<std::string> ssdp_search(util::Clock& clock) {
     std::vector<std::string> out;
-    posix::UniqueFd fd(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0));
-    if (!fd.valid()) return out;
-    const unsigned char ttl = 2;
-    ::setsockopt(fd.get(), IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl));
-    sockaddr_in to{};
-    to.sin_family = AF_INET;
-    to.sin_port = htons(1900);
-    ::inet_pton(AF_INET, "239.255.255.250", &to.sin_addr);
+    auto sock = net::udp_socket("0.0.0.0", 0, false);
+    if (!sock) return out;
+    const net::Socket& fd = *sock;
+    net::set_multicast_ttl(fd, 2);
     const std::string msg =
         "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
         "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n";
-    for (int i = 0; i < 2; ++i)
-      (void)::sendto(fd.get(), msg.data(), msg.size(), 0, reinterpret_cast<sockaddr*>(&to), sizeof(to));
+    for (int i = 0; i < 2; ++i) (void)net::send_to(fd, msg, "239.255.255.250", 1900);
     std::set<std::string> seen;
     const TimePoint end = clock.now() + std::chrono::milliseconds(2500);
     while (clock.now() < end && seen.size() < 32) {
-      pollfd p{fd.get(), POLLIN, 0};
-      if (::poll(&p, 1, 200) <= 0) continue;
+      std::array<net::PollEntry, 1> p{{{fd.get(), true, false}}};
+      if (net::poll(p, 200) <= 0) continue;
       char buf[2048];
-      const ssize_t n = ::recv(fd.get(), buf, sizeof(buf), 0);
-      if (n <= 0) continue;
-      const auto loc = ssdp_header(std::string_view(buf, static_cast<std::size_t>(n)), "LOCATION");
+      net::From from;
+      const auto r = net::recv_from(fd, buf, from);
+      if (r.state != net::Io::kOk || r.n == 0) continue;
+      const auto loc = ssdp_header(std::string_view(buf, r.n), "LOCATION");
       if (loc && loc->size() < 512 && loc->starts_with("http://") && seen.insert(*loc).second)
         out.push_back(*loc);
     }

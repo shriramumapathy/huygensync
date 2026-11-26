@@ -102,6 +102,8 @@ Result<Socket> udp_socket(std::string_view ipv4, std::uint16_t port, bool reuse)
 // Joins a multicast group on the interface with address `interface_ipv4` ("0.0.0.0": the default one), and
 // sets the TTL of what is sent to the group.
 Status join_multicast(const Socket& s, std::string_view group, std::string_view interface_ipv4, int ttl);
+// How far what is sent to a multicast group may travel (routers it may cross), without joining it.
+void set_multicast_ttl(const Socket& s, int ttl);
 IoResult send_to(const Socket& s, std::span<const char> data, std::string_view ipv4, std::uint16_t port);
 struct From {
   std::string address;

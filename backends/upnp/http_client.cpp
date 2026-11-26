@@ -1,14 +1,9 @@
 #include "http_client.hpp"
 
-#include <cerrno>
+#include <array>
 #include <chrono>
 
-#include <netdb.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
-#include "posix/unique_fd.hpp"
+#include "net/net.hpp"
 #include "upnp_logic.hpp"
 
 namespace huysync::backends::upnp {
@@ -20,13 +15,9 @@ int left_ms(util::Clock& clock, TimePoint end) {
       0, std::chrono::duration_cast<std::chrono::milliseconds>(end - clock.now()).count()));
 }
 
-bool wait(util::Clock& clock, int fd, short ev, TimePoint end) {
-  for (;;) {
-    pollfd p{fd, ev, 0};
-    const int r = ::poll(&p, 1, left_ms(clock, end));
-    if (r > 0) return true;
-    if (r == 0 || errno != EINTR) return false;
-  }
+bool wait(util::Clock& clock, const net::Socket& fd, bool write, TimePoint end) {
+  std::array<net::PollEntry, 1> p{{{fd.get(), !write, write}}};
+  return net::poll(p, left_ms(clock, end)) > 0;
 }
 
 // Undoes chunked transfer coding; nullopt when it is malformed.
@@ -62,22 +53,17 @@ Result<HttpReply> http_request(util::Clock& clock, const std::string& method, co
   const auto u = parse_http_url(url);
   if (!u) return Error{ErrorCode::kInvalidArgument, "not an http:// address"};
   const TimePoint end = clock.now() + std::chrono::milliseconds(timeout_ms);
-  addrinfo hints{};
-  hints.ai_family = AF_INET;
-  hints.ai_socktype = SOCK_STREAM;
-  addrinfo* res = nullptr;
-  if (::getaddrinfo(u->host.c_str(), std::to_string(u->port).c_str(), &hints, &res) != 0 || res == nullptr)
-    return Error{ErrorCode::kUnavailable, "cannot find " + u->host};
-  posix::UniqueFd fd(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
-  const int c = fd.valid() ? ::connect(fd.get(), res->ai_addr, res->ai_addrlen) : -1;
-  ::freeaddrinfo(res);
-  if (!fd.valid() || (c != 0 && errno != EINPROGRESS))
-    return Error{ErrorCode::kUnavailable, "cannot reach " + u->host};
-  if (!wait(clock, fd.get(), POLLOUT, end)) return Error{ErrorCode::kTimeout, u->host + " did not answer"};
-  int err = 0;
-  socklen_t len = sizeof(err);
-  ::getsockopt(fd.get(), SOL_SOCKET, SO_ERROR, &err, &len);
-  if (err != 0) return Error{ErrorCode::kUnavailable, "cannot reach " + u->host};
+  if (u->port <= 0 || u->port > 65535)
+    return Error{ErrorCode::kInvalidArgument, "not a port: " + std::to_string(u->port)};
+  auto connected = net::connect_tcp(u->host, static_cast<std::uint16_t>(u->port), left_ms(clock, end));
+  if (!connected) {
+    if (connected.error().code == ErrorCode::kTimeout)
+      return Error{ErrorCode::kTimeout, u->host + " did not answer"};
+    return Error{ErrorCode::kUnavailable, connected.error().code == ErrorCode::kNotFound
+                                              ? "cannot find " + u->host
+                                              : "cannot reach " + u->host};
+  }
+  const net::Socket fd = std::move(*connected);
 
   std::string req = method + " " + u->path + " HTTP/1.1\r\nHost: " + u->host + ":" + std::to_string(u->port) +
                     "\r\nConnection: close\r\nUser-Agent: HuygenSync\r\n";
@@ -86,24 +72,22 @@ Result<HttpReply> http_request(util::Clock& clock, const std::string& method, co
   req += "\r\n" + body;
   std::size_t sent = 0;
   while (sent < req.size()) {
-    if (!wait(clock, fd.get(), POLLOUT, end))
-      return Error{ErrorCode::kTimeout, u->host + " did not take the request"};
-    const ssize_t n = ::send(fd.get(), req.data() + sent, req.size() - sent, MSG_NOSIGNAL);
-    if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
-    if (n <= 0) return Error{ErrorCode::kIo, "the connection to " + u->host + " broke"};
-    sent += static_cast<std::size_t>(n);
+    if (!wait(clock, fd, true, end)) return Error{ErrorCode::kTimeout, u->host + " did not take the request"};
+    const auto w = net::send_some(fd, {req.data() + sent, req.size() - sent});
+    if (w.state == net::Io::kWouldBlock) continue;
+    if (w.state != net::Io::kOk) return Error{ErrorCode::kIo, "the connection to " + u->host + " broke"};
+    sent += w.n;
   }
   std::string in;
   for (;;) {
     if (in.size() > max_bytes) return Error{ErrorCode::kOutOfRange, u->host + " answered too much"};
-    if (!wait(clock, fd.get(), POLLIN, end))
-      return Error{ErrorCode::kTimeout, u->host + " did not answer in time"};
+    if (!wait(clock, fd, false, end)) return Error{ErrorCode::kTimeout, u->host + " did not answer in time"};
     char buf[8192];
-    const ssize_t n = ::recv(fd.get(), buf, sizeof(buf), 0);
-    if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
-    if (n < 0) return Error{ErrorCode::kIo, "the connection to " + u->host + " broke"};
-    if (n == 0) break;
-    in.append(buf, static_cast<std::size_t>(n));
+    const auto r = net::recv_some(fd, buf);
+    if (r.state == net::Io::kWouldBlock) continue;
+    if (r.state == net::Io::kError) return Error{ErrorCode::kIo, "the connection to " + u->host + " broke"};
+    if (r.state == net::Io::kClosed) break;
+    in.append(buf, r.n);
     // Done early when Content-Length says so (some devices keep the connection open regardless).
     const auto he = in.find("\r\n\r\n");
     if (he != std::string::npos) {

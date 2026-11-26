@@ -174,6 +174,11 @@ Status join_multicast(const Socket& s, std::string_view group, std::string_view 
   return ok_status();
 }
 
+void set_multicast_ttl(const Socket& s, int ttl) {
+  const auto t = static_cast<unsigned char>(ttl);
+  ::setsockopt(fd(s.get()), IPPROTO_IP, IP_MULTICAST_TTL, &t, sizeof(t));
+}
+
 IoResult send_to(const Socket& s, std::span<const char> data, std::string_view ipv4, std::uint16_t port) {
   sockaddr_in to{};
   to.sin_family = AF_INET;
