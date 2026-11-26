@@ -103,9 +103,9 @@ What a person must check on a Windows PC, in order:
 
 ### W3. Watch on Windows
 
-Not done: the Windows build has no FFmpeg yet (Linux finds it with pkg-config), so Watch says "built without
-video support" there. Next: FFmpeg's shared LGPL build in the CI job (vcpkg or the official Windows
-builds), with the DLLs installed beside the program.
+Written (W3): when pkg-config finds no FFmpeg on Windows, CMake fetches FFmpeg's LGPL shared build
+(`HUYSYNC_FFMPEG_WIN_URL`, the "latest" BtbN build by default; pin it to a dated release for a
+reproducible build), links its import libraries and installs its DLLs and licence beside the program.
 
 FFmpeg exists for Windows (LGPL DLLs beside the program: allowed, linked dynamically and never vendored).
 With W2's sockets the media server, Cast and DLNA follow, and the player page runs in WebView2 or any

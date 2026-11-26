@@ -2101,6 +2101,7 @@ updated after them.)
   `assumed` there, not `measured`.
 
 ## Dependencies
+- Windows only (W3, 2026-11-26): FFmpeg LGPL shared build (BtbN FFmpeg-Builds), fetched by CMake on Windows, linked dynamically, DLLs and its licence installed beside the program; never vendored.
 - P7 web UI (apps/webui, npm, lockfile committed, installed with --ignore-scripts): react and react-dom
   19 (MIT), qrcode-generator 1.4.4 (MIT, P10); since P13 nothing else ships in the bundle (Astryx, its theme, StyleX, lucide-react and
   intl-messageformat removed); dev only: vite (MIT), @vitejs/plugin-react (MIT), typescript

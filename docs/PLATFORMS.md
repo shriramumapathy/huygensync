@@ -16,8 +16,8 @@ but **nothing has run on a Windows machine with real audio**: every Windows cell
 | Lip-sync check (camera, phone) | Needs the phone remote | Needs the phone remote, which Windows lacks (below) |
 | Acoustic measurement (microphone) | ALSA capture; tested against fakes, no acoustic success on hardware yet | WASAPI capture; never run |
 | The web interface | Served by the daemon on 127.0.0.1 | Inside the Windows app (WebView2, over a named pipe); never run |
-| Watch: a video's picture on a screen or TV, its sound on the speakers | This computer's screens (its own player), Google Cast and DLNA TVs; tested against fakes and a browser, never on a real TV | **No**: the media server, Cast and DLNA use POSIX sockets, and the player needs the web server (W2) |
-| Picking a file to play with a dialog | The desktop's file chooser (xdg-desktop-portal); new, never run on the desktop | **No** (type the path); the app could open Windows' own dialog (W2) |
+| Watch: a video's picture on a screen or TV, its sound on the speakers | This computer's screens (its own player), Google Cast and DLNA TVs; tested against fakes and a browser, never on a real TV | Written (W2, W3): the media server, Cast and DLNA through `backends/net`, FFmpeg's LGPL DLLs fetched by the Windows build; never compiled or run |
+| Picking a file to play with a dialog | The desktop's file chooser (xdg-desktop-portal); new, never run on the desktop | Windows' own file dialog in the app (U21); never compiled or run |
 | Phone remote, guests' phones, HTTPS | Yes | Written (W2): the same daemon and web server through `backends/net` (Winsock); never compiled or run |
 | Home Assistant (MQTT) | Yes | Written (W2), through `backends/net`; never compiled or run |
 | AirPlay and Spotify receivers | Through shairport-sync / spotifyd and MPRIS | **No** |
