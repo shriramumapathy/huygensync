@@ -10,29 +10,31 @@ if(WIN32)
 endif()
 if(UNIX)
   add_subdirectory(posix)
-  # HTTPS for the phone remote: Mbed TLS is fetched (cmake/HuysyncDependencies.cmake), so this needs nothing
-  # installed; HUYSYNC_TLS=OFF leaves it out and the phone remote stays plain HTTP.
-  set(HUYSYNC_HAVE_TLS OFF CACHE INTERNAL "")
-  if(TARGET mbedtls AND UNIX AND NOT APPLE)
-    add_subdirectory(tls)
-    add_subdirectory(cast)  # Google Cast TVs for Watch (needs the TLS client)
-    set(HUYSYNC_HAVE_TLS ON CACHE INTERNAL "")
-  endif()
-
-  add_subdirectory(webaudio)  # guest phones as speakers (P21): pure C++, no system library
-  add_subdirectory(mqtt)  # Home Assistant through an MQTT broker (P27): plain sockets, no library
-  add_subdirectory(upnp)  # DLNA TVs for Watch: plain sockets, no library
-
-  # Where huysyncd finds the web UI files by default: the source tree for a build, overridden at install.
-  set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui/dist" CACHE PATH "Web UI static files (the built bundle)")
-  # A build directory made before the bundle moved to dist/ still has the source folder cached, which serves
-  # a page no browser can run (a blank page): a folder without the built bundle is put right.
-  if(NOT EXISTS "${HUYSYNC_WEBUI_DIR}/app.js")
-    message(STATUS "huysync: ${HUYSYNC_WEBUI_DIR} has no built web UI; using apps/webui/dist")
-    set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui/dist" CACHE PATH "Web UI static files (the built bundle)" FORCE)
-  endif()
-  add_subdirectory(http)
 endif()
+# The network side (W2): all of it goes through backends/net, so it builds on Linux and Windows alike
+# (Windows: UNTESTED, compiled only by the windows-latest CI job).
+# HTTPS for the phone remote: Mbed TLS is fetched (cmake/HuysyncDependencies.cmake), so this needs nothing
+# installed; HUYSYNC_TLS=OFF leaves it out and the phone remote stays plain HTTP.
+set(HUYSYNC_HAVE_TLS OFF CACHE INTERNAL "")
+if(TARGET mbedtls AND NOT APPLE)
+  add_subdirectory(tls)
+  add_subdirectory(cast)  # Google Cast TVs for Watch (needs the TLS client)
+  set(HUYSYNC_HAVE_TLS ON CACHE INTERNAL "")
+endif()
+
+add_subdirectory(webaudio)  # guest phones as speakers (P21): pure C++, no system library
+add_subdirectory(mqtt)  # Home Assistant through an MQTT broker (P27): sockets through backends/net
+add_subdirectory(upnp)  # DLNA TVs for Watch: sockets through backends/net
+
+# Where huysyncd finds the web UI files by default: the source tree for a build, overridden at install.
+set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui/dist" CACHE PATH "Web UI static files (the built bundle)")
+# A build directory made before the bundle moved to dist/ still has the source folder cached, which serves
+# a page no browser can run (a blank page): a folder without the built bundle is put right.
+if(NOT EXISTS "${HUYSYNC_WEBUI_DIR}/app.js")
+  message(STATUS "huysync: ${HUYSYNC_WEBUI_DIR} has no built web UI; using apps/webui/dist")
+  set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui/dist" CACHE PATH "Web UI static files (the built bundle)" FORCE)
+endif()
+add_subdirectory(http)
 
 option(HUYSYNC_WITH_LIBSAMPLERATE "Build the optional libsamplerate resampler adapter" ON)
 set(HUYSYNC_HAVE_LIBSAMPLERATE OFF CACHE INTERNAL "")

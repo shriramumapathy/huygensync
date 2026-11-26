@@ -4,13 +4,17 @@
 #include <optional>
 #include <sstream>
 
+#if !defined(_WIN32)
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 #include "huysync/util/sha256.hpp"
 
+#if !defined(_WIN32)
 #include "posix/unique_fd.hpp"
+#endif
 #include "tls.hpp"
 
 namespace huysync::backends::tls {
@@ -26,10 +30,20 @@ std::optional<std::string> read_file(const fs::path& p) {
   return s.str();
 }
 
-// Written whole to a temporary file with `mode`, then renamed over the old one: never half a key.
-Status write_file(const fs::path& p, std::string_view data, mode_t mode) {
+// Written whole to a temporary file with `mode`, then renamed over the old one: never half a key. On
+// Windows the folder's permissions (the user's own %LOCALAPPDATA%) keep it private; `mode` is for Unix.
+Status write_file(const fs::path& p, std::string_view data, int mode) {
   const fs::path tmp = p.string() + ".tmp";
-  posix::UniqueFd fd(::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode));
+#if defined(_WIN32)
+  (void)mode;
+  {
+    std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+    if (!f || !f.write(data.data(), static_cast<std::streamsize>(data.size())) || !f.flush())
+      return Error{ErrorCode::kIo, "cannot write " + tmp.string()};
+  }
+#else
+  posix::UniqueFd fd(
+      ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, static_cast<mode_t>(mode)));
   if (!fd.valid()) return Error{ErrorCode::kIo, "cannot write " + tmp.string()};
   std::size_t done = 0;
   while (done < data.size()) {
@@ -37,9 +51,10 @@ Status write_file(const fs::path& p, std::string_view data, mode_t mode) {
     if (n <= 0) return Error{ErrorCode::kIo, "cannot write " + tmp.string()};
     done += static_cast<std::size_t>(n);
   }
-  if (::fchmod(fd.get(), mode) != 0 || ::fsync(fd.get()) != 0)
+  if (::fchmod(fd.get(), static_cast<mode_t>(mode)) != 0 || ::fsync(fd.get()) != 0)
     return Error{ErrorCode::kIo, "cannot write " + tmp.string()};
   fd = posix::UniqueFd();
+#endif
   std::error_code ec;
   fs::rename(tmp, p, ec);
   if (ec) return Error{ErrorCode::kIo, "cannot replace " + p.string()};

@@ -377,10 +377,11 @@ TEST_CASE("ui_19_keys_typed_into_a_terminal_change_the_daemon_and_quitting_puts_
   DaemonFixture d;
   for (const char* id : {"fake-0", "fake-1"}) REQUIRE(d.ctl({"group", "add", id, "120"}).code == 0);
   UiSession ui(d);
-  REQUIRE(ui.screen().find("OFFSET") != std::string::npos);       // Now's speaker table
   REQUIRE(ui.screen().find("\x1b[?1049h") != std::string::npos);  // on the alternate screen
-  // Enter opens the selected speaker's details, once telemetry has drawn a speaker to open.
-  const bool named = ui.until([&] { return ui.screen().find("[r]") != std::string::npos; });
+  // Enter opens the selected speaker's details, once telemetry has drawn a speaker to open (Home opens the
+  // selected one with how far it is from the others).
+  const bool named =
+      ui.until([&] { return plain_tail(ui.screen(), 20000).find("from the others") != std::string::npos; });
   INFO(plain_tail(ui.screen(), 3000));
   REQUIRE(named);
   ui.type("\r");
@@ -403,7 +404,7 @@ TEST_CASE("ui_19_keys_typed_into_a_terminal_change_the_daemon_and_quitting_puts_
   REQUIRE(ui.reaches("fake-1", "\"route\":\"custom\""));
   ui.type("i");
   REQUIRE(ui.reaches("fake-1", "\"inverted\":true"));
-  ui.type("5");       // Tune
+  ui.type("6");       // Tune
   ui.type("\x1b[C");  // the lag of the selected output one step (25 ms) up
   REQUIRE(ui.reaches("fake-1", "\"latency_ms\":145.0"));
   ui.type("3");       // Sound: the equalizer
@@ -437,8 +438,8 @@ TEST_CASE("ui_21_the_command_line_the_system_screen_and_zones_work_in_a_terminal
   // Any CLI command, from inside the interface.
   ui.type(":output gain fake-0 0.5\r");
   REQUIRE(ui.reaches("fake-0", "\"gain\":0.5"));
-  // System (6): the latency mode steps on from what the daemon has.
-  ui.type("6");
+  // Settings (7): the latency mode steps on from what the daemon has.
+  ui.type("7");
   REQUIRE(ui.until([&] { return ui.screen().find("Health") != std::string::npos; }));
   REQUIRE(ui.until([&] { return ui.screen().find("balanced") != std::string::npos; }));
   ui.type("l");
@@ -448,7 +449,8 @@ TEST_CASE("ui_21_the_command_line_the_system_screen_and_zones_work_in_a_terminal
   ui.type(":zone create den\r");
   REQUIRE(ui.until([&] { return d.ctl({"zone", "list"}).out.find("den") != std::string::npos; }));
   ui.type(":use den\r");
-  REQUIRE(ui.until([&] { return ui.screen().find("zone den") != std::string::npos; }));
+  // The zone line names it (" den  ·  ...").
+  REQUIRE(ui.until([&] { return plain_tail(ui.screen(), 20000).find(" den  ·  ") != std::string::npos; }));
   ui.type(":group add fake-1 90 --no-calibrate\r");
   REQUIRE(ui.until([&] {
     return d.ctl({"--zone", "den", "--json", "state"}).out.find("\"fake-1\":{") != std::string::npos;
