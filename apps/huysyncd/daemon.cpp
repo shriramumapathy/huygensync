@@ -304,12 +304,24 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
 #if defined(HUYSYNC_HAVE_WASAPI_BACKEND)
     // Windows (UNTESTED): WASAPI outputs, Windows' own Bluetooth, WASAPI loopback for the computer's sound.
     // The outputs stay shared with other programs until W4 (docs/WINDOWS_PLAN.md) takes them.
-    p.providers.push_back(backends::wasapi::make_provider(p.clock));
+    auto redirect = std::make_shared<backends::wasapi::Redirect>();
+    p.providers.push_back(backends::wasapi::make_provider(p.clock, redirect));
     if (auto bt = backends::winrt_bt::make_manager())
       p.bluetooth = std::move(bt).value();
     else
       log.log(Level::kWarn, "no Bluetooth", {{"error", bt.error().describe()}});
     p.wasapi_loopback = backends::wasapi::make_loopback(p.clock);
+    // The takeover (W4): the desktop's default output moves to a spare one, whose sound the loopback
+    // captures and the group plays. Recorded first, so a killed daemon is put right at the next start.
+    p.ownership.platform = backends::wasapi::make_takeover(redirect);
+    p.ownership.coordinator =
+        std::make_unique<ownership::OwnershipCoordinator>(*p.ownership.platform, *p.state_store);
+    auto* own = p.ownership.coordinator.get();
+    const auto taken = o.takeover ? own->take_over() : own->release();
+    log_ownership(log, *own,
+                  !o.takeover ? "left the desktop's audio alone"
+                  : taken     ? "routed the desktop's sound through HuygenSync"
+                              : "could not route the desktop's sound through HuygenSync");
 #else
     return Error{ErrorCode::kUnsupported, "this build has no WASAPI backend"};
 #endif

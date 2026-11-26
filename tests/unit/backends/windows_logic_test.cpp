@@ -43,3 +43,25 @@ TEST_CASE("Windows Bluetooth addresses convert both ways", "[backends][windows]"
   REQUIRE_FALSE(winrt_bt::address_to_u64("AA:BB").has_value());
   REQUIRE(winrt_bt::u64_to_address(*winrt_bt::address_to_u64("0a:0b:0c:0d:0e:0f")) == "0A:0B:0C:0D:0E:0F");
 }
+
+TEST_CASE("w4_06_the_spare_output_is_the_one_least_likely_to_be_listened_to", "[windows]") {
+  using backends::wasapi::choose_spare;
+  using backends::wasapi::Endpoint;
+  using backends::wasapi::FormFactor;
+  const std::vector<Endpoint> all{{"speakers", FormFactor::kSpeakers, false},
+                                  {"hdmi", FormFactor::kDigitalAudioDisplayDevice, false},
+                                  {"phones", FormFactor::kHeadphones, false},
+                                  {"bt", FormFactor::kSpeakers, true},
+                                  {"spdif", FormFactor::kSpdif, false}};
+  CHECK(choose_spare(all, "speakers") == std::optional<std::string>("spdif"));
+  CHECK(choose_spare(all, "spdif") == std::optional<std::string>("hdmi"));  // never the default itself
+  // A laptop with speakers and headphones only: the speakers may serve, the headphones never.
+  CHECK(choose_spare({{"speakers", FormFactor::kSpeakers, false}, {"phones", FormFactor::kHeadphones, false}},
+                     "phones") == std::optional<std::string>("speakers"));
+  // Only the default and a person's own ears: no spare at all.
+  CHECK_FALSE(choose_spare({{"speakers", FormFactor::kSpeakers, false},
+                            {"headset", FormFactor::kHeadset, false},
+                            {"bt", FormFactor::kHeadphones, true}},
+                           "speakers"));
+  CHECK_FALSE(choose_spare({}, "x"));
+}

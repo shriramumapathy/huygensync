@@ -12,15 +12,41 @@
 #pragma once
 
 #include <memory>
+#include <mutex>
+#include <string>
 
 #include "huysync/device/capture_device.hpp"
 #include "huysync/device/output_device.hpp"
+#include "huysync/ownership/takeover_platform.hpp"
 #include "huysync/source/loopback.hpp"
 #include "huysync/util/clock.hpp"
 
 namespace huysync::backends::wasapi {
 
-std::unique_ptr<device::DeviceProvider> make_provider(util::Clock& clock);
+// What the takeover and the provider share (W4): the spare output the desktop's default was moved to. The
+// provider leaves it out of the outputs, so HuygenSync never plays into the sound it captures.
+class Redirect {
+ public:
+  void set(std::string endpoint) {
+    const std::lock_guard l(mutex_);
+    spare_ = std::move(endpoint);
+  }
+  [[nodiscard]] std::string spare() const {
+    const std::lock_guard l(mutex_);
+    return spare_;
+  }
+
+ private:
+  mutable std::mutex mutex_;
+  std::string spare_;  // empty: the default is where the desktop had it
+};
+
+std::unique_ptr<device::DeviceProvider> make_provider(util::Clock& clock,
+                                                      std::shared_ptr<Redirect> redirect = nullptr);
+// The takeover on Windows (W4): moves the desktop's default output to a spare one (choose_spare) with the
+// long-stable but undocumented IPolicyConfig, as EarTrumpet and SoundSwitch do; its undo moves it back. No
+// sound cards to reserve; Bluetooth stays with Windows.
+std::unique_ptr<ownership::TakeoverPlatform> make_takeover(std::shared_ptr<Redirect> redirect);
 Result<std::unique_ptr<device::CaptureDevice>> open_default_capture(util::Clock& clock);
 std::unique_ptr<source::LoopbackProvider> make_loopback(util::Clock& clock);
 

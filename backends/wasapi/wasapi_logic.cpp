@@ -108,4 +108,36 @@ TimePoint qpc100ns_to_time(std::uint64_t qpc_100ns) noexcept {
 
 std::int64_t to_reference_time(Duration d) noexcept { return d.count() / 100; }
 
+std::optional<std::string> choose_spare(const std::vector<Endpoint>& endpoints, std::string_view default_id) {
+  const auto rank = [](FormFactor f) -> int {
+    switch (f) {
+      case FormFactor::kUnknownDigitalPassthrough:
+      case FormFactor::kSpdif:
+        return 0;
+      case FormFactor::kDigitalAudioDisplayDevice:
+        return 1;
+      case FormFactor::kLineLevel:
+        return 2;
+      case FormFactor::kUnknown:
+        return 3;
+      case FormFactor::kSpeakers:
+        return 4;
+      case FormFactor::kHeadphones:
+      case FormFactor::kHeadset:
+      case FormFactor::kHandset:
+      case FormFactor::kMicrophone:
+      case FormFactor::kRemoteNetwork:
+        break;
+    }
+    return -1;
+  };
+  const Endpoint* best = nullptr;
+  for (const auto& e : endpoints) {
+    if (e.id.empty() || e.id == default_id || e.bluetooth || rank(e.form) < 0) continue;
+    if (best == nullptr || rank(e.form) < rank(best->form)) best = &e;
+  }
+  if (best == nullptr) return std::nullopt;
+  return best->id;
+}
+
 }  // namespace huysync::backends::wasapi

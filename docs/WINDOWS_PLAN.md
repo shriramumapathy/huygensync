@@ -113,6 +113,22 @@ browser. Choosing the screen: the Window Management API works in WebView2.
 
 ### W4. Takeover on Windows, without a driver
 
+**Progress (2026-11-26):**
+- **Done:** steps 2 and 3, written and partly tested.
+  - The core action `redirect_default_output` (tested here).
+  - The choice of the spare output, `choose_spare` (tested here).
+  - The Windows takeover: IPolicyConfig sets the default for all three roles; undo puts it back only
+    while it is still the spare.
+  - The provider never offers the spare.
+  - The daemon takes over at start, or releases with `--no-takeover`.
+  - The Windows calls have never been compiled or run.
+- **Open:**
+  - Whether WASAPI loopback of the spare still carries sound when the spare's volume is low or muted
+    (Windows may apply volume before the loopback point). The takeover leaves the spare's volume as it
+    is, so an HDMI screen with speakers chosen as the spare would also sound, undelayed.
+  - Step 1, exclusive mode per output, is not written yet: it needs per-device format negotiation and
+    sample conversion.
+
 1. Exclusive mode per output where the device allows it, falling back to shared with a note in the UI
    ("shared: other programs can play here too").
 2. The desktop's sound: the default output is pointed at a spare output (`IPolicyConfig`), captured with

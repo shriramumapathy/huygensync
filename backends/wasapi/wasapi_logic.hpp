@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "huysync/device/output_device.hpp"
 
@@ -38,6 +39,20 @@ std::u16string utf8_to_utf16(std::string_view s);
 // IAudioClock::GetPosition gives a position in units of GetFrequency() and a QPC time in 100 ns units.
 std::int64_t position_to_frames(std::uint64_t position, std::uint64_t frequency, std::uint32_t rate) noexcept;
 TimePoint qpc100ns_to_time(std::uint64_t qpc_100ns) noexcept;
+
+// An active output endpoint as the takeover sees it.
+struct Endpoint {
+  std::string id;  // the endpoint id (UTF-8)
+  FormFactor form = FormFactor::kUnknown;
+  bool bluetooth = false;
+};
+// The output the desktop's default moves to while HuygenSync holds the outputs (W4): one it is least
+// likely to want to hear from, so its sound can be captured and played on the group instead. In order: a
+// digital passthrough or S/PDIF output, a screen's HDMI or DisplayPort, a line output, one of unknown
+// kind, then other speakers. Never the current default, a Bluetooth device, headphones, a headset or a
+// handset (a person's own ears). Nothing when there is no such output: the takeover then leaves the
+// default where it is and says so.
+std::optional<std::string> choose_spare(const std::vector<Endpoint>& endpoints, std::string_view default_id);
 
 // REFERENCE_TIME (100 ns) for a duration.
 std::int64_t to_reference_time(Duration d) noexcept;

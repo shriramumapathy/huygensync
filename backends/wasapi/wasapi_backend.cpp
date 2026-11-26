@@ -343,7 +343,8 @@ class Notifier final : public IMMNotificationClient {
 
 class WasapiProvider final : public device::DeviceProvider {
  public:
-  explicit WasapiProvider(util::Clock& clock) : clock_(clock) {}
+  WasapiProvider(util::Clock& clock, std::shared_ptr<Redirect> redirect)
+      : clock_(clock), redirect_(std::move(redirect)) {}
   ~WasapiProvider() override {
     if (enumerator_ && notifier_) enumerator_->UnregisterEndpointNotificationCallback(notifier_);
     if (notifier_) notifier_->Release();
@@ -358,9 +359,14 @@ class WasapiProvider final : public device::DeviceProvider {
     if (FAILED((*e)->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &col))) return out;
     UINT count = 0;
     col->GetCount(&count);
+    const std::string spare = redirect_ ? redirect_->spare() : std::string();
     for (UINT i = 0; i < count; ++i) {
       ComPtr<IMMDevice> dev;
-      if (SUCCEEDED(col->Item(i, &dev))) out.push_back(describe(dev.Get()));
+      if (FAILED(col->Item(i, &dev))) continue;
+      device::DeviceInfo d = describe(dev.Get());
+      // The spare the desktop's sound goes to while HuygenSync holds the outputs: never one of them.
+      if (!spare.empty() && endpoint_from_id(d.id.str()) == std::optional<std::string>(spare)) continue;
+      out.push_back(std::move(d));
     }
     return out;
   }
@@ -410,6 +416,7 @@ class WasapiProvider final : public device::DeviceProvider {
   }
 
   util::Clock& clock_;
+  std::shared_ptr<Redirect> redirect_;
   ComPtr<IMMDeviceEnumerator> enumerator_;
   Notifier* notifier_ = nullptr;
   std::mutex mutex_;
@@ -434,10 +441,119 @@ class WasapiLoopback final : public source::LoopbackProvider {
   util::Clock& clock_;
 };
 
+// --- takeover (W4) -------------------------------------------------------------------------------------
+// IPolicyConfig: undocumented, unchanged since Windows 7, used by EarTrumpet and SoundSwitch to choose the
+// default endpoint. Only the method order matters: SetDefaultEndpoint is the eleventh.
+MIDL_INTERFACE("f8679f50-850a-41cf-9c72-430f290290c8")
+IPolicyConfig : public IUnknown {
+ public:
+  virtual HRESULT STDMETHODCALLTYPE GetMixFormat(PCWSTR, WAVEFORMATEX**) = 0;
+  virtual HRESULT STDMETHODCALLTYPE GetDeviceFormat(PCWSTR, INT, WAVEFORMATEX**) = 0;
+  virtual HRESULT STDMETHODCALLTYPE ResetDeviceFormat(PCWSTR) = 0;
+  virtual HRESULT STDMETHODCALLTYPE SetDeviceFormat(PCWSTR, WAVEFORMATEX*, WAVEFORMATEX*) = 0;
+  virtual HRESULT STDMETHODCALLTYPE GetProcessingPeriod(PCWSTR, INT, PINT64, PINT64) = 0;
+  virtual HRESULT STDMETHODCALLTYPE SetProcessingPeriod(PCWSTR, PINT64) = 0;
+  virtual HRESULT STDMETHODCALLTYPE GetShareMode(PCWSTR, void*) = 0;
+  virtual HRESULT STDMETHODCALLTYPE SetShareMode(PCWSTR, void*) = 0;
+  virtual HRESULT STDMETHODCALLTYPE GetPropertyValue(PCWSTR, const PROPERTYKEY&, PROPVARIANT*) = 0;
+  virtual HRESULT STDMETHODCALLTYPE SetPropertyValue(PCWSTR, const PROPERTYKEY&, PROPVARIANT*) = 0;
+  virtual HRESULT STDMETHODCALLTYPE SetDefaultEndpoint(PCWSTR, ERole) = 0;
+  virtual HRESULT STDMETHODCALLTYPE SetEndpointVisibility(PCWSTR, INT) = 0;
+};
+class DECLSPEC_UUID("870af99c-171d-4f9e-af0d-e63df40c2bc9") CPolicyConfigClient;
+
+Status set_default_output(const std::string& endpoint_utf8) {
+  ComPtr<IPolicyConfig> policy;
+  HRESULT hr = CoCreateInstance(__uuidof(CPolicyConfigClient), nullptr, CLSCTX_ALL, __uuidof(IPolicyConfig),
+                                reinterpret_cast<void**>(policy.GetAddressOf()));
+  if (FAILED(hr)) return hr_error("PolicyConfig", hr);
+  const auto w = utf8_to_utf16(endpoint_utf8);
+  const std::wstring id(w.begin(), w.end());
+  for (const ERole role : {eConsole, eMultimedia, eCommunications}) {
+    if (FAILED(hr = policy->SetDefaultEndpoint(id.c_str(), role))) return hr_error("SetDefaultEndpoint", hr);
+  }
+  return ok_status();
+}
+
+std::optional<std::string> default_output_id() {
+  auto e = enumerator();
+  if (!e) return std::nullopt;
+  ComPtr<IMMDevice> dev;
+  if (FAILED((*e)->GetDefaultAudioEndpoint(eRender, eConsole, &dev))) return std::nullopt;
+  LPWSTR id = nullptr;
+  if (FAILED(dev->GetId(&id))) return std::nullopt;
+  std::string out = utf16_to_utf8(reinterpret_cast<const char16_t*>(id));
+  CoTaskMemFree(id);
+  return out;
+}
+
+class WasapiTakeover final : public ownership::TakeoverPlatform {
+ public:
+  explicit WasapiTakeover(std::shared_ptr<Redirect> redirect) : redirect_(std::move(redirect)) {}
+
+  Result<ownership::Survey> survey() override {
+    ownership::Survey s;
+    s.manages_bluetooth = false;  // Windows keeps its own Bluetooth stack
+    const auto current = default_output_id();
+    auto e = enumerator();
+    if (!current || !e) return s;
+    ComPtr<IMMDeviceCollection> col;
+    if (FAILED((*e)->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &col))) return s;
+    UINT count = 0;
+    col->GetCount(&count);
+    std::vector<Endpoint> endpoints;
+    for (UINT i = 0; i < count; ++i) {
+      ComPtr<IMMDevice> dev;
+      LPWSTR id = nullptr;
+      if (FAILED(col->Item(i, &dev)) || FAILED(dev->GetId(&id))) continue;
+      Endpoint ep;
+      ep.id = utf16_to_utf8(reinterpret_cast<const char16_t*>(id));
+      CoTaskMemFree(id);
+      ComPtr<IPropertyStore> props;
+      if (SUCCEEDED(dev->OpenPropertyStore(STGM_READ, &props))) {
+        ep.form = static_cast<FormFactor>(prop_uint(props.Get(), PKEY_AudioEndpoint_FormFactor, 10));
+        const std::string en = prop_string(props.Get(), PKEY_Device_EnumeratorName);
+        ep.bluetooth = en == "BTHENUM" || en == "BTHLEDEVICE";
+      }
+      endpoints.push_back(std::move(ep));
+    }
+    if (const auto spare = choose_spare(endpoints, *current))
+      s.default_output = std::make_pair(*current, *spare);
+    return s;
+  }
+
+  Status apply(const ownership::Action& a) override {
+    if (a.kind != ownership::ActionKind::kRedirectDefaultOutput)
+      return Error{ErrorCode::kUnsupported, "not a Windows takeover action"};
+    redirect_->set(a.target);  // before the move: the provider must never offer the spare once it is used
+    if (auto s = set_default_output(a.target); !s) {
+      redirect_->set({});
+      return s;
+    }
+    return ok_status();
+  }
+
+  Status undo(const ownership::Action& a) override {
+    if (a.kind != ownership::ActionKind::kRedirectDefaultOutput) return ok_status();
+    // Back only while the default is still the spare: a default the person chose since stays theirs.
+    if (default_output_id() == std::optional<std::string>(a.target)) {
+      if (auto s = set_default_output(a.detail); !s) return s;
+    }
+    redirect_->set({});
+    return ok_status();
+  }
+
+  Status route_jack(const std::string&, device::JackRoute) override { return ok_status(); }
+
+ private:
+  std::shared_ptr<Redirect> redirect_;
+};
+
 }  // namespace
 
-std::unique_ptr<device::DeviceProvider> make_provider(util::Clock& clock) {
-  return std::make_unique<WasapiProvider>(clock);
+std::unique_ptr<device::DeviceProvider> make_provider(util::Clock& clock,
+                                                      std::shared_ptr<Redirect> redirect) {
+  return std::make_unique<WasapiProvider>(clock, std::move(redirect));
 }
 
 Result<std::unique_ptr<device::CaptureDevice>> open_default_capture(util::Clock& clock) {
@@ -451,6 +567,10 @@ Result<std::unique_ptr<device::CaptureDevice>> open_default_capture(util::Clock&
 
 std::unique_ptr<source::LoopbackProvider> make_loopback(util::Clock& clock) {
   return std::make_unique<WasapiLoopback>(clock);
+}
+
+std::unique_ptr<ownership::TakeoverPlatform> make_takeover(std::shared_ptr<Redirect> redirect) {
+  return std::make_unique<WasapiTakeover>(redirect ? std::move(redirect) : std::make_shared<Redirect>());
 }
 
 }  // namespace huysync::backends::wasapi
