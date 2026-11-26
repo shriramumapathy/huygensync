@@ -24,6 +24,10 @@ Result<ownership::Survey> FakeTakeoverPlatform::survey() {
   if (!state_.service_installed) s.bluetooth_problem = "the Bluetooth audio service is not installed";
   s.bluetooth_audio_running = state_.service_running;
   s.headphones = state_.headphones;
+  if (!state_.spare_output.empty() && !state_.default_output.empty() &&
+      state_.spare_output != state_.default_output)
+    s.default_output = std::make_pair(state_.default_output, state_.spare_output);
+  s.manages_bluetooth = state_.manages_bluetooth;
   return s;
 }
 
@@ -80,6 +84,9 @@ void FakeTakeoverPlatform::effect(const Action& a) {
       break;
     case ActionKind::kPrepareMixer:
       state_.mixers[a.target] = kPreparedMixer;
+      break;
+    case ActionKind::kRedirectDefaultOutput:
+      state_.default_output = a.target;
       break;
   }
 }
@@ -147,6 +154,11 @@ Status FakeTakeoverPlatform::undo(const Action& a) {
       // Puts back what was recorded, whether or not apply() got as far as changing it.
       if (auto it = state_.mixers.find(a.target); it != state_.mixers.end()) it->second = a.detail;
       state_.jacks.erase(a.target);
+      break;
+    case ActionKind::kRedirectDefaultOutput:
+      // Back to what was the default, only if the default is still ours to move back (someone may have
+      // chosen another since): undo never overrides a choice made after the takeover.
+      if (state_.default_output == a.target) state_.default_output = a.detail;
       break;
   }
   return {};

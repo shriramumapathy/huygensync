@@ -35,6 +35,10 @@ enum class ActionKind : std::uint8_t {
   // and gives its microphone a usable gain (the desktop leaves a card it lets go of muted). Undo: puts the
   // settings in `detail` back.
   kPrepareMixer,
+  // Windows: the desktop's default output moves to a spare output HuygenSync does not play on, whose sound
+  // it captures (loopback) and plays on the group. target: the spare's endpoint id; detail: the endpoint
+  // that was the default. Undo: makes `detail` the default again.
+  kRedirectDefaultOutput,
 };
 std::string_view to_string(ActionKind k) noexcept;
 std::optional<ActionKind> action_kind_from_string(std::string_view s) noexcept;
@@ -46,8 +50,9 @@ struct Action {
   friend bool operator==(const Action&, const Action&) = default;
 };
 inline constexpr std::size_t kMaxActionDetail = 4096;
-// True if `a.target` has the only form its kind allows (a card index, a Bluetooth address, or nothing)
-// and `a.detail` is empty or, for a mixer, short plain text (the platform reads it strictly itself).
+// True if `a.target` has the only form its kind allows (a card index, a Bluetooth address, an audio
+// endpoint id, or nothing) and `a.detail` is empty or, for a mixer, short plain text, or for a redirect an
+// endpoint id (the platform reads it strictly itself).
 // Checked before an action is recorded and again when a record is read back.
 bool is_valid_action(const Action& a) noexcept;
 // For people: "sound card 0", "Bluetooth audio", "speaker AA:BB:CC:DD:EE:FF".
@@ -62,6 +67,10 @@ struct Survey {
   std::string bluetooth_problem;
   bool bluetooth_audio_running = false;           // already running: not ours to start or stop
   std::vector<device::HeadphoneCard> headphones;  // what each card's headphone jack can do
+  // Windows: the default output now and the spare to move it to, when there is a spare.
+  std::optional<std::pair<std::string, std::string>> default_output;
+  // Whether taking over includes Bluetooth audio (Linux: BlueALSA). Windows keeps its own Bluetooth stack.
+  bool manages_bluetooth = true;
 };
 
 class TakeoverPlatform {

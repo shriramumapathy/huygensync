@@ -8,13 +8,14 @@
 namespace huysync::ownership {
 
 namespace {
-constexpr std::array<std::pair<ActionKind, std::string_view>, 6> kNames{{
+constexpr std::array<std::pair<ActionKind, std::string_view>, 7> kNames{{
     {ActionKind::kReserveCard, "reserve_card"},
     {ActionKind::kRememberSpeaker, "remember_speaker"},
     {ActionKind::kDisableSessionBluetooth, "disable_session_bluetooth"},
     {ActionKind::kStartBluetoothAudio, "start_bluetooth_audio"},
     {ActionKind::kAttachSpeaker, "attach_speaker"},
     {ActionKind::kPrepareMixer, "prepare_mixer"},
+    {ActionKind::kRedirectDefaultOutput, "redirect_default_output"},
 }};
 
 bool is_card_index(std::string_view s) noexcept {
@@ -27,6 +28,15 @@ bool is_card_index(std::string_view s) noexcept {
 bool is_plain_detail(std::string_view s) noexcept {
   constexpr std::string_view marks = " _.,:;|=+-";
   return !s.empty() && s.size() <= kMaxActionDetail && std::all_of(s.begin(), s.end(), [&](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+           marks.find(c) != std::string_view::npos;
+  });
+}
+// A Windows audio endpoint id ("{0.0.0.00000000}.{6c1b…}"): braces, dots, hyphens, hex and the few marks
+// device paths use, nothing else.
+bool is_endpoint_id(std::string_view s) noexcept {
+  constexpr std::string_view marks = "{}.-_#&?\\";
+  return !s.empty() && s.size() <= 256 && std::all_of(s.begin(), s.end(), [&](char c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
            marks.find(c) != std::string_view::npos;
   });
@@ -49,11 +59,14 @@ std::optional<ActionKind> action_kind_from_string(std::string_view s) noexcept {
 
 bool is_valid_action(const Action& a) noexcept {
   if (a.kind == ActionKind::kPrepareMixer) return is_card_index(a.target) && is_plain_detail(a.detail);
+  if (a.kind == ActionKind::kRedirectDefaultOutput)
+    return is_endpoint_id(a.target) && is_endpoint_id(a.detail) && a.target != a.detail;
   if (!a.detail.empty()) return false;
   switch (a.kind) {
     case ActionKind::kReserveCard:
       return is_card_index(a.target);
     case ActionKind::kPrepareMixer:
+    case ActionKind::kRedirectDefaultOutput:
       return false;  // handled above
     case ActionKind::kRememberSpeaker:
     case ActionKind::kAttachSpeaker:
@@ -78,6 +91,8 @@ std::string describe(const Action& a) {
       return "Bluetooth audio service";
     case ActionKind::kPrepareMixer:
       return "mixer of sound card " + a.target;
+    case ActionKind::kRedirectDefaultOutput:
+      return "the desktop's sound (its default output moved to a spare one)";
   }
   return "unknown";
 }

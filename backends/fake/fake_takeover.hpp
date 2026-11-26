@@ -38,6 +38,11 @@ class FakeTakeoverPlatform final : public ownership::TakeoverPlatform {
     // Cards whose mixer cannot be put back while the desktop plays on them (an HDA codec refuses to
     // change "Independent HP" while a stream is open). Only the daemon holding the card frees them.
     std::vector<std::string> busy_while_desktop_plays;
+    // A Windows-like desktop: the default output, and a spare one the survey offers to move it to. Both
+    // empty (the default): a Linux-like desktop with no redirect.
+    std::string default_output;
+    std::string spare_output;
+    bool manages_bluetooth = true;
     friend bool operator==(const State&, const State&) = default;
   };
   enum class KillPoint : std::uint8_t { kBeforeEffect, kAfterEffect };

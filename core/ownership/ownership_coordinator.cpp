@@ -127,7 +127,19 @@ Status OwnershipCoordinator::take_over() {
     }
   }
 
-  if (!survey->bluetooth_problem.empty()) {
+  // Windows: the desktop's sound goes to a spare output, which HuygenSync captures and plays on the group.
+  if (survey->default_output) {
+    const Action a{ActionKind::kRedirectDefaultOutput, survey->default_output->second,
+                   survey->default_output->first};
+    if (is_valid_action(a)) {
+      if (auto s = step(a); !s)
+        problems.push_back("the desktop's sound was not routed through HuygenSync: " + s.error().message);
+    }
+  }
+
+  if (!survey->manages_bluetooth) {
+    // Bluetooth stays with the system (Windows): nothing to take over.
+  } else if (!survey->bluetooth_problem.empty()) {
     problems.push_back(survey->bluetooth_problem);
   } else {
     std::vector<Action> group;

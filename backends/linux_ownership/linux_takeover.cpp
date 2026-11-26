@@ -93,6 +93,8 @@ class LinuxTakeover final : public ownership::TakeoverPlatform {
         if (!elements) return elements.error();
         return write_card_mixer(a.target, mixer_targets(*elements));
       }
+      case ActionKind::kRedirectDefaultOutput:
+        return Error{ErrorCode::kUnsupported, "the default output is Windows' to move, not Linux's"};
     }
     return Error{ErrorCode::kInternal, "unknown takeover action"};
   }
@@ -123,6 +125,8 @@ class LinuxTakeover final : public ownership::TakeoverPlatform {
         if (!found) return found.error();
         return write_card_mixer(a.target, *found);
       }
+      case ActionKind::kRedirectDefaultOutput:
+        return {};  // never applied here: nothing to put back
     }
     return Error{ErrorCode::kInternal, "unknown takeover action"};
   }

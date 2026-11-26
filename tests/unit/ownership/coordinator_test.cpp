@@ -465,3 +465,79 @@ TEST_CASE("ownership_25_a_leftover_mixer_that_still_cannot_go_back_keeps_its_rec
   REQUIRE(next.release().ok());
   REQUIRE(platform.state() == before);
 }
+
+namespace {
+// A Windows-like desktop: no sound cards to reserve, Bluetooth left to the system, and a spare output the
+// desktop's default can move to.
+FakeTakeoverPlatform windows_like() {
+  FakeTakeoverPlatform p;
+  p.state().cards.clear();
+  p.state().mixers.clear();
+  p.state().speakers.clear();
+  p.state().manages_bluetooth = false;
+  p.state().default_output = "{0.0.0.00000000}.{aaaaaaaa-0000-0000-0000-000000000001}";
+  p.state().spare_output = "{0.0.0.00000000}.{bbbbbbbb-0000-0000-0000-000000000002}";
+  return p;
+}
+}  // namespace
+
+TEST_CASE("w4_01_windows_the_desktops_sound_moves_to_a_spare_output_and_comes_back", "[ownership][windows]") {
+  FakeTakeoverPlatform platform = windows_like();
+  const auto before = platform.state();
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  CHECK(platform.state().default_output == before.spare_output);
+  // Only the redirect: no Bluetooth steps on a system that keeps its own Bluetooth.
+  REQUIRE(platform.log() == std::vector<std::string>{"apply redirect_default_output " + before.spare_output});
+  REQUIRE(own.release().ok());
+  CHECK(platform.state() == before);
+}
+
+TEST_CASE("w4_02_windows_a_kill_after_the_redirect_is_put_right_by_the_next_start", "[ownership][windows]") {
+  for (const auto point :
+       {FakeTakeoverPlatform::KillPoint::kBeforeEffect, FakeTakeoverPlatform::KillPoint::kAfterEffect}) {
+    FakeTakeoverPlatform platform = windows_like();
+    const auto before = platform.state();
+    test::MemoryStore store;
+    platform.kill_at(0, point);
+    {
+      OwnershipCoordinator dying(platform, store);
+      REQUIRE_THROWS_AS(dying.take_over(), backends::fake::SimulatedKill);
+    }
+    platform.process_died();
+    OwnershipCoordinator next(platform, store);
+    REQUIRE(next.release().ok());
+    CHECK(platform.state() == before);
+  }
+}
+
+TEST_CASE("w4_03_windows_a_default_chosen_since_is_not_overridden", "[ownership][windows]") {
+  FakeTakeoverPlatform platform = windows_like();
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  platform.state().default_output = "{0.0.0.00000000}.{cccccccc-0000-0000-0000-000000000003}";  // the person
+  REQUIRE(own.release().ok());
+  CHECK(platform.state().default_output == "{0.0.0.00000000}.{cccccccc-0000-0000-0000-000000000003}");
+}
+
+TEST_CASE("w4_04_a_redirect_names_two_different_endpoints_and_nothing_else", "[ownership][windows]") {
+  const std::string a = "{0.0.0.00000000}.{aaaaaaaa-0000-0000-0000-000000000001}";
+  const std::string b = "{0.0.0.00000000}.{bbbbbbbb-0000-0000-0000-000000000002}";
+  CHECK(is_valid_action({ActionKind::kRedirectDefaultOutput, b, a}));
+  CHECK_FALSE(is_valid_action({ActionKind::kRedirectDefaultOutput, a, a}));
+  CHECK_FALSE(is_valid_action({ActionKind::kRedirectDefaultOutput, b, ""}));
+  CHECK_FALSE(is_valid_action({ActionKind::kRedirectDefaultOutput, "x; rm -rf /", a}));
+  CHECK_FALSE(is_valid_action({ActionKind::kRedirectDefaultOutput, std::string(300, 'a'), a}));
+  CHECK(describe({ActionKind::kRedirectDefaultOutput, b, a}).find("default output") != std::string::npos);
+  CHECK(action_kind_from_string("redirect_default_output") == ActionKind::kRedirectDefaultOutput);
+}
+
+TEST_CASE("w4_05_a_linux_desktop_never_redirects", "[ownership]") {
+  FakeTakeoverPlatform platform;  // no spare output
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  CHECK_FALSE(contains(platform.log(), "redirect"));
+}
