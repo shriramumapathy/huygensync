@@ -154,6 +154,10 @@ struct Interface {
 // This machine's IPv4 interfaces that are up, loopback left out: where a phone could reach it.
 std::vector<Interface> ipv4_interfaces();
 
+// The address this machine uses to reach `peer_ipv4` (no packet is sent: a UDP socket only picks its
+// route), or nothing when there is no route.
+std::optional<std::string> address_toward(std::string_view peer_ipv4);
+
 // "192.168.1.20" as a number (host order), or nothing when it is not a dotted IPv4 address.
 std::optional<std::uint32_t> ipv4_value(std::string_view text);
 

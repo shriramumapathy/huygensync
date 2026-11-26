@@ -237,4 +237,17 @@ std::vector<Interface> ipv4_interfaces() {
   return out;
 }
 
+std::optional<std::string> address_toward(std::string_view peer_ipv4) {
+  sockaddr_in to{};
+  to.sin_family = AF_INET;
+  to.sin_port = htons(9);
+  if (!parse_ipv4(peer_ipv4, to.sin_addr)) return std::nullopt;
+  Socket s(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0));
+  if (!s.valid() || ::connect(fd(s.get()), reinterpret_cast<const sockaddr*>(&to), sizeof(to)) != 0)
+    return std::nullopt;
+  std::string me = local_address(s);
+  if (me.empty()) return std::nullopt;
+  return me;
+}
+
 }  // namespace huysync::backends::net

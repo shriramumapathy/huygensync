@@ -289,4 +289,18 @@ std::vector<Interface> ipv4_interfaces() {
   return out;
 }
 
+std::optional<std::string> address_toward(std::string_view peer_ipv4) {
+  startup();
+  sockaddr_in to{};
+  to.sin_family = AF_INET;
+  to.sin_port = htons(9);
+  if (!parse_ipv4(peer_ipv4, to.sin_addr)) return std::nullopt;
+  Socket s(handle_of(::WSASocketW(AF_INET, SOCK_DGRAM, IPPROTO_UDP, nullptr, 0, WSA_FLAG_NO_HANDLE_INHERIT)));
+  if (!s.valid() || ::connect(sock(s.get()), reinterpret_cast<const sockaddr*>(&to), sizeof(to)) != 0)
+    return std::nullopt;
+  std::string me = local_address(s);
+  if (me.empty()) return std::nullopt;
+  return me;
+}
+
 }  // namespace huysync::backends::net
