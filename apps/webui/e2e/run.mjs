@@ -880,6 +880,19 @@ try {
       (await alone.$eval('[data-testid="manual-topic-tune"] .m-title', (h) => h.textContent)) === "Tune by ear",
       "/manual opens a topic from its address, with no session token",
     );
+    // At phone width: one column, the contents a strip along the top (the shell was once its own container
+    // and its narrow rules never applied, leaving the article a word wide).
+    await alone.setViewport({ width: 390, height: 844 });
+    await sleep(300);
+    const narrow = await alone.evaluate(() => ({
+      cols: getComputedStyle(document.querySelector(".m-shell")).gridTemplateColumns.split(" ").length,
+      toc: getComputedStyle(document.querySelector(".m-toc")).flexDirection,
+      article: document.querySelector('[data-testid="manual-topic-tune"]').getBoundingClientRect().width,
+    }));
+    check(
+      narrow.cols === 1 && narrow.toc === "row" && narrow.article > 300,
+      `/manual at 390 px is one column with the contents along the top (${JSON.stringify(narrow)})`,
+    );
     await alone.close();
     // Back to Settings, with its sections open, as the checks after this expect.
     await tab("settings");

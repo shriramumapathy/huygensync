@@ -180,6 +180,11 @@
   grid-template-areas:
     "top top"
     "toc article";
+}
+/* The container is what holds the shell (the sheet, or the page at /manual), not the shell itself: a
+   container query never restyles its own container, so on the shell the one-column layout never applied. */
+.m-sheet,
+.m-page {
   container: manual / inline-size;
 }
 .m-page {
@@ -200,17 +205,19 @@
       "toc"
       "article";
   }
-  .m-toc {
+  /* Prefixed: the plain .m-toc rules come later in this file and would otherwise win. */
+  .m-shell .m-toc {
     flex-direction: row;
     overflow-x: auto;
+    overflow-y: hidden;
     padding: 6px 12px;
     border-right: 0;
     border-bottom: 1px solid var(--g-line);
   }
-  .m-toc-item {
+  .m-shell .m-toc-item {
     flex: none;
   }
-  .m-hit span {
+  .m-shell .m-hit span {
     display: none;
   }
 }
