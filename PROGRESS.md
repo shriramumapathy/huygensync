@@ -674,6 +674,10 @@ Waiting for the owner's check; started from feat/u17-polish; nothing pushed.
   probe; the media server over sockets; DLNA against a fake renderer; Cast against a fake receiver over
   TLS), the browser run with a real video recorded by the browser (the picture within 80 ms of the sound;
   seen at 10 to 53 ms). Against fakes only: **never on a real TV, Chromecast or DLNA renderer.**
+- **Commits:** 37c47e8 (plan), 4a0e899, 77b9c00. Gate: all five presets, 569 tests each, and every check,
+  pass (the asan/tsan/release/clang half run with HUYSYNC_TEST_JOBS=2 after the OOM killer took the
+  terminal at 4 tests at once). Audit: 0 findings in 156 pages. Design canvas: version 57, a "U18, Watch"
+  board, Watch in the App v2 boards' navigation.
 - **Deferred:** a flash-and-click test pattern for the picture delay (set by eye, with `[` `]` and the
   player's readout); subtitles and the choice of sound track; re-encoding pictures a TV cannot decode;
   Windows (see docs/PLATFORMS.md).
