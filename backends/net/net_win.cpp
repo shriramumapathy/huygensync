@@ -116,37 +116,48 @@ std::optional<Accepted> accept(const Socket& listener) {
   return a;
 }
 
+// Every address the name has (IPv4 and IPv6), in the order the resolver gives, until one answers.
 Result<Socket> connect_tcp(std::string_view host, std::uint16_t port, int timeout_ms) {
   startup();
   addrinfo hints{};
-  hints.ai_family = AF_INET;
+  hints.ai_family = AF_UNSPEC;
   hints.ai_socktype = SOCK_STREAM;
   addrinfo* found = nullptr;
   const std::string h(host);
   const std::string p = std::to_string(port);
   if (::getaddrinfo(h.c_str(), p.c_str(), &hints, &found) != 0 || found == nullptr)
     return Error{ErrorCode::kNotFound, "cannot find " + h};
-  Socket s(
-      handle_of(::WSASocketW(AF_INET, SOCK_STREAM, IPPROTO_TCP, nullptr, 0, WSA_FLAG_NO_HANDLE_INHERIT)));
-  if (!s.valid() || !set_nonblocking(sock(s.get()))) {
+  Error last{ErrorCode::kDisconnected, "cannot reach " + h + ":" + p};
+  for (const addrinfo* a = found; a != nullptr; a = a->ai_next) {
+    Socket s(handle_of(
+        ::WSASocketW(a->ai_family, a->ai_socktype, a->ai_protocol, nullptr, 0, WSA_FLAG_NO_HANDLE_INHERIT)));
+    if (!s.valid() || !set_nonblocking(sock(s.get()))) continue;
+    const int r = ::connect(sock(s.get()), a->ai_addr, static_cast<int>(a->ai_addrlen));
+    if (r != 0 && ::WSAGetLastError() != WSAEWOULDBLOCK) {
+      last = io_error("connect");
+      continue;
+    }
+    if (r != 0) {
+      WSAPOLLFD w{sock(s.get()), POLLWRNORM, 0};
+      if (::WSAPoll(&w, 1, timeout_ms) <= 0) {
+        last = Error{ErrorCode::kTimeout, "connecting to " + h + " timed out"};
+        continue;
+      }
+      int err = 0;
+      int len = sizeof(err);
+      ::getsockopt(sock(s.get()), SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&err), &len);
+      if (err != 0 || (w.revents & (POLLERR | POLLHUP)) != 0) {
+        last = Error{ErrorCode::kDisconnected, "connect failed (" + std::to_string(err) + ")"};
+        continue;
+      }
+    }
+    const BOOL one = TRUE;
+    ::setsockopt(sock(s.get()), IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
     ::freeaddrinfo(found);
-    return io_error("socket");
+    return s;
   }
-  const int r = ::connect(sock(s.get()), found->ai_addr, static_cast<int>(found->ai_addrlen));
   ::freeaddrinfo(found);
-  if (r != 0 && ::WSAGetLastError() != WSAEWOULDBLOCK) return io_error("connect");
-  if (r != 0) {
-    WSAPOLLFD p{sock(s.get()), POLLWRNORM, 0};
-    if (::WSAPoll(&p, 1, timeout_ms) <= 0) return Error{ErrorCode::kTimeout, "connecting timed out"};
-    int err = 0;
-    int len = sizeof(err);
-    ::getsockopt(sock(s.get()), SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&err), &len);
-    if (err != 0 || (p.revents & (POLLERR | POLLHUP)) != 0)
-      return Error{ErrorCode::kDisconnected, "connect failed (" + std::to_string(err) + ")"};
-  }
-  const BOOL one = TRUE;
-  ::setsockopt(sock(s.get()), IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
-  return s;
+  return last;
 }
 
 IoResult send_some(Handle h, std::span<const char> data) {

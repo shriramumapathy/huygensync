@@ -1,15 +1,8 @@
 #include "mqtt_bridge.hpp"
 
 #include <algorithm>
-#include <cerrno>
+#include <array>
 #include <exception>
-
-#include <arpa/inet.h>
-#include <netdb.h>
-#include <poll.h>
-#include <sys/eventfd.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 #include "mqtt_codec.hpp"
 
@@ -20,38 +13,13 @@ using api::Json;
 constexpr api::ClientId kClient = 1;
 
 // A TCP connection to the broker, or nothing (the reason in `error`).
-posix::UniqueFd dial(const std::string& host, std::uint16_t port, std::string& error) {
-  addrinfo hints{};
-  hints.ai_family = AF_UNSPEC;
-  hints.ai_socktype = SOCK_STREAM;
-  addrinfo* res = nullptr;
-  const std::string service = std::to_string(port);
-  if (::getaddrinfo(host.c_str(), service.c_str(), &hints, &res) != 0 || !res) {
-    error = "cannot find the broker " + host;
-    return {};
-  }
-  posix::UniqueFd fd;
-  for (addrinfo* a = res; a; a = a->ai_next) {
-    posix::UniqueFd s(::socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC | SOCK_NONBLOCK, a->ai_protocol));
-    if (!s.valid()) continue;
-    if (::connect(s.get(), a->ai_addr, a->ai_addrlen) == 0) {
-      fd = std::move(s);
-      break;
-    }
-    if (errno != EINPROGRESS) continue;
-    pollfd p{s.get(), POLLOUT, 0};
-    if (::poll(&p, 1, 3000) == 1) {
-      int err = 0;
-      socklen_t len = sizeof(err);
-      if (::getsockopt(s.get(), SOL_SOCKET, SO_ERROR, &err, &len) == 0 && err == 0) {
-        fd = std::move(s);
-        break;
-      }
-    }
-  }
-  ::freeaddrinfo(res);
-  if (!fd.valid()) error = "cannot reach the broker at " + host + ":" + service;
-  return fd;
+net::Socket dial(const std::string& host, std::uint16_t port, std::string& error) {
+  auto s = net::connect_tcp(host, port, 3000);
+  if (s) return std::move(*s);
+  error = s.error().code == ErrorCode::kNotFound
+              ? "cannot find the broker " + host
+              : "cannot reach the broker at " + host + ":" + std::to_string(port);
+  return {};
 }
 
 }  // namespace
@@ -62,8 +30,7 @@ MqttBridge::~MqttBridge() { stop(); }
 
 Status MqttBridge::start(api::TransportSink& sink) {
   sink_ = &sink;
-  wake_.reset(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
-  if (!wake_.valid()) return Error{ErrorCode::kIo, "eventfd failed"};
+  if (!wake_.valid()) return Error{ErrorCode::kIo, "cannot make a wake-up for the MQTT bridge"};
   sink_->on_open(kClient);
   thread_ = std::jthread([this](std::stop_token st) { loop(st); });
   return ok_status();
@@ -77,11 +44,7 @@ void MqttBridge::stop() {
   if (sink_) sink_->on_close(kClient);
 }
 
-void MqttBridge::wake() const noexcept {
-  const std::uint64_t one = 1;
-  if (wake_.valid()) [[maybe_unused]]
-    const auto n = ::write(wake_.get(), &one, sizeof(one));
-}
+void MqttBridge::wake() const noexcept { wake_.notify(); }
 
 bool MqttBridge::send(api::ClientId client, std::string message) {
   if (client != kClient) return false;
@@ -156,7 +119,7 @@ bool MqttBridge::flush_states(std::string& out) {
 
 bool MqttBridge::session(const std::stop_token& st) {
   std::string why;
-  posix::UniqueFd fd = dial(config_.host, config_.port, why);
+  net::Socket fd = dial(config_.host, config_.port, why);
   if (!fd.valid()) {
     set_error(why);
     return true;
@@ -205,11 +168,11 @@ bool MqttBridge::session(const std::stop_token& st) {
     }
     // Send what is waiting.
     while (!out.empty()) {
-      const ssize_t n = ::send(fd.get(), out.data(), out.size(), MSG_NOSIGNAL);
-      if (n > 0) {
-        out.erase(0, static_cast<std::size_t>(n));
+      const auto w = net::send_some(fd, out);
+      if (w.state == net::Io::kOk) {
+        out.erase(0, w.n);
         last_sent = now;
-      } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+      } else if (w.state == net::Io::kWouldBlock) {
         break;
       } else {
         set_error("the broker closed the connection");
@@ -221,21 +184,18 @@ bool MqttBridge::session(const std::stop_token& st) {
       set_error("the broker is not reading");
       break;
     }
-    pollfd p[2] = {{fd.get(), static_cast<short>(POLLIN | (out.empty() ? 0 : POLLOUT)), 0},
-                   {wake_.get(), POLLIN, 0}};
-    if (::poll(p, 2, 1000) < 0 && errno != EINTR) break;
-    if ((p[1].revents & POLLIN) != 0) {
-      std::uint64_t v = 0;
-      [[maybe_unused]] const auto r = ::read(wake_.get(), &v, sizeof(v));
-    }
-    if ((p[0].revents & (POLLIN | POLLHUP | POLLERR)) != 0) {
+    std::array<net::PollEntry, 2> p{{{fd.get(), true, !out.empty()}, {wake_.handle(), true, false}}};
+    if (net::poll(p, 1000) < 0) break;
+    if (p[1].readable) wake_.drain();
+    if (p[0].readable || p[0].failed) {
       char buf[4096];
-      const ssize_t n = ::recv(fd.get(), buf, sizeof(buf), 0);
-      if (n <= 0) {
+      const auto r = net::recv_some(fd, buf);
+      if (r.state == net::Io::kWouldBlock) continue;
+      if (r.state != net::Io::kOk) {
         set_error("the broker closed the connection");
         break;
       }
-      in.append(buf, static_cast<std::size_t>(n));
+      in.append(buf, r.n);
       last_heard = clock_.now();
       auto packets = decoder.feed(in);
       if (!packets) {
@@ -274,7 +234,7 @@ bool MqttBridge::session(const std::stop_token& st) {
   if (st.stop_requested()) {
     // Leaving on purpose: say so, then the broker need not use the will.
     std::string bye = publish(config_.names.base() + "/status", "offline", 0, true) + disconnect();
-    [[maybe_unused]] const auto n = ::send(fd.get(), bye.data(), bye.size(), MSG_NOSIGNAL);
+    (void)net::send_some(fd, bye);
     return false;
   }
   return true;
@@ -296,12 +256,8 @@ void MqttBridge::loop(const std::stop_token& st) {
     // Wait before trying again, waking early to stop.
     const TimePoint until = clock_.now() + backoff;
     while (!st.stop_requested() && clock_.now() < until) {
-      pollfd p{wake_.get(), POLLIN, 0};
-      (void)::poll(&p, 1, 200);
-      if ((p.revents & POLLIN) != 0) {
-        std::uint64_t v = 0;
-        [[maybe_unused]] const auto r = ::read(wake_.get(), &v, sizeof(v));
-      }
+      std::array<net::PollEntry, 1> p{{{wake_.handle(), true, false}}};
+      if (net::poll(p, 200) > 0 && p[0].readable) wake_.drain();
     }
     backoff = std::min<Duration>(backoff * 2, std::chrono::seconds(30));
   }

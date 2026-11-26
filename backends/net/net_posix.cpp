@@ -92,34 +92,46 @@ std::optional<Accepted> accept(const Socket& listener) {
   return a;
 }
 
+// Every address the name has (IPv4 and IPv6), in the order the resolver gives, until one answers.
 Result<Socket> connect_tcp(std::string_view host, std::uint16_t port, int timeout_ms) {
   addrinfo hints{};
-  hints.ai_family = AF_INET;
+  hints.ai_family = AF_UNSPEC;
   hints.ai_socktype = SOCK_STREAM;
   addrinfo* found = nullptr;
   const std::string h(host);
   const std::string p = std::to_string(port);
   if (::getaddrinfo(h.c_str(), p.c_str(), &hints, &found) != 0 || found == nullptr)
     return Error{ErrorCode::kNotFound, "cannot find " + h};
-  Socket s(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
-  if (!s.valid()) {
+  Error last{ErrorCode::kDisconnected, "cannot reach " + h + ":" + p};
+  for (const addrinfo* a = found; a != nullptr; a = a->ai_next) {
+    Socket s(::socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC | SOCK_NONBLOCK, a->ai_protocol));
+    if (!s.valid()) continue;
+    const int r = ::connect(fd(s.get()), a->ai_addr, a->ai_addrlen);
+    if (r != 0 && errno != EINPROGRESS) {
+      last = io_error("connect");
+      continue;
+    }
+    if (r != 0) {
+      pollfd w{fd(s.get()), POLLOUT, 0};
+      if (::poll(&w, 1, timeout_ms) <= 0) {
+        last = Error{ErrorCode::kTimeout, "connecting to " + h + " timed out"};
+        continue;
+      }
+      int err = 0;
+      socklen_t len = sizeof(err);
+      ::getsockopt(fd(s.get()), SOL_SOCKET, SO_ERROR, &err, &len);
+      if (err != 0) {
+        last = Error{ErrorCode::kDisconnected, std::string("connect: ") + std::strerror(err)};
+        continue;
+      }
+    }
+    const int one = 1;
+    ::setsockopt(fd(s.get()), IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
     ::freeaddrinfo(found);
-    return io_error("socket");
+    return s;
   }
-  const int r = ::connect(fd(s.get()), found->ai_addr, found->ai_addrlen);
   ::freeaddrinfo(found);
-  if (r != 0 && errno != EINPROGRESS) return io_error("connect");
-  if (r != 0) {
-    pollfd w{fd(s.get()), POLLOUT, 0};
-    if (::poll(&w, 1, timeout_ms) <= 0) return Error{ErrorCode::kTimeout, "connecting timed out"};
-    int err = 0;
-    socklen_t len = sizeof(err);
-    ::getsockopt(fd(s.get()), SOL_SOCKET, SO_ERROR, &err, &len);
-    if (err != 0) return Error{ErrorCode::kDisconnected, std::string("connect: ") + std::strerror(err)};
-  }
-  const int one = 1;
-  ::setsockopt(fd(s.get()), IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-  return s;
+  return last;
 }
 
 IoResult send_some(Handle h, std::span<const char> data) {

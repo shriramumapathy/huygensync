@@ -19,7 +19,7 @@
 #include "huysync/util/clock.hpp"
 
 #include "home_assistant.hpp"
-#include "posix/unique_fd.hpp"
+#include "net/net.hpp"
 
 namespace huysync::backends::mqtt {
 
@@ -58,7 +58,7 @@ class MqttBridge final : public api::Transport {
   BridgeConfig config_;
   util::Clock& clock_;
   api::TransportSink* sink_ = nullptr;
-  backends::posix::UniqueFd wake_;
+  mutable net::Waker wake_;
   std::jthread thread_;
   // From the server's threads to the bridge's.
   mutable std::mutex mutex_;
