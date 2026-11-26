@@ -4,7 +4,15 @@
 // from a local virtual host. Its API messages go through WebView2's message channel to this program, which
 // carries them to and from huysync-service over the named pipe (src/api/bridge.ts is the page's end).
 // Closing the window hides it; the tray menu shows it again or quits. No engine logic is here.
+//
+// To feel like a Windows program (U21): the window has Windows 11's Mica backdrop where the system offers
+// it (the page lets it through), the page can take Windows' accent colour, "Choose a file" opens Windows'
+// own file dialog, notifications go through the notification area when the window is hidden, and the app
+// starts the engine (huysync-service --console, no window) when none answers, so a per-user install needs
+// no service and no administrator. "--hidden" starts it in the notification area (the login entry).
+#include <atomic>
 #include <cctype>
+#include <cstdio>
 #include <deque>
 #include <filesystem>
 #include <mutex>
@@ -16,6 +24,7 @@
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shobjidl.h>
 #include <windows.h>
 #include <wrl.h>
 
@@ -105,10 +114,11 @@ std::optional<COLORREF> hex_colour(const std::string& m, const std::string& key)
   return RGB((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
 }
 
-void apply_theme(HWND window, const std::string& m) {
+void apply_theme(HWND window, const std::string& m, bool mica) {
   if (!window) return;
   const BOOL dark = m.find("\"scheme\":\"dark\"") != std::string::npos ? TRUE : FALSE;
   DwmSetWindowAttribute(window, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+  if (mica) return;  // the backdrop shows through the caption: no colour of ours over it
   if (const auto c = hex_colour(m, "caption"))
     DwmSetWindowAttribute(window, 35 /* DWMWA_CAPTION_COLOR */, &*c, sizeof(*c));
   if (const auto c = hex_colour(m, "text"))
@@ -117,6 +127,9 @@ void apply_theme(HWND window, const std::string& m) {
 
 struct App {
   HWND window = nullptr;
+  bool mica = false;        // Windows 11's backdrop is on: the page is drawn see-through
+  HANDLE engine = nullptr;  // the engine this app started, if it did
+  std::atomic<bool> engine_tried{false};
   ComPtr<ICoreWebView2Controller> controller;
   ComPtr<ICoreWebView2> webview;
   Outbox outbox;
@@ -140,6 +153,83 @@ void post_state(App& app, bool open) {
   post_to_page(app, open ? R"({"huysync_bridge":"open"})" : R"({"huysync_bridge":"closed"})");
 }
 
+// Windows' accent colour, as the Settings app shows it: HKCU\Software\Microsoft\Windows\DWM\AccentColor
+// (0xAABBGGRR). Empty when there is none to read.
+std::string system_accent() {
+  DWORD v = 0;
+  DWORD size = sizeof(v);
+  if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM", L"AccentColor", RRF_RT_REG_DWORD,
+                   nullptr, &v, &size) != ERROR_SUCCESS)
+    return {};
+  char hex[8];
+  std::snprintf(hex, sizeof(hex), "#%02X%02X%02X", v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF);
+  return hex;
+}
+
+// What the page should know about this window: Windows' accent, and whether Mica is behind it.
+void post_system(App& app) {
+  const huysync::api::Json m{{"huysync_bridge", "system"}, {"accent", system_accent()}, {"mica", app.mica}};
+  post_to_page(app, huysync::api::dump(m));
+}
+
+// Mica (Windows 11 22H2 and later): asked for, and kept only if the system takes it. The frame is extended
+// over the whole window so the backdrop is behind the page, which the page then leaves see-through.
+bool enable_mica(HWND window) {
+  const int mainwindow = 2;  // DWMSBT_MAINWINDOW
+  if (FAILED(
+          DwmSetWindowAttribute(window, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, &mainwindow, sizeof(mainwindow))))
+    return false;
+  const MARGINS all{-1, -1, -1, -1};
+  return SUCCEEDED(DwmExtendFrameIntoClientArea(window, &all));
+}
+
+// Windows' own file dialog, for "Choose a file": audio or video files first, any file as well.
+std::string pick_file(HWND owner, const std::string& kind) {
+  ComPtr<IFileOpenDialog> dialog;
+  if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
+    return {};
+  const bool video = kind == "video";
+  const COMDLG_FILTERSPEC types[] = {{video ? L"Videos" : L"Sound files",
+                                      video ? L"*.mkv;*.mp4;*.webm;*.mov;*.avi;*.m4v;*.ts;*.mpg"
+                                            : L"*.wav;*.flac;*.mp3;*.ogg;*.opus;*.m4a;*.aac;*.aiff;*.wv"},
+                                     {L"All files", L"*.*"}};
+  dialog->SetFileTypes(2, types);
+  dialog->SetTitle(video ? L"Choose a video" : L"Choose a file to play");
+  if (FAILED(dialog->Show(owner))) return {};  // cancelled, or no dialog
+  ComPtr<IShellItem> item;
+  if (FAILED(dialog->GetResult(&item))) return {};
+  PWSTR path = nullptr;
+  if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) return {};
+  std::string out = narrow(path);
+  CoTaskMemFree(path);
+  return out;
+}
+
+// A notification from the notification-area icon: Windows shows it as a toast.
+void notify(App& app, const std::string& title, const std::string& body) {
+  NOTIFYICONDATAW n = app.tray;
+  n.uFlags = NIF_INFO;
+  n.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+  wcsncpy_s(n.szInfoTitle, widen(title).c_str(), _TRUNCATE);
+  wcsncpy_s(n.szInfo, widen(body).c_str(), _TRUNCATE);
+  Shell_NotifyIconW(NIM_MODIFY, &n);
+}
+
+// The engine, started by the app when none answers: the service program in console mode, with no window.
+// Once per run: if it cannot start, the app keeps trying to connect and says so on the page.
+void start_engine(App& app) {
+  if (app.engine_tried.exchange(true)) return;
+  const std::wstring exe = (program_dir() / L"huysync-service.exe").wstring();
+  std::wstring cmd = L"\"" + exe + L"\" --console";
+  STARTUPINFOW si{sizeof(si)};
+  PROCESS_INFORMATION pi{};
+  if (CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr,
+                     &si, &pi)) {
+    CloseHandle(pi.hThread);
+    app.engine = pi.hProcess;
+  }
+}
+
 // Connects to the service, forwards the page's messages, and hands every line back to the window thread.
 // Reconnects every two seconds while the service is away.
 void pipe_loop(const std::stop_token& stop, App& app) {
@@ -150,6 +240,7 @@ void pipe_loop(const std::stop_token& stop, App& app) {
     auto client =
         huysync::backends::winpipe::NamedPipeClient::connect(huysync::backends::winpipe::default_pipe_name());
     if (!client) {
+      start_engine(app);  // none answered: start ours (once), then keep trying
       app.outbox.wait(2000);
       continue;
     }
@@ -214,7 +305,17 @@ void tray_menu(App& app) {
   if (cmd == 0) return;
   const auto [req, local] = app.tray_model.activate(static_cast<int>(cmd));
   if (local == huysync::tray::Local::kOpen) show(app);
-  if (local == huysync::tray::Local::kQuit) DestroyWindow(app.window);
+  if (local == huysync::tray::Local::kQuit) {
+    // The engine this app started stops with it, giving the outputs back; one started otherwise stays.
+    if (app.engine) {
+      app.outbox.push(huysync::api::dump(huysync::api::Json{{"jsonrpc", "2.0"},
+                                                            {"id", "tray-quit"},
+                                                            {"method", "engine.shutdown"},
+                                                            {"params", huysync::api::Json::object()}}));
+      WaitForSingleObject(app.engine, 5000);
+    }
+    DestroyWindow(app.window);
+  }
   if (req) {
     // Ids the page never uses: their replies are kept from it (kPipeMessage).
     const huysync::api::Json m{{"jsonrpc", "2.0"},
@@ -222,6 +323,32 @@ void tray_menu(App& app) {
                                {"method", req->method},
                                {"params", req->params}};
     app.outbox.push(huysync::api::dump(m));
+  }
+}
+
+// The page's messages for this program, not the service: the theme, a hello, a file to choose, a
+// notification. {"huysync_bridge":"pick_file","id":N,"kind":"audio"|"video"} is answered with
+// {"huysync_bridge":"reply","id":N,"path":"..."} ("" when cancelled).
+void on_bridge(App& app, const std::string& m) {
+  const auto j = huysync::api::Json::parse(m, nullptr, false);
+  if (!j.is_object()) return;
+  const std::string kind = j.value("huysync_bridge", "");
+  if (kind == "theme") {
+    apply_theme(app.window, m, app.mica);
+  } else if (kind == "hello") {
+    app.page_ready = true;  // a new connection: tell it where things stand
+    post_state(app, app.pipe_open);
+    post_system(app);
+  } else if (kind == "system?") {
+    post_system(app);
+  } else if (kind == "pick_file") {
+    const std::string path = pick_file(app.window, j.value("kind", "audio"));
+    post_to_page(app, huysync::api::dump(huysync::api::Json{
+                          {"huysync_bridge", "reply"}, {"id", j.value("id", 0)}, {"path", path}}));
+  } else if (kind == "notify") {
+    // Only when the window is not what the person is looking at: in front, the page's toast says it.
+    if (!IsWindowVisible(app.window) || GetForegroundWindow() != app.window)
+      notify(app, j.value("title", "HuygenSync"), j.value("body", ""));
   }
 }
 
@@ -244,6 +371,10 @@ void create_webview(App& app) {
                                   if (!controller) return S_OK;
                                   app.controller = controller;
                                   app.controller->get_CoreWebView2(&app.webview);
+                                  ComPtr<ICoreWebView2Controller2> c2;
+                                  if (app.mica && SUCCEEDED(app.controller.As(&c2))) {
+                                    c2->put_DefaultBackgroundColor({0, 0, 0, 0});  // Mica shows through
+                                  }
                                   RECT bounds;
                                   GetClientRect(app.window, &bounds);
                                   app.controller->put_Bounds(bounds);
@@ -268,12 +399,8 @@ void create_webview(App& app) {
                                               return S_OK;
                                             std::string m = narrow(text);
                                             CoTaskMemFree(text);
-                                            if (m.find("\"huysync_bridge\":\"theme\"") != std::string::npos) {
-                                              apply_theme(app.window, m);
-                                            } else if (m.find("\"huysync_bridge\"") != std::string::npos) {
-                                              app.page_ready =
-                                                  true;  // a hello: tell this connection where things stand
-                                              post_state(app, app.pipe_open);
+                                            if (m.find("\"huysync_bridge\"") != std::string::npos) {
+                                              on_bridge(app, m);
                                             } else {
                                               app.outbox.push(std::move(m));
                                             }
@@ -299,6 +426,10 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         app->controller->put_Bounds(r);
       }
       return 0;
+    case WM_SETTINGCHANGE:
+    case 0x0320:  // WM_DWMCOLORIZATIONCOLORCHANGED: the accent changed
+      if (app) post_system(*app);
+      return DefWindowProcW(hwnd, msg, wp, lp);
     case WM_CLOSE:
       ShowWindow(hwnd, SW_HIDE);  // keeps running in the notification area
       return 0;
@@ -325,6 +456,10 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     case WM_DESTROY:
+      if (app && app->engine) {
+        CloseHandle(app->engine);
+        app->engine = nullptr;
+      }
       if (app) {
         Shell_NotifyIconW(NIM_DELETE, &app->tray);
         app->pipe.request_stop();
@@ -339,7 +474,8 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 }  // namespace
 
-int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show_cmd) {
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int show_cmd) {
+  const bool hidden = args != nullptr && std::wstring(args).find(L"--hidden") != std::wstring::npos;
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
   App app;
@@ -347,7 +483,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show_cmd) {
   wc.lpfnWndProc = window_proc;
   wc.hInstance = inst;
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-  wc.hbrBackground = CreateSolidBrush(RGB(27, 27, 27));
+  wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));  // black: Mica draws over it
   wc.lpszClassName = L"HuygenSyncShell";
   wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
   RegisterClassExW(&wc);
@@ -355,8 +491,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show_cmd) {
                                CW_USEDEFAULT, 1280, 860, nullptr, nullptr, inst, nullptr);
   if (!app.window) return 1;
   SetWindowLongPtrW(app.window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&app));
+  app.mica = enable_mica(app.window);
   add_tray_icon(app, inst);
-  ShowWindow(app.window, show_cmd);
+  if (!hidden) ShowWindow(app.window, show_cmd);
   create_webview(app);
   app.pipe = std::jthread([&app](const std::stop_token& st) { pipe_loop(st, app); });
   MSG m;

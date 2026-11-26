@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ACCENT_IDS, cssVar, resolveMode, theme } from "./themes";
+import { ACCENTS, ACCENT_IDS, cssVar, resolveMode, systemTones, theme } from "./themes";
 
 type Rgb = [number, number, number];
 
@@ -98,5 +98,17 @@ describe("the look from the design canvas", () => {
     expect(cssVar("accSoft")).toBe("--g-acc-soft");
     expect(cssVar("s1")).toBe("--g-s-1");
     expect(cssVar("ink2")).toBe("--g-ink-2");
+  });
+});
+
+describe("Windows' accent colour", () => {
+  it("is lightened on a dark page and darkened a little on a light one, and only a colour is taken", () => {
+    const dark = systemTones("#0078D4", "dark");
+    const light = systemTones("#0078D4", "light");
+    expect(dark.acc).toMatch(/^#[0-9a-f]{6}$/);
+    expect(parseInt(dark.acc.slice(1), 16)).toBeGreaterThan(parseInt("0078D4", 16));
+    expect(parseInt(light.acc.slice(5, 7), 16)).toBeLessThan(0xd4);
+    expect(systemTones("not a colour", "dark")).toEqual(ACCENTS.sand.dark);
+    expect(theme("dark", "lilac", 50, "#0078D4").vars.acc).toBe(dark.acc);
   });
 });

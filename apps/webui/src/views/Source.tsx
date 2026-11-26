@@ -2,6 +2,7 @@
 // source the daemon offers (and Stop), and each input's level when several are mixed. A source that needs
 // something to know (a file's path, a pipe's format, a sender's key) opens its form under the buttons;
 // the rest play when pressed.
+import { pickFile } from "../api/pick";
 import { Sheet } from "../ui/Overlay";
 import { useEffect, useState } from "react";
 
@@ -194,9 +195,9 @@ function SourceForm({ kind, onDone }: { kind: string; onDone: () => void }) {
                   // The dialog opens on this computer's screen; the reply comes when a file is chosen.
                   setChoosing(true);
                   try {
-                    const r = (await call("source.pick_file", {})) as { path: string };
-                    setPath(r.path);
-                    await play(r.path);
+                    const chosen = await pickFile(call, "audio");
+                    setPath(chosen);
+                    await play(chosen);
                   } catch (e) {
                     const kind = (e as { kind?: string }).kind;
                     if (kind === "unavailable") {

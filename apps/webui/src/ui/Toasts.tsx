@@ -4,6 +4,7 @@
 // is let go. A notice with the key of one already shown changes that toast's words instead of adding one.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { shellNotify } from "../api/bridge";
 import type { Notice } from "../api/HuysyncContext";
 import { expire, layout, next, push, shift, type Toast } from "./toastStack";
 
@@ -20,6 +21,9 @@ export function Toasts({ notice }: { notice: Notice | null }) {
 
   useEffect(() => {
     if (!notice) return;
+    // Inside the Windows app, what needs attention is also a Windows notification; the app shows it only
+    // while its window is hidden or behind others (in a browser this does nothing).
+    if (notice.tone === "warning" || notice.tone === "error") shellNotify("HuygenSync", notice.text);
     ids.current += 1;
     const id = ids.current;
     setList((l) => push(l, notice, performance.now(), id));

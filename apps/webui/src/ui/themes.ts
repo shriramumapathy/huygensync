@@ -133,10 +133,31 @@ export interface Theme {
 
 const alpha = (base: string, a: number) => `${base}${a.toFixed(3)})`;
 
-/** The whole palette for a mode, an accent and a frost level (0: clearer, 100: frostier). */
-export function theme(mode: Mode, accent: AccentId, frost: number): Theme {
+const mixHex = (hex: string, toward: number, amount: number): string => {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (shift: number) => {
+    const v = (n >> shift) & 255;
+    return Math.round(v + (toward - v) * amount)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${ch(16)}${ch(8)}${ch(0)}`;
+};
+
+/** Windows' accent colour (the Windows app passes it) as the page's accent tones: lightened for a dark
+ *  page so it reads like the others on the dark ground, darkened a little for a light one. */
+export function systemTones(hex: string, mode: Mode): Pick<AccentTones, "acc" | "g2"> {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return ACCENTS.sand[mode];
+  return mode === "dark"
+    ? { acc: mixHex(hex, 255, 0.45), g2: mixHex(hex, 255, 0.2) }
+    : { acc: mixHex(hex, 0, 0.15), g2: mixHex(hex, 255, 0.25) };
+}
+
+/** The whole palette for a mode, an accent and a frost level (0: clearer, 100: frostier); `systemAccent`,
+ *  inside the Windows app with "Windows" chosen, takes the place of the accent's own colour. */
+export function theme(mode: Mode, accent: AccentId, frost: number, systemAccent?: string): Theme {
   const f = Math.min(100, Math.max(0, frost)) / 100;
-  const a = ACCENTS[accent][mode];
+  const a = systemAccent ? { ...ACCENTS[accent][mode], ...systemTones(systemAccent, mode) } : ACCENTS[accent][mode];
   const dark = mode === "dark";
   const base = dark ? "#0B0C10" : "#EDEEF2";
   const wall =

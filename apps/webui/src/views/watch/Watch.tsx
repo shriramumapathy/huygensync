@@ -2,6 +2,7 @@
 // (the desktop's file chooser, a typed path, or a recent one), choose where the picture plays (this
 // computer's screens, through HuygenSync's own player, or a TV on the network over Google Cast or DLNA),
 // and play. The picture delay says how late a screen shows its picture, so the sound can wait for it.
+import { pickFile } from "../../api/pick";
 import { useCallback, useEffect, useState } from "react";
 
 import { useHuysync } from "../../api/HuysyncContext";
@@ -61,8 +62,7 @@ function Picker({ onOpen }: { onOpen: (path: string) => Promise<void> }) {
   const choose = async () => {
     setChoosing(true);
     try {
-      const r = (await call("source.pick_file", { kind: "video" })) as { path: string };
-      await onOpen(r.path);
+      await onOpen(await pickFile(call, "video"));
     } catch (e) {
       const kind = (e as { kind?: string }).kind;
       if (kind === "unavailable") say("This computer has no file chooser HuygenSync can open: type the video's path", "warning");

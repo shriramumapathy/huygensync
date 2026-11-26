@@ -10,7 +10,7 @@
 
 namespace huysync::tray {
 
-enum class SyncLevel : std::uint8_t { kIdle, kInSync, kDrifting, kOut };
+enum class SyncLevel : std::uint8_t { kIdle, kInSync, kDrifting, kOut, kBrand };
 
 // From the daemon's group.sync.verdict ("in_sync", "acceptable", "out_of_sync"); anything else is idle.
 SyncLevel sync_level(std::string_view verdict, bool connected);

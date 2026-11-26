@@ -1,0 +1,3 @@
+// UNTESTED: written on Linux, never compiled locally.
+// The app's icon (resource 1: the window, the notification area, Explorer).
+1 ICON "../../../packaging/windows/huysync.ico"

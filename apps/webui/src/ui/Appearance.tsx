@@ -45,10 +45,10 @@ export function AppearanceCard() {
                   key={id}
                   type="button"
                   role="radio"
-                  aria-checked={a.accent === id}
+                  aria-checked={a.accent === id && !(a.windowsAccent && a.shell?.accent)}
                   className="g-accent"
                   data-testid={`accent-${id}`}
-                  onClick={() => a.set({ accent: id })}
+                  onClick={() => a.set({ accent: id, windowsAccent: false })}
                 >
                   <span
                     className="g-accent-dot"
@@ -60,6 +60,20 @@ export function AppearanceCard() {
                 </button>
               );
             })}
+            {a.shell?.accent ? (
+              // Inside the Windows app: the accent colour chosen in Windows' own settings.
+              <button
+                type="button"
+                role="radio"
+                aria-checked={a.windowsAccent}
+                className="g-accent"
+                data-testid="accent-windows"
+                onClick={() => a.set({ windowsAccent: true })}
+              >
+                <span className="g-accent-dot" style={{ background: a.shell.accent }} />
+                <span>Windows</span>
+              </button>
+            ) : null}
           </div>
         </div>
         <Slider

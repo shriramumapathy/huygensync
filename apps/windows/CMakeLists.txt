@@ -16,13 +16,18 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
 else()
   set(_wv2_arch x86)
 endif()
-add_executable(huysync-app WIN32 shell/main.cpp)
+add_executable(huysync-app WIN32 shell/main.cpp shell/huysync.rc)
 target_include_directories(huysync-app PRIVATE ${webview2_SOURCE_DIR}/build/native/include)
 target_link_libraries(huysync-app PRIVATE dwmapi huysync_backend_winpipe huysync_tray_model
   ${webview2_SOURCE_DIR}/build/native/${_wv2_arch}/WebView2LoaderStatic.lib
-  shell32 ole32 user32 version)
+  shell32 ole32 user32 version advapi32 uuid)
 # The page it shows: the same bundle the Linux daemon serves.
 add_custom_command(TARGET huysync-app POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/apps/webui/dist $<TARGET_FILE_DIR:huysync-app>/webui)
 install(TARGETS huysync-service huysync-app RUNTIME DESTINATION bin)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/apps/webui/dist/ DESTINATION bin/webui)
+install(FILES ${PROJECT_SOURCE_DIR}/packaging/windows/huysync.ico DESTINATION bin)
+# The command line, over the named pipe; the installer also uses it to stop a running copy.
+if(TARGET huysyncctl)
+  install(TARGETS huysyncctl RUNTIME DESTINATION bin)
+endif()

@@ -52,3 +52,16 @@ jobs:
         run: cmake --build build -- -k 0   # report every error in one run
       - name: Unit and simulation tests
         run: ctest --test-dir build -L "unit|sim" --output-on-failure
+      # The installer (packaging/windows/huysync.nsi; NSIS is on the runner image, or comes from Chocolatey).
+      - name: Stage the install
+        run: cmake --install build --prefix stage
+      - name: Installer
+        shell: pwsh
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress; }
+          & $nsis /DSTAGE="$PWD\stage" /DVERSION=0.1.0 packaging\windows\huysync.nsi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: huygensync-windows-installer
+          path: packaging/windows/HuygenSync-*-setup.exe

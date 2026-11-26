@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { themeMessage, webview } from "../api/bridge";
+import { onShellSystem, themeMessage, webview, type ShellSystem } from "../api/bridge";
 import {
   ACCENT_IDS,
   cssVar,
@@ -32,10 +32,14 @@ interface Saved {
   sidebar: boolean;
   reduceMotion: boolean;
   density: Density;
+  // Inside the Windows app: take Windows' own accent colour instead of the accent chosen above.
+  windowsAccent: boolean;
 }
 
 interface Appearance extends Saved {
   theme: Theme;
+  // What the Windows app says about its window (its accent, Mica); null in a browser.
+  shell: ShellSystem | null;
   set(patch: Partial<Saved>): void;
 }
 
@@ -48,6 +52,7 @@ const DEFAULTS: Saved = {
   sidebar: true,
   reduceMotion: false,
   density: "comfortable",
+  windowsAccent: false,
 };
 
 function load(): Saved {
@@ -69,6 +74,7 @@ function load(): Saved {
       sidebar: raw.sidebar !== false,
       reduceMotion: raw.reduceMotion === true,
       density: raw.density === "compact" ? "compact" : "comfortable",
+      windowsAccent: raw.windowsAccent === true,
     };
   } catch {
     return DEFAULTS;
@@ -104,9 +110,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const systemDark = useMedia("(prefers-color-scheme: dark)", true);
   const systemCalm = useMedia("(prefers-reduced-motion: reduce)", false);
   const mode = resolveMode(saved.mode, systemDark);
+  const [shell, setShell] = useState<ShellSystem | null>(null);
+  useEffect(() => onShellSystem(setShell), []);
+  const systemAccent = saved.windowsAccent && shell?.accent ? shell.accent : undefined;
   const theme = useMemo(
-    () => makeTheme(mode, saved.accent, saved.frost),
-    [mode, saved.accent, saved.frost],
+    () => makeTheme(mode, saved.accent, saved.frost, systemAccent),
+    [mode, saved.accent, saved.frost, systemAccent],
   );
 
   // A layout effect: it runs before any passive effect, so canvases redraw with the new colours.
@@ -119,6 +128,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     root.dataset.accent = saved.accent;
     root.dataset.density = saved.density;
     root.dataset.motion = saved.reduceMotion || systemCalm ? "reduced" : "full";
+    // Mica behind the page (the Windows app on Windows 11): the page's own ground steps aside for it.
+    if (shell?.mica) root.dataset.shell = "mica";
+    else delete root.dataset.shell;
     // Inside the Windows app: its title bar follows the mode.
     webview()?.postMessage(themeMessage(mode, theme.wallBase, theme.vars.ink!));
     try {
@@ -126,15 +138,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch {
       // A private window: the choice lasts for this page only.
     }
-  }, [theme, mode, saved, systemCalm]);
+  }, [theme, mode, saved, systemCalm, shell]);
 
   const value = useMemo<Appearance>(
     () => ({
       ...saved,
       theme,
+      shell,
       set: (patch) => setSaved((s) => ({ ...s, ...patch })),
     }),
-    [saved, theme],
+    [saved, theme, shell],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -40,6 +40,13 @@ body,
   margin: 0;
 }
 
+/* Inside the Windows app on Windows 11, Mica is behind the page: the page's own ground steps aside, and
+   the cards' translucent material sits on the backdrop instead. */
+:root[data-shell="mica"],
+:root[data-shell="mica"] body {
+  background: transparent;
+}
+
 body {
   background: var(--g-wall);
   background-attachment: fixed;

@@ -71,6 +71,8 @@ Rgb bob_colour(SyncLevel level) {
       return {0xE2, 0xC2, 0x7A};
     case SyncLevel::kOut:
       return {0xF0, 0x8C, 0x84};
+    case SyncLevel::kBrand:  // the mark as the app's icon (scripts/make_windows_icon.py), not a sync level
+      return {0xDC, 0xC7, 0xA2};
     case SyncLevel::kIdle:
       break;
   }
