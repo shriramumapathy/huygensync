@@ -32,6 +32,20 @@ std::string signal_bars(int rssi) {
   return out;
 }
 
+std::string source_kind_word(std::string_view kind) {
+  if (kind == "loopback") return "This computer's sound";
+  if (kind == "capture") return "Line-in";
+  if (kind == "file") return "A file";
+  if (kind == "network") return "Another computer";
+  if (kind == "pipe") return "Another program";
+  if (kind == "mix") return "Several at once";
+  if (kind == "watch") return "A video";
+  if (kind == "tone") return "Test tone";
+  if (kind == "click") return "Clicks";
+  if (kind == "silence") return "Silence";
+  return std::string(kind);
+}
+
 std::string state_word(std::string_view state) {
   if (state == "locked") return "in step";
   if (state == "priming" || state == "starting" || state == "syncing") return "joining";

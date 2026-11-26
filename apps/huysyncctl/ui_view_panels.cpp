@@ -167,6 +167,24 @@ Element zones_card(const SystemModel& s, const Palette& p) {
   return panel("Zones  · w goes to the next", vbox(std::move(rows)), p);
 }
 
+// What plays now, and every kind of source this daemon has (source.list), in the web's words.
+Element sources_card(const SystemModel& s, const Palette& p) {
+  const api::Json& l = s.sources();
+  const std::string now = json_text(l, "current");
+  Elements kinds;
+  for (const auto& k : l.value("kinds", api::Json::array())) {
+    kinds.push_back(text(source_kind_word(json_text(k, "kind"))) | color(p.dim));
+    kinds.push_back(text("   "));
+  }
+  if (kinds.empty()) kinds.push_back(label("Reading…", p));
+  return panel(
+      "What can play  · s stops what plays",
+      vbox({hbox({text(now.empty() ? std::string("Nothing playing") : clean(api::source_words(now))) | bold |
+                  color(p.value)}),
+            hflow(std::move(kinds))}),
+      p);
+}
+
 }  // namespace
 
 Element system_screen(const UiModel& m, const Palette& p) {
@@ -185,7 +203,7 @@ Element system_screen(const UiModel& m, const Palette& p) {
                       : std::string(),
                   p)}),
       p);
-  return vbox({playback, health_card(s, p), desktop_card(s, p), zones_card(s, p)});
+  return vbox({playback, health_card(s, p), desktop_card(s, p), zones_card(s, p), sources_card(s, p)});
 }
 
 }  // namespace huysync::ctl::view

@@ -98,6 +98,7 @@ class SystemModel final : public PanelModel {
   [[nodiscard]] const api::Json& ownership() const { return ownership_; }
   [[nodiscard]] const api::Json& zone_list() const { return zone_list_; }
   [[nodiscard]] const api::Json& engine_status() const { return engine_status_; }
+  [[nodiscard]] const api::Json& sources() const { return sources_; }
 
  private:
   void on_read(const std::string& method, const api::Json& result) override;
@@ -111,6 +112,7 @@ class SystemModel final : public PanelModel {
   api::Json ownership_ = api::Json::object();
   api::Json zone_list_ = api::Json::object();
   api::Json engine_status_ = api::Json::object();
+  api::Json sources_ = api::Json::object();
 };
 
 // Watch: the video open, where its picture plays, and the keys that steer it. space plays or pauses, the
