@@ -1,4 +1,10 @@
-add_library(huysyncd_lib STATIC options.cpp logger.cpp realtime.cpp ownership.cpp daemon.cpp)
+# The platform seam (platform.hpp): Unix here, Windows in platform_win.cpp (UNTESTED).
+if(WIN32)
+  set(_huysyncd_platform platform_win.cpp)
+else()
+  set(_huysyncd_platform platform_posix.cpp)
+endif()
+add_library(huysyncd_lib STATIC options.cpp logger.cpp realtime.cpp ownership.cpp daemon.cpp ${_huysyncd_platform})
 target_link_libraries(huysyncd_lib
   PUBLIC huysync_api huysync_config huysync_sources huysync_ownership huysync_backend_fake huysync_backend_posix
   PRIVATE huysync_warnings)

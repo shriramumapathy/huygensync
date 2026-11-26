@@ -6,6 +6,7 @@
 
 #include "fake/fake_takeover.hpp"
 #include "fake/memory_store.hpp"
+#include "platform.hpp"
 #include "posix/instance_lock.hpp"
 #include "posix/posix_filesystem.hpp"
 #if defined(HUYSYNC_HAVE_OWNERSHIP_BACKEND)
@@ -34,7 +35,7 @@ OwnershipParts make_desktop_ownership([[maybe_unused]] config::FileSystem& fs,
   OwnershipParts parts;
 #if defined(HUYSYNC_HAVE_OWNERSHIP_BACKEND)
   // The session manager reads its drop-in files from the user's config home, wherever ours was moved to.
-  const auto paths = config::make_xdg_paths(config::process_environment());
+  const auto paths = platform::system_paths();
   if (!paths) return parts;
   backends::linux_ownership::LinuxTakeoverConfig c;
   c.fs = &fs;

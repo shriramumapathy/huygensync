@@ -8,12 +8,13 @@
 
 #include "daemon.hpp"
 #include "ownership.hpp"
+#include "platform.hpp"
 
 int main(int argc, char** argv) {
   using namespace huysync::daemon;
   // Block the shutdown signals before any thread exists, so every thread inherits the mask and only the
   // main loop's signalfd ever sees them.
-  block_signals();
+  platform::block_signals();
   std::vector<std::string_view> args(argv + 1, argv + argc);
   auto opts = parse_options(args);
   if (!opts) {

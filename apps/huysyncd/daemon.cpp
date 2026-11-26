@@ -5,13 +5,6 @@
 #include <fstream>
 #include <random>
 
-#include <poll.h>
-#include <signal.h>
-#include <sys/eventfd.h>
-#include <sys/signalfd.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
 #include "huysync/api/acoustic_calibrator.hpp"
 #include "huysync/api/api_server.hpp"
 #include "huysync/api/in_process_transport.hpp"
@@ -29,10 +22,7 @@
 #include "fake/fake_mic.hpp"
 #include "fake/fake_provider.hpp"
 #include "ownership.hpp"
-#include "posix/instance_lock.hpp"
-#include "posix/posix_filesystem.hpp"
-#include "posix/unique_fd.hpp"
-#include "posix/unix_socket_transport.hpp"
+#include "platform.hpp"
 #include "realtime.hpp"
 #if defined(HUYSYNC_HAVE_ALSA_BACKEND)
 #include "alsa/alsa_output.hpp"
@@ -83,7 +73,7 @@ struct Daemon::Parts {
   std::unique_ptr<config::FileSystem> fs;
   // Held from before the takeover until after the release: two daemons must never work on one takeover
   // record (a start during another daemon's shutdown did, on real hardware).
-  std::optional<backends::posix::InstanceLock> instance;
+  std::unique_ptr<platform::InstanceGuard> instance;
   std::unique_ptr<config::FileStore> config_store;
   std::unique_ptr<config::FileStore> state_store;
   std::unique_ptr<config::FileConfigService> config;
@@ -119,7 +109,7 @@ struct Daemon::Parts {
   std::unique_ptr<sources::DefaultSourceFactory> sources;
   std::unique_ptr<api::AcousticCalibrator> calibrator;
   std::unique_ptr<api::ReceiverMonitor> receivers;  // AirPlay and Spotify (P25): looked at, never started
-  std::unique_ptr<backends::posix::UnixSocketTransport> socket;
+  std::unique_ptr<api::Transport> socket;  // huysyncctl and the tray: a Unix socket, or Windows' named pipe
 #if defined(HUYSYNC_HAVE_WEBUI)
   std::unique_ptr<webui::HttpTransport> http;
 #if defined(HUYSYNC_HAVE_MQTT)
@@ -136,8 +126,7 @@ struct Daemon::Parts {
   // After the server, so it is destroyed first: a dialog still open is dropped while the zone that would
   // be answered is still there.
   std::unique_ptr<api::FilePicker> file_picker;
-  backends::posix::UniqueFd shutdown_fd;
-  backends::posix::UniqueFd signal_fd;
+  std::unique_ptr<platform::StopRequests> stop;
   std::string backend;
   std::filesystem::path socket_path;
 };
@@ -168,8 +157,8 @@ std::unique_ptr<backends::fake::FakeProvider> make_fake_provider(util::Clock& cl
 // The web UI files: next to an installed binary (<prefix>/share/huysync/webui), else the build default.
 std::filesystem::path default_webui_dir() {
   std::error_code ec;
-  const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
-  if (!ec) {
+  const auto exe = platform::executable_path();
+  if (!exe.empty()) {
     const auto installed = exe.parent_path().parent_path() / "share" / "huysync" / "webui";
     if (std::filesystem::exists(installed / "index.html", ec)) return installed;
   }
@@ -178,24 +167,13 @@ std::filesystem::path default_webui_dir() {
 
 }  // namespace
 
-void block_signals() {
-  sigset_t mask;
-  sigemptyset(&mask);
-  sigaddset(&mask, SIGTERM);
-  sigaddset(&mask, SIGINT);
-  sigaddset(&mask, SIGPIPE);
-  pthread_sigmask(SIG_BLOCK, &mask, nullptr);
-}
-
 #if defined(HUYSYNC_HAVE_WEBUI) && defined(HUYSYNC_HAVE_TLS)
 // HTTPS for the phone remote: this computer's own authority (made once) and a certificate for its LAN
 // addresses and name. When it cannot be set up, the remote stays plain HTTP and the log says why.
 // Returns the authority's fingerprint, or nothing when it stays plain HTTP.
 std::string set_up_remote_tls(webui::HttpConfig& hc, const std::filesystem::path& dir, std::int64_t now,
                               Logger& log) {
-  std::array<char, 256> host{};
-  std::string computer =
-      ::gethostname(host.data(), host.size() - 1) == 0 ? std::string(host.data()) : "huysync";
+  std::string computer = platform::computer_name();
   std::erase_if(computer,
                 [](char c) { return !(std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-'); });
   if (computer.empty()) computer = "huysync";
@@ -226,14 +204,9 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   Parts& p = *d->p_;
   p.log = &log;
 
-  // --- signals: already blocked by main() before any thread existed; read them through a signalfd ------
-  block_signals();
-  sigset_t mask;
-  sigemptyset(&mask);
-  sigaddset(&mask, SIGTERM);
-  sigaddset(&mask, SIGINT);
-  p.signal_fd.reset(::signalfd(-1, &mask, SFD_CLOEXEC | SFD_NONBLOCK));
-  p.shutdown_fd.reset(::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK));
+  // --- stop requests: signals (blocked by main() before any thread existed) or Ctrl+C, and the API -------
+  platform::block_signals();
+  p.stop = platform::StopRequests::make();
 
   // --- paths and stores --------------------------------------------------------------------------------
   const Directories dirs = resolve_directories(o);
@@ -241,10 +214,10 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   const auto& state_dir = dirs.state;
   if (config_dir.empty() || state_dir.empty())
     return Error{ErrorCode::kUnavailable, "cannot work out config/state directories"};
-  p.fs = backends::posix::make_posix_filesystem();
+  p.fs = platform::make_filesystem();
   (void)p.fs->create_directories(config_dir);
   (void)p.fs->create_directories(state_dir);
-  auto instance = backends::posix::InstanceLock::acquire(state_dir);
+  auto instance = platform::lock_instance(state_dir);
   if (!instance) return instance.error();
   p.instance = std::move(instance).value();
   p.config_store = std::make_unique<config::FileStore>(*p.fs, config_dir);
@@ -466,9 +439,8 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     mc.names.node = cfg.mqtt_node;
     mc.names.prefix = cfg.mqtt_prefix;
     const auto secret = config_dir / "mqtt-password";
-    struct stat st{};
-    if (::stat(secret.c_str(), &st) == 0) {
-      if ((st.st_mode & 077) != 0) {
+    if (const auto private_file = platform::file_is_private(secret)) {
+      if (!*private_file) {
         p.mqtt_problem = "mqtt-password can be read by others: chmod 600 it";
       } else {
         std::ifstream in(secret);
@@ -489,10 +461,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   };
 #endif
   services.config = p.config.get();
-  services.on_shutdown = [fd = p.shutdown_fd.get()] {
-    const std::uint64_t one = 1;
-    [[maybe_unused]] const auto n = ::write(fd, &one, sizeof(one));
-  };
+  services.on_shutdown = [stop = p.stop.get()] { stop->request(); };
 #if defined(HUYSYNC_HAVE_WEBUI)
   // Read when asked: the web server is set up after the services. `p` outlives the API server.
   services.web_url = [&p]() -> std::string {
@@ -545,8 +514,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   if (p.mqtt) p.server->add_transport(*p.mqtt);
 #endif
 
-  p.socket = std::make_unique<backends::posix::UnixSocketTransport>(
-      backends::posix::UnixSocketConfig{p.socket_path.string()});
+  p.socket = platform::make_local_transport(p.socket_path);
   p.server->add_transport(*p.socket);
   p.server->add_transport(p.internal);
 #if defined(HUYSYNC_HAVE_WEBUI)
@@ -677,7 +645,7 @@ int Daemon::run() {
   for (const auto& prov : p.providers) outputs += prov->enumerate().size();
   Fields started{{"version", std::string(util::version())},
                  {"backend", p.backend},
-                 {"socket", p.socket_path.string()},
+                 {"socket", platform::local_transport_name(p.socket_path)},
                  {"outputs", std::to_string(outputs)}};
 #if defined(HUYSYNC_HAVE_WEBUI)
   if (p.http)
@@ -694,8 +662,8 @@ int Daemon::run() {
 
   int code = 0;
   for (;;) {
-    pollfd fds[2] = {{p.signal_fd.get(), POLLIN, 0}, {p.shutdown_fd.get(), POLLIN, 0}};
-    ::poll(fds, 2, 250);  // the timeout only paces draining the event log below
+    // The timeout only paces draining the event log below.
+    const std::string why = p.stop->wait(250);
     for (auto& m : p.event_log->take_all()) {
       const auto j = api::Json::parse(m, nullptr, false);
       if (j.is_discarded() || !j.contains("params")) continue;
@@ -706,14 +674,12 @@ int Daemon::run() {
       }
       log.log(Level::kInfo, j["params"].value("type", "event"), f);
     }
-    if ((fds[0].revents & POLLIN) != 0) {
-      signalfd_siginfo si{};
-      [[maybe_unused]] const auto n = ::read(p.signal_fd.get(), &si, sizeof(si));
-      log.log(Level::kInfo, "signal received, shutting down", {{"signal", std::to_string(si.ssi_signo)}});
+    if (why.starts_with("signal ")) {
+      log.log(Level::kInfo, "signal received, shutting down", {{"signal", why.substr(7)}});
       break;
     }
-    if ((fds[1].revents & POLLIN) != 0) {
-      log.log(Level::kInfo, "shutdown requested over the API");
+    if (!why.empty()) {
+      log.log(Level::kInfo, why == "the API" ? "shutdown requested over the API" : "asked to stop: " + why);
       break;
     }
   }

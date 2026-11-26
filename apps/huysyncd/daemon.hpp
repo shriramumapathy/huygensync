@@ -10,9 +10,6 @@
 
 namespace huysync::daemon {
 
-// Blocks SIGTERM, SIGINT and SIGPIPE in the calling thread. Call first in main(), before any thread starts.
-void block_signals();
-
 class Daemon {
  public:
   static Result<std::unique_ptr<Daemon>> create(const Options& options, Logger& log);
