@@ -37,22 +37,82 @@ Element text_panel(const std::string& title, const std::vector<std::string>& lin
   return panel(title, vbox(std::move(rows)), p);
 }
 
+namespace {
+
+// How clear a measurement was, from its peak over the noise floor.
+std::string clarity_word(double peak_to_floor_db) {
+  return peak_to_floor_db >= 30.0 ? "clear" : peak_to_floor_db >= 18.0 ? "fair" : "faint";
+}
+
+const api::Json* entry_for(const api::Json& devices, const std::string& id) {
+  for (const auto& d : devices) {
+    if (json_text(d, "id") == id) return &d;
+  }
+  return nullptr;
+}
+
+}  // namespace
+
 Element room_screen(const UiModel& m, const Palette& p, UiHits& hits) {
   const RoomModel& r = m.room();
-  Elements outs;
+  double longest = 1.0;
+  for (const auto& o : m.outputs()) longest = std::max(longest, o.lag_ms);
+  const api::Json report_devices = r.report().value("devices", api::Json::array());
+  Elements timing;
   for (std::size_t i = 0; i < m.outputs().size(); ++i) {
     const auto& o = m.outputs()[i];
-    outs.push_back(hbox({marker(i == m.selected(), p), text(shown_name(o.name, o.id, 30)),
-                         label("  lag " + fixed(o.lag_ms, 0) + " ms (" + clean(o.lag_source) + ")", p)}) |
-                   reflect(hits.outputs[i]));
+    const bool selected = i == m.selected();
+    Elements row{marker(selected, p),
+                 text(shown_name(o.name, o.id, 28)) | (selected ? bold : nothing) | color(p.value) |
+                     size(WIDTH, EQUAL, 30),
+                 slider(o.lag_ms / longest, 24, selected ? p.accent : p.dim, p),
+                 right(fixed(o.lag_ms, 0) + " ms", 8) | color(p.value),
+                 label("  " + delay_source_word(o.lag_source), p)};
+    timing.push_back(hbox(std::move(row)) | reflect(hits.outputs[i]));
+    if (const api::Json* d = entry_for(report_devices, o.id)) {
+      const bool ok = d->value("ok", false);
+      const std::string said = ok ? "last measured " + fixed(json_number(*d, "measured_ms"), 1) + " ms, ±" +
+                                        fixed(json_number(*d, "spread_ms"), 1) + " ms, " +
+                                        clarity_word(json_number(*d, "peak_to_floor_db"))
+                                  : "last measurement failed: " + clean(json_text(*d, "reason"));
+      timing.push_back(hbox({text("     "), text(said) | color(ok ? p.dim : p.warn)}));
+    }
   }
-  if (outs.empty()) outs.push_back(label("  no outputs in the group", p));
-  Element running = r.running_job() != 0 ? text(" ● measuring (x stops)") | color(p.accent)
-                                         : label(" nothing being measured", p);
-  return vbox({text(""), panel("Outputs (v verifies the selected one)", vbox(std::move(outs)), p), running,
-               text_panel("Calibration: each output's delay", r.block("calibration.report"), "  reading…", p),
-               text_panel("Room correction" + std::string(r.has_proposal() ? " (a applies, u undoes)" : ""),
-                          r.block("room.proposal"), "  reading…", p)});
+  if (timing.empty()) timing.push_back(label("No speakers in this zone: add some on Speakers (2).", p));
+  if (r.running_job() != 0) {
+    timing.push_back(text(""));
+    timing.push_back(hbox({text("● measuring…") | bold | color(p.accent), label("  x stops", p)}));
+  }
+
+  Elements room;
+  if (!r.has_proposal()) {
+    room.push_back(text("The room has not been measured.") | color(p.value));
+    room.push_back(
+        label("m plays a sweep on each speaker and listens; nothing changes until you apply it.", p));
+  } else {
+    for (const auto& d : r.proposal().value("devices", api::Json::array())) {
+      const std::string id = json_text(d, "id");
+      std::string name = id;
+      for (const auto& o : m.outputs())
+        if (o.id == id) name = o.name;
+      if (!d.value("ok", false)) {
+        room.push_back(hbox({text(shown_name(name, id, 28)) | color(p.value) | size(WIDTH, EQUAL, 30),
+                             label("not measured: " + clean(json_text(d, "reason")), p)}));
+        continue;
+      }
+      room.push_back(
+          hbox({text(shown_name(name, id, 28)) | color(p.value) | size(WIDTH, EQUAL, 30),
+                label("evenness ±" + fixed(json_number(d, "deviation_before_db"), 1) + " dB  →  ", p),
+                text("±" + fixed(json_number(d, "deviation_after_db"), 1) + " dB") | bold | color(p.good),
+                label("   level " + signed_fixed(json_number(d, "gain_db"), 1) + " dB", p)}));
+    }
+    room.push_back(text(""));
+    room.push_back(hbox({text("a") | bold | color(p.accent), label(" applies it   ", p),
+                         text("u") | bold | color(p.accent), label(" puts back what was there", p)}));
+  }
+  return vbox(
+      {panel("Timing  · c measures every speaker, v checks the one chosen", vbox(std::move(timing)), p),
+       panel("Room correction  · m measures the room", vbox(std::move(room)), p)});
 }
 
 namespace {

@@ -65,12 +65,17 @@ class RoomModel final : public PanelModel {
   void on_event(const api::Json& event);
   [[nodiscard]] std::int64_t running_job() const { return job_; }
   [[nodiscard]] bool has_proposal() const { return proposal_; }
+  // The last calibration and room measurement as the daemon sent them; empty objects until read.
+  [[nodiscard]] const api::Json& report() const { return report_; }
+  [[nodiscard]] const api::Json& proposal() const { return proposal_json_; }
 
  private:
   void on_read(const std::string& method, const api::Json& result) override;
   std::optional<std::string> on_refused_read(const std::string& method, const std::string& error) override;
   std::int64_t job_ = 0;  // the calibration or room job running, 0 when none
   bool proposal_ = false;
+  api::Json report_ = api::Json::object();
+  api::Json proposal_json_ = api::Json::object();
 };
 
 class SystemModel final : public PanelModel {

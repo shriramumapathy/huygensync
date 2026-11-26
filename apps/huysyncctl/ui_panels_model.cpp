@@ -128,15 +128,21 @@ void RoomModel::on_event(const Json& e) {
   }
 }
 
-void RoomModel::on_read(const std::string& method, const Json&) {
-  if (method == "room.proposal") proposal_ = true;
+void RoomModel::on_read(const std::string& method, const Json& result) {
+  if (method == "room.proposal") {
+    proposal_ = true;
+    proposal_json_ = result;
+  }
+  if (method == "calibration.report") report_ = result;
 }
 
 std::optional<std::string> RoomModel::on_refused_read(const std::string& method, const std::string&) {
   if (method == "room.proposal") {
     proposal_ = false;
+    proposal_json_ = Json::object();
     return "The room has not been measured: press m.";
   }
+  if (method == "calibration.report") report_ = Json::object();
   return std::nullopt;
 }
 
