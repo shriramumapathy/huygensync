@@ -100,7 +100,8 @@ int add_option(sd_bus_message* m, const char* key, const char* sig, T... v) {
   return r;
 }
 
-Result<std::string> open_file(const std::string& title, std::uint64_t serial, std::stop_token stop) {
+Result<std::string> open_file(const std::string& title, bool video, std::uint64_t serial,
+                              std::stop_token stop) {
   Bus bus;
   BusError err;
   int r = sd_bus_open_user(&bus.p);
@@ -129,7 +130,9 @@ Result<std::string> open_file(const std::string& title, std::uint64_t serial, st
   if (r >= 0) r = sd_bus_message_open_container(call.p, 'e', "sv");
   if (r >= 0) r = sd_bus_message_append(call.p, "s", "filters");
   if (r >= 0) r = sd_bus_message_open_container(call.p, 'v', "a(sa(us))");
-  if (r >= 0) r = sd_bus_message_append(call.p, "a(sa(us))", 1, "Sound files", 1, 1, "audio/*");
+  if (r >= 0)
+    r = video ? sd_bus_message_append(call.p, "a(sa(us))", 1, "Videos", 1, 1, "video/*")
+              : sd_bus_message_append(call.p, "a(sa(us))", 1, "Sound files", 1, 1, "audio/*");
   if (r >= 0) r = sd_bus_message_close_container(call.p);
   if (r >= 0) r = sd_bus_message_close_container(call.p);
   if (r >= 0) r = sd_bus_message_close_container(call.p);
@@ -156,11 +159,11 @@ class PortalFileChooser final : public api::FilePicker {
     wake_.notify_all();
   }
 
-  void pick(const std::string& title, std::function<void(Result<std::string>)> done) override {
+  void pick(const std::string& title, Kind kind, std::function<void(Result<std::string>)> done) override {
     {
       const std::lock_guard l(mutex_);
       if (!job_ && !busy_) {
-        job_ = Job{title, std::move(done)};
+        job_ = Job{title, kind == Kind::kVideo, std::move(done)};
         wake_.notify_all();
         return;
       }
@@ -171,6 +174,7 @@ class PortalFileChooser final : public api::FilePicker {
  private:
   struct Job {
     std::string title;
+    bool video = false;
     std::function<void(Result<std::string>)> done;
   };
 
@@ -186,7 +190,7 @@ class PortalFileChooser final : public api::FilePicker {
         job_.reset();
         busy_ = true;
       }
-      auto result = open_file(job.title, ++serial, stop);
+      auto result = open_file(job.title, job.video, ++serial, stop);
       {
         const std::lock_guard l(mutex_);
         busy_ = false;

@@ -86,6 +86,7 @@ export interface DaemonState {
     mix?: { kind: string; gain: number }[];
   };
   ownership: Record<string, Json>;
+  watch?: WatchState; // absent from a daemon before U18
 }
 
 export interface Meter {
@@ -122,8 +123,36 @@ export interface TelemetryDevice {
   muted?: boolean;
 }
 
+/** A video being watched (U18): its picture on a screen or TV, its sound on the group. */
+export interface WatchState {
+  open: boolean;
+  available: boolean; // the daemon can play video files
+  playing: boolean;
+  starting: boolean; // a TV was told to play; the sound follows once it does
+  ended: boolean;
+  target: string; // "screen" or a TV's id
+  picture_delay_ms: Record<string, number>;
+  problem: string;
+  title?: string;
+  duration_s?: number;
+  paused_at?: number;
+  video?: { codec: string; width: number; height: number };
+  audio_codec?: string;
+  container?: string;
+  media_url?: string;
+  tv?: { id: string; name: string; kind: string };
+}
+
+export interface WatchTarget {
+  id: string;
+  name: string;
+  kind: "screen" | "dlna" | "cast" | string;
+  medium: string;
+}
+
 export interface Telemetry {
   t_ms: number;
+  watch?: { position_s: number; playing: boolean };
   engine: {
     source: string;
     source_active: boolean;

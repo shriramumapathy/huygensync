@@ -76,3 +76,35 @@ TEST_CASE("switching sources mid-stream is click-free", "[engine][sim]") {
   for (std::size_t i = 30000; i < played.size(); ++i) late_peak = std::max(late_peak, std::abs(played[i]));
   REQUIRE(late_peak > 0.49F);
 }
+
+TEST_CASE("the engine says which frame of the source is being heard now", "[engine][sim][watch]") {
+  // A ramp counts its own frames, so what a speaker plays at a moment says which source frame is heard
+  // then. The source anchor with the schedule must say the same, to within a few frames (the resampler's
+  // look-ahead), after a start and after a second source replaces the first.
+  test::SimRig rig;
+  auto& dev = rig.add(test::fake_config("a", 48000, 0, 0ms));
+  backends::fake::FakeSourceConfig c;
+  c.signal = backends::fake::FakeSourceConfig::Signal::kRamp;
+  rig.engine().set_source(std::make_unique<backends::fake::FakeSource>(c, rig.clock()));
+  rig.start();
+  const auto check = [&](const char* when) {
+    rig.run_for(1500ms);
+    const TimePoint at = rig.clock().now() - 200ms;  // already played by then
+    const auto st = rig.engine().status();
+    REQUIRE(st.source_anchor.has_value());
+    const double heard = rig.engine().schedule().sounding_position(at) - *st.source_anchor;
+    const auto played = dev.played_since(at, 4);
+    REQUIRE_FALSE(played.empty());
+    double d = backends::fake::ramp_position(played[0]) - heard;
+    d -= backends::fake::kRampPeriod * std::round(d / backends::fake::kRampPeriod);
+    INFO(when << ": heard " << heard << ", played " << backends::fake::ramp_position(played[0]));
+    REQUIRE(std::abs(d) < 48.0);  // 1 ms
+    return heard;
+  };
+  const double first = check("after the start");
+  REQUIRE(first > 0.0);
+  // A new source starts again from its frame 0: the anchor moves with it.
+  rig.engine().set_source(std::make_unique<backends::fake::FakeSource>(c, rig.clock()));
+  const double second = check("after a switch");
+  REQUIRE(second < first);
+}

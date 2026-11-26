@@ -25,6 +25,8 @@
 #include "huysync/sync/offset_store.hpp"
 #include "huysync/util/clock.hpp"
 
+#include "watch_session.hpp"
+
 namespace huysync::api::detail {
 
 // The sleep timer: the volume fades over `fade` before `at`, then the source stops.
@@ -126,6 +128,7 @@ struct ServerContext {
   // What room.apply replaced, by output: its equaliser and gain. Empty when nothing is applied.
   std::map<std::string, std::pair<dsp::EqSettings, float>> room_undo;
   std::string source_kind;                   // what source.select last chose; empty until then
+  WatchState watch;                          // a video being watched (watch_session.cpp)
   std::string start_source = "loopback";     // [group] start_source: what the main zone plays at start
   std::string display_name = "Main zone";    // the zone as people see it (the desktop's name for its sink)
   std::map<std::string, std::string> names;  // [names]: outputs the owner renamed (device.rename)

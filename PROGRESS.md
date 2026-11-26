@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-25 (U17, third look), debug asan tsan release clang + layering + forbidden + format + parity + packaging + web UI check (with the browser run), PASS 547/547 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-26 (U18), debug asan tsan release clang + layering + forbidden + format + parity + packaging + web UI check (with the browser run), PASS 569/569 (local only; hardware tests not in the gate)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed
@@ -648,6 +648,35 @@ and Porcelain captured from a pseudo-terminal against the simulated daemon.
 Then: Devices (outputs and Bluetooth as tables) and Tune (one row per output: lag, slider, steps, fine
 trim) to match; the Windows app's title bar follows the page's theme (dark mode and caption colours
 through DWM; written, not compiled). Not seen by a person yet.
+
+### Part 4, U18: Watch: a video's picture on the TV, its sound on every speaker (2026-11-26, branch `feat/u18-watch`)
+Built unattended overnight from the owner's request; plan and adversarial review in `docs/WATCH_PLAN.md`.
+Waiting for the owner's check; started from feat/u17-polish; nothing pushed.
+- **Engine:** the source anchor (the time-line position of the source's frame 0, true across skips), so
+  the media time heard is known to a sample (tested against what a simulated speaker plays: within 1 ms).
+- **FFmpeg:** a file's sound opened at a media time (sample-accurate); `probe_media` (container, codecs,
+  size, length, measured from the packets when the file does not say it).
+- **The Watch session** (`core/api/watch_session.cpp`): `watch.open|play|pause|seek|stop|targets|show_on|
+  picture_delay`, the state's `watch`, telemetry's media time heard; the end of a film; another source
+  pauses it; picture delays remembered per screen and TV; `TvFollower` keeps the sound with a TV's clock.
+- **Media server** (`backends/http/media_server.cpp`): the opened file over plain HTTP by a 256-bit token,
+  byte ranges, 127.0.0.1 always, the home network only while a TV is the target and only for that TV.
+- **TVs:** DLNA (`backends/upnp`: SSDP, description, AVTransport, RenderingControl mute) and Google Cast
+  (`backends/cast`: mDNS, CASTV2 over TLS with a new TLS client, the Default Media Receiver, muted). Only
+  with real devices; the simulated daemon searches no network.
+- **Web:** the Watch area (Choose a video…, recent, transport, picture delay, where the picture plays) and
+  HuygenSync's own player at `/watch` (silent, steered to the sound every frame, full screen on a chosen
+  screen); CLI `huysyncctl watch ...`; the terminal interface's Sound list; a Watch topic in both versions
+  of the manual with a new figure.
+- **Tests:** unit (follower, media logic, DLNA text, Cast framing and mDNS, the player's clock and steering),
+  sim (the session with fake TVs: Cast-like 400 ppm fast within 0.2 s over two minutes, DLNA-like whole
+  seconds within 0.16 s, a TV starting at 0 sent to 5:00, a refusing TV), integration (FFmpeg seek and
+  probe; the media server over sockets; DLNA against a fake renderer; Cast against a fake receiver over
+  TLS), the browser run with a real video recorded by the browser (the picture within 80 ms of the sound;
+  seen at 10 to 53 ms). Against fakes only: **never on a real TV, Chromecast or DLNA renderer.**
+- **Deferred:** a flash-and-click test pattern for the picture delay (set by eye, with `[` `]` and the
+  player's readout); subtitles and the choice of sound track; re-encoding pictures a TV cannot decode;
+  Windows (see docs/PLATFORMS.md).
 
 ### Part 4, U17: the owner's ten UI issues, a drawn scrollbar, group.add off the control thread, the manual (2026-11-25, branch `feat/u17-polish`)
 Plan approved by the owner (2026-11-25). Waiting for the owner's review. On top of feat/u14-ui-foundation;
@@ -1473,6 +1502,10 @@ For the owner to try: `huysyncd --remote --http`, open the web UI, Settings, Pho
 scan the QR code with the phone (same Wi-Fi).
 
 ## Decisions
+- U18: the picture follows the sound on this computer's player (the daemon knows the media time heard to a
+  sample); the sound follows the picture on a TV (it plays by its own clock and cannot be steered finely).
+- U18: TVs get the original file (byte ranges, muted on the TV), not a re-encode: no GPU encoder is
+  assumed, and most TVs decode more than a browser does.
 - U17: the file to play is picked by the desktop's own file chooser (xdg-desktop-portal), not by uploading
   it from the browser: the daemon needs a path it can read, and the portal is the dialog people know.
 - U17: the main zone starts with loopback by default (`[group] start_source`), so the desktop always has

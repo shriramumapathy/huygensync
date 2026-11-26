@@ -251,6 +251,28 @@ function Halo() {
   );
 }
 
+/** Watch: the TV's picture and the speakers' sound arrive together: a flash on the screen and a ring from
+ * every speaker, on the same beat. */
+function WatchFig() {
+  return (
+    <svg className="m-fig m-fig-watch" viewBox="0 0 320 150" role="img" aria-label="A TV and three speakers, picture and sound on the same beat">
+      <rect className="m-fig-tv" x="95" y="14" width="130" height="78" rx="8" />
+      <rect className="m-fig-tvframe" x="103" y="22" width="114" height="62" rx="4" />
+      <path className="m-fig-tvfoot" d="M145 92v10h30V92" />
+      {[
+        [40, 112],
+        [160, 128],
+        [280, 112],
+      ].map(([x, y], i) => (
+        <g key={i}>
+          <circle className="m-fig-ring m-fig-watchring" cx={x} cy={y} r="10" />
+          <rect className="m-fig-spk" x={x! - 10} y={y! - 14} width="20" height="28" rx="6" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 const FIGURES: Record<FigureName, () => ReactElement> = {
   pendulums: () => <Pendulums />,
   apart: () => <Pendulums coupled={false} label="Two pendulums on separate walls, drifting apart" />,
@@ -264,6 +286,7 @@ const FIGURES: Record<FigureName, () => ReactElement> = {
   takeover: Takeover,
   halo: Halo,
   guests: () => <Gathering />,
+  watch: WatchFig,
 };
 
 export function Figure({ name }: { name: string }) {

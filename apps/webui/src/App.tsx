@@ -3,6 +3,7 @@
 // sidebar button, its title, the command bar, Night and Sleep) over its content. At phone width a tab bar
 // takes the sidebar's place.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Watch } from "./views/watch/Watch";
 
 import { onThisComputer } from "./api/client";
 import { useHuysync } from "./api/HuysyncContext";
@@ -65,6 +66,13 @@ export const TABS: AreaDef[] = [
     view: () => <Sound />,
   },
   {
+    value: "watch",
+    label: "Watch",
+    subtitle: "A video on the TV, its sound on every speaker",
+    icon: "M3 5h18v11H3zM8 20h8M12 16v4M10 8.5l5 2.5-5 2.5z",
+    view: () => <Watch />,
+  },
+  {
     value: "room",
     label: "Room",
     subtitle: "Measure with a microphone",
@@ -105,7 +113,7 @@ export const TABS: AreaDef[] = [
 const DESK = TABS.filter((t) => !t.phone);
 // At phone width the board's five tabs: the rest of the setup is under More.
 const PHONE_BAR = ["home", "speakers", "sound", "send", "more"];
-const UNDER_MORE = new Set(["room", "tune", "settings", "more"]);
+const UNDER_MORE = new Set(["watch", "room", "tune", "settings", "more"]);
 
 const CONNECTION: Record<
   string,

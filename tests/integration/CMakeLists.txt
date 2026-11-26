@@ -36,7 +36,7 @@ if(TARGET huysyncd AND TARGET huysyncctl)
 endif()
 if(TARGET huysync_webui)
   huysync_test(integration_webui LABEL integration
-    SOURCES http_test.cpp
+    SOURCES http_test.cpp media_server_test.cpp
     LINKS huysync_webui huysync_backend_fake huysync_engine huysync_backend_webaudio)
   target_compile_definitions(integration_webui PRIVATE HUYSYNC_TEST_WEBUI_DIR="${PROJECT_SOURCE_DIR}/apps/webui/dist")
 endif()
@@ -50,4 +50,14 @@ if(TARGET huysync_backend_mqtt)
   huysync_test(integration_mqtt LABEL integration TIMEOUT 120
     SOURCES mqtt_test.cpp
     LINKS huysync_backend_mqtt huysync_backend_posix huysync_backend_fake huysync_engine)
+endif()
+if(TARGET huysync_backend_upnp)
+  huysync_test(integration_upnp LABEL integration
+    SOURCES dlna_test.cpp
+    LINKS huysync_backend_upnp huysync_backend_posix)
+endif()
+if(TARGET huysync_backend_cast)
+  huysync_test(integration_cast LABEL integration
+    SOURCES cast_test.cpp
+    LINKS huysync_backend_cast huysync_backend_tls huysync_backend_posix)
 endif()

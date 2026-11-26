@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 
 import puppeteer from "puppeteer-core";
 
+import { makeVideo } from "./make_video.mjs";
+
 import { crossoverDb, eqDb } from "../src/dsp/eq.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -1486,6 +1488,50 @@ try {
     "no console errors, page errors or outside requests",
   );
   api.close();
+
+  // Watch: a real video (the browser records one), its sound on the group, its picture in HuygenSync's own
+  // player, kept with the sound.
+  {
+    const film = await makeVideo(browser, join(tmp, "film.webm"), 10);
+    await page.setViewport({ width: 1366, height: 800 });
+    await sleep(300);
+    await tab("watch");
+    await page.waitForSelector('[data-testid="watch-empty"]', { timeout: 5000 });
+    await page.type('[data-testid="watch-path"]', film);
+    await page.keyboard.press("Enter");
+    await page.waitForSelector('[data-testid="watch-now"]', { timeout: 8000 });
+    const st = (await api.call("state.get")).result;
+    check(st.watch.open && st.watch.video.codec.startsWith("vp"), `a video opens and says what it is (${st.watch.video.codec})`);
+    check(Math.abs(st.watch.duration_s - 10) < 1, `its length is read even when the file does not say it (${st.watch.duration_s.toFixed(1)} s)`);
+    await until("its sound plays on the group", async () => (await api.call("state.get")).result.source.kind === "watch", 5000);
+    const player = await browser.newPage();
+    await player.setViewport({ width: 960, height: 540 });
+    await player.goto(`http://127.0.0.1:${port}/watch#token=${token}`);
+    await player.waitForSelector('[data-testid="player-video"]', { timeout: 8000 });
+    await until(
+      "the player plays the picture",
+      async () => player.$eval('[data-testid="player-video"]', (v) => !v.paused && v.currentTime > 0.5),
+      8000,
+    );
+    await sleep(2500);
+    const gaps = [];
+    for (let i = 0; i < 6; ++i) {
+      gaps.push(Math.abs(Number((await player.$eval('[data-testid="player-gap"]', (e) => e.textContent)).replace(/[^0-9.-]/g, "")) || 0));
+      await sleep(300);
+    }
+    check(Math.max(...gaps) < 80, `the picture keeps within 80 ms of the sound (${gaps.join(", ")} ms)`);
+    check(await player.$eval('[data-testid="player-video"]', (v) => v.muted), "the player is silent: the sound is the speakers'");
+    // One page at a time in front: a page behind another may stall (and runs no animation frames).
+    await page.bringToFront();
+    await page.click('[data-testid="watch-toggle"]');
+    await until("Pause stops the sound", async () => (await api.call("state.get")).result.source.kind !== "watch", 3000);
+    await player.bringToFront();
+    await until("and the picture", async () => player.$eval('[data-testid="player-video"]', (v) => v.paused), 3000);
+    await page.bringToFront();
+    await page.click('[data-testid="watch-close"]');
+    await until("Close closes it", async () => !!(await page.$('[data-testid="watch-empty"]')), 3000);
+    await player.close();
+  }
 
   // Last, as it ends the daemon: the page keeps what it had, dimmed and still, and the header's middle
   // says so in the command bar's place, overlapping nothing (at phone width here, then on a desktop).

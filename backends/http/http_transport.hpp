@@ -47,6 +47,7 @@ struct HttpConfig {
   std::uint16_t port = 0;            // 0: pick a free port
   std::filesystem::path static_dir;  // empty: the built-in default location
   std::string token;                 // empty: generate a random one
+  std::string media_origin;  // Watch's media server (http://127.0.0.1:PORT): the page may play from it
   // The phone remote's listener: absent, none. 0: pick a free port.
   std::optional<std::uint16_t> remote_port;
   std::string remote_bind = "0.0.0.0";  // tests bind 127.0.0.1

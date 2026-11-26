@@ -13,7 +13,7 @@ told. That decides what each route can do, wherever the speakers are plugged in:
 
 | Route | Every app, Netflix included | Lip sync | What it needs |
 |---|---|---|---|
-| **A. The computer plays the video** (on the TV over HDMI) | What plays on the computer | **Yes**, with any speakers, Bluetooth too: players on the computer are told the delay and hold the picture back; the TV's own picture delay is measured by the lip-sync check and trimmed | Works today on Linux (`docs/manual` Lip sync); the owner's check on hardware |
+| **A. The computer plays the video** (on the TV over HDMI, or sent to it over Cast or DLNA) | Any file on the computer | **Yes**, with any speakers, Bluetooth too. Built into HuygenSync as **Watch** (U18, `docs/WATCH_PLAN.md`): its own player follows the sound on a screen of the computer; a Cast or DLNA TV plays the picture and the sound follows the TV | Built 2026-11-26; the owner's check on hardware |
 | **B. The TV's apps, speakers on the computer** | Yes: the TV's sound comes out of its optical or HDMI ARC output into a USB input on the computer (HuygenSync's Line-in) | **Only as good as the delay is small**: the TV's app is not told, so the picture does not wait. Wired speakers at Low latency stay under the point where most people notice (sound later than picture by about 125 ms, ITU-R BT.1359); Bluetooth speakers go past it | A USB S/PDIF (optical) or HDMI ARC input on the computer; "Follow the TV" below |
 | **C. The TV's apps, speakers on the TV** (HuygenSync as an Android TV app) | No: streaming apps forbid capturing their sound | No better than B: Android tells players only about its own audio route, and an app cannot become that route | T3/T4 below; not useful for lip sync |
 

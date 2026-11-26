@@ -13,5 +13,6 @@ export const FIGURE_NAMES = [
   "takeover",
   "halo",
   "guests",
+  "watch",
 ] as const;
 export type FigureName = (typeof FIGURE_NAMES)[number];

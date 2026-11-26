@@ -151,7 +151,56 @@ class MbedServer final : public TlsServer {
   mbedtls_ctr_drbg_context drbg_;
 };
 
+class MbedClient final : public TlsClient {
+ public:
+  MbedClient() {
+    mbedtls_ssl_config_init(&conf_);
+    mbedtls_entropy_init(&entropy_);
+    mbedtls_ctr_drbg_init(&drbg_);
+  }
+  ~MbedClient() override {
+    mbedtls_ctr_drbg_free(&drbg_);
+    mbedtls_entropy_free(&entropy_);
+    mbedtls_ssl_config_free(&conf_);
+  }
+  MbedClient(const MbedClient&) = delete;
+  MbedClient& operator=(const MbedClient&) = delete;
+
+  Status init() {
+    if (psa_crypto_init() != PSA_SUCCESS) return Error{ErrorCode::kInternal, "PSA crypto could not start"};
+    static constexpr char kPersonal[] = "huysync-tls-client";
+    int r = mbedtls_ctr_drbg_seed(&drbg_, mbedtls_entropy_func, &entropy_,
+                                  reinterpret_cast<const unsigned char*>(kPersonal), sizeof(kPersonal) - 1);
+    if (r == 0)
+      r = mbedtls_ssl_config_defaults(&conf_, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM,
+                                      MBEDTLS_SSL_PRESET_DEFAULT);
+    if (r != 0) return Error{ErrorCode::kInternal, "TLS set-up failed (Mbed TLS " + std::to_string(r) + ")"};
+    mbedtls_ssl_conf_rng(&conf_, mbedtls_ctr_drbg_random, &drbg_);
+    mbedtls_ssl_conf_min_tls_version(&conf_, MBEDTLS_SSL_VERSION_TLS1_2);
+    // See tls.hpp: a Cast receiver's certificate cannot be checked here, and nothing secret is sent.
+    mbedtls_ssl_conf_authmode(&conf_, MBEDTLS_SSL_VERIFY_NONE);
+    return ok_status();
+  }
+
+  Result<std::unique_ptr<TlsSession>> connect(int fd) override {
+    auto s = std::make_unique<MbedSession>(fd, conf_);
+    if (!s->ok()) return Error{ErrorCode::kInternal, "TLS session could not start"};
+    return std::unique_ptr<TlsSession>(std::move(s));
+  }
+
+ private:
+  mbedtls_ssl_config conf_;
+  mbedtls_entropy_context entropy_;
+  mbedtls_ctr_drbg_context drbg_;
+};
+
 }  // namespace
+
+Result<std::shared_ptr<TlsClient>> TlsClient::create() {
+  auto c = std::make_shared<MbedClient>();
+  if (auto st = c->init(); !st) return st.error();
+  return std::shared_ptr<TlsClient>(std::move(c));
+}
 
 Result<std::shared_ptr<TlsServer>> TlsServer::create(const KeyPair& server, const std::string& chain_pem) {
   auto s = std::make_shared<MbedServer>();

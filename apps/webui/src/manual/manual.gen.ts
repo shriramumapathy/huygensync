@@ -1997,6 +1997,277 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
    "tries": []
   },
   {
+   "id": "watch",
+   "title": "Watch",
+   "summary": "A film on the TV, its sound on every speaker, lips and voices together.",
+   "areas": [
+    "watch"
+   ],
+   "order": 9.5,
+   "nodes": [
+    [
+     "p",
+     {},
+     [
+      "strong",
+      {},
+      "Watch"
+     ],
+     " plays a video with its picture on your TV and its sound on every speaker HuygenSync holds. The picture waits for the sound, so voices and lips meet."
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "watch"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "The TV's picture and the speakers' sound, on the same beat."
+     ]
+    ],
+    "\n",
+    [
+     "h2",
+     {
+      "class": "m-h2",
+      "id": "watch--choosing-a-video"
+     },
+     "Choosing a video"
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "Press ",
+     [
+      "strong",
+      {},
+      "Choose a video…"
+     ],
+     ": your computer's own file chooser opens. Or type the video's path, or pick one of the last few you watched. It starts playing at once."
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "Almost any file works for the sound: MKV, MP4, WebM, AVI and others, with any kind of sound in them (AC-3 and DTS included). Whether the picture shows depends on where it plays (below)."
+    ],
+    "\n",
+    [
+     "h2",
+     {
+      "class": "m-h2",
+      "id": "watch--where-the-picture-plays"
+     },
+     "Where the picture plays"
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     [
+      "strong",
+      {},
+      "This computer's screens."
+     ],
+     " If the TV is plugged into the computer (HDMI, DisplayPort, USB-C), press ",
+     [
+      "strong",
+      {},
+      "Open the player"
+     ],
+     " and move the window to the TV, or ",
+     [
+      "strong",
+      {},
+      "On which screen…"
+     ],
+     " to put it there straight away, then ",
+     [
+      "strong",
+      {},
+      "F"
+     ],
+     " for full screen. HuygenSync's own player shows the picture, silent, and keeps it with the sound to within a few hundredths of a second. It shows MP4 and WebM pictures (H.264, VP9, AV1); a few others it says it cannot."
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     [
+      "strong",
+      {},
+      "A TV on your Wi-Fi."
+     ],
+     " TVs with Chromecast built in, Google TV or Android TV, and most smart TVs with DLNA (sometimes called ",
+     [
+      "em",
+      {},
+      "Screen share"
+     ],
+     " or ",
+     [
+      "em",
+      {},
+      "Media renderer"
+     ],
+     ") appear under ",
+     [
+      "strong",
+      {},
+      "Picture on"
+     ],
+     " when they are on. Pick one: the TV plays the picture itself, muted, and HuygenSync makes the sound follow it. Chromecasts follow closely; DLNA TVs say where they are only to the second, so they are a little looser."
+    ],
+    "\n",
+    [
+     "button",
+     {
+      "type": "button",
+      "class": "m-try",
+      "data-area": "watch"
+     },
+     "Open Watch ",
+     [
+      "span",
+      {
+       "aria-hidden": "true"
+      },
+      "→"
+     ]
+    ],
+    "\n",
+    [
+     "h2",
+     {
+      "class": "m-h2",
+      "id": "watch--picture-delay"
+     },
+     "Picture delay"
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "A TV takes a moment to show a picture: tens of milliseconds, more in some picture modes. If voices come a little before the lips move, raise ",
+     [
+      "strong",
+      {},
+      "Picture delay"
+     ],
+     "; if after, lower it. HuygenSync remembers it for each screen and TV. A TV's ",
+     [
+      "em",
+      {},
+      "Game"
+     ],
+     " mode makes the delay smaller."
+    ],
+    "\n",
+    [
+     "aside",
+     {
+      "class": "m-callout m-tone-tip",
+      "data-callout": "watch-1"
+     },
+     [
+      "b",
+      {
+       "class": "m-callout-label"
+      },
+      "Tip"
+     ],
+     [
+      "span",
+      {
+       "class": "m-callout-text"
+      },
+      "In the player, ",
+      [
+       "strong",
+       {},
+       "["
+      ],
+      " and ",
+      [
+       "strong",
+       {},
+       "]"
+      ],
+      " change the picture delay while you watch, and the small figure in its corner says how far the picture is from the sound."
+     ],
+     [
+      "button",
+      {
+       "type": "button",
+       "class": "m-callout-x",
+       "aria-label": "Hide this tip"
+      },
+      "Hide"
+     ]
+    ],
+    "\n",
+    [
+     "h2",
+     {
+      "class": "m-h2",
+      "id": "watch--controlling-it"
+     },
+     "Controlling it"
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "Play, pause, jump 10 seconds back or on, or drag along the bar: from the Watch page, from a paired phone (it is a remote here; it cannot open files), or in the player with ",
+     [
+      "strong",
+      {},
+      "Space"
+     ],
+     ", ",
+     [
+      "strong",
+      {},
+      "←"
+     ],
+     " and ",
+     [
+      "strong",
+      {},
+      "→"
+     ],
+     ". Choosing something else to play on Sound pauses the video where it is."
+    ]
+   ],
+   "headings": [
+    {
+     "id": "watch--choosing-a-video",
+     "text": "Choosing a video"
+    },
+    {
+     "id": "watch--where-the-picture-plays",
+     "text": "Where the picture plays"
+    },
+    {
+     "id": "watch--picture-delay",
+     "text": "Picture delay"
+    },
+    {
+     "id": "watch--controlling-it",
+     "text": "Controlling it"
+    }
+   ],
+   "tries": [
+    "watch"
+   ]
+  },
+  {
    "id": "room",
    "title": "Measuring the room",
    "summary": "Let the microphone line the speakers up, and even out how each one sounds.",
@@ -5439,6 +5710,368 @@ export const MANUAL: Record<ManualVersion, ManualTopic[]> = {
     {
      "id": "what-plays--the-mixer",
      "text": "The mixer"
+    }
+   ],
+   "tries": []
+  },
+  {
+   "id": "watch",
+   "title": "Watch",
+   "summary": "The media time heard, the player's steering, Cast and DLNA, and what follows what.",
+   "areas": [
+    "watch"
+   ],
+   "order": 9.5,
+   "nodes": [
+    [
+     "h2",
+     {
+      "class": "m-h2",
+      "id": "watch--how-the-picture-meets-the-sound"
+     },
+     "How the picture meets the sound"
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "The sound of the video is the zone's source: FFmpeg opens the file's first sound track at a media time (a seek to the key frame before it, then samples dropped to the exact one). The engine reports its ",
+     [
+      "strong",
+      {},
+      "source anchor"
+     ],
+     ", the time-line position of the source's frame 0, kept true when the ingest skips forward. With the schedule's ",
+     [
+      "code",
+      {},
+      "sounding_position(now)"
+     ],
+     " that gives the media time being heard at any moment, to a sample. Telemetry carries it (",
+     [
+      "code",
+      {},
+      "watch.position_s"
+     ],
+     ", twelve times a second)."
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-figure",
+      "data-figure": "clocks"
+     },
+     [
+      "span",
+      {
+       "class": "m-figcap"
+      },
+      "Two clocks to keep together: the speakers' time line and the picture's."
+     ]
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     [
+      "strong",
+      {},
+      "This computer's player"
+     ],
+     " (",
+     [
+      "code",
+      {},
+      "/watch"
+     ],
+     ", muted) follows the sound. A smoothed clock turns the telemetry into \"heard now\"; every frame the player compares its ",
+     [
+      "code",
+      {},
+      "currentTime"
+     ],
+     " with that plus the screen's picture delay, trims ",
+     [
+      "code",
+      {},
+      "playbackRate"
+     ],
+     " within ±5 % for a gap under 0.25 s, and seeks past it."
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     [
+      "strong",
+      {},
+      "A TV"
+     ],
+     " plays by its own clock, so the sound follows the TV. The sound starts when the TV first reports playing, at the TV's position plus the group latency. ",
+     [
+      "code",
+      {},
+      "TvFollower"
+     ],
+     " then estimates the TV's media time from its reports and re-seeks the sound when it is off by more than 0.12 s (Cast) or 0.15 s (DLNA) in two reports running, never more than once in 5 s. DLNA reports whole seconds: the follower times the moment the reported second ticks over (polled every 0.1 s), which places the TV's clock to about ±0.05 s."
+    ],
+    "\n",
+    [
+     "h2",
+     {
+      "class": "m-h2",
+      "id": "watch--the-video-s-file"
+     },
+     "The video's file"
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "The media server serves the opened file over plain HTTP: GET and HEAD with byte ranges, only at ",
+     [
+      "code",
+      {},
+      "/media/<token>"
+     ],
+     " with a 256-bit token new for every file, one request per connection, at most 8 at once. It listens on 127.0.0.1, and on the home network only while a TV is the target, answering that TV's address alone. Withdrawing or opening another file ends every transfer."
+    ],
+    "\n",
+    [
+     "h2",
+     {
+      "class": "m-h2",
+      "id": "watch--google-cast"
+     },
+     "Google Cast"
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "Found by mDNS (",
+     [
+      "code",
+      {},
+      "_googlecast._tcp.local"
+     ],
+     "). CASTV2 over TLS on port 8009 (the receiver's own certificate is not checked: Cast devices carry Google's device certificates, and only the video's address is sent). The Default Media Receiver (",
+     [
+      "code",
+      {},
+      "CC1AD845"
+     ],
+     ") is launched, the receiver's volume muted, the video loaded at its start time; positions come from ",
+     [
+      "code",
+      {},
+      "GET_STATUS"
+     ],
+     " to the millisecond."
+    ],
+    "\n",
+    [
+     "h2",
+     {
+      "class": "m-h2",
+      "id": "watch--dlna"
+     },
+     "DLNA"
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "Found by SSDP (",
+     [
+      "code",
+      {},
+      "M-SEARCH"
+     ],
+     " for ",
+     [
+      "code",
+      {},
+      "MediaRenderer:1"
+     ],
+     "), then the device description. AVTransport: ",
+     [
+      "code",
+      {},
+      "SetAVTransportURI"
+     ],
+     " with DIDL-Lite metadata, ",
+     [
+      "code",
+      {},
+      "Play"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "Pause"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "Seek"
+     ],
+     " (REL_TIME), ",
+     [
+      "code",
+      {},
+      "Stop"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "GetPositionInfo"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "GetTransportInfo"
+     ],
+     "; RenderingControl: ",
+     [
+      "code",
+      {},
+      "SetMute"
+     ],
+     ". A TV that starts at the beginning is sent where the video stood once it plays."
+    ],
+    "\n",
+    [
+     "h2",
+     {
+      "class": "m-h2",
+      "id": "watch--not-included"
+     },
+     "Not included"
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "Miracast (Wi-Fi Direct needs privileges the daemon does not have), AirPlay video (Apple's pairing), re-encoding pictures a TV cannot decode, subtitles and the choice of sound track (the first is played). With the fake backend no TV is searched for: tests stay off the network."
+    ],
+    "\n",
+    [
+     "div",
+     {
+      "class": "m-code m-cmd"
+     },
+     [
+      "pre",
+      {},
+      [
+       "code",
+       {},
+       "huysyncctl watch open ~/Videos/film.mkv\nhuysyncctl watch targets\nhuysyncctl watch show-on cast:abcd1234\nhuysyncctl watch play\nhuysyncctl watch delay 40"
+      ]
+     ],
+     [
+      "button",
+      {
+       "type": "button",
+       "class": "m-copy",
+       "data-copy": ""
+      },
+      "Copy"
+     ]
+    ],
+    "\n",
+    [
+     "p",
+     {},
+     "API: ",
+     [
+      "code",
+      {},
+      "watch.open"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "watch.play"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "watch.pause"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "watch.seek"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "watch.stop"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "watch.targets"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "watch.show_on"
+     ],
+     ", ",
+     [
+      "code",
+      {},
+      "watch.picture_delay"
+     ],
+     "; the state's ",
+     [
+      "code",
+      {},
+      "watch"
+     ],
+     "; telemetry's ",
+     [
+      "code",
+      {},
+      "watch"
+     ],
+     "."
+    ]
+   ],
+   "headings": [
+    {
+     "id": "watch--how-the-picture-meets-the-sound",
+     "text": "How the picture meets the sound"
+    },
+    {
+     "id": "watch--the-video-s-file",
+     "text": "The video's file"
+    },
+    {
+     "id": "watch--google-cast",
+     "text": "Google Cast"
+    },
+    {
+     "id": "watch--dlna",
+     "text": "DLNA"
+    },
+    {
+     "id": "watch--not-included",
+     "text": "Not included"
     }
    ],
    "tries": []

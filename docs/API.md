@@ -686,7 +686,9 @@ No parameters.
 
 Opens the desktop's file chooser on this computer and answers with the file picked (cancelled if the dialog was closed). The computer only.
 
-No parameters.
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `kind` | choice | no | `audio`, `video` | which files it offers; absent: audio |
 
 ### `source.select`
 
@@ -751,6 +753,63 @@ Starts (or changes the rate of) this client's telemetry notifications.
 ### `telemetry.unsubscribe`
 
 Stops this client's telemetry notifications.
+
+No parameters.
+
+### `watch.open`
+
+Opens a video to watch: its picture on a screen or TV, its sound on the group. The computer only.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `path` | string | yes | at most 4096 bytes |  |
+
+### `watch.pause`
+
+Pauses the video; Play goes on from there.
+
+No parameters.
+
+### `watch.picture_delay`
+
+How late a screen or TV shows the picture (its own processing), so the sound waits for it.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `ms` | number | yes | -500 to 2000 |  |
+| `target` | string | no | at most 256 bytes | absent: the current one |
+
+### `watch.play`
+
+Plays the opened video from where it stands.
+
+No parameters.
+
+### `watch.seek`
+
+Moves to a time in the video.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `s` | number | yes | 0 to 10000000 | seconds from the start |
+
+### `watch.show_on`
+
+Where the picture plays: "screen", or a TV's id from watch.targets.
+
+| Parameter | Type | Required | Allowed | Notes |
+| --- | --- | --- | --- | --- |
+| `target` | string | yes | at most 256 bytes |  |
+
+### `watch.stop`
+
+Stops and closes the video.
+
+No parameters.
+
+### `watch.targets`
+
+Where a picture can play: this computer's screens and the TVs found.
 
 No parameters.
 

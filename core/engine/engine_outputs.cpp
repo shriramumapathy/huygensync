@@ -276,6 +276,7 @@ EngineStatus Engine::Impl::status() const {
   s.loudness_lufs = ing.loudness_lufs;
   s.loudness_gain_db = ing.loudness_gain_db;
   s.source_active = ing.active;
+  if (ing.anchored) s.source_anchor = ing.anchor;
   s.source_name = source_name_;
   s.outputs = outputs_.size();
   return s;

@@ -42,6 +42,11 @@ struct IngestStatus {
   double trim = 0.0;
   double loudness_lufs = 0.0;  // the source's loudness as the normaliser estimates it
   double loudness_gain_db = 0.0;
+  // Where the current source's frame 0 sits on the time line (frames written from it so far, counted back
+  // from the write position): true across a skip, new with each source. Watch reads the media time heard
+  // from it. False until the source's first frame is written.
+  bool anchored = false;
+  double anchor = 0.0;
 };
 
 class IngestWorker {
@@ -88,6 +93,7 @@ class IngestWorker {
   std::size_t fade_in_left_ = 0;
   TimePoint fade_started_{};
   bool eos_ = false;
+  std::int64_t written_ = 0;  // frames written to the ring from the current source
   bool live_ = false;
   bool resync_live_ = true;
   double nominal_ratio_ = 1.0;

@@ -16,6 +16,7 @@ but **nothing has run on a Windows machine with real audio**: every Windows cell
 | Lip-sync check (camera, phone) | Needs the phone remote | Needs the phone remote, which Windows lacks (below) |
 | Acoustic measurement (microphone) | ALSA capture; tested against fakes, no acoustic success on hardware yet | WASAPI capture; never run |
 | The web interface | Served by the daemon on 127.0.0.1 | Inside the Windows app (WebView2, over a named pipe); never run |
+| Watch: a video's picture on a screen or TV, its sound on the speakers | This computer's screens (its own player), Google Cast and DLNA TVs; tested against fakes and a browser, never on a real TV | **No**: the media server, Cast and DLNA use POSIX sockets, and the player needs the web server (W2) |
 | Picking a file to play with a dialog | The desktop's file chooser (xdg-desktop-portal); new, never run on the desktop | **No** (type the path); the app could open Windows' own dialog (W2) |
 | Phone remote, guests' phones, HTTPS | Yes | **No**: the web server, TLS and the guest-speaker backend are built for Unix only |
 | Home Assistant (MQTT) | Yes | **No** (Unix sockets only) |

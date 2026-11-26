@@ -12,9 +12,9 @@
 namespace huysync::api {
 
 bool restricted_method(std::string_view method) noexcept {
-  for (const char* m :
-       {"engine.shutdown", "config.set", "ownership.takeover", "ownership.release", "remote.pair",
-        "remote.revoke", "remote.invite", "zone.remove", "system.web_url", "source.pick_file"}) {
+  for (const char* m : {"engine.shutdown", "config.set", "ownership.takeover", "ownership.release",
+                        "remote.pair", "remote.revoke", "remote.invite", "zone.remove", "system.web_url",
+                        "source.pick_file", "watch.open"}) {
     if (method == m) return true;
   }
   return false;

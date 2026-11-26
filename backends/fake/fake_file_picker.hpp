@@ -13,7 +13,8 @@ namespace huysync::backends::fake {
 class FakeFilePicker final : public api::FilePicker {
  public:
   explicit FakeFilePicker(std::string path = {}) : path_(std::move(path)) {}
-  void pick(const std::string& /*title*/, std::function<void(Result<std::string>)> done) override {
+  void pick(const std::string& /*title*/, Kind /*kind*/,
+            std::function<void(Result<std::string>)> done) override {
     ++asked;
     if (path_.empty())
       done(Error{ErrorCode::kCancelled, "no file was chosen"});

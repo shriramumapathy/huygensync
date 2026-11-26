@@ -16,6 +16,7 @@ import { other, parseHash, search, textOf, topic, topicFor, VERSIONS } from "./t
 // Every place in the app a "?" can open the manual from: the areas, Sound's tabs, Settings' sections.
 const PLACES = [
   "home",
+  "watch",
   "speakers",
   "sound",
   "sound/eq",

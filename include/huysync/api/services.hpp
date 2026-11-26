@@ -11,8 +11,10 @@
 
 #include "huysync/api/entitlements.hpp"
 #include "huysync/api/job_manager.hpp"
+#include "huysync/api/media.hpp"
 #include "huysync/api/protocol.hpp"
 #include "huysync/api/receivers.hpp"
+#include "huysync/api/watch.hpp"
 #include "huysync/device/bluetooth_manager.hpp"
 #include "huysync/device/device_ownership.hpp"
 #include "huysync/device/output_device.hpp"
@@ -127,7 +129,8 @@ class CalibrationService {
 class FilePicker {
  public:
   virtual ~FilePicker() = default;
-  virtual void pick(const std::string& title, std::function<void(Result<std::string>)> done) = 0;
+  enum class Kind { kAudio, kVideo };  // which files the chooser offers first
+  virtual void pick(const std::string& title, Kind kind, std::function<void(Result<std::string>)> done) = 0;
 };
 
 // Persistent daemon settings (config.get / config.set). Values use the config file's sections:
@@ -146,7 +149,12 @@ struct Services {
   device::BluetoothManager* bluetooth = nullptr;
   device::DeviceOwnership* ownership = nullptr;  // absent: outputs are not taken from the desktop
   SourceFactory* sources = nullptr;
-  FilePicker* file_picker = nullptr;  // absent: files are named by their path
+  FilePicker* file_picker = nullptr;    // absent: files are named by their path
+  MediaReader* media = nullptr;         // absent: no Watch (the daemon was built without FFmpeg)
+  MediaServer* media_server = nullptr;  // absent: no file to show a picture from (Watch plays sound only)
+  std::vector<TvFinder*> tv_finders;    // TVs on the network (DLNA, Google Cast); empty: screens only
+  // Watch's remembered picture delays, one document "picture-delays": {target id: ms}. Absent: per run.
+  ProfileStore* watch_store = nullptr;
   ProfileStore* profiles = nullptr;
   // Told how late sound comes out of the group (lip-sync): the HuygenSync sink, the add-ons' file.
   std::vector<source::LatencyReporter*> latency_reporters;

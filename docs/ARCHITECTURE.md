@@ -449,6 +449,17 @@ Sources implement one `AudioSource` interface and can be switched while playing,
 
 Each source declares rate, channels and sample format. Ingest converts to the internal format, so 44.1 kHz and 24-bit inputs are accepted.
 
+### Watch: sound for a picture (U18)
+
+A video's sound is an ordinary pulled source (FFmpeg, opened at a media time). The ingest keeps the
+**source anchor**: the time-line position of the current source's frame 0 (frames written from it,
+counted back from the write position, so it stays true across a forward skip). With the schedule's
+`sounding_position(t)` it gives the media time heard at `t`, which is all a picture needs to follow the
+sound (HuygenSync's own player) or the sound needs to follow a picture played elsewhere (a TV, through
+`TvFollower`, by re-seeking the source). The TVs (Google Cast, DLNA) and the media server that hands them
+the file are backends behind `api::TvFinder`, `api::VideoTarget` and `api::MediaServer`
+(`include/huysync/api/watch.hpp`). Plan and review: `docs/WATCH_PLAN.md`.
+
 ## 10. Per-output processing and quality
 
 Each output runs the same fixed chain, and every stage is adjustable while playing. Stages marked (P*n*) are

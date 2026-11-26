@@ -124,3 +124,25 @@ Each attack, and what the plan does about it.
    lists the others); text subtitles are a follow-up.
 20. **"Phone as the screen."** Out of scope: a phone is a remote here; guest phones already have a
    listening mode.
+
+## What was built (2026-11-26, branch `feat/u18-watch`)
+
+All of parts 1 to 8, with these changes from the plan, found while building:
+- **No flash-and-click test pattern.** Making the speakers click on the picture's flash needs a click
+  source anchored like the film's sound; it was left out. The picture delay is set by eye instead, with
+  `[` and `]` in the player and the player's own readout of how far its picture is from the sound.
+- **The start seek moved into the session.** DLNA TVs take a seek only once they play; rather than wait in
+  the backend (a sleep), the session sends a TV that starts elsewhere to where the film stood.
+- **A file's length is measured when it does not say it** (a browser's recording, a saved stream): the
+  probe reads the packets' times near the end; and the film ends when its sound's last frame is heard,
+  length known or not.
+- **The clock** is injected everywhere, the network timeouts included (the plan did not say).
+
+Tested: the anchor against what a simulated speaker plays (within 1 ms); the session with fake TVs
+(a Cast-like TV running 400 ppm fast kept within 0.2 s over two minutes; a DLNA-like TV reporting whole
+seconds within 0.16 s, with and without a picture delay; a TV that starts at 0 sent to 5:00; a refusing
+TV); the media server over real sockets; DLNA against a fake renderer and Cast against a fake receiver
+over real TLS; the browser run with a real video (the picture within 80 ms of the sound).
+
+Not tested: any real TV, Chromecast or DLNA renderer; the player full screen on a real HDMI TV; the
+desktop's file chooser filtering videos. Those are the owner's checks.

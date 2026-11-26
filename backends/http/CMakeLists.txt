@@ -1,5 +1,5 @@
 huysync_module(huysync_webui
-  SOURCES http_parse.cpp http_transport.cpp
+  SOURCES http_parse.cpp http_transport.cpp media_logic.cpp media_server.cpp
   PUBLIC_LINKS huysync_api
   PRIVATE_LINKS huysync_backend_posix)
 target_include_directories(huysync_webui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/.. ${PROJECT_SOURCE_DIR}/backends)

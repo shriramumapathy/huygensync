@@ -2,6 +2,8 @@
 # The full gate from CLAUDE.md. Every preset builds and runs every non-hardware test.
 #   gate.sh            all presets (the four from CLAUDE.md plus a Clang debug build)
 #   gate.sh debug asan only the named presets (static checks always run)
+# HUYSYNC_TEST_JOBS=N runs N tests at once instead of the preset's 4: sanitizer builds take a lot of memory
+# each, and four at once beside a desktop can exhaust a 10 GB machine (the OOM killer took the terminal).
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 1
@@ -10,7 +12,7 @@ presets=("$@")
 failed=()
 for p in "${presets[@]}"; do
   echo "=== preset $p ==="
-  if cmake --preset "$p" >/dev/null && cmake --build --preset "$p" && ctest --preset "$p" -LE hardware; then
+  if cmake --preset "$p" >/dev/null && cmake --build --preset "$p" && ctest --preset "$p" -LE hardware ${HUYSYNC_TEST_JOBS:+-j "$HUYSYNC_TEST_JOBS"}; then
     echo "=== preset $p: PASS ==="
   else
     echo "=== preset $p: FAIL ==="; failed+=("$p")

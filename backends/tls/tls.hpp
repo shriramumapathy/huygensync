@@ -90,4 +90,16 @@ class TlsServer {
   virtual Result<std::unique_ptr<TlsSession>> accept(int fd) = 0;
 };
 
+// A TLS client for talking to Google Cast receivers on the home network. It does not check the receiver's
+// certificate: Cast devices carry certificates from Google's own device authority, which is not available
+// here, and nothing secret is sent to them (only the address of the video to show).
+class TlsClient {
+ public:
+  static Result<std::shared_ptr<TlsClient>> create();
+  virtual ~TlsClient() = default;
+  // A session on `fd` (connected; owned by the caller, outliving the session). This client must outlive
+  // the session too.
+  virtual Result<std::unique_ptr<TlsSession>> connect(int fd) = 0;
+};
+
 }  // namespace huysync::backends::tls

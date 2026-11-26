@@ -109,6 +109,9 @@ struct EngineStatus {
   double loudness_gain_db = 0.0;  // what the normaliser adds; 0 when it is off
   std::string source_name;
   bool source_active = false;
+  // The time-line position of the current source's frame 0 (see IngestStatus); with the schedule's
+  // sounding_position(now) it says which frame of the source is being heard now. Absent with no source.
+  std::optional<double> source_anchor;
   std::size_t outputs = 0;
 };
 

@@ -48,6 +48,12 @@
 #include "mpris/receiver_monitor.hpp"
 #endif
 #include "fake/fake_file_picker.hpp"
+#if defined(HUYSYNC_HAVE_UPNP)
+#include "upnp/dlna.hpp"
+#endif
+#if defined(HUYSYNC_HAVE_CAST)
+#include "cast/cast.hpp"
+#endif
 #include "fake/fake_receivers.hpp"
 #if defined(HUYSYNC_HAVE_PORTAL)
 #include "file_chooser.hpp"
@@ -60,6 +66,7 @@
 #endif
 #if defined(HUYSYNC_HAVE_WEBUI)
 #include "http/http_transport.hpp"
+#include "http/media_server.hpp"
 #include "webaudio/phone_mic.hpp"
 #include "webaudio/webaudio.hpp"
 #endif
@@ -83,6 +90,11 @@ struct Daemon::Parts {
   std::unique_ptr<config::TomlProfileStore> profiles;
   std::unique_ptr<config::TomlProfileStore> scenes;
   std::unique_ptr<config::TomlProfileStore> hearing;
+  std::unique_ptr<config::TomlProfileStore> watch_store;  // Watch's picture delays
+  // Watch: declared before the API server, so they outlive it.
+  std::unique_ptr<api::MediaReader> media;
+  std::unique_ptr<api::MediaServer> media_server;
+  std::vector<std::unique_ptr<api::TvFinder>> tv_finders;
   std::unique_ptr<config::TomlZoneStore> zones;
   std::unique_ptr<config::TomlRemoteStore> remotes;
   std::unique_ptr<api::RemoteAccess> remote;         // the phone remote, when it is on
@@ -241,6 +253,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   p.profiles = std::make_unique<config::TomlProfileStore>(*p.state_store);
   p.scenes = std::make_unique<config::TomlProfileStore>(*p.state_store, "scenes");
   p.hearing = std::make_unique<config::TomlProfileStore>(*p.state_store, "hearing");
+  p.watch_store = std::make_unique<config::TomlProfileStore>(*p.state_store, "watch");
   p.members = std::make_unique<config::TomlMemberStore>(*p.state_store);
   p.zones = std::make_unique<config::TomlZoneStore>(*p.state_store);
   p.remotes = std::make_unique<config::TomlRemoteStore>(*p.state_store);
@@ -300,6 +313,13 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   sources::Decoder decoder;
 #if defined(HUYSYNC_HAVE_FFMPEG_SOURCE)
   decoder = [](const std::string& path) { return sources::open_ffmpeg_source(path); };
+  p.media = sources::make_media_reader();
+#endif
+#if defined(HUYSYNC_HAVE_WEBUI)
+  if (auto m = webui::make_media_server())
+    p.media_server = std::move(m).value();
+  else
+    log.log(Level::kWarn, "Watch: no media server", {{"error", m.error().describe()}});
 #endif
   sources::CaptureFactory capture;
 #if defined(HUYSYNC_HAVE_ALSA_BACKEND)
@@ -390,6 +410,18 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
 #endif
   }
   services.file_picker = p.file_picker.get();
+  // TVs on the network: only with real devices (the simulated daemon, which tests run, stays off the
+  // network).
+#if defined(HUYSYNC_HAVE_UPNP)
+  if (backend != "fake") p.tv_finders.push_back(backends::upnp::make_dlna_finder(p.clock));
+#endif
+#if defined(HUYSYNC_HAVE_CAST)
+  if (backend != "fake") p.tv_finders.push_back(backends::cast::make_cast_finder(p.clock));
+#endif
+  services.media = p.media.get();
+  services.media_server = p.media_server.get();
+  services.watch_store = p.watch_store.get();
+  for (auto& f : p.tv_finders) services.tv_finders.push_back(f.get());
   services.profiles = p.profiles.get();
   services.members = p.members.get();
   services.scenes = p.scenes.get();
@@ -511,6 +543,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   const bool http = o.http || cfg.http_enabled;
   if (http) {
     webui::HttpConfig hc;
+    if (p.media_server) hc.media_origin = p.media_server->local_origin();
     hc.port = static_cast<std::uint16_t>(o.http_port >= 0 ? o.http_port : cfg.http_port);
     hc.static_dir = !o.webui_dir.empty() ? o.webui_dir : default_webui_dir();
     if (p.remote) {

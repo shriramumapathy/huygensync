@@ -167,18 +167,21 @@ void register_file_commands(CommandExecutor& ex, ServerContext& ctx) {
       {"source.pick_file",
        "Opens the desktop's file chooser on this computer and answers with the file picked (cancelled if "
        "the dialog was closed). The computer only.",
-       {}},
-      [&ctx](const Args&, const CallContext& call) -> Result<Json> {
+       {param::choice("kind", {"audio", "video"}).optional().note("which files it offers; absent: audio")}},
+      [&ctx](const Args& a, const CallContext& call) -> Result<Json> {
         if (!ctx.services.file_picker)
           return Error{ErrorCode::kUnavailable, "this computer has no file chooser HuygenSync can open"};
         auto respond = call.defer();
         auto* executor = ctx.executor;
-        ctx.services.file_picker->pick("Choose a file to play", [executor, respond](Result<std::string> r) {
-          executor->post([respond, r = std::move(r)]() mutable {
-            if (!r) return respond(r.error());
-            respond(Json{{"path", *r}});
-          });
-        });
+        const bool video = a.opt_str("kind").value_or("audio") == "video";
+        ctx.services.file_picker->pick(video ? "Choose a video to watch" : "Choose a file to play",
+                                       video ? FilePicker::Kind::kVideo : FilePicker::Kind::kAudio,
+                                       [executor, respond](Result<std::string> r) {
+                                         executor->post([respond, r = std::move(r)]() mutable {
+                                           if (!r) return respond(r.error());
+                                           respond(Json{{"path", *r}});
+                                         });
+                                       });
         return Json::object();
       });
 }

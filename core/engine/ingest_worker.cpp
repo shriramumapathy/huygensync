@@ -75,6 +75,7 @@ void IngestWorker::swap_to_pending() noexcept {
   pending_ = SourceSlot{};
   fade_out_left_ = 0;
   fade_in_left_ = had && current_.source ? kFadeFrames : 0;
+  written_ = 0;
   reset_for_current();
 }
 
@@ -143,7 +144,10 @@ std::size_t IngestWorker::pump(std::size_t max_frames, Duration timeout) noexcep
     const std::size_t keep = apply_fades(res.produced);
     normalizer_.process(std::span<float>(out_.data(), keep * 2));
     voice_.process(std::span<float>(out_.data(), keep * 2));
-    if (keep > 0) ring_.write(std::span<const float>(out_.data(), keep * 2));
+    if (keep > 0) {
+      ring_.write(std::span<const float>(out_.data(), keep * 2));
+      written_ += static_cast<std::int64_t>(keep);
+    }
     in = in.subspan(res.consumed * 2);
     if (res.consumed == 0 && res.produced == 0) break;
   }
@@ -201,6 +205,10 @@ void IngestWorker::tick(Duration read_timeout) {
   if (pending_.source && (fade_out_left_ == 0 || eos_ || now - fade_started_ > kMaxFadeWait))
     swap_to_pending();
   st.end_of_stream = eos_;
+  if (current_.source && written_ > 0 && !pending_.source) {
+    st.anchored = true;
+    st.anchor = static_cast<double>(ring_.write_position().value() - written_);
+  }
   st.fill_ms = (static_cast<double>(ring_.write_position().value()) - ingest_pos) / 48.0;
   st.trim = controller_.trim();
   st.loudness_lufs = normalizer_.estimate_lufs();

@@ -63,6 +63,13 @@ TEST_CASE("CLI commands map to API requests", "[apps]") {
   REQUIRE(cmd({"group", "auto-join", "off"})->params["auto_join"] == false);
   REQUIRE(cmd({"group", "codecs", "auto"})->params["codec_policy"] == "auto");
   REQUIRE(cmd({"group", "start-source", "none"})->params["start_source"] == "none");
+  REQUIRE(cmd({"watch", "open", "/films/a.mkv"})->params["path"] == "/films/a.mkv");
+  REQUIRE(cmd({"watch", "seek", "90.5"})->params["s"] == 90.5);
+  REQUIRE(cmd({"watch", "show-on", "cast:abc"})->method == "watch.show_on");
+  REQUIRE(cmd({"watch", "delay", "40"})->method == "watch.picture_delay");
+  REQUIRE(cmd({"watch", "pause"})->method == "watch.pause");
+  REQUIRE_FALSE(cmd({"watch", "seek", "-3"}).ok());
+  REQUIRE_FALSE(cmd({"watch", "dance"}).ok());
   REQUIRE_FALSE(cmd({"group", "start-source", "radio"}).ok());
   // Hearing and dialogue (part 3, P17).
   REQUIRE(cmd({"voice", "dialogue", "on", "0.7"})->params["amount"] == 0.7);

@@ -21,9 +21,11 @@ std::string source_words(std::string_view name) {
   if (name == "click") return "Clicks";
   if (name == "silence") return "Silence";
   // A file plays under its own name; anything else came down a pipe from another program.
-  constexpr std::array kAudio{".wav", ".flac", ".mp3", ".ogg", ".opus", ".m4a", ".aac", ".aiff", ".wv"};
+  // A video watched (Watch) is named the same way.
+  constexpr std::array kAudio{".wav", ".flac", ".mp3",  ".ogg", ".opus", ".m4a", ".aac", ".aiff", ".wv",
+                              ".mkv", ".mp4",  ".webm", ".mov", ".avi",  ".m4v", ".ts",  ".mpg"};
   for (const char* ext : kAudio) {
-    if (ends(name, ext)) return std::string(name);
+    if (ends(name, ext)) return std::string(name.substr(name.find_last_of('/') + 1));
   }
   return "Another program";
 }

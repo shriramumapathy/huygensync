@@ -39,6 +39,11 @@ export const SOURCES: Record<string, SourceLook> = {
     about: "Sources together, each at its own level",
     icon: "M6 4v16M12 4v16M18 4v16M4 14h4M10 8h4M16 12h4",
   },
+  watch: {
+    title: "A video",
+    about: "The sound of the video on the Watch page",
+    icon: "M3 5h18v11H3zM8 20h8M12 16v4M10 8.5l5 2.5-5 2.5z",
+  },
   tone: {
     title: "Test tone",
     about: "A steady note, to check every speaker plays",
@@ -76,7 +81,7 @@ export function sourceLook(kind: string): SourceLook {
 /** What is playing, in words: the kind's title, or a file by its name without the folders. */
 export function sourceTitle(kind: string, name = ""): string {
   if (!kind) return "Nothing playing";
-  if (kind === "file" && name) return name.split(/[\\/]/).pop() ?? name;
+  if ((kind === "file" || kind === "watch") && name) return name.split(/[\\/]/).pop() ?? name;
   return sourceLook(kind).title;
 }
 
@@ -93,7 +98,7 @@ export function wordsForName(name: string): string {
           ? "mix"
           : ["tone", "click", "silence"].includes(name)
             ? name
-            : /\.(wav|flac|mp3|ogg|opus|m4a|aac|aiff|wv)$/i.test(name)
+            : /\.(wav|flac|mp3|ogg|opus|m4a|aac|aiff|wv|mkv|mp4|webm|mov|avi|m4v|ts|mpg)$/i.test(name)
               ? "file"
               : "pipe";
   return sourceTitle(kind, name);

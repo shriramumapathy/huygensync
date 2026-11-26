@@ -81,6 +81,7 @@ const std::map<std::string_view, StaticFile>& static_files() {
       {"/index.html", {"index.html", "text/html; charset=utf-8"}},
       // The manual, a page of the same bundle (it needs no session token to read).
       {"/manual", {"index.html", "text/html; charset=utf-8"}},
+      {"/watch", {"index.html", "text/html; charset=utf-8"}},
       {"/app.js", {"app.js", "text/javascript; charset=utf-8"}},
       {"/style.css", {"style.css", "text/css; charset=utf-8"}},
       {"/favicon.svg", {"favicon.svg", "image/svg+xml"}},
@@ -240,7 +241,9 @@ std::string HttpTransport::security_headers(const Conn& c) const {
   const std::string p = std::to_string(port_);
   const std::string connect = c.remote && c.request ? (c.tls ? "wss://" : "ws://") + c.request->header("host")
                                                     : "ws://127.0.0.1:" + p + " ws://localhost:" + p;
-  return "Content-Security-Policy: default-src 'self'; connect-src 'self' " + connect +
+  const std::string media = config_.media_origin.empty() || c.remote ? "" : " " + config_.media_origin;
+  return "Content-Security-Policy: default-src 'self'; connect-src 'self' " + connect + "; media-src 'self'" +
+         media +
          "; font-src 'self' data:; frame-ancestors 'none'\r\n"
          "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\n";
 }

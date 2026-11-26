@@ -14,11 +14,13 @@ if(UNIX)
   set(HUYSYNC_HAVE_TLS OFF CACHE INTERNAL "")
   if(TARGET mbedtls AND UNIX AND NOT APPLE)
     add_subdirectory(tls)
+    add_subdirectory(cast)  # Google Cast TVs for Watch (needs the TLS client)
     set(HUYSYNC_HAVE_TLS ON CACHE INTERNAL "")
   endif()
 
   add_subdirectory(webaudio)  # guest phones as speakers (P21): pure C++, no system library
   add_subdirectory(mqtt)  # Home Assistant through an MQTT broker (P27): plain sockets, no library
+  add_subdirectory(upnp)  # DLNA TVs for Watch: plain sockets, no library
 
   # Where huysyncd finds the web UI files by default: the source tree for a build, overridden at install.
   set(HUYSYNC_WEBUI_DIR "${PROJECT_SOURCE_DIR}/apps/webui/dist" CACHE PATH "Web UI static files (the built bundle)")

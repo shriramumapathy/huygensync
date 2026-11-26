@@ -68,11 +68,13 @@ Zone::Zone(std::string name, engine::Engine& engine, std::shared_ptr<engine::Eng
   register_room_commands(executor_, ctx_);
   register_lipsync_commands(executor_, ctx_);
   register_file_commands(executor_, ctx_);
+  register_watch_commands(executor_, ctx_);
   if (extra) extra(executor_, *this);
   register_api_commands(executor_, ctx_);
   executor_.set_entitlements(ctx_.services.entitlements);
   // Known outputs that are here already join before the first client sees the state.
   ctx_.load_remembered();
+  load_watch_delays(ctx_);
   load_scene_times(ctx_);
   join_all_known(ctx_);
   // The main zone starts playing what [group] start_source names (loopback by default: the desktop's
@@ -177,6 +179,7 @@ Json Zone::snapshot(TimePoint now, bool spectrum) {
   j["group"]["compressor"] = compressor_to_json(compressor);
   j["group"]["scene"] = Json{{"current", ctx_.scene}, {"crossfading", ctx_.transition.has_value()}};
   if (spectrum) j["spectrum_hz"] = spectrum_.centres();
+  if (ctx_.watch.open) j["watch"] = watch_telemetry_json(ctx_, now);
   return j;
 }
 
@@ -187,6 +190,7 @@ void Zone::tick(TimePoint now) {
   tick_codecs(ctx_, now);
   tick_battery(ctx_, now);
   tick_self_heal(ctx_, now);
+  tick_watch(ctx_, now);
   // Device state changes become events.
   for (const auto& o : ctx_.engine.outputs()) {
     auto& last = last_state_[o.id];

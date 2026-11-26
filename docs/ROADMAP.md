@@ -26,6 +26,9 @@ Done when: two runs on the same speaker agree within 0.1 ms on the owner's lapto
   picture to wait, which only the player can do: the computer as the player (works now), or the TV's
   sound on Line-in with a small delay ("Follow the TV", TV-1). The Android TV app (a screen, a speaker, a
   spike on the TV as the hub) does not make lip sync work. Waits for the owner to choose.
+- **Watch** (U18, built, waiting for the owner's check): `docs/WATCH_PLAN.md`. Next: a flash-and-click
+  test pattern for the picture delay; subtitles and the sound track's choice; re-encoding pictures a TV
+  cannot decode.
 - **Windows parity**: `docs/PLATFORMS.md` lists what works where and proposes W1 to W4.
 
 ### LE Audio

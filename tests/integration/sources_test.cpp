@@ -281,4 +281,37 @@ TEST_CASE("FFmpeg decodes a file to float at 48 kHz", "[sources][integration]") 
   REQUIRE(std::abs(peak - 10000.0F / 32768.0F) < 0.01F);
   REQUIRE_FALSE(open_ffmpeg_source((dir.path() / "missing.mp3").string()).ok());
 }
+
+TEST_CASE("FFmpeg starts a file at a given media time, to the sample, and says what it holds",
+          "[sources][integration][watch]") {
+  test::TempDir dir;
+  test::WavSpec spec;
+  spec.channels = 1;
+  spec.rate = 48000;
+  // Each sample holds its own index (modulo 30000), so where the sound starts can be read off it.
+  std::string data(2 * 96000, '\0');
+  for (std::size_t i = 0; i < 96000; ++i) {
+    const auto v = static_cast<std::int16_t>(i % 30000);
+    std::memcpy(&data[2 * i], &v, 2);
+  }
+  const auto file = (dir.path() / "Count.wav").string();
+  test::write_file(file, test::wav_bytes(spec, data));
+  auto src = open_ffmpeg_source(file, 0.5);
+  REQUIRE(src.ok());
+  std::vector<std::byte> buf(4 * 64);
+  auto r = (*src)->read(buf, 0ms);
+  REQUIRE(r.ok());
+  REQUIRE(r->bytes >= 4 * 8);
+  float first = 0.0F;
+  std::memcpy(&first, buf.data(), 4);
+  REQUIRE(std::abs(first * 32768.0F - 24000.0F) <= 1.0F);  // sample 24000 = 0.5 s
+
+  const auto info = probe_media(file);
+  REQUIRE(info.ok());
+  REQUIRE(std::abs(info->duration_s - 2.0) < 0.01);
+  REQUIRE_FALSE(info->has_video());  // sound only
+  REQUIRE(info->audio_codec == "pcm_s16le");
+  REQUIRE(info->title == "Count");
+  REQUIRE_FALSE(probe_media((dir.path() / "missing.mkv").string()).ok());
+}
 #endif

@@ -34,9 +34,10 @@ if(CMAKE_CXX_FLAGS MATCHES "sanitize")
 endif()
 endif()
 huysync_test(unit_api LABEL unit
-  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/deferred_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp api/group_sync_test.cpp api/schema_test.cpp api/mixer_test.cpp api/spectrum_test.cpp api/frequency_test.cpp api/health_test.cpp api/health_api_test.cpp api/doctor_test.cpp api/lipsync_test.cpp api/remote_access_test.cpp api/codec_governor_test.cpp api/battery_watch_test.cpp api/shortcuts_test.cpp api/seat_anchor_test.cpp api/self_heal_test.cpp api/receivers_test.cpp api/source_words_test.cpp
+  SOURCES api/protocol_test.cpp api/commands_test.cpp api/executor_test.cpp api/deferred_test.cpp api/persistence_test.cpp api/calibration_api_test.cpp api/group_sync_test.cpp api/schema_test.cpp api/mixer_test.cpp api/spectrum_test.cpp api/frequency_test.cpp api/health_test.cpp api/health_api_test.cpp api/doctor_test.cpp api/lipsync_test.cpp api/remote_access_test.cpp api/codec_governor_test.cpp api/battery_watch_test.cpp api/shortcuts_test.cpp api/seat_anchor_test.cpp api/self_heal_test.cpp api/receivers_test.cpp api/source_words_test.cpp api/watch_test.cpp api/tv_follower_test.cpp
   LINKS huysync_api huysync_config huysync_backend_fake huysync_ownership)
 target_compile_definitions(unit_api PRIVATE HUYSYNC_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+target_include_directories(unit_api PRIVATE ${PROJECT_SOURCE_DIR}/core/api)  # internal: tv_follower.hpp
 huysync_test(unit_config LABEL unit
   SOURCES config/store_test.cpp config/config_test.cpp config/database_test.cpp
   LINKS huysync_config huysync_backend_fake)
@@ -60,6 +61,16 @@ if(HUYSYNC_HAVE_BLUEZ)
   huysync_test(unit_backend_bluez LABEL unit
     SOURCES backends/bluez_logic_test.cpp
     LINKS huysync_backend_bluez)
+endif()
+if(TARGET huysync_backend_upnp)
+  huysync_test(unit_backend_upnp LABEL unit
+    SOURCES backends/upnp_logic_test.cpp
+    LINKS huysync_backend_upnp)
+endif()
+if(TARGET huysync_backend_cast)
+  huysync_test(unit_backend_cast LABEL unit
+    SOURCES backends/cast_logic_test.cpp
+    LINKS huysync_backend_cast)
 endif()
 if(TARGET huysync_portal_logic)
   huysync_test(unit_backend_portal LABEL unit
@@ -89,7 +100,7 @@ if(TARGET huysyncctl_ui)
 endif()
 if(TARGET huysync_webui)
   huysync_test(unit_webui LABEL unit
-    SOURCES backends/http_parse_test.cpp
+    SOURCES backends/http_parse_test.cpp backends/media_logic_test.cpp
     LINKS huysync_webui)
 endif()
 huysync_test(unit_backend_windows_logic LABEL unit

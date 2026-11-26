@@ -1456,3 +1456,31 @@
 .m-outline button:focus-visible {
   outline: 2px solid var(--g-acc);
 }
+/* Watch: the TV's frame flashes as every speaker rings, on the same beat */
+.m-fig-tv {
+  fill: color-mix(in srgb, var(--g-ink) 8%, var(--g-wall-base));
+  stroke: var(--g-ink-2);
+  stroke-width: 1.5;
+}
+.m-fig-tvfoot {
+  stroke: var(--g-ink-3);
+  stroke-width: 1.5;
+}
+.m-fig-tvframe {
+  fill: var(--g-acc);
+  opacity: 0.15;
+  animation: m-fig-tvflash 1.6s ease-out infinite;
+}
+@keyframes m-fig-tvflash {
+  0% {
+    opacity: 0.85;
+  }
+  40%,
+  100% {
+    opacity: 0.12;
+  }
+}
+.m-fig-watch .m-fig-ring {
+  opacity: 0;
+  animation: m-fig-beat 1.6s ease-out infinite;
+}

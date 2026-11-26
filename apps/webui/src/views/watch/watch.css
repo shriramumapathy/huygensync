@@ -1,0 +1,411 @@
+/* Watch (Watch.tsx) and HuygenSync's own player (Player.tsx). */
+.g-watch {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  container: watch / inline-size;
+}
+.g-watch-h {
+  font-size: 24px;
+  line-height: 1.2;
+  color: var(--g-ink);
+}
+.g-watch-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.g-watch-what {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.g-watch-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.g-watch-chips > span {
+  padding: 2px 9px;
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--g-ink-2);
+  background: color-mix(in srgb, var(--g-ink) 7%, transparent);
+}
+/* Nothing open: the moving picture beside the way in. */
+.g-watch-empty {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 24px;
+  align-items: center;
+}
+.g-watch-fig {
+  margin: 0;
+  min-height: 220px;
+  align-items: center;
+}
+.g-watch-empty-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.g-watch-empty-text p {
+  margin: 0;
+  max-width: 48ch;
+  line-height: 1.5;
+}
+.g-watch-path {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+}
+.g-watch-path .g-input {
+  flex: 1;
+  min-width: 0;
+}
+.g-watch-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.g-watch-recent-item {
+  all: unset;
+  cursor: pointer;
+  padding: 4px 11px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--g-ink-2);
+  background: color-mix(in srgb, var(--g-ink) 6%, transparent);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.g-watch-recent-item:hover {
+  color: var(--g-ink);
+}
+.g-watch-recent-item:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.g-watch-note {
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--g-ink-2);
+  background: color-mix(in srgb, var(--g-warn) 10%, transparent);
+}
+.g-watch-problem {
+  background: color-mix(in srgb, var(--g-bad, var(--g-warn)) 14%, transparent);
+}
+/* The transport: back, play, on, the time, the scrubber, the length. */
+.g-watch-transport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.g-watch-round {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--g-ink);
+  background: color-mix(in srgb, var(--g-ink) 8%, transparent);
+}
+.g-watch-round:hover {
+  background: color-mix(in srgb, var(--g-ink) 14%, transparent);
+}
+.g-watch-round:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.g-watch-round svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.g-watch-play {
+  width: 52px;
+  height: 52px;
+  color: var(--g-on-acc, #111);
+  background: var(--g-acc);
+}
+.g-watch-play:hover {
+  background: var(--g-acc);
+  filter: brightness(1.06);
+}
+.g-watch-play svg {
+  fill: currentColor;
+  stroke: none;
+  width: 22px;
+  height: 22px;
+}
+.g-watch-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--g-ink-2);
+  min-width: 46px;
+  text-align: center;
+}
+.g-watch-scrub {
+  flex: 1;
+  min-width: 80px;
+  accent-color: var(--g-acc);
+}
+.g-watch-delay {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--g-line);
+}
+.g-watch-delay > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.g-watch-delay small {
+  color: var(--g-ink-3);
+  font-size: 12.5px;
+}
+.g-watch-delay-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--g-ink) 6%, transparent);
+}
+.g-watch-delay-ctl button {
+  all: unset;
+  cursor: pointer;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  font-size: 16px;
+  color: var(--g-ink);
+}
+.g-watch-delay-ctl button:hover {
+  background: color-mix(in srgb, var(--g-ink) 10%, transparent);
+}
+.g-watch-delay-ctl button:focus-visible {
+  outline: 2px solid var(--g-acc);
+}
+.g-watch-delay-ctl output {
+  min-width: 70px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+/* Where the picture plays: one tile each. */
+.g-watch-targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.g-watch-target {
+  all: unset;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: start;
+  padding: 12px;
+  border-radius: 14px;
+  color: var(--g-ink-2);
+  background: color-mix(in srgb, var(--g-ink) 4%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-ink) 8%, transparent);
+}
+.g-watch-target svg {
+  grid-row: span 2;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.g-watch-target b {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--g-ink);
+}
+.g-watch-target small {
+  font-size: 12px;
+  color: var(--g-ink-3);
+}
+.g-watch-target:hover {
+  background: color-mix(in srgb, var(--g-ink) 8%, transparent);
+}
+.g-watch-target:focus-visible {
+  box-shadow: 0 0 0 2px var(--g-acc);
+}
+.g-watch-target[aria-pressed="true"] {
+  color: var(--g-acc);
+  background: color-mix(in srgb, var(--g-acc) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g-acc) 45%, transparent);
+}
+.g-watch-screen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.g-watch-screen p {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+}
+@container watch (max-width: 640px) {
+  .g-watch-empty {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .g-watch-transport {
+    flex-wrap: wrap;
+  }
+  .g-watch-scrub {
+    order: 5;
+    flex-basis: 100%;
+  }
+  .g-watch-delay {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* ---------- The player: the picture alone, controls when the pointer moves ---------- */
+.g-player {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  color: #f2f1ee;
+  overflow: hidden;
+  cursor: default;
+}
+.g-player[data-idle] {
+  cursor: none;
+}
+.g-player-empty {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 18px;
+  color: #b9bcc0;
+}
+.g-player-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.g-player-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 40px 24px 20px;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.75), transparent);
+  transition: opacity 0.3s;
+}
+.g-player[data-idle] .g-player-bar {
+  opacity: 0;
+  pointer-events: none;
+}
+.g-player-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.g-player-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.g-player-btn {
+  all: unset;
+  cursor: pointer;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.12);
+}
+.g-player-btn:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+.g-player-btn:focus-visible {
+  outline: 2px solid #fff;
+}
+.g-player-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.g-player-btn:first-child svg {
+  fill: currentColor;
+  stroke: none;
+}
+.g-player-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  min-width: 50px;
+  text-align: center;
+}
+.g-player-scrub {
+  flex: 1;
+  accent-color: #fff;
+}
+.g-player-delay {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.g-player-delay button {
+  all: unset;
+  cursor: pointer;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.1);
+}
+.g-player-gap {
+  min-width: 56px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: rgb(255 255 255 / 0.55);
+}

@@ -115,7 +115,8 @@ Json ServerContext::build_state() const {
         {"active", st.source_active},
         {"loudness", loudness_to_json(st.loudness)},
         {"mix", source_kind == "mix" && services.sources ? services.sources->mix_state() : Json::array()}}},
-      {"ownership", ownership_json(*this)}};
+      {"ownership", ownership_json(*this)},
+      {"watch", watch_state_json(*this)}};
 }
 
 // The outputs on their way into the group (found and opened off the control thread), by name.

@@ -1560,7 +1560,18 @@
     {
       "feature": "source",
       "name": "source.pick_file",
-      "params": [],
+      "params": [
+        {
+          "choices": [
+            "audio",
+            "video"
+          ],
+          "doc": "which files it offers; absent: audio",
+          "name": "kind",
+          "required": false,
+          "type": "choice"
+        }
+      ],
       "summary": "Opens the desktop's file chooser on this computer and answers with the file picked (cancelled if the dialog was closed). The computer only."
     },
     {
@@ -1673,6 +1684,92 @@
       "name": "telemetry.unsubscribe",
       "params": [],
       "summary": "Stops this client's telemetry notifications."
+    },
+    {
+      "feature": "watch",
+      "name": "watch.open",
+      "params": [
+        {
+          "max_bytes": 4096,
+          "name": "path",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Opens a video to watch: its picture on a screen or TV, its sound on the group. The computer only."
+    },
+    {
+      "feature": "watch",
+      "name": "watch.pause",
+      "params": [],
+      "summary": "Pauses the video; Play goes on from there."
+    },
+    {
+      "feature": "watch",
+      "name": "watch.picture_delay",
+      "params": [
+        {
+          "max": 2000.0,
+          "min": -500.0,
+          "name": "ms",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "doc": "absent: the current one",
+          "max_bytes": 256,
+          "name": "target",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "summary": "How late a screen or TV shows the picture (its own processing), so the sound waits for it."
+    },
+    {
+      "feature": "watch",
+      "name": "watch.play",
+      "params": [],
+      "summary": "Plays the opened video from where it stands."
+    },
+    {
+      "feature": "watch",
+      "name": "watch.seek",
+      "params": [
+        {
+          "doc": "seconds from the start",
+          "max": 10000000.0,
+          "min": 0.0,
+          "name": "s",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "summary": "Moves to a time in the video."
+    },
+    {
+      "feature": "watch",
+      "name": "watch.show_on",
+      "params": [
+        {
+          "max_bytes": 256,
+          "name": "target",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "summary": "Where the picture plays: \"screen\", or a TV's id from watch.targets."
+    },
+    {
+      "feature": "watch",
+      "name": "watch.stop",
+      "params": [],
+      "summary": "Stops and closes the video."
+    },
+    {
+      "feature": "watch",
+      "name": "watch.targets",
+      "params": [],
+      "summary": "Where a picture can play: this computer's screens and the TVs found."
     },
     {
       "feature": "zone",

@@ -22,7 +22,7 @@ if(HUYSYNC_WITH_FFMPEG)
   if(FFMPEG_FOUND)
     huysync_module(huysync_source_ffmpeg
       SOURCES ffmpeg_source.cpp
-      PUBLIC_LINKS huysync_device
+      PUBLIC_LINKS huysync_device huysync_api
       PRIVATE_LINKS PkgConfig::FFMPEG)
     target_include_directories(huysync_source_ffmpeg PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
     set_target_properties(huysync_source_ffmpeg PROPERTIES POSITION_INDEPENDENT_CODE ON)

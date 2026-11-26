@@ -144,6 +144,26 @@ std::optional<Result<Command>> parse_dynamics_command(Words w) {
     c.params["minutes"] = *m;
     return c;
   }
+  if (cmd == "watch") {
+    // Watch: a video's picture on a screen or TV, its sound on the group.
+    constexpr const char* kWatchUsage =
+        "watch open FILE | play | pause | seek SECONDS | stop | targets | show-on screen|TV_ID | delay MS";
+    if (a.size() == 2 && a[0] == "open")
+      return c.method = "watch.open", c.params["path"] = std::string(a[1]), c;
+    if (a.size() == 1 && a[0] == "play") return c.method = "watch.play", c;
+    if (a.size() == 1 && a[0] == "pause") return c.method = "watch.pause", c;
+    if (a.size() == 1 && a[0] == "stop") return c.method = "watch.stop", c;
+    if (a.size() == 1 && a[0] == "targets") return c.method = "watch.targets", c;
+    if (a.size() == 2 && a[0] == "show-on")
+      return c.method = "watch.show_on", c.params["target"] = std::string(a[1]), c;
+    if (a.size() == 2 && (a[0] == "seek" || a[0] == "delay")) {
+      const auto v = number(a[1]);
+      if (!v || (a[0] == "seek" && *v < 0)) return usage_error(kWatchUsage);
+      if (a[0] == "seek") return c.method = "watch.seek", c.params["s"] = *v, c;
+      return c.method = "watch.picture_delay", c.params["ms"] = *v, c;
+    }
+    return usage_error(kWatchUsage);
+  }
   if (cmd == "source" && a.size() == 1 && a[0] == "stop") return c.method = "source.stop", c;
   if (cmd == "source" && !a.empty() && a[0] == "mix") return mix(c, a.subspan(1));
   if (cmd == "source" && a.size() == 3 && a[0] == "mix-gain") {

@@ -83,7 +83,7 @@ export interface Methods {
   "shortcuts.reset": { "ui"?: "web" | "tui" };
   "shortcuts.set": { "ui": "web" | "tui"; "action": string; "key": string };
   "source.list": {  };
-  "source.pick_file": {  };
+  "source.pick_file": { "kind"?: "audio" | "video" };
   "source.select": { "kind": string; "params"?: Record<string, unknown> };
   "source.set_loudness": { "enabled"?: boolean; "target_lufs"?: number };
   "source.set_mix_gain": { "index": number; "gain": number };
@@ -93,6 +93,14 @@ export interface Methods {
   "system.web_url": {  };
   "telemetry.subscribe": { "rate_hz": number; "spectrum"?: boolean };
   "telemetry.unsubscribe": {  };
+  "watch.open": { "path": string };
+  "watch.pause": {  };
+  "watch.picture_delay": { "ms": number; "target"?: string };
+  "watch.play": {  };
+  "watch.seek": { "s": number };
+  "watch.show_on": { "target": string };
+  "watch.stop": {  };
+  "watch.targets": {  };
   "zone.create": { "name": string };
   "zone.list": {  };
   "zone.remove": { "name": string };
@@ -124,6 +132,8 @@ export const LIMITS = {
   "source.set_loudness": { target_lufs: { min: -40, max: -5 } },
   "source.set_mix_gain": { gain: { min: 0, max: 4 } },
   "telemetry.subscribe": { rate_hz: { min: 0.1, max: 20 } },
+  "watch.picture_delay": { ms: { min: -500, max: 2000 } },
+  "watch.seek": { s: { min: 0, max: 10000000 } },
 } as const;
 
 export const EVENT_TYPES = ["state", "group_changed", "source_changed", "device_state", "device_changed", "job", "codec_changed", "battery", "shortcuts_changed", "self_heal", "calibration_applied", "ownership_changed", "scene", "room", "zone_changed", "remote_changed", "sleep"] as const;
