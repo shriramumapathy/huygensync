@@ -2,6 +2,7 @@
 find_package(PkgConfig QUIET)
 
 add_subdirectory(fake)
+add_subdirectory(net)  # sockets for the network backends, on Unix and Windows
 add_subdirectory(wasapi)
 add_subdirectory(winrt_bt)
 if(WIN32)

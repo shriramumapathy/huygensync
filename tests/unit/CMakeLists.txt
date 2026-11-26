@@ -62,6 +62,10 @@ if(HUYSYNC_HAVE_BLUEZ)
     SOURCES backends/bluez_logic_test.cpp
     LINKS huysync_backend_bluez)
 endif()
+# Sockets on 127.0.0.1 only (the POSIX side; Windows' is compiled by its CI job).
+huysync_test(unit_backend_net LABEL unit
+  SOURCES backends/net_test.cpp
+  LINKS huysync_backend_net)
 if(TARGET huysync_backend_upnp)
   huysync_test(unit_backend_upnp LABEL unit
     SOURCES backends/upnp_logic_test.cpp
