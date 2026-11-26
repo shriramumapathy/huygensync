@@ -459,7 +459,8 @@ textarea {
   animation-iteration-count: 1 !important;
   transition-duration: 0.001s !important;
 }
-:root[data-motion="reduced"] .g-mark animateTransform {
+:root[data-motion="reduced"] .g-mark animateTransform,
+:root[data-motion="reduced"] .g-mark animate {
   display: none;
 }
 

@@ -3,6 +3,6 @@ Type=Application
 Name=HuygenSync tray
 Comment=Media controls and a tray icon for HuygenSync
 Exec=huysync-tray
-Icon=audio-speakers
+Icon=huysync
 NoDisplay=true
 X-GNOME-Autostart-enabled=true

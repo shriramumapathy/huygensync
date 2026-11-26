@@ -96,9 +96,11 @@ TEST_CASE("tray_icon_is_the_mark_with_its_bobs_in_the_sync_colour", "[tray]") {
     };
     REQUIRE(px[at(1, 1)] == 0);    // a corner: clear, it sits on the panel
     REQUIRE(px[at(32, 56)] == 0);  // between the bobs
-    const auto bob = at(20, 48);   // the left bob's centre: opaque, green
+    const auto bob = at(20, 48);   // inside the left bob, off its cap and cone ring: opaque, green
     REQUIRE(px[bob] == 255);
     REQUIRE(px[bob + 2] > px[bob + 1]);  // more green than red
+    REQUIRE(px[at(32, 25)] > 128);       // where the two waves cross
+    REQUIRE(px[at(32, 40)] == 0);        // under the crossbar, between the rods
   }
   const auto out = icon_argb(32, SyncLevel::kOut);
   const std::size_t bob = (static_cast<std::size_t>(48 * 32 / 64) * 32 + 20 * 32 / 64) * 4;

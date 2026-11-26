@@ -1,58 +1,38 @@
-// The mark from the brand boards: Huygens' two pendulum clocks on one beam, swinging in step. The bobs take
-// the accent. It stands still when motion is reduced (the stylesheet hides the animations).
-const SWING = {
-  dur: "2.6s",
-  repeatCount: "indefinite",
-  calcMode: "spline",
-  keyTimes: "0;.5;1",
-  keySplines: ".45 0 .55 1;.45 0 .55 1",
-} as const;
+import { createElement, type ReactElement } from "react";
+import { markTree, type MarkMotion, type MarkNode } from "./mark";
 
-export function BrandMark({ size = 24 }: { size?: number }) {
+// The mark (ui/mark.ts) as elements. Shown, it plays its intro once (the pendulums falling into step) and
+// then swings; still when motion is reduced (the stylesheet hides the animations).
+const camel = (k: string) => k.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
+
+function render(node: MarkNode, key?: number): ReactElement {
+  const props: Record<string, unknown> = { key };
+  for (const [k, v] of Object.entries(node.attrs)) props[camel(k)] = v;
+  return createElement(node.tag, props, ...(node.children ?? []).map((c, i) => render(c, i)));
+}
+
+const TREES = new Map<MarkMotion, MarkNode>();
+function tree(motion: MarkMotion): MarkNode {
+  let t = TREES.get(motion);
+  if (!t) {
+    t = markTree({ colors: { ink: "currentColor", accent: "var(--g-acc)" }, motion });
+    TREES.set(motion, t);
+  }
+  return t;
+}
+
+export function BrandMark({ size = 24, motion = "intro" }: { size?: number; motion?: MarkMotion }) {
+  const t = tree(motion);
   return (
     <svg
       className="g-mark"
-      viewBox="0 0 64 64"
+      viewBox={String(t.attrs.viewBox)}
       width={size}
       height={size}
       aria-hidden="true"
       style={{ display: "block", overflow: "visible" }}
     >
-      <g>
-        <animateTransform
-          attributeName="transform"
-          type="translate"
-          values="-2.07 0.13;2.07 0.13;-2.07 0.13"
-          {...SWING}
-        />
-        <path
-          d="M 20 25 q 6 -6.5 12 0 t 12 0"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3.6"
-          strokeLinecap="round"
-        />
-      </g>
-      {[20, 44].map((x) => (
-        <g key={x}>
-          <g>
-            <animateTransform
-              attributeName="transform"
-              type="rotate"
-              values={`-7 ${x} 8;7 ${x} 8;-7 ${x} 8`}
-              {...SWING}
-            />
-            <path
-              d={`M ${x} 8 L ${x} 42`}
-              stroke="currentColor"
-              strokeWidth="4.2"
-              strokeLinecap="round"
-            />
-            <circle cx={x} cy="48" r="8.6" fill="var(--g-acc)" />
-          </g>
-          <circle cx={x} cy="8" r="3.1" fill="currentColor" />
-        </g>
-      ))}
+      {(t.children ?? []).map((c, i) => render(c, i))}
     </svg>
   );
 }

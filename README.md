@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/huysync-motion-dark.svg">
+    <img src="docs/brand/huysync-motion-light.svg" width="160" alt="The HuygenSync mark: two pendulums falling into step">
+  </picture>
+</p>
+
 # HuygenSync
 
 [![ci](https://github.com/shriramumapathy/huygensync/actions/workflows/ci.yml/badge.svg)](https://github.com/shriramumapathy/huygensync/actions/workflows/ci.yml)
