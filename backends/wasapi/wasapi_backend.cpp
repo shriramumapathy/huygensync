@@ -18,6 +18,8 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <optional>
+#include <span>
 #include <vector>
 
 #include "wasapi_logic.hpp"
@@ -87,10 +89,11 @@ device::DeviceInfo describe(IMMDevice* dev) {
 // --- render ---------------------------------------------------------------------------------------------
 class WasapiOutput final : public device::OutputDevice {
  public:
-  WasapiOutput(device::DeviceInfo info, std::wstring endpoint, util::Clock& clock)
+  WasapiOutput(device::DeviceInfo info, std::wstring endpoint, util::Clock& clock, bool prefer_exclusive)
       : info_(std::move(info)),
         endpoint_(std::move(endpoint)),
         clock_(clock),
+        prefer_exclusive_(prefer_exclusive),
         event_(CreateEventW(nullptr, FALSE, FALSE, nullptr)),
         interrupt_(CreateEventW(nullptr, FALSE, FALSE, nullptr)) {}
   ~WasapiOutput() override { close(); }
@@ -111,6 +114,15 @@ class WasapiOutput final : public device::OutputDevice {
     if (FAILED(hr)) return hr_error("GetMixFormat", hr);
     rate_ = mix->nSamplesPerSec;
     CoTaskMemFree(mix);
+    exclusive_ = false;
+    // Exclusive mode (W4, opt-in): Windows' mixer out of the way, as ALSA's hw: is on Linux. Any failure
+    // falls back to shared mode below.
+    if (prefer_exclusive_) {
+      if (auto f = open_exclusive(dev.Get(), req)) return *f;
+      client_.Reset();
+      hr = dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &client_);
+      if (FAILED(hr)) return hr_error("Activate", hr);
+    }
     // Float32 stereo at the mix rate; the engine resamples to it, so nothing converts behind our back.
     WAVEFORMATEXTENSIBLE fmt{};
     fmt.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
@@ -137,6 +149,7 @@ class WasapiOutput final : public device::OutputDevice {
     target_ = static_cast<std::int64_t>(to_seconds(req.buffer_target) * rate_);
     written_ = 0;
     started_ = false;
+    write_as_ = timeline::SampleFormat::kF32;
     device::StreamFormat f;
     f.rate = SampleRate{rate_};
     f.channels = 2;
@@ -151,6 +164,7 @@ class WasapiOutput final : public device::OutputDevice {
     UINT32 padding = 0;
     if (FAILED(client_->GetCurrentPadding(&padding))) return device::WaitResult::kError;
     if (static_cast<std::int64_t>(padding) < target_) return device::WaitResult::kReady;
+    if (exclusive_) return wait_exclusive(timeout);
     HANDLE handles[2] = {event_.get(), interrupt_.get()};
     const auto ms =
         static_cast<DWORD>(std::chrono::duration_cast<std::chrono::milliseconds>(timeout).count());
@@ -191,7 +205,14 @@ class WasapiOutput final : public device::OutputDevice {
     if (n == 0) return std::size_t{0};
     BYTE* data = nullptr;
     if (FAILED(hr = render_->GetBuffer(n, &data))) return hr_error("GetBuffer", hr);
-    std::memcpy(data, frames.data(), static_cast<std::size_t>(n) * 8);
+    if (write_as_ == timeline::SampleFormat::kF32) {
+      std::memcpy(data, frames.data(), static_cast<std::size_t>(n) * 8);
+    } else {  // exclusive mode in an integer format: the tested converter, straight into Windows' buffer
+      const std::size_t samples = static_cast<std::size_t>(n) * 2;
+      timeline::from_float(frames.first(samples), write_as_,
+                           std::span<std::byte>(reinterpret_cast<std::byte*>(data),
+                                                samples * timeline::bytes_per_sample(write_as_)));
+    }
     render_->ReleaseBuffer(n, 0);
     written_ += n;
     if (!started_) {
@@ -212,9 +233,97 @@ class WasapiOutput final : public device::OutputDevice {
   void interrupt() noexcept override { SetEvent(interrupt_.get()); }
 
  private:
+  static WAVEFORMATEXTENSIBLE stereo_format(std::uint32_t rate, const ExclusiveFormat& ef) {
+    WAVEFORMATEXTENSIBLE fmt{};
+    fmt.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
+    fmt.Format.nChannels = 2;
+    fmt.Format.nSamplesPerSec = rate;
+    fmt.Format.wBitsPerSample = ef.container_bits;
+    fmt.Format.nBlockAlign = static_cast<WORD>(2 * ef.container_bits / 8);
+    fmt.Format.nAvgBytesPerSec = rate * fmt.Format.nBlockAlign;
+    fmt.Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
+    fmt.Samples.wValidBitsPerSample = ef.valid_bits;
+    fmt.dwChannelMask = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
+    fmt.SubFormat = ef.is_float ? KSDATAFORMAT_SUBTYPE_IEEE_FLOAT : KSDATAFORMAT_SUBTYPE_PCM;
+    return fmt;
+  }
+
+  // Exclusive mode, polled (no event): GetCurrentPadding then says how much is queued, as in shared mode,
+  // which is what the engine's fill level needs. The first format the device takes, best first; a buffer
+  // size the device cannot align is asked for again at its aligned size, as Windows' documentation says.
+  std::optional<device::StreamFormat> open_exclusive(IMMDevice* dev, const device::StreamRequest& req) {
+    for (const auto& ef : exclusive_formats()) {
+      ComPtr<IAudioClient> c;
+      if (FAILED(dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &c))) return std::nullopt;
+      WAVEFORMATEXTENSIBLE fmt = stereo_format(rate_, ef);
+      if (c->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, reinterpret_cast<WAVEFORMATEX*>(&fmt), nullptr) !=
+          S_OK)
+        continue;
+      REFERENCE_TIME duration = to_reference_time(4 * req.buffer_target);
+      HRESULT hr = c->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, 0, duration, 0,
+                                 reinterpret_cast<WAVEFORMATEX*>(&fmt), nullptr);
+      if (hr == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED) {
+        UINT32 frames = 0;
+        c->GetBufferSize(&frames);
+        duration = static_cast<REFERENCE_TIME>(10'000'000.0 * frames / rate_ + 0.5);
+        c.Reset();
+        if (FAILED(dev->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, &c))) return std::nullopt;
+        hr = c->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, 0, duration, 0, reinterpret_cast<WAVEFORMATEX*>(&fmt),
+                           nullptr);
+      }
+      if (FAILED(hr)) continue;
+      ComPtr<IAudioRenderClient> render;
+      ComPtr<IAudioClock> clock;
+      if (FAILED(c->GetService(IID_PPV_ARGS(&render))) || FAILED(c->GetService(IID_PPV_ARGS(&clock))))
+        continue;
+      UINT32 frames = 0;
+      c->GetBufferSize(&frames);
+      REFERENCE_TIME period = 0;
+      c->GetDevicePeriod(nullptr, &period);
+      client_ = c;
+      render_ = render;
+      clock_svc_ = clock;
+      clock_svc_->GetFrequency(&frequency_);
+      buffer_frames_ = frames;
+      target_ =
+          std::min<std::int64_t>(static_cast<std::int64_t>(to_seconds(req.buffer_target) * rate_), frames);
+      poll_ms_ = std::max<DWORD>(1, static_cast<DWORD>(period / 20'000));  // half the device period
+      written_ = 0;
+      started_ = false;
+      exclusive_ = true;
+      write_as_ = ef.write_as;
+      device::StreamFormat f;
+      f.rate = SampleRate{rate_};
+      f.channels = 2;
+      f.sample = write_as_;
+      f.buffer_size = Frames{static_cast<std::int64_t>(frames)};
+      f.period_size = Frames{static_cast<std::int64_t>(to_seconds(req.period) * rate_)};
+      return f;
+    }
+    return std::nullopt;
+  }
+
+  // No event in polled exclusive mode: look again every half device period, waking at once to an
+  // interrupt (the engine stopping the output), until the queue is below the target or `timeout` passes.
+  device::WaitResult wait_exclusive(Duration timeout) {
+    const auto limit = std::chrono::duration_cast<std::chrono::milliseconds>(timeout).count();
+    for (std::int64_t waited = 0;; waited += poll_ms_) {
+      if (waited >= limit) return device::WaitResult::kTimeout;
+      if (WaitForSingleObject(interrupt_.get(), poll_ms_) == WAIT_OBJECT_0)
+        return device::WaitResult::kInterrupted;
+      UINT32 padding = 0;
+      if (FAILED(client_->GetCurrentPadding(&padding))) return device::WaitResult::kError;
+      if (static_cast<std::int64_t>(padding) < target_) return device::WaitResult::kReady;
+    }
+  }
+
   device::DeviceInfo info_;
   std::wstring endpoint_;
   util::Clock& clock_;
+  bool prefer_exclusive_ = false;
+  bool exclusive_ = false;
+  timeline::SampleFormat write_as_ = timeline::SampleFormat::kF32;
+  DWORD poll_ms_ = 5;
   UniqueHandle event_;
   UniqueHandle interrupt_;
   ComPtr<IAudioClient> client_;
@@ -343,8 +452,8 @@ class Notifier final : public IMMNotificationClient {
 
 class WasapiProvider final : public device::DeviceProvider {
  public:
-  WasapiProvider(util::Clock& clock, std::shared_ptr<Redirect> redirect)
-      : clock_(clock), redirect_(std::move(redirect)) {}
+  WasapiProvider(util::Clock& clock, std::shared_ptr<Redirect> redirect, bool prefer_exclusive)
+      : clock_(clock), redirect_(std::move(redirect)), prefer_exclusive_(prefer_exclusive) {}
   ~WasapiProvider() override {
     if (enumerator_ && notifier_) enumerator_->UnregisterEndpointNotificationCallback(notifier_);
     if (notifier_) notifier_->Release();
@@ -398,7 +507,8 @@ class WasapiProvider final : public device::DeviceProvider {
     for (auto& d : enumerate()) {
       if (d.id == id) {
         const auto w = utf8_to_utf16(*ep);
-        return std::make_unique<WasapiOutput>(std::move(d), std::wstring(w.begin(), w.end()), clock_);
+        return std::make_unique<WasapiOutput>(std::move(d), std::wstring(w.begin(), w.end()), clock_,
+                                              prefer_exclusive_);
       }
     }
     return nullptr;
@@ -417,6 +527,7 @@ class WasapiProvider final : public device::DeviceProvider {
 
   util::Clock& clock_;
   std::shared_ptr<Redirect> redirect_;
+  bool prefer_exclusive_ = false;
   ComPtr<IMMDeviceEnumerator> enumerator_;
   Notifier* notifier_ = nullptr;
   std::mutex mutex_;
@@ -551,9 +662,9 @@ class WasapiTakeover final : public ownership::TakeoverPlatform {
 
 }  // namespace
 
-std::unique_ptr<device::DeviceProvider> make_provider(util::Clock& clock,
-                                                      std::shared_ptr<Redirect> redirect) {
-  return std::make_unique<WasapiProvider>(clock, std::move(redirect));
+std::unique_ptr<device::DeviceProvider> make_provider(util::Clock& clock, std::shared_ptr<Redirect> redirect,
+                                                      bool prefer_exclusive) {
+  return std::make_unique<WasapiProvider>(clock, std::move(redirect), prefer_exclusive);
 }
 
 Result<std::unique_ptr<device::CaptureDevice>> open_default_capture(util::Clock& clock) {

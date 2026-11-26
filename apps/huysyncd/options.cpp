@@ -25,6 +25,7 @@ std::string usage() {
          "  --fake-pick FILE                    the file --backend fake's file chooser picks (tests)\n"
          "  --no-bluetooth                      do not connect to BlueZ\n"
          "  --no-realtime                       do not request real-time priority\n"
+         "  --wasapi-exclusive                  Windows: open outputs in exclusive mode where allowed\n"
          "  --http [PORT]                       serve the web UI on 127.0.0.1 (0 or no PORT: pick one)\n"
          "  --remote [PORT]                     also serve it to paired phones on the local network\n"
          "                                      (default port 7480; implies --http)\n"
@@ -99,6 +100,8 @@ Result<Options> parse_options(std::span<const std::string_view> args) {
       o.headphones_report = true;
     } else if (a == "--no-bluetooth") {
       o.bluetooth = false;
+    } else if (a == "--wasapi-exclusive") {
+      o.wasapi_exclusive = true;
     } else if (a == "--no-realtime") {
       o.realtime = false;
     } else if (a == "--http") {

@@ -65,3 +65,16 @@ TEST_CASE("w4_06_the_spare_output_is_the_one_least_likely_to_be_listened_to", "[
                            "speakers"));
   CHECK_FALSE(choose_spare({}, "x"));
 }
+
+TEST_CASE("w4_07_exclusive_formats_float_first_and_24_bits_written_high", "[windows]") {
+  const auto& f = backends::wasapi::exclusive_formats();
+  REQUIRE(f.size() == 4);
+  CHECK(f.front().is_float);
+  CHECK(f.front().write_as == timeline::SampleFormat::kF32);
+  for (const auto& x : f) {
+    CHECK(x.valid_bits <= x.container_bits);
+    // The engine's samples must fill the container as Windows reads it: 24 valid bits sit high.
+    CHECK(x.write_as != timeline::SampleFormat::kS24In32);
+    CHECK(timeline::bytes_per_sample(x.write_as) * 8 == x.container_bits);
+  }
+}

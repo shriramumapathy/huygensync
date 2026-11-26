@@ -305,7 +305,7 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     // Windows (UNTESTED): WASAPI outputs, Windows' own Bluetooth, WASAPI loopback for the computer's sound.
     // The outputs stay shared with other programs until W4 (docs/WINDOWS_PLAN.md) takes them.
     auto redirect = std::make_shared<backends::wasapi::Redirect>();
-    p.providers.push_back(backends::wasapi::make_provider(p.clock, redirect));
+    p.providers.push_back(backends::wasapi::make_provider(p.clock, redirect, o.wasapi_exclusive));
     if (auto bt = backends::winrt_bt::make_manager())
       p.bluetooth = std::move(bt).value();
     else

@@ -49,6 +49,10 @@ TEST_CASE("daemon options parse and reject", "[apps]") {
   REQUIRE_FALSE(parse(daemon::parse_options, {"--fake-devices", "99"}).ok());
   REQUIRE_FALSE(parse(daemon::parse_options, {"--socket"}).ok());
   REQUIRE_FALSE(parse(daemon::parse_options, {"--frob"}).ok());
+  // Windows (W4): WASAPI by name, and exclusive mode only when asked for.
+  REQUIRE(parse(daemon::parse_options, {"--backend", "wasapi"})->backend == "wasapi");
+  REQUIRE_FALSE(parse(daemon::parse_options, {})->wasapi_exclusive);
+  REQUIRE(parse(daemon::parse_options, {"--wasapi-exclusive"})->wasapi_exclusive);
 }
 
 TEST_CASE("CLI commands map to API requests", "[apps]") {

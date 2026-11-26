@@ -23,6 +23,7 @@ struct Options {
   bool headphones_report = false;          // --headphones: what each sound card's jack can do, then exit
   std::string capture_device = "default";  // ALSA PCM for line-in and the calibration microphone
   bool realtime = true;
+  bool wasapi_exclusive = false;        // Windows: exclusive mode per output where allowed (W4, opt-in)
   bool http = false;                    // web UI (phase 11); overrides the config file when given
   int http_port = -1;                   // -1: from config
   bool remote = false;                  // the phone remote (P10); overrides the config file when given

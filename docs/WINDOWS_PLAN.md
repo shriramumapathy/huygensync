@@ -126,8 +126,12 @@ browser. Choosing the screen: the Window Management API works in WebView2.
   - Whether WASAPI loopback of the spare still carries sound when the spare's volume is low or muted
     (Windows may apply volume before the loopback point). The takeover leaves the spare's volume as it
     is, so an HDMI screen with speakers chosen as the spare would also sound, undelayed.
-  - Step 1, exclusive mode per output, is not written yet: it needs per-device format negotiation and
-    sample conversion.
+  - Step 1, exclusive mode per output, is written and opt-in (`huysyncd --wasapi-exclusive`), never run.
+    - Polled, not event-driven, so the queue is measured as in shared mode.
+    - Formats are tried best first: float, then 32-bit, then 24 in 32 (written as 32-bit, since Windows
+      keeps those bits high), then 16-bit. This mapping is tested here.
+    - Windows' "buffer size not aligned" is retried at the aligned size.
+    - Any failure falls back to shared mode.
 
 1. Exclusive mode per output where the device allows it, falling back to shared with a note in the UI
    ("shared: other programs can play here too").

@@ -1,6 +1,7 @@
 // UNTESTED: written on Linux, never compiled locally.
 // WASAPI backend (architecture section 8, Windows):
-//   output:   shared-mode, event-driven render client per endpoint; float32 stereo at the mix rate (the
+//   output:   shared-mode, event-driven render client per endpoint (or, opt-in, exclusive mode, polled);
+//   float32 stereo at the mix rate (the
 //             engine converts); timing from IAudioClock::GetPosition (device position + QPC timestamp),
 //             which feeds the same delay-locked loop as ALSA's status timestamps.
 //   provider: MMDevice enumeration of active render endpoints, with IMMNotificationClient change events.
@@ -41,8 +42,11 @@ class Redirect {
   std::string spare_;  // empty: the default is where the desktop had it
 };
 
+// `prefer_exclusive` (opt-in): each output opens in exclusive mode where the device allows it (Windows'
+// mixer out of the way, as ALSA's hw: on Linux), else in shared mode as before.
 std::unique_ptr<device::DeviceProvider> make_provider(util::Clock& clock,
-                                                      std::shared_ptr<Redirect> redirect = nullptr);
+                                                      std::shared_ptr<Redirect> redirect = nullptr,
+                                                      bool prefer_exclusive = false);
 // The takeover on Windows (W4): moves the desktop's default output to a spare one (choose_spare) with the
 // long-stable but undocumented IPolicyConfig, as EarTrumpet and SoundSwitch do; its undo moves it back. No
 // sound cards to reserve; Bluetooth stays with Windows.

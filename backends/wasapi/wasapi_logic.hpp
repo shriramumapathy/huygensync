@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "huysync/device/output_device.hpp"
+#include "huysync/timeline/audio_format.hpp"
 
 namespace huysync::backends::wasapi {
 
@@ -53,6 +54,17 @@ struct Endpoint {
 // handset (a person's own ears). Nothing when there is no such output: the takeover then leaves the
 // default where it is and says so.
 std::optional<std::string> choose_spare(const std::vector<Endpoint>& endpoints, std::string_view default_id);
+
+// The formats an exclusive-mode stream is offered, best first (W4, opt-in): what Windows is told, and how
+// the engine's float samples are written for it. Windows keeps 24 valid bits in the HIGH bits of a 32-bit
+// container, so that one is written as full 32-bit samples (timeline kS32), never as kS24In32 (low bits).
+struct ExclusiveFormat {
+  bool is_float = false;
+  std::uint16_t container_bits = 32;
+  std::uint16_t valid_bits = 32;
+  timeline::SampleFormat write_as = timeline::SampleFormat::kF32;
+};
+const std::vector<ExclusiveFormat>& exclusive_formats();
 
 // REFERENCE_TIME (100 ns) for a duration.
 std::int64_t to_reference_time(Duration d) noexcept;

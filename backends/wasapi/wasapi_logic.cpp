@@ -140,4 +140,15 @@ std::optional<std::string> choose_spare(const std::vector<Endpoint>& endpoints, 
   return best->id;
 }
 
+const std::vector<ExclusiveFormat>& exclusive_formats() {
+  using timeline::SampleFormat;
+  static const std::vector<ExclusiveFormat> f{
+      {true, 32, 32, SampleFormat::kF32},
+      {false, 32, 32, SampleFormat::kS32},
+      {false, 32, 24, SampleFormat::kS32},  // high-aligned 24 in 32: full 32-bit samples
+      {false, 16, 16, SampleFormat::kS16},
+  };
+  return f;
+}
+
 }  // namespace huysync::backends::wasapi
