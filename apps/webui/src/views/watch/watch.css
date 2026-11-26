@@ -36,7 +36,7 @@
   background: color-mix(in srgb, var(--g-ink) 7%, transparent);
 }
 /* Nothing open: the moving picture beside the way in. */
-.g-watch-empty {
+.g-card.g-watch-empty {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: 24px;
@@ -280,7 +280,7 @@
   margin: 2px 0 0;
 }
 @container watch (max-width: 640px) {
-  .g-watch-empty {
+  .g-card.g-watch-empty {
     grid-template-columns: minmax(0, 1fr);
   }
   .g-watch-transport {
