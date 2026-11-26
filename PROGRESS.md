@@ -2119,3 +2119,12 @@ updated after them.)
 - alsa-lib (LGPL-2.1), libpipewire (MIT), libsystemd/sd-bus (LGPL-2.1): system libraries, dynamically
   linked only by the backend libraries (not compiled into libhuysync's core).
 - libsamplerate (BSD-2-Clause), optional, system package, only in huysync_backend_samplerate.
+
+### U19: the mark, sharper and in motion (feat/u19-mark, waiting for the owner)
+Built: one drawing (apps/webui/src/ui/mark.ts) for the sidebar mark, favicons, desktop icon
+(packaging/icons/huysync.svg, installed into hicolor; the tray's autostart entry uses it) and docs/brand
+(still and motion, dark and light), written by scripts/gen-brand.mjs (build fails when stale); the tray
+draws the same shape in pixels. Motion: two coupled oscillators falling into step within two swings.
+Tests: 7 vitest, tray icon test extended. Gate: five presets, 569 each, pass. Commit 55deda2.
+Canvas version 58: "U19, the mark" board; the App v2 boards' sidebar carries the new mark.
+
