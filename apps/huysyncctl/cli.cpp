@@ -1,10 +1,13 @@
 #include "cli.hpp"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <map>
 
 #include "huysync/api/api_server.hpp"
+
+#include "ui_theme.hpp"
 
 namespace huysync::ctl {
 namespace {
@@ -104,8 +107,9 @@ std::string usage() {
          "  api-schema [--markdown]         every API method with its parameters and limits\n"
          "  call METHOD [JSON]              raw request\n"
          "  top [--once]                    live dashboard (--once: one frame, then exit)\n"
-         "  ui [--theme NAME]               full-screen interface, keys and mouse; themes: auto dusk\n"
-         "                                  porcelain graphite moss ember sand (or HUYSYNC_THEME)\n"
+         "  ui [--theme NAME]               full-screen interface, keys and mouse; themes as the web's:\n"
+         "                                  sand glacier lilac sage rose graphite, each also -dark or\n"
+         "                                  -light (or HUYSYNC_THEME)\n"
          "  tune                            set each output's lag by ear, with the arrow keys\n"
          "  doctor                          what is wrong, if anything, and what to do about it\n"
          "  zone list | create NAME | remove NAME   groups with their own outputs and source\n"
@@ -144,10 +148,8 @@ Result<GlobalOptions> parse_globals(std::span<const std::string_view> args, std:
 }
 
 bool valid_ui_theme(std::string_view name) {
-  for (const char* t : {"auto", "dusk", "porcelain", "graphite", "moss", "ember", "sand"}) {
-    if (name == t) return true;
-  }
-  return false;
+  const auto names = palette_themes();
+  return std::find(names.begin(), names.end(), name) != names.end();
 }
 
 Result<Command> parse_command(std::span<const std::string_view> w) {
@@ -219,7 +221,8 @@ Result<Command> parse_command(std::span<const std::string_view> w) {
     c.kind = Command::Kind::kUi;
     if (args.empty()) return c;
     if (args.size() != 2 || args[0] != "--theme" || !valid_ui_theme(args[1]))
-      return usage_error("ui [--theme auto|dusk|porcelain|graphite|moss|ember|sand]");
+      return usage_error(
+          "ui [--theme auto|sand|glacier|lilac|sage|rose|graphite, or one with -dark or -light]");
     c.theme = std::string(args[1]);
     return c;
   }

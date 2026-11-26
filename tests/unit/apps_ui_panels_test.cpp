@@ -35,6 +35,7 @@ void answer(UiModel& m, const std::vector<TuneRequest>& rs, const std::map<std::
 std::string drawn(const UiModel& m, int cols = 110, int rows = 40) {
   UiHits hits;
   auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(cols), ftxui::Dimension::Fixed(rows));
+  hits.width = cols;
   ftxui::Render(screen, render_ui(m, Palette(false), hits));
   // The characters only, row by row: what a person reads.
   std::string out;
@@ -106,7 +107,7 @@ TEST_CASE("ui_panels_02_completion_history_and_editing", "[apps][ui]") {
 TEST_CASE("ui_panels_03_room_screen_reads_and_acts", "[apps][ui]") {
   UiModel m;
   m.update(Json{{"devices", Json::array({Json{{"id", "spk0"}, {"name", "Left"}}})}}, 0);
-  m.on_input("\x1bOS");  // F6
+  m.on_input("\x1b[15~");  // F5
   REQUIRE(m.screen() == UiScreen::kRoom);
   auto rs = m.take_requests(0);
   REQUIRE(has_request(rs, "calibration.report"));
@@ -137,8 +138,8 @@ TEST_CASE("ui_panels_03_room_screen_reads_and_acts", "[apps][ui]") {
 
 TEST_CASE("ui_panels_04_system_screen_steps_settings_and_zones", "[apps][ui]") {
   UiModel m;
-  m.on_input("\x1b[17~");  // F7
-  REQUIRE(m.screen() == UiScreen::kSystem);
+  m.on_input("\x1b[18~");  // F7
+  REQUIRE(m.screen() == UiScreen::kSettings);
   auto rs = m.take_requests(0);
   for (const char* r : {"system.doctor", "ownership.get", "zone.list", "source.list", "engine.status"}) {
     INFO(r);
@@ -170,7 +171,7 @@ TEST_CASE("ui_panels_04_system_screen_steps_settings_and_zones", "[apps][ui]") {
   REQUIRE(z == std::optional<std::string>("kitchen"));
   m.enter_zone(*z);
   REQUIRE(m.zone() == "kitchen");
-  REQUIRE(m.screen() == UiScreen::kSystem);
+  REQUIRE(m.screen() == UiScreen::kSettings);
   REQUIRE(m.system_panel().zone() == "kitchen");
   REQUIRE(has_request(m.take_requests(0), "zone.list"));  // the screen reads the new zone
   const std::string d = drawn(m);
@@ -198,13 +199,18 @@ TEST_CASE("ui_panels_05_every_screen_draws_in_80_columns_with_the_command_line_o
 }
 
 TEST_CASE("ui_panels_06_themes_resolve_and_auto_follows_a_light_terminal", "[apps][ui]") {
-  REQUIRE(ctl::resolve_palette_theme("auto", nullptr) == "dusk");
-  REQUIRE(ctl::resolve_palette_theme("auto", "0;15") == "porcelain");
-  REQUIRE(ctl::resolve_palette_theme("auto", "15;default;7") == "porcelain");
-  REQUIRE(ctl::resolve_palette_theme("auto", "15;0") == "dusk");
-  REQUIRE(ctl::resolve_palette_theme("sand", "15;0") == "sand");
-  REQUIRE(ctl::resolve_palette_theme("nonsense", nullptr) == "dusk");
-  REQUIRE(ctl::palette_themes().size() == 7);
+  // The web's accents, dark or light as the terminal is (COLORFGBG), or as asked.
+  REQUIRE(ctl::resolve_palette_theme("auto", nullptr) == "sand-dark");
+  REQUIRE(ctl::resolve_palette_theme("auto", "0;15") == "sand-light");
+  REQUIRE(ctl::resolve_palette_theme("auto", "15;default;7") == "sand-light");
+  REQUIRE(ctl::resolve_palette_theme("auto", "15;0") == "sand-dark");
+  REQUIRE(ctl::resolve_palette_theme("glacier", "0;15") == "glacier-light");
+  REQUIRE(ctl::resolve_palette_theme("lilac-dark", "0;15") == "lilac-dark");
+  REQUIRE(ctl::resolve_palette_theme("nonsense", nullptr) == "sand-dark");
+  // The names before U20 still work.
+  REQUIRE(ctl::resolve_palette_theme("dusk", nullptr) == "glacier-dark");
+  REQUIRE(ctl::resolve_palette_theme("porcelain", nullptr) == "sand-light");
+  REQUIRE(ctl::palette_themes().size() == 1 + 6 * 3 + 4);  // auto, 6 accents x3, 4 old names not taken
   UiModel m;
   m.on_input(":theme porcelain\r");
   REQUIRE(m.take_theme() == std::optional<std::string>("porcelain"));

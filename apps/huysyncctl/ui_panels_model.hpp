@@ -104,4 +104,27 @@ class SystemModel final : public PanelModel {
   std::string jack_route_;
 };
 
+// Watch: the video open, where its picture plays, and the keys that steer it. space plays or pauses, the
+// left and right arrows go 10 s back or on, n shows the picture on the next place it can play, , and . make
+// that place's picture delay 10 ms shorter or longer, x stops and closes. Opening a file is 'w' in the
+// screen's actions ('o'), which asks for its path. The position comes with telemetry (on_telemetry).
+class WatchModel final : public PanelModel {
+ public:
+  WatchModel() : PanelModel({"state.get", "watch.targets"}) {}
+  bool on_key(std::string_view token);
+  void on_event(const api::Json& event);
+  void on_telemetry(const api::Json& watch);
+  [[nodiscard]] const api::Json& state() const { return state_; }
+  [[nodiscard]] const api::Json& targets() const { return targets_; }
+  [[nodiscard]] double position_s() const { return position_s_; }
+  [[nodiscard]] bool playing() const { return playing_; }
+
+ private:
+  void on_read(const std::string& method, const api::Json& result) override;
+  api::Json state_ = api::Json::object();
+  api::Json targets_ = api::Json::array();
+  double position_s_ = 0.0;
+  bool playing_ = false;
+};
+
 }  // namespace huysync::ctl

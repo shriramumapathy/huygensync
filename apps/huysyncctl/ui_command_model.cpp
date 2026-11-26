@@ -129,15 +129,15 @@ void CommandLine::run() {
   if (history_.empty() || history_.back() != text_) history_.push_back(text_);
   while (history_.size() > kMaxHistory) history_.pop_front();
   if (words[0] == "help" || words[0] == "?") {
-    show("help",
-         usage() +
-             "  use ZONE                        (here) talk to another zone\n"
-             "  theme NAME                      (here) auto dusk porcelain graphite moss ember sand\n");
+    show("help", usage() +
+                     "  use ZONE                        (here) talk to another zone\n"
+                     "  theme NAME                      (here) auto sand glacier lilac sage rose graphite "
+                     "(-dark, -light)\n");
     return;
   }
   if (words[0] == "theme") {
     if (words.size() != 2 || !valid_ui_theme(words[1])) {
-      show(text_, "theme auto|dusk|porcelain|graphite|moss|ember|sand");
+      show(text_, "theme auto|sand|glacier|lilac|sage|rose|graphite, or one with -dark or -light");
       return;
     }
     theme_ = words[1];

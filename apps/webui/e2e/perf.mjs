@@ -6,7 +6,7 @@
 //   options: --throttle N (CPU slowdown, default 4), --p95-ms N (default 20), --software (no GPU)
 // A screen shorter than the window does not scroll and reports no frames.
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -111,5 +111,7 @@ try {
 } finally {
   await browser.close();
   daemon.kill();
+  // The browser profile and the daemon's state: /tmp is often memory, and 43 runs left 800 MB there.
+  rmSync(tmp, { recursive: true, force: true });
 }
 process.exit(failed ? 1 : 0);

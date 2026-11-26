@@ -17,6 +17,9 @@ namespace huysync::ctl {
 
 // Filled in when the element from render_ui is rendered; a box nothing was drawn for contains no cell.
 struct UiHits {
+  // Set by the caller before rendering: the terminal's width in columns, which picks the layout (two columns
+  // from 130, one below; compact under 90).
+  int width = 160;
   std::array<ftxui::Box, kUiTabs> tabs;
   std::vector<ftxui::Box> outputs;  // one per output, on the screen that is shown
   std::array<ftxui::Box, kMixControls> controls;

@@ -36,8 +36,8 @@ api::Json json_object(const api::Json& j, const char* key);
 
 // The six sections of the terminal board (Tab, 1 to 6, F1 to F6), and the selected speaker's details
 // (Enter on Now), which is not a section of its own.
-enum class UiScreen { kNow, kSpeakers, kSound, kRoom, kTune, kSystem, kMixer };
-inline constexpr std::size_t kUiTabs = 6;
+enum class UiScreen { kHome, kSpeakers, kSound, kWatch, kRoom, kTune, kSettings, kMixer };
+inline constexpr std::size_t kUiTabs = 7;
 std::string_view to_string(UiScreen screen);
 
 // What the left and right keys change on the Mixer screen.
@@ -124,6 +124,8 @@ class UiModel {
   [[nodiscard]] MixControl control() const { return control_; }
   [[nodiscard]] double master_gain() const { return master_; }
   [[nodiscard]] bool quit() const { return quit_; }
+  // The overlay with every key of the screen in front ('?' opens and closes it; Esc closes it).
+  [[nodiscard]] bool keys_open() const { return keys_open_; }
   [[nodiscard]] const std::string& message() const;
   [[nodiscard]] const api::Json& engine() const { return engine_; }
   [[nodiscard]] const api::Json& group() const { return group_; }
@@ -141,6 +143,7 @@ class UiModel {
   [[nodiscard]] const FormModel& form() const { return form_; }
   [[nodiscard]] const RoomModel& room() const { return room_; }
   [[nodiscard]] const SystemModel& system_panel() const { return system_; }
+  [[nodiscard]] const WatchModel& watch() const { return watch_; }
   [[nodiscard]] const std::string& zone() const { return zone_; }
   // x pressed once on Now: the next x removes the selected speaker from the zone.
   [[nodiscard]] bool confirming_remove() const { return confirm_remove_; }
@@ -175,7 +178,7 @@ class UiModel {
   void sync_selection();
   UiOutput* current();
 
-  UiScreen screen_ = UiScreen::kNow;
+  UiScreen screen_ = UiScreen::kHome;
   bool confirm_remove_ = false;  // x on Now asks once, x again removes
   MixControl control_ = MixControl::kVolume;
   std::vector<UiOutput> outputs_;
@@ -195,6 +198,7 @@ class UiModel {
   std::int64_t last_send_ms_ = -1000;
   std::int64_t last_update_ms_ = -1;
   bool quit_ = false;
+  bool keys_open_ = false;
   std::string message_;
   api::Json engine_ = api::Json::object();
   api::Json group_ = api::Json::object();
@@ -209,6 +213,7 @@ class UiModel {
   FormModel form_;
   RoomModel room_;
   SystemModel system_;
+  WatchModel watch_;
   std::string zone_ = "main";
 };
 

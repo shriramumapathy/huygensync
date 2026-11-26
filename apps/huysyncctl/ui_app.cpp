@@ -10,6 +10,7 @@
 #include <ftxui/component/event.hpp>
 #include <ftxui/component/loop.hpp>
 #include <ftxui/component/screen_interactive.hpp>
+#include <ftxui/screen/terminal.hpp>
 #include <poll.h>
 #include <sys/signalfd.h>
 #include <unistd.h>
@@ -102,13 +103,37 @@ std::string interact(UiLink& link, const util::Clock& clock, UiModel& model, con
   Palette palette(colour, theme);
   SignalWatch signals;
   UiHits hits;
+  // HUYSYNC_UI_TRACE=FILE: every input as it arrives, escaped, and why the loop ended. For finding out what
+  // a terminal sends (a reply to a query reads as keys if it is not recognised).
+  std::FILE* trace = nullptr;
+  if (const char* path = std::getenv("HUYSYNC_UI_TRACE"); path != nullptr && *path != '\0')
+    trace = std::fopen(path, "w");
+  const auto note = [&](std::string_view what, std::string_view input) {
+    if (trace == nullptr) return;
+    std::string shown;
+    for (const unsigned char c : input) {
+      if (c < 0x20 || c == 0x7f) {
+        char hex[8];
+        std::snprintf(hex, sizeof(hex), "\\x%02x", c);
+        shown += hex;
+      } else {
+        shown += static_cast<char>(c);
+      }
+    }
+    std::fprintf(trace, "%.*s %s\n", static_cast<int>(what.size()), what.data(), shown.c_str());
+    std::fflush(trace);
+  };
   auto screen = ftxui::ScreenInteractive::Fullscreen();
   screen.ForceHandleCtrlC(false);  // Ctrl-C is a key here: the model ends the loop
-  auto root = ftxui::CatchEvent(ftxui::Renderer([&] { return render_ui(model, palette, hits); }),
+  auto root = ftxui::CatchEvent(ftxui::Renderer([&] {
+                                  hits.width = ftxui::Terminal::Size().dimx;
+                                  return render_ui(model, palette, hits);
+                                }),
                                 [&](ftxui::Event event) {
                                   if (event.is_mouse()) {
                                     on_mouse(model, hits, event.mouse());
                                   } else if (event != ftxui::Event::Custom) {
+                                    note("input", event.input());
                                     model.on_input(event.input());
                                   }
                                   return true;

@@ -91,6 +91,7 @@ struct Drawn {
 std::string shown(const ftxui::Pixel& pixel) { return pixel.character.empty() ? " " : pixel.character; }
 void draw(const UiModel& m, int cols, int rows, Drawn& out) {
   auto screen = ftxui::Screen::Create(ftxui::Dimension::Fixed(cols), ftxui::Dimension::Fixed(rows));
+  out.hits.width = cols;
   ftxui::Render(screen, ctl::render_ui(m, ctl::Palette(false), out.hits));
   out.rows.clear();
   for (int y = 0; y < rows; ++y) {
@@ -146,43 +147,58 @@ TEST_CASE("ui_01_telemetry_fills_the_model_and_a_malformed_frame_is_survived", "
 
 TEST_CASE("ui_02_keys_switch_screens_and_quit_and_junk_is_dropped", "[apps][ui]") {
   UiModel m = two_outputs();
-  // The board's six sections, in order, with Tab and Shift-Tab, the digits and F1 to F6.
-  REQUIRE(m.screen() == UiScreen::kNow);
-  for (const auto next : {UiScreen::kSpeakers, UiScreen::kSound, UiScreen::kRoom, UiScreen::kTune,
-                          UiScreen::kSystem, UiScreen::kNow}) {
+  // The seven tabs, in order, with Tab and Shift-Tab, the digits and F1 to F7.
+  REQUIRE(m.screen() == UiScreen::kHome);
+  for (const auto next : {UiScreen::kSpeakers, UiScreen::kSound, UiScreen::kWatch, UiScreen::kRoom,
+                          UiScreen::kTune, UiScreen::kSettings, UiScreen::kHome}) {
     m.on_input("\t");
     REQUIRE(m.screen() == next);
   }
   m.on_input("\x1b[Z");  // Shift-Tab
-  REQUIRE(m.screen() == UiScreen::kSystem);
+  REQUIRE(m.screen() == UiScreen::kSettings);
   m.on_input("\x1b[Z");
   REQUIRE(m.screen() == UiScreen::kTune);
   m.on_input("2");
   REQUIRE(m.screen() == UiScreen::kSpeakers);
-  m.on_input("6");
-  REQUIRE(m.screen() == UiScreen::kSystem);
+  m.on_input("7");
+  REQUIRE(m.screen() == UiScreen::kSettings);
+  m.on_input("4");
+  REQUIRE(m.screen() == UiScreen::kWatch);
   m.on_input("3");
   REQUIRE(m.screen() == UiScreen::kSound);
   m.on_input("\x1bOS");  // F4
-  REQUIRE(m.screen() == UiScreen::kRoom);
+  REQUIRE(m.screen() == UiScreen::kWatch);
   m.on_input("\x1b[14~");  // F4 as other terminals send it
-  REQUIRE(m.screen() == UiScreen::kRoom);
+  REQUIRE(m.screen() == UiScreen::kWatch);
   m.on_input("\x1b[15~");  // F5
+  REQUIRE(m.screen() == UiScreen::kRoom);
+  m.on_input("\x1b[17~");  // F6
   REQUIRE(m.screen() == UiScreen::kTune);
+  m.on_input("\x1b[18~");  // F7
+  REQUIRE(m.screen() == UiScreen::kSettings);
   m.on_input("\x1bOQ");  // F2
   REQUIRE(m.screen() == UiScreen::kSpeakers);
   m.on_input("\x1b[11~");  // F1 as other terminals send it
-  REQUIRE(m.screen() == UiScreen::kNow);
+  REQUIRE(m.screen() == UiScreen::kHome);
   // The selected speaker's details: Enter on Now, Esc back; Tab from them goes on from Now.
   m.on_input("\r");
   REQUIRE(m.screen() == UiScreen::kMixer);
   m.on_input("\x1b");
-  REQUIRE(m.screen() == UiScreen::kNow);
+  REQUIRE(m.screen() == UiScreen::kHome);
   m.on_input("\n");  // Enter as FTXUI passes it on
   REQUIRE(m.screen() == UiScreen::kMixer);
   m.on_input("\t");
   REQUIRE(m.screen() == UiScreen::kSpeakers);
   m.on_input("\x1b[15~");
+  REQUIRE(m.screen() == UiScreen::kRoom);
+  m.on_input("\x1b[17~");
+  REQUIRE(m.screen() == UiScreen::kTune);
+  // A terminal's answers to queries are not keys: tmux answers FTXUI's cursor-shape query with a q in it,
+  // which quit the interface as it opened (found 2026-11-26).
+  m.on_input("\x1bP1$r q0 q\x1b\\");
+  m.on_input("\x1b]11;rgb:1515/1616/1c1c\x07");
+  m.on_input("\x1b_Gi=1;OK\x1b\\");
+  REQUIRE_FALSE(m.quit());
   REQUIRE(m.screen() == UiScreen::kTune);
 
   m.on_input("\x1b[5~\x1b[12;40R\x1b[1;zZ\x1b");  // PgUp, a cursor report, half a sequence, a lone ESC
@@ -403,7 +419,7 @@ TEST_CASE("ui_11_the_tune_screen_gets_its_keys_and_shares_the_selection", "[apps
   UiModel m = two_outputs();
   m.on_input("j");
   REQUIRE(m.selected() == 1);
-  m.on_input("\x1b[15~");
+  m.on_input("\x1b[17~");  // F6
   REQUIRE(m.tune().selected() == 1);
   m.on_input("\x1b[C");  // lag up by the step
   REQUIRE(m.tune().outputs()[1].shown_ms() == Approx(180.0 + m.tune().step_ms()));
@@ -437,37 +453,37 @@ TEST_CASE("ui_12_the_peak_hold_falls_slowly_and_the_selection_follows_its_output
   REQUIRE(m.selected() == 0);
   m.update(frame(Json::array()), 63'000);
   m.on_input("\x1bOP\r");
-  REQUIRE(m.screen() == UiScreen::kNow);  // no speaker: no details to open
+  REQUIRE(m.screen() == UiScreen::kHome);  // no speaker: no details to open
   m.on_input("msr0ibxx");  // nothing to act on: nothing happens (h and l are the zone volume here)
   REQUIRE(m.take_requests(64'000).empty());
 }
 
-TEST_CASE("ui_13_now_shows_the_halo_the_engine_and_every_speaker", "[apps][ui][view]") {
+TEST_CASE("ui_13_home_shows_the_halo_what_plays_and_every_speaker", "[apps][ui][view]") {
   UiModel m = two_outputs();
   Drawn d;
-  draw(m, 124, 40, d);
-  REQUIRE(d.has("huygensync"));
-  REQUIRE(d.has(" ◉ ◉ ◫ Main zone"));  // the mark's bobs, then the zone
-  REQUIRE(d.has(" ⌂ Now  ◉ Speakers  ≋ Sound  ⨀ Room  ⇥ Tune  ⊛ System "));
-  REQUIRE(d.has("✓ 0.00 ms"));      // the live figure: both are 0.4 ms off, so 0 ms apart
+  draw(m, 140, 40, d);
+  INFO(d.frame());
+  REQUIRE(d.has("┃╲╱┃ HuygenSync"));
+  REQUIRE(d.has(" Home   Speakers   Sound   Watch   Room   Tune   Settings "));
+  REQUIRE(d.has("Main zone  ·  2 speakers  ·  This computer's sound"));  // the source in words
+  REQUIRE(d.has("● in sync"));      // the header's verdict: both are 0.4 ms off, so 0 ms apart
   REQUIRE(d.has("0.00 ms apart"));  // under the halo
   REQUIRE(d.has("✓ In sync"));
-  REQUIRE(d.has("together zone"));
-  REQUIRE(d.has("spread, last minute"));
-  REQUIRE(d.has("This computer's sound"));  // the source in words, not its stream name
-  REQUIRE(d.has("playing"));
-  REQUIRE(d.has("balanced"));
-  REQUIRE(d.has("group 90 ms"));
-  REQUIRE(d.has("-3.2 ppm"));
-  REQUIRE(d.has("Speakers in the main zone"));
+  REQUIRE(d.has("the last minute"));
+  REQUIRE(d.has("sounding"));
+  REQUIRE(d.has("2 speakers"));
   REQUIRE(d.has("Rockerz"));
   REQUIRE(d.has("Buds"));
-  REQUIRE(d.has("+0.40"));
-  INFO(d.frame());
-  REQUIRE(d.has("━━┼◉━"));       // the lane: the knob inside the together zone, right of the middle
-  REQUIRE(d.has("[r]measure"));  // the selected speaker opens with its keys
-  REQUIRE(d.has("[⏎]details"));
+  REQUIRE(d.has("Bluetooth"));                 // the kind, in words
+  REQUIRE(d.has("in step"));                   // the state, in words
+  REQUIRE(d.has("+0.40 ms from the others"));  // the selected speaker opens
+  REQUIRE(d.has("clock +12.5 ppm"));
   REQUIRE(d.has("quit"));
+  // Never the plumbing: no ids, no addresses, no stream names, no "together zone" or "cached".
+  for (const char* plumbing : {"bluealsa:", "AA:BB", "loopback:", "together zone", "cached", "huygensync"}) {
+    INFO(plumbing);
+    REQUIRE_FALSE(d.has(plumbing));
+  }
   // The selected speaker's details: the mixer, with its spectrum.
   m.on_input("\r");
   draw(m, 124, 40, d);
@@ -509,7 +525,7 @@ TEST_CASE("ui_14_the_mixer_shows_every_control_of_the_selected_output", "[apps][
 
 TEST_CASE("ui_15_the_tune_screen_shows_each_lag", "[apps][ui][view]") {
   UiModel m = two_outputs();
-  m.on_input("\x1b[15~");
+  m.on_input("\x1b[17~");
   m.on_input("\x1b[C");
   Drawn d;
   draw(m, 110, 30, d);
@@ -519,7 +535,11 @@ TEST_CASE("ui_15_the_tune_screen_shows_each_lag", "[apps][ui][view]") {
   REQUIRE(d.has("saved"));
   REQUIRE(d.has("[25]"));
   REQUIRE(d.has("held back 25 ms"));
+  m.on_input("?");  // every key of the screen, undo among them
+  draw(m, 110, 30, d);
   REQUIRE(d.has("undo"));
+  m.on_input("?");
+  REQUIRE_FALSE(m.keys_open());
 }
 
 TEST_CASE("ui_16_the_pointer_selects_what_it_clicks_and_the_wheel_adjusts_it", "[apps][ui][view]") {
@@ -535,7 +555,7 @@ TEST_CASE("ui_16_the_pointer_selects_what_it_clicks_and_the_wheel_adjusts_it", "
   REQUIRE(m.screen() == UiScreen::kSpeakers);
   draw(m, 110, 30, d);
   REQUIRE(ctl::on_mouse(m, d.hits, at(d.hits.tabs[0], ftxui::Mouse::Left)));
-  REQUIRE(m.screen() == UiScreen::kNow);
+  REQUIRE(m.screen() == UiScreen::kHome);
   m.on_input("\r");  // the selected speaker's details
   REQUIRE(m.screen() == UiScreen::kMixer);
 
@@ -586,7 +606,8 @@ TEST_CASE("ui_17_any_terminal_size_and_any_device_name_can_be_drawn", "[apps][ui
     }
     draw(m, 80, 24, d);
     REQUIRE(d.has("quit"));  // the keys stay on the screen when the rest does not fit
-    REQUIRE(d.has(" ⌂ Now  ◉ Speakers  ≋ Sound  ⨀ Room  ⇥ Tune  ⊛ System "));  // whole words in 80 columns
+    REQUIRE(
+        d.has(" Home   Speakers   Sound   Watch   Room   Tune   Settings "));  // whole words in 80 columns
     INFO(screen << "\n" << d.frame());
     if (!names) continue;
     REQUIRE(d.has("Büds ♪"));
@@ -596,7 +617,7 @@ TEST_CASE("ui_17_any_terminal_size_and_any_device_name_can_be_drawn", "[apps][ui
   none.update(frame(Json::array()), 0);
   draw(none, 80, 24, d);
   REQUIRE(d.has("No speakers"));
-  REQUIRE(d.has("add a speaker"));
+  REQUIRE(d.has("add speakers"));
 }
 
 TEST_CASE("ui_18_the_drawn_pieces_show_their_numbers", "[apps][ui][view]") {
@@ -1182,13 +1203,13 @@ TEST_CASE("ui_devices_v_switches_to_the_next_codec_the_speaker_offers", "[apps][
   REQUIRE(m.message().starts_with("self-heal on"));
   Drawn d;
   draw(m, 120, 30, d);
-  REQUIRE_FALSE(d.has("mic listening"));
+  REQUIRE_FALSE(d.has("◉ listening"));
   m.on_event(Json{{"type", "self_heal"}, {"id", "bluealsa:AA:BB:CC:DD:EE:01"}, {"listening", true}});
   draw(m, 120, 30, d);
-  REQUIRE(d.has("mic listening"));
+  REQUIRE(d.has("◉ listening"));
   m.on_event(Json{{"type", "self_heal"}, {"id", "bluealsa:AA:BB:CC:DD:EE:01"}, {"listening", false}});
   draw(m, 120, 30, d);
-  REQUIRE_FALSE(d.has("mic listening"));
+  REQUIRE_FALSE(d.has("◉ listening"));
 }
 
 TEST_CASE("ui_devices_screen_draws_rows_battery_and_hostile_names", "[apps][ui][view][devices]") {
@@ -1303,10 +1324,10 @@ TEST_CASE("ui_sound_night_loudness_and_sleep_toggle_and_show_on_now", "[apps][ui
   draw(m, 124, 40, d);
   INFO(d.frame());
   REQUIRE(d.has("Movie"));
-  REQUIRE(d.has("crossfading"));
+  REQUIRE(d.has("fading in"));
   REQUIRE(d.has("loudness +4.5 dB"));
   REQUIRE(d.has("26 min"));
-  REQUIRE(d.has("picture waits 263 ms"));
+  REQUIRE(d.has("hold the picture 263 ms"));
   REQUIRE(d.has("n night"));
   REQUIRE(d.has("Movie scene"));  // and in the header
   // Sound names the scene too, with how to go to the next.
@@ -1336,14 +1357,15 @@ TEST_CASE("ui_snapshots_every_section_at_three_sizes", "[apps][ui][view]") {
   Drawn d;
   for (const auto& [key, name] :
        {std::pair{"1", "now"}, std::pair{"\n", "details"}, std::pair{"2", "speakers"},
-        std::pair{"3", "sound"}, std::pair{"4", "room"}, std::pair{"5", "tune"}, std::pair{"6", "system"}}) {
+        std::pair{"3", "sound"}, std::pair{"4", "watch"}, std::pair{"5", "room"}, std::pair{"6", "tune"},
+        std::pair{"7", "settings"}}) {
     m.on_input(key);
     for (const auto& [cols, rows] :
          {std::pair{80, 24}, std::pair{120, 40}, std::pair{124, 40}, std::pair{200, 60}}) {
       draw(m, cols, rows, d);
       INFO(name << " " << cols << "x" << rows << "\n" << d.frame());
       REQUIRE(d.has("quit"));
-      REQUIRE(d.has("⊛ System"));
+      REQUIRE(d.has(" Settings "));
       if (dir != nullptr) {
         std::ofstream(std::string(dir) + "/" + name + "-" + std::to_string(cols) + "x" +
                       std::to_string(rows) + ".txt")
@@ -1425,7 +1447,7 @@ TEST_CASE("ui_forms_check_what_is_typed_and_send_numbers_choices_and_json", "[ap
 TEST_CASE("ui_forms_stopping_the_daemon_asks_twice_and_a_list_is_shown_whole", "[apps][ui][forms]") {
   UiModel m = two_outputs();
   m.take_requests(0);
-  m.on_input("6");  // System
+  m.on_input("7");  // Settings
   m.on_input("o");
   m.on_input("Q");
   m.on_input("\r");
@@ -1446,7 +1468,7 @@ TEST_CASE("ui_forms_stopping_the_daemon_asks_twice_and_a_list_is_shown_whole", "
   REQUIRE(m.form().result().size() == 3);
   REQUIRE(m.form().result()[0] == "receivers:");
   // Every section has its list, and every action names a method of the API.
-  for (const char* section : {"Now", "Speakers", "Sound", "Room", "Tune", "System"}) {
+  for (const char* section : {"Home", "Speakers", "Sound", "Watch", "Room", "Tune", "Settings"}) {
     const auto actions = ctl::FormModel::catalogue(section);
     REQUIRE_FALSE(actions.empty());
     for (const auto& a : actions) REQUIRE(a.method.find('.') != std::string::npos);

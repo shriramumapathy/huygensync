@@ -208,4 +208,72 @@ std::optional<std::string> SystemModel::take_zone() {
   return z;
 }
 
+// --- Watch -----------------------------------------------------------------------------------------------
+
+namespace {
+bool watch_flag(const Json& j, const char* key) {
+  return j.is_object() && j.contains(key) && j[key].is_boolean() && j[key].get<bool>();
+}
+}  // namespace
+
+void WatchModel::on_read(const std::string& method, const Json& result) {
+  if (method == "state.get" && result.contains("watch") && result["watch"].is_object()) {
+    state_ = result["watch"];
+    if (!watch_flag(state_, "open")) position_s_ = 0.0;
+  } else if (method == "watch.targets" && result.contains("targets") && result["targets"].is_array()) {
+    targets_ = result["targets"];
+  }
+}
+
+void WatchModel::on_event(const Json& event) {
+  if (event.value("event", std::string()) == "watch_changed") refresh();
+}
+
+void WatchModel::on_telemetry(const Json& watch) {
+  if (!watch.is_object()) return;
+  position_s_ = json_number(watch, "position_s", position_s_);
+  playing_ = watch_flag(watch, "playing");
+}
+
+bool WatchModel::on_key(std::string_view t) {
+  const bool open = watch_flag(state_, "open");
+  if (t == " ") {
+    if (!open) {
+      message_ = "Nothing is open: press o, then w, to open a video.";
+      return true;
+    }
+    const bool on = watch_flag(state_, "playing");
+    send(on ? "watch.pause" : "watch.play", Json::object(), on ? "pausing" : "playing");
+    return true;
+  }
+  if ((t == "\x1b[D" || t == "\x1b[C") && open) {
+    const double to = std::max(0.0, position_s_ + (t == "\x1b[C" ? 10.0 : -10.0));
+    send("watch.seek", Json{{"s", to}}, "going to " + std::to_string(static_cast<int>(to)) + " s");
+    return true;
+  }
+  if (t == "x" && open) {
+    send("watch.stop", Json::object(), "closing the video");
+    return true;
+  }
+  if (t == "n" && targets_.is_array() && !targets_.empty()) {
+    const std::string now = json_text(state_, "target");
+    std::size_t at = 0;
+    for (std::size_t i = 0; i < targets_.size(); ++i) {
+      if (json_text(targets_[i], "id") == now) at = (i + 1) % targets_.size();
+    }
+    const std::string id = json_text(targets_[at], "id");
+    send("watch.show_on", Json{{"target", id}}, "picture on " + json_text(targets_[at], "name"));
+    return true;
+  }
+  if (t == "," || t == ".") {
+    const std::string target = json_text(state_, "target").empty() ? "screen" : json_text(state_, "target");
+    const Json delays = state_.contains("picture_delay_ms") ? state_["picture_delay_ms"] : Json::object();
+    const double now = json_number(delays, target.c_str(), 0.0);
+    send("watch.picture_delay", Json{{"target", target}, {"ms", now + (t == "." ? 10.0 : -10.0)}},
+         "picture delay " + std::to_string(static_cast<int>(now + (t == "." ? 10.0 : -10.0))) + " ms");
+    return true;
+  }
+  return false;
+}
+
 }  // namespace huysync::ctl

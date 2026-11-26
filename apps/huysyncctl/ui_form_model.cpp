@@ -62,7 +62,7 @@ std::vector<std::string> lines_of(const Json& j) {
 }  // namespace
 
 std::vector<FormAction> FormModel::catalogue(std::string_view section) {
-  if (section == "Now") {
+  if (section == "Home") {
     return {
         {'n',
          "Rename the speaker",
@@ -148,18 +148,16 @@ std::vector<FormAction> FormModel::catalogue(std::string_view section) {
          "lipsync.check",
          {json("video", "video, JSON array"), number("audio_t0_ms", "audio start, ms"),
           number("audio_step_ms", "audio step, ms"), json("audio", "audio, JSON array")}},
-        // Watch: a video's picture on a screen or TV, its sound on the group.
-        {'w', "Watch: open a video", "watch.open", {text("path", "the video's path")}},
-        {'p', "Watch: play", "watch.play", {}},
-        {'a', "Watch: pause", "watch.pause", {}},
-        {'g', "Watch: go to a time", "watch.seek", {number("s", "seconds from the start")}},
-        {'x', "Watch: stop and close", "watch.stop", {}},
-        {'u', "Watch: where the picture can play", "watch.targets", {}},
-        {'n', "Watch: show the picture on", "watch.show_on", {text("target", "screen, or a TV's id")}},
-        {'y',
-         "Watch: picture delay",
-         "watch.picture_delay",
-         {number("ms", "how late the screen shows it, ms")}},
+    };
+  }
+  if (section == "Watch") {
+    return {
+        {'w', "Open a video", "watch.open", {text("path", "the video's path")}},
+        {'g', "Go to a time", "watch.seek", {number("s", "seconds from the start")}},
+        {'x', "Stop and close", "watch.stop", {}},
+        {'u', "Where the picture can play", "watch.targets", {}},
+        {'n', "Show the picture on", "watch.show_on", {text("target", "screen, or a TV's id")}},
+        {'y', "Picture delay", "watch.picture_delay", {number("ms", "how late the screen shows it, ms")}},
     };
   }
   if (section == "Room") {
@@ -176,7 +174,7 @@ std::vector<FormAction> FormModel::catalogue(std::string_view section) {
          {speaker(), number("trim_ms", "trim, ms (-500 to 500)")}},
     };
   }
-  if (section == "System") {
+  if (section == "Settings") {
     return {
         {'g', "The saved settings", "config.get", {}},
         {'c',

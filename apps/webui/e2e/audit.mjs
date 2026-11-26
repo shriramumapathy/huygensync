@@ -6,7 +6,7 @@
 //   node e2e/audit.mjs --daemon ../../build/debug/apps/huysyncd/huysyncd --chrome /usr/bin/google-chrome \
 //     --out /tmp/ui-audit
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -189,6 +189,8 @@ try {
   writeFileSync(join(out, "findings.json"), JSON.stringify(findings, null, 1));
   await browser.close();
   daemon.kill();
+  // The browser profile and the daemon's state: /tmp is often memory, and 43 runs left 800 MB there.
+  rmSync(tmp, { recursive: true, force: true });
 }
 const kinds = {};
 for (const f of findings) kinds[f.kind] = (kinds[f.kind] ?? 0) + 1;

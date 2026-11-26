@@ -1,25 +1,17 @@
-// 'huysyncctl ui', Now: how in sync the zone is (the halo, the spread over the last minute), what plays
-// and how the engine runs, and every speaker with its sync lane, volume and battery.
+// 'huysyncctl ui', Home: how in sync the zone is (the halo, the spread over the last minute) and what plays,
+// beside every speaker in the zone: its kind, its state, its delay, where it stands and its volume.
 #include <algorithm>
 #include <cmath>
 
 #include "huysync/api/source_words.hpp"
 
 #include "ui_view_parts.hpp"
+#include "ui_words.hpp"
 
 namespace huysync::ctl::view {
 namespace {
 
 using namespace ftxui;
-
-// How an output is linked, from the backend its id starts with.
-std::string link_of(const std::string& id) {
-  const std::string prefix = id.substr(0, id.find(':'));
-  if (prefix == "bluealsa") return "bt";
-  if (prefix == "alsa") return "wired";
-  if (prefix == "webaudio") return "phone";
-  return clip(prefix, 7);
-}
 
 Color tone_for(double spread, const Palette& p) {
   return spread <= 1.0 ? p.good : spread <= 3.0 ? p.warn : p.bad;
@@ -34,11 +26,11 @@ Element sync_panel(const UiModel& m, const Palette& p) {
   const char* sym = n == 0 ? "·" : spread <= 1.0 ? "✓" : spread <= 3.0 ? "⚠" : "✗";
   const char* title = n == 0          ? "No speakers"
                       : spread <= 1.0 ? "In sync"
-                      : spread <= 3.0 ? "Drifting"
-                                      : "Out of sync";
+                      : spread <= 3.0 ? "Close"
+                                      : "Out of step";
   std::string why;
   if (n == 0) {
-    why = "Add speakers on Speakers (2).";
+    why = "Add speakers on Speakers: press 2.";
   } else if (spread <= 1.0) {
     why = "Every speaker within 1 ms of the others.";
   } else {
@@ -57,86 +49,88 @@ Element sync_panel(const UiModel& m, const Palette& p) {
                                                    text(n < 2 ? "0.00" : fixed(spread, spread < 10 ? 2 : 1)) |
                                                        bold | color(spread > 1.5 ? tone : p.value),
                                                    label(" ms apart", p), filler()})});
-  Element side =
-      vbox({hbox({text(std::string(sym) + " " + title) | bold | color(n == 0 ? p.dim : tone)}),
-            paragraph(why) | color(p.value), hbox({text("━━ ") | color(p.good), label("together zone", p)}),
-            text(""), label("spread, last minute", p), braille_spread(m.spread_history(), 20, 2, 12.0, p),
-            hbox({label("60 s ago", p), filler(), label("now", p)})}) |
-      size(WIDTH, EQUAL, 21);
+  Element side = vbox({hbox({text(std::string(sym) + " " + title) | bold | color(n == 0 ? p.dim : tone)}),
+                       paragraph(why) | color(p.value), text(""), label("the last minute", p),
+                       braille_spread(m.spread_history(), 20, 2, 12.0, p),
+                       hbox({label("60 s ago", p), filler(), label("now", p)})}) |
+                 size(WIDTH, EQUAL, 21);
   return panel("Sync", hbox({std::move(halo) | size(WIDTH, EQUAL, 21), text(" "), std::move(side)}), p);
 }
 
-Element engine_panel(const UiModel& m, const Palette& p) {
+// What plays, in words, and the listening switches: lit when on, faint when off.
+Element playing_panel(const UiModel& m, const Palette& p) {
   const api::Json& e = m.engine();
   const bool active = e.contains("source_active") && e["source_active"].is_boolean() && e["source_active"];
   const SoundModel& s = m.sound();
-  const auto row = [&](const char* key, std::string value, std::string note) {
-    return hbox(
-        {cell(label(key, p), 10), text(clip(clean(value), 22)), text("  "), label(clip(note, 18), p)});
+  const std::string src = json_text(e, "source");
+  const auto chip = [&](const std::string& key, const std::string& name, bool on) {
+    return hbox({text(" " + key) | bold | color(on ? p.accent : p.dim),
+                 text(" " + name + " ") | (on ? bold : nothing) | color(on ? p.value : p.dim)});
   };
-  std::vector<std::string> on;
-  if (s.night()) on.push_back("night");
-  if (s.loudness()) on.push_back("loudness " + signed_fixed(s.loudness_gain_db(), 1) + " dB");
-  if (s.dialogue()) on.push_back("dialogue");
-  if (s.mono()) on.push_back("mono");
-  std::string listening;
-  for (const auto& x : on) listening += (listening.empty() ? "" : ", ") + x;
   Elements rows{
-      row("source", api::source_words(json_text(e, "source")), active ? "playing" : "silent"),
-      row("scene", s.scene().empty() ? "-" : s.scene(), s.crossfading() ? "crossfading" : ""),
-      row("listening", listening.empty() ? "plain" : listening, ""),
-      row("latency", json_text(e, "latency_mode", "-"),
-          "group " + fixed(json_number(e, "group_latency_ms"), 0) + " ms"),
-      row("ingest", "fill " + fixed(json_number(e, "ring_fill_ms"), 0) + " ms",
-          "trim " + signed_fixed(json_number(e, "ingest_trim_ppm"), 1) + " ppm"),
+      hbox({text(src.empty() ? std::string("Nothing playing") : clean(api::source_words(src))) | bold |
+                color(p.value),
+            filler(),
+            label(src.empty() ? ""
+                  : active    ? "sounding"
+                              : "silent",
+                  p)}),
+      label(s.scene().empty() ? std::string("no scene")
+                              : clean(s.scene()) + " scene" + (s.crossfading() ? ", fading in" : ""),
+            p),
+      text(""),
+      hbox({chip(m.shortcut("night", "n"), "night", s.night()),
+            chip(m.shortcut("loudness", "u"),
+                 s.loudness() ? "loudness " + signed_fixed(s.loudness_gain_db(), 1) + " dB" : "loudness",
+                 s.loudness())}),
+      hbox({chip(m.shortcut("dialogue", "D"), "dialogue", s.dialogue()),
+            chip(m.shortcut("mono", "M"), "mono", s.mono()),
+            chip(m.shortcut("sleep", "z"),
+                 s.sleep_remaining_s() > 0.0
+                     ? "sleep in " + fixed(std::ceil(s.sleep_remaining_s() / 60.0), 0) + " min"
+                     : "sleep",
+                 s.sleep_remaining_s() > 0.0)}),
   };
   if (e.contains("lipsync_ms"))
-    rows.push_back(row("lip sync", "picture waits " + fixed(json_number(e, "lipsync_ms"), 0) + " ms", ""));
-  rows.push_back(row(
-      "sleep",
-      s.sleep_remaining_s() > 0.0 ? fixed(std::ceil(s.sleep_remaining_s() / 60.0), 0) + " min" : "off", ""));
-  return panel("Source and engine", vbox(std::move(rows)), p);
+    rows.push_back(
+        label("video players hold the picture " + fixed(json_number(e, "lipsync_ms"), 0) + " ms", p));
+  return panel("Playing", vbox(std::move(rows)), p);
 }
 
-Element speaker_header(const Palette& p) {
-  return hbox({text("  "), cell(label("NAME", p), 24), cell(label("LINK", p), 7),
-               right("LAG", 6) | color(p.dim), right("OFFSET", 8) | color(p.dim), text("  "),
-               cell(label("−5        0        +5", p), 23), cell(label(" VOLUME", p), 11),
-               right("BATT", 5) | color(p.dim)});
-}
-
-Element speaker_row(const UiModel& m, const UiOutput& o, bool selected, const Palette& p, Color tone) {
+// One speaker: a dot in its state's colour, the name, its kind, the state in words, its delay, where it
+// stands against the others (a lane, ±5 ms), and its volume. The selected one opens one more line.
+Element speaker_row(const UiModel& m, const UiOutput& o, bool selected, const Palette& p, Color tone,
+                    int width) {
+  // The columns that give way first on a narrow terminal: where it stands, then its kind.
+  const bool lane = width >= 86;
+  const bool kind = width >= 66;
   const bool off = std::abs(o.error_ms) > 1.0;
-  Element name = text(shown_name(o.name, o.id, 21));
+  const bool in_step = o.state == "locked";
+  const Color dot = o.state == "lost" ? p.bad : in_step ? (off ? tone : p.good) : p.warn;
+  Element name = text(shown_name(o.name, o.id, 28)) | color(p.value);
   if (selected) name = std::move(name) | bold;
-  Element volume = o.muted ? text(" ∅ muted") | color(p.dim)
-                           : hbox({text(" "), slider(volume_fraction(o.gain), 8, p.accent, p)});
-  Elements line{marker(selected, p),
-                text(off ? "⚠ " : "✓ ") | color(off ? tone : p.good),
-                cell(std::move(name), 22),
-                cell(label(link_of(o.id), p), 7),
-                right(fixed(o.lag_ms, 0), 6) | color(p.dim),
-                right(signed_fixed(o.error_ms, 2), 8) | color(off ? tone : p.value),
-                text("  "),
-                sync_lane(o.error_ms, 21, tone, p) | size(WIDTH, EQUAL, 23),
-                cell(std::move(volume), 11),
-                right(o.battery < 0 ? "-" : std::to_string(o.battery) + "%", 5) |
-                    color(o.battery >= 0 && o.battery < 25 ? p.warn : p.dim)};
-  Element row = hbox(std::move(line));
+  Element volume = o.muted ? text("muted") | color(p.warn)
+                           : hbox({slider(volume_fraction(o.gain), 8, selected ? p.accent : p.dim, p)});
+  Elements cols{marker(selected, p), text("● ") | color(dot), std::move(name) | flex};
+  if (kind) cols.push_back(cell(label(kind_word(o.id, o.name), p), 11));
+  cols.push_back(cell(label(state_word(o.state), p), 12));
+  cols.push_back(right(fixed(o.lag_ms, 0) + " ms", 7) | color(p.dim));
+  if (lane) {
+    cols.push_back(text("  "));
+    cols.push_back(sync_lane(o.error_ms, 15, tone, p) | size(WIDTH, EQUAL, 16));
+  }
+  cols.push_back(text(" "));
+  cols.push_back(cell(std::move(volume), 9));
+  if (o.battery >= 0)
+    cols.push_back(right(std::to_string(o.battery) + "%", 5) | color(o.battery < 25 ? p.warn : p.dim));
+  Element row = hbox(std::move(cols));
   if (!selected) return row;
-  // The selected speaker opens: its clock and how its lag was found, and what the keys do to it.
   Elements more{text("      "),
-                label("clock " + signed_fixed(o.trim_ppm, 1) + " ppm · " +
-                          (o.lag_source.empty() ? std::string("-") : clean(o.lag_source)),
+                label(signed_fixed(o.error_ms, 2) + " ms from the others  ·  clock " +
+                          signed_fixed(o.trim_ppm, 1) + " ppm  ·  delay " + delay_source_word(o.lag_source),
                       p),
                 filler()};
-  for (const auto& [k, what] : {std::pair<std::string, std::string>{"r", "measure"},
-                                {"m", o.muted ? "unmute" : "mute"},
-                                {"x", m.confirming_remove() ? "again: remove" : "remove"},
-                                {"⏎", "details"}}) {
-    more.push_back(text("[" + k + "]") | bold | color(p.accent));
-    more.push_back(text(what + " ") | color(p.value));
-  }
+  if (m.confirming_remove()) more.push_back(text("press x again to remove it ") | bold | color(p.warn));
   return vbox({std::move(row), hbox(std::move(more))});
 }
 
@@ -146,14 +140,26 @@ Element now_screen(const UiModel& m, const Palette& p, UiHits& hits) {
   std::vector<double> errors;
   for (const auto& o : m.outputs()) errors.push_back(o.error_ms);
   const Color tone = tone_for(spread_of(errors), p);
-  Elements rows{speaker_header(p)};
-  for (std::size_t i = 0; i < m.outputs().size(); ++i) {
-    rows.push_back(speaker_row(m, m.outputs()[i], i == m.selected(), p, tone) | reflect(hits.outputs[i]));
+  Elements rows;
+  for (std::size_t i = 0; i < m.outputs().size(); ++i)
+    rows.push_back(speaker_row(m, m.outputs()[i], i == m.selected(), p, tone,
+                               hits.width >= 130 ? hits.width - 52 : hits.width - 6) |
+                   reflect(hits.outputs[i]));
+  if (rows.empty()) rows.push_back(text(" No speakers here yet.") | color(p.value));
+  rows.push_back(text(""));
+  rows.push_back(hbox({text(" 2") | bold | color(p.accent), label("  add speakers on Speakers", p)}));
+  const std::size_t n = m.outputs().size();
+  Element speakers = panel(std::to_string(n) + (n == 1 ? " speaker" : " speakers"), vbox(std::move(rows)), p);
+  // Wide: the sync and what plays down the left, the speakers beside them. Narrower: the two side by side
+  // over the speakers. Narrow: one under the other. Nothing stretches to the bottom of the screen.
+  if (hits.width >= 130) {
+    Element side = vbox({sync_panel(m, p), playing_panel(m, p)}) | size(WIDTH, EQUAL, 46);
+    return hbox({std::move(side), vbox({std::move(speakers), filler()}) | flex});
   }
-  rows.push_back(label("  ⊞ add a speaker on Speakers (2)", p));
-  const std::string zone = m.zone() == "main" ? std::string("the main zone") : clean(m.zone());
-  return vbox({hbox({sync_panel(m, p), engine_panel(m, p) | xflex}),
-               panel("Speakers in " + zone, vbox(std::move(rows)), p)});
+  if (hits.width >= 96)
+    return vbox(
+        {hbox({sync_panel(m, p) | size(WIDTH, EQUAL, 46), playing_panel(m, p) | flex}), std::move(speakers)});
+  return vbox({std::move(speakers), playing_panel(m, p)});
 }
 
 }  // namespace huysync::ctl::view

@@ -40,7 +40,7 @@ struct FormAction {
 
 class FormModel {
  public:
-  // The section's actions: `section` is the screen's name ("Now", "Speakers", ...); `selected` is the
+  // The section's actions: `section` is the screen's name ("Home", "Speakers", ...); `selected` is the
   // selected speaker's id, filled in where a form asks for one.
   void open_list(std::string_view section, const std::string& selected);
   // True when the key was the form's or the list's (both take every key while open).

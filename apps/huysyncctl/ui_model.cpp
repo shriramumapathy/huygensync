@@ -43,8 +43,32 @@ std::vector<double> numbers(const Json& j, const char* key, std::size_t limit) {
 }
 
 // One key: an escape sequence up to its final byte, or a single byte.
+// A terminal's answer to a query (DCS, OSC, APC, PM or SOS: ESC P, ], _, ^ or X, up to ESC \ or BEL) comes
+// in as input. Read as keys, tmux's answer to FTXUI's cursor-shape query ("ESC P 1 $ r q0 q ESC \") held
+// a q, and the interface quit as it opened. It is one token, which nothing takes.
+bool is_terminal_reply(std::string_view token) {
+  return token.size() >= 2 && token[0] == '\x1b' &&
+         (token[1] == 'P' || token[1] == ']' || token[1] == '_' || token[1] == '^' || token[1] == 'X');
+}
+
 std::string_view next_token(std::string_view bytes, std::size_t& i) {
   const std::size_t start = i;
+  if (is_terminal_reply(bytes.substr(i, 2))) {
+    std::size_t end = i + 2;
+    while (end < bytes.size()) {
+      if (bytes[end] == '\x07') {
+        ++end;
+        break;
+      }
+      if (bytes[end] == '\x1b' && end + 1 < bytes.size() && bytes[end + 1] == '\\') {
+        end += 2;
+        break;
+      }
+      ++end;
+    }
+    i = end;
+    return bytes.substr(start, end - start);
+  }
   if (bytes[i] != '\x1b' || i + 1 >= bytes.size() || (bytes[i + 1] != '[' && bytes[i + 1] != 'O')) {
     ++i;
     return bytes.substr(start, 1);
@@ -105,8 +129,10 @@ Json json_object(const Json& j, const char* key) {
 
 std::string_view to_string(UiScreen screen) {
   switch (screen) {
-    case UiScreen::kNow:
-      return "Now";
+    case UiScreen::kHome:
+      return "Home";
+    case UiScreen::kWatch:
+      return "Watch";
     case UiScreen::kMixer:
       return "Details";
     case UiScreen::kTune:
@@ -117,8 +143,8 @@ std::string_view to_string(UiScreen screen) {
       return "Speakers";
     case UiScreen::kRoom:
       return "Room";
-    case UiScreen::kSystem:
-      return "System";
+    case UiScreen::kSettings:
+      return "Settings";
   }
   return "";
 }
@@ -141,15 +167,17 @@ const std::string& UiModel::message() const {
   switch (screen_) {
     case UiScreen::kRoom:
       return room_.message();
-    case UiScreen::kSystem:
+    case UiScreen::kSettings:
       return system_.message();
+    case UiScreen::kWatch:
+      return watch_.message();
     case UiScreen::kTune:
       return tune_.message();
     case UiScreen::kSound:
       return !sound_.message().empty() && eq_.message().empty() ? sound_.message() : eq_.message();
     case UiScreen::kSpeakers:
       return devices_.message();
-    case UiScreen::kNow:
+    case UiScreen::kHome:
       return sound_.message();
     default:
       return message_;
@@ -163,6 +191,7 @@ void UiModel::update(const Json& t, std::int64_t now_ms) {
   sound_.update(t);
   eq_.update(t, now_ms);
   if (t.contains("engine") && t["engine"].is_object()) engine_ = t["engine"];
+  if (t.contains("watch")) watch_.on_telemetry(t["watch"]);
   if (t.contains("group") && t["group"].is_object()) {
     group_ = t["group"];
     devices_.on_group(group_);
@@ -231,14 +260,24 @@ void UiModel::on_input(std::string_view bytes) {
 }
 
 void UiModel::on_token(std::string_view token) {
+  if (is_terminal_reply(token)) return;
   if (command_.on_key(token)) return;
   if (form_.on_key(token)) return;  // an open list or form takes every key, q and the digits included
+  if (keys_open_) {                 // the overlay is read, not used: any key closes it, and q still quits
+    keys_open_ = false;
+    if (token == "q") quit_ = true;
+    return;
+  }
+  if (token == "?") {
+    keys_open_ = true;
+    return;
+  }
   if (token == ":") {
     command_.open();
     return;
   }
   if (token == "o") {
-    const UiScreen section = screen_ == UiScreen::kMixer ? UiScreen::kNow : screen_;
+    const UiScreen section = screen_ == UiScreen::kMixer ? UiScreen::kHome : screen_;
     form_.open_list(to_string(section), selected_ < outputs_.size() ? outputs_[selected_].id : std::string());
     return;
   }
@@ -253,8 +292,17 @@ void UiModel::on_token(std::string_view token) {
     }
     return;
   }
-  if (screen_ == UiScreen::kSystem) {
+  if (screen_ == UiScreen::kSettings) {
     if (system_.on_key(token)) message_.clear();
+    return;
+  }
+  if (screen_ == UiScreen::kWatch) {
+    if (token == "w") {  // straight to the path: the screen's actions list, at its first entry
+      form_.open_list("Watch", std::string());
+      form_.on_key("w");
+      return;
+    }
+    if (watch_.on_key(token)) message_.clear();
     return;
   }
   if (screen_ == UiScreen::kTune) {
@@ -284,10 +332,10 @@ void UiModel::on_token(std::string_view token) {
     return;
   }
   if (screen_ == UiScreen::kMixer && (token == "\x1b" || token == "\r" || token == "\n")) {
-    show(UiScreen::kNow);  // back from the details
+    show(UiScreen::kHome);  // back from the details
     return;
   }
-  if (screen_ == UiScreen::kNow) {
+  if (screen_ == UiScreen::kHome) {
     if (on_now_key(token)) return;
     const std::string translated = translate_shortcut(token);
     if (translated.empty()) return;
@@ -349,7 +397,7 @@ void UiModel::select(std::size_t output) {
 
 void UiModel::focus(MixControl control) {
   control_ = control;
-  if (screen_ == UiScreen::kNow) screen_ = UiScreen::kMixer;
+  if (screen_ == UiScreen::kHome) screen_ = UiScreen::kMixer;
 }
 
 void UiModel::select_band(std::size_t band) { eq_.select_band(band, selected_); }
@@ -358,7 +406,7 @@ void UiModel::adjust(int steps) {
   if (steps == 0) return;
   if (screen_ == UiScreen::kTune) {
     for (int i = 0; i < std::abs(steps); ++i) tune_.on_key(steps > 0 ? Key::kMore : Key::kLess);
-  } else if (screen_ == UiScreen::kNow) {
+  } else if (screen_ == UiScreen::kHome) {
     adjust_master(steps);
   } else if (screen_ == UiScreen::kSound) {
     eq_.adjust_gain(steps, selected_);
@@ -403,6 +451,7 @@ std::vector<TuneRequest> UiModel::take_requests(std::int64_t now_ms) {
   for (auto& r : form_.take_requests()) out.push_back(std::move(r));
   for (auto& r : room_.take_requests()) out.push_back(std::move(r));
   for (auto& r : system_.take_requests()) out.push_back(std::move(r));
+  for (auto& r : watch_.take_requests()) out.push_back(std::move(r));
   const bool due = now_ms - last_send_ms_ >= kSendEveryMs;
   for (auto& o : outputs_) {
     if (o.changed) o.hold_until_ms = now_ms + kHoldMs;
@@ -441,9 +490,10 @@ void UiModel::on_reply(const TuneRequest& request, const std::string& error, std
   form_.on_reply(request, error);
   room_.on_reply(request, error);
   system_.on_reply(request, error);
+  watch_.on_reply(request, error);
   if (error.empty()) return;
   // The panels and the command line show their own refusals.
-  if (screen_ == UiScreen::kRoom || screen_ == UiScreen::kSystem || !command_.output().empty() ||
+  if (screen_ == UiScreen::kRoom || screen_ == UiScreen::kSettings || !command_.output().empty() ||
       form_.open())
     return;
   message_ = error;
@@ -472,6 +522,7 @@ void UiModel::on_result(const TuneRequest& request, const Json& result) {
   form_.on_result(request, result);
   room_.on_result(request, result);
   system_.on_result(request, result);
+  watch_.on_result(request, result);
 }
 
 void UiModel::on_event(const Json& event) {
@@ -496,6 +547,7 @@ void UiModel::on_event(const Json& event) {
   devices_.on_event(event);
   room_.on_event(event);
   system_.on_event(event);
+  watch_.on_event(event);
 }
 
 std::vector<TuneRequest> UiModel::closing_requests() const {
