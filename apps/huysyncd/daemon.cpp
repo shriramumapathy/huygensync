@@ -105,6 +105,8 @@ struct Daemon::Parts {
   std::unique_ptr<config::FileStore> runtime_store;
   std::unique_ptr<config::LipsyncFile> lipsync;
   std::unique_ptr<engine::Engine> engine;
+  // BlueALSA's pcm-io threads raised to real time as they appear (with --realtime).
+  std::unique_ptr<HelperThreadPromoter> rt_helpers;
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
   std::shared_ptr<backends::pipewire::Session> pipewire;
   std::unique_ptr<source::LoopbackProvider> loopback;
@@ -283,6 +285,14 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
     };
   }
   p.engine = std::make_unique<engine::Engine>(ec, p.clock);
+  if (o.realtime) {
+    Logger* l = &log;
+    p.rt_helpers = std::make_unique<HelperThreadPromoter>(
+        p.clock, [l](const std::string& name, std::uint64_t tid, const std::string& outcome) {
+          l->log(outcome.starts_with("granted") ? Level::kInfo : Level::kWarn, "audio helper thread",
+                 {{"name", name}, {"tid", std::to_string(tid)}, {"priority", outcome}});
+        });
+  }
 
   // --- backends -------------------------------------------------------------------------------------------
   std::string backend = o.backend;

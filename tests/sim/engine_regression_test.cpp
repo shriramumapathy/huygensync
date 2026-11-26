@@ -154,3 +154,86 @@ TEST_CASE("hw_run_01_noisy_bluetooth_delay_does_not_move_the_group", "[sim][regr
   REQUIRE(bs->state == engine::OutputState::kLocked);
   REQUIRE(stats.worst < 2.0);
 }
+
+namespace {
+// A Bluetooth output as BlueALSA's plugin presents it: a codec and transport delay after the buffer, and a
+// transfer thread that sometimes falls 90 ms behind and then catches up at once.
+FakeOutputConfig late_transfer(const std::string& id, device::DeviceKind kind, TimePoint from,
+                               std::uint32_t seed) {
+  auto c = jittery(id, 48000, 0, 30, seed);
+  c.info.kind = kind;
+  c.graph_delay = 150ms;
+  for (int i = 0; i < 20; ++i) c.pointer_freezes.emplace_back(from + i * 3s, 90ms);
+  return c;
+}
+}  // namespace
+
+TEST_CASE("xrun_01_bluetooth_rides_out_a_late_transfer_thread", "[sim][regression]") {
+  // Found on real hardware (2026-11-26): Bluetooth earbuds underran under load, and every underrun put
+  // them audibly out of step until they were calibrated again. BlueALSA's plugin thread (normal priority)
+  // fell behind, then drained the 40 ms every output kept queued in one burst. A Bluetooth output now keeps
+  // the proof of concept's cushion, and rides out a 90 ms stall with no underrun.
+  SimRig rig;
+  const TimePoint from = rig.clock().now() + 5s;
+  auto& bt = rig.add(late_transfer("bt", device::DeviceKind::kBluetooth, from, 1));
+  rig.add(jittery("wired", 48000, 0, 30, 2));
+  rig.ramp_source();
+  rig.start();
+  rig.run_for(65s);
+  const auto s = rig.engine().output(DeviceId{"bt"});
+  INFO("xruns " << bt.xruns() << " resyncs " << s->resyncs << " queued " << s->queued_ms);
+  REQUIRE(bt.xruns() == 0);
+  REQUIRE(s->state == engine::OutputState::kLocked);
+}
+
+TEST_CASE("xrun_01b_the_same_stall_underruns_a_shallow_buffer", "[sim][regression]") {
+  // The control for xrun_01: with the 40 ms a wired output keeps, the same stalls do underrun, so the
+  // test above measures the cushion, not a stall too short to matter.
+  SimRig rig;
+  const TimePoint from = rig.clock().now() + 5s;
+  auto& shallow = rig.add(late_transfer("shallow", device::DeviceKind::kUsb, from, 1));
+  rig.ramp_source();
+  rig.start();
+  rig.run_for(65s);
+  REQUIRE(shallow.xruns() > 0);
+}
+
+TEST_CASE("xrun_02_one_outputs_delay_moving_moves_no_other_output", "[sim][regression]") {
+  // Found on real hardware (2026-11-26): after the earbuds underran, BlueALSA reported a different delay
+  // for them; the group latency followed it down and up again, and each change made every output jump,
+  // so the wired outputs, which had done nothing wrong, resynced over and over (Speakers 25 to 43 in ten
+  // seconds). While playing the group latency now only grows, and only when it no longer covers a device.
+  SimRig rig;
+  auto bt_cfg = jittery("bt", 48000, 0, 30, 1);
+  bt_cfg.info.kind = device::DeviceKind::kBluetooth;
+  bt_cfg.graph_delay = 150ms;
+  auto& bt = rig.add(bt_cfg);
+  rig.add(jittery("a", 48000, 0, 30, 2));
+  rig.add(jittery("b", 48000, 0, 30, 3));
+  rig.ramp_source();
+  rig.start();
+  rig.run_for(10s);
+  const auto g0 = rig.engine().status().group_latency;
+  const auto a0 = rig.engine().output(DeviceId{"a"})->resyncs;
+  const auto b0 = rig.engine().output(DeviceId{"b"})->resyncs;
+  // The delay drops (the stream restarted with an empty FIFO), then comes back.
+  bt.set_graph_delay(110ms);
+  rig.run_for(10s);
+  bt.set_graph_delay(150ms);
+  rig.run_for(10s);
+  INFO("G " << to_ms(g0) << " -> " << to_ms(rig.engine().status().group_latency));
+  REQUIRE(rig.engine().status().group_latency == g0);
+  REQUIRE(rig.engine().output(DeviceId{"a"})->resyncs == a0);
+  REQUIRE(rig.engine().output(DeviceId{"b"})->resyncs == b0);
+  // A delay that really outgrows the group latency moves it once, with a margin, not at every wobble.
+  bt.set_graph_delay(200ms);
+  rig.run_for(10s);
+  const auto g1 = rig.engine().status().group_latency;
+  REQUIRE(g1 > g0);
+  REQUIRE(rig.engine().output(DeviceId{"a"})->resyncs - a0 <= 1);
+  REQUIRE(rig.engine().output(DeviceId{"b"})->resyncs - b0 <= 1);
+  bt.set_graph_delay(210ms);  // within the margin: no move
+  rig.run_for(10s);
+  REQUIRE(rig.engine().status().group_latency == g1);
+  REQUIRE(rig.engine().output(DeviceId{"a"})->state == engine::OutputState::kLocked);
+}

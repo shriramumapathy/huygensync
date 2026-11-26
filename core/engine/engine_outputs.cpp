@@ -59,9 +59,12 @@ Result<std::unique_ptr<detail::Output>> Engine::Impl::prepare_output(
   out->settings.params.compressor = compressor_;
   out->channel = std::make_shared<OutputChannel>(id, dev->info().name, settings.downstream_latency,
                                                  out->settings.params);
+  const bool bluetooth = dev->info().kind == device::DeviceKind::kBluetooth;
   out->device = std::move(dev);
-  out->worker =
-      std::make_unique<OutputWorker>(*out->device, out->channel, ring_, schedule_, clock_, worker_config());
+  const detail::WorkerConfig wc = worker_config(bluetooth);
+  out->fill_target = wc.buffer_target;
+  out->bluetooth = bluetooth;
+  out->worker = std::make_unique<OutputWorker>(*out->device, out->channel, ring_, schedule_, clock_, wc);
   out->backoff = config_.reconnect_backoff_min;
   return out;
 }
@@ -304,11 +307,11 @@ std::size_t Engine::Impl::thread_count() const {
   return n;
 }
 
-detail::WorkerConfig Engine::Impl::worker_config() const {
+detail::WorkerConfig Engine::Impl::worker_config(bool bluetooth) const {
   detail::WorkerConfig w;
   w.fade_in = config_.fade_in;
   w.period = config_.device_period;
-  w.buffer_target = sync::policy_for(config_.latency_mode).buffer_target;
+  w.buffer_target = sync::buffer_target_for(config_.latency_mode, bluetooth);
   w.lost_timeout = config_.lost_timeout;
   w.crossfade = config_.crossfade;
   w.quality = config_.quality;

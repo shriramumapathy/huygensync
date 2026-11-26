@@ -136,6 +136,13 @@ void FakeOutput::advance(TimePoint now) noexcept {
   lifetime_consumed_ = lifetime_base_ + consumed_;
 }
 
+std::optional<TimePoint> FakeOutput::freeze_end(TimePoint now) const noexcept {
+  for (const auto& [at, len] : config_.pointer_freezes) {
+    if (now >= at && now < at + len) return at + len;
+  }
+  return std::nullopt;
+}
+
 double FakeOutput::ready_time_s() const noexcept {
   if (stalled_since_s_ >= 0.0) return std::numeric_limits<double>::infinity();
   if (!running_) return -std::numeric_limits<double>::infinity();
@@ -160,6 +167,7 @@ device::WaitResult FakeOutput::wait_writable(Duration timeout) {
     }
     advance(now);
     double ready = ready_time_s();
+    if (const auto end = freeze_end(now)) ready = std::max(ready, seconds(*end));  // no wake-up in a freeze
     if (std::isfinite(ready)) {
       if (pending_jitter_s_ < 0.0) pending_jitter_s_ = unit_(rng_) * to_seconds(config_.wake_jitter);
       ready += pending_jitter_s_;
@@ -183,7 +191,13 @@ device::TimingSnapshot FakeOutput::timing() {
   device::TimingSnapshot s;
   s.valid = open_.load(std::memory_order_relaxed);
   const std::int64_t g = std::max<std::int64_t>(config_.pointer_granularity, 1);
-  const std::int64_t reported = (consumed_ / g) * g;
+  std::int64_t reported = (consumed_ / g) * g;
+  if (freeze_end(now)) {
+    if (frozen_reported_ < 0) frozen_reported_ = reported;
+    reported = std::min(frozen_reported_, written_);
+  } else {
+    frozen_reported_ = -1;
+  }
   s.frames_written = written_;
   // The graph delay sits after the buffer; like PipeWire, never report more queued than written.
   const std::int64_t fillable = written_ - reported;

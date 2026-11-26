@@ -32,6 +32,8 @@ struct Output {
   std::vector<std::pair<std::uint64_t, std::shared_ptr<const std::vector<float>>>> probes;  // keep-alive
   std::uint64_t probe_seq = 0;
   std::int64_t fixed_delay_used_ns = 0;  // the channel's fixed delay as adopted into the schedule
+  Duration fill_target{};                // what its worker keeps queued (set when it joined)
+  bool bluetooth = false;                // keeps the deeper buffer
   std::jthread thread;
 
   Output() = default;
@@ -90,7 +92,7 @@ class Engine::Impl {
  private:
   using Output = detail::Output;
 
-  [[nodiscard]] detail::WorkerConfig worker_config() const;
+  [[nodiscard]] detail::WorkerConfig worker_config(bool bluetooth) const;
   [[nodiscard]] bool any_solo_locked() const;
   // Tells every output whether some output is soloed; only those for which that changed are republished.
   void refresh_solo_locked();
@@ -105,7 +107,9 @@ class Engine::Impl {
   // reported value closely moved the whole group several times a second.
   void track_fixed_delays_locked();
   void publish_schedule();
-  void publish_schedule_locked();
+  // `grow_only`: while playing, a device's delay moving is no reason to move every output (each jump is a
+  // resync on all of them): the group latency then only grows, and only when it no longer covers one.
+  void publish_schedule_locked(bool grow_only = false);
   // Reopens Lost outputs with exponential backoff. Called with mutex_ held.
   void supervise_locked(TimePoint now);
   void supervise_loop(const std::stop_token& st);

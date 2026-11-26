@@ -30,14 +30,19 @@ LatencyPolicy policy_for(LatencyMode mode) noexcept {
   using std::chrono::milliseconds;
   switch (mode) {
     case LatencyMode::kLow:
-      return {milliseconds(20), milliseconds(20)};
+      return {milliseconds(20), milliseconds(20), milliseconds(80)};
     case LatencyMode::kSafe:
-      return {milliseconds(80), milliseconds(120)};
+      return {milliseconds(80), milliseconds(120), milliseconds(200)};
     case LatencyMode::kBalanced:
     case LatencyMode::kCustom:
       break;
   }
-  return {milliseconds(40), milliseconds(50)};
+  return {milliseconds(40), milliseconds(50), milliseconds(120)};
+}
+
+Duration buffer_target_for(LatencyMode mode, bool bluetooth) noexcept {
+  const LatencyPolicy p = policy_for(mode);
+  return bluetooth ? p.deep_buffer_target : p.buffer_target;
 }
 
 Result<Duration> group_latency(std::span<const Duration> downstream, LatencyMode mode,

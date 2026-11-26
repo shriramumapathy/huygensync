@@ -22,9 +22,14 @@ std::optional<LatencyMode> latency_mode_from_string(std::string_view s) noexcept
 struct LatencyPolicy {
   Duration buffer_target;  // frames each output keeps queued on the host
   Duration headroom;       // margin for radio dropouts and scheduling jitter
+  // What a Bluetooth output keeps queued instead. BlueALSA's plugin drains its buffer in bursts from a
+  // thread of its own, which can be late under load and then catch up: 40 ms ran dry (an underrun, and
+  // the speaker's own jitter buffer re-primes off its calibrated delay). The proof of concept kept its
+  // buffers full and never underran; this is that cushion, inside the delay a Bluetooth group has anyway.
+  Duration deep_buffer_target;
 };
 
-// Ordered: Low < Balanced < Safe in both buffer target and headroom.
+// Ordered: Low < Balanced < Safe in buffer target, headroom and deep buffer target.
 LatencyPolicy policy_for(LatencyMode mode) noexcept;
 
 inline constexpr Duration kMaxDownstreamLatency = std::chrono::seconds(2);
@@ -34,6 +39,9 @@ inline constexpr Duration kMaxGroupLatency = std::chrono::milliseconds(2500);
 // (not clamped) if it is below what the slowest device needs with the Low policy or above the maximum.
 Result<Duration> group_latency(std::span<const Duration> downstream, LatencyMode mode,
                                std::optional<Duration> custom = std::nullopt);
+
+// What an output of this kind keeps queued under `mode`.
+Duration buffer_target_for(LatencyMode mode, bool bluetooth) noexcept;
 
 class Schedule {
  public:

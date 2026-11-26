@@ -62,3 +62,13 @@ TEST_CASE("timing model predicts sound time from the DLL mapping", "[sync]") {
   REQUIRE(sync_error(t, l, s) == 50ms);  // 50 ms late
   REQUIRE(frames_for_error(50ms) == 2400.0);
 }
+
+TEST_CASE("xrun_04_bluetooth_keeps_a_deeper_buffer_in_every_mode", "[sync]") {
+  for (auto m : {LatencyMode::kLow, LatencyMode::kBalanced, LatencyMode::kSafe}) {
+    REQUIRE(buffer_target_for(m, true) > buffer_target_for(m, false));
+    REQUIRE(buffer_target_for(m, false) == policy_for(m).buffer_target);
+  }
+  REQUIRE(buffer_target_for(LatencyMode::kBalanced, true) >= std::chrono::milliseconds(120));
+  REQUIRE(policy_for(LatencyMode::kLow).deep_buffer_target <
+          policy_for(LatencyMode::kSafe).deep_buffer_target);
+}

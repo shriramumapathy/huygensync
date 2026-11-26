@@ -54,6 +54,10 @@ struct FakeOutputConfig {
   std::optional<TimePoint> disconnect_at;
   std::optional<TimePoint> reconnect_at;  // after a disconnect, open() fails until this time
   std::vector<TimePoint> underrun_at;     // the device drops its queue at these times
+  // A transfer thread that falls behind (BlueALSA's plugin moves our buffer on from a thread of its own):
+  // from each start for its length, the writer sees no progress and is not woken, while the device goes
+  // on playing what is queued; then the pointer catches up at once. An underrun if the queue runs out.
+  std::vector<std::pair<TimePoint, Duration>> pointer_freezes;
   bool fail_open = false;
   std::shared_ptr<FakeOutputProbe> probe;
   // Guard the sound log with a mutex so sounding() may be called from another thread while the device
@@ -80,6 +84,8 @@ class FakeOutput final : public device::OutputDevice {
   // --- test controls --------------------------------------------------------------------------
   void disconnect() noexcept { disconnected_.store(true, std::memory_order_release); }
   void set_stalled(bool s) noexcept { stalled_.store(s, std::memory_order_release); }
+  // Deterministic tests only: the delay after the buffer changes (a Bluetooth stream restarting).
+  void set_graph_delay(Duration d) noexcept { config_.graph_delay = d; }
   // Deterministic tests only: after a disconnect, open() succeeds from `t` on.
   void set_reconnect_at(TimePoint t) { config_.reconnect_at = t; }
   [[nodiscard]] std::uint64_t wait_calls() const noexcept { return probe_->wait_calls.load(); }
@@ -144,6 +150,9 @@ class FakeOutput final : public device::OutputDevice {
   std::int64_t run_start_consumed_ = 0;
   double stalled_since_s_ = -1.0;
   std::size_t next_underrun_ = 0;
+  std::int64_t frozen_reported_ = -1;  // the pointer the writer sees during a freeze
+  // The end of the pointer freeze `now` falls in, if any.
+  [[nodiscard]] std::optional<TimePoint> freeze_end(TimePoint now) const noexcept;
   double pending_jitter_s_ = -1.0;
   std::int64_t lifetime_base_ = 0;  // lifetime index of frame 0 of this open
   std::int64_t lifetime_consumed_ = 0;

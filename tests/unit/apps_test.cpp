@@ -1,10 +1,18 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
+#include <semaphore>
+#include <thread>
 #include <vector>
+
+#include <pthread.h>
+
+#include "huysync/util/fake_clock.hpp"
 
 #include "cli.hpp"
 #include "logger.hpp"
 #include "options.hpp"
+#include "realtime.hpp"
 #include "render.hpp"
 
 using namespace huysync;
@@ -525,4 +533,39 @@ TEST_CASE("cli_a_short_output_command_says_what_is_missing_and_ids_fit", "[apps]
       {"kind", "calibration"},
       {"devices", api::Json::array({{{"id", "bluealsa:F8:BA:98:15:B9:C5"}, {"ok", true}}})}};
   REQUIRE(ctl::render("calibration.report", report).find("bluealsa:F8:BA:98:15:B9:C5") != std::string::npos);
+}
+
+TEST_CASE("xrun_03_bluealsa_pcm_io_thread_is_raised_once", "[apps]") {
+  // BlueALSA's plugin starts "pcm-io" inside the daemon to carry the Bluetooth audio; it did not inherit
+  // real-time priority and ran late under load (an underrun each time). The promoter finds it and raises it
+  // once (here with a stand-in for rtkit: no system service is called).
+  std::binary_semaphore named{0};
+  std::binary_semaphore done{0};
+  std::atomic<std::uint64_t> helper_tid{0};
+  std::jthread helper([&] {
+    pthread_setname_np(pthread_self(), "pcm-io");
+    helper_tid = static_cast<std::uint64_t>(gettid());
+    named.release();
+    done.acquire();
+  });
+  named.acquire();
+  huysync::util::FakeClock clock;
+  std::atomic<int> raised{0};
+  std::atomic<std::uint64_t> raised_tid{0};
+  std::atomic<std::uint32_t> raised_prio{0};
+  {
+    huysync::daemon::HelperThreadPromoter promoter(
+        clock, nullptr, [&](std::uint64_t tid, std::uint32_t prio) {
+          ++raised;
+          raised_tid = tid;
+          raised_prio = prio;  // checked below: Catch2's REQUIRE is for the test's own thread
+          return std::string("granted priority 18");
+        });
+    promoter.scan();
+    promoter.scan();  // seen: not again
+  }
+  done.release();
+  REQUIRE(raised == 1);
+  REQUIRE(raised_tid == helper_tid);
+  REQUIRE(raised_prio == 18);  // the output threads' own priority
 }

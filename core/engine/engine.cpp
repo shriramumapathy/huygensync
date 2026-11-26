@@ -37,6 +37,9 @@ using detail::ScheduleState;
 // Every change of the schedule moves the whole group, and the group latency only has to cover an output's
 // fixed delay, not match it: the (already averaged) value is adopted again only once it has moved this far.
 constexpr std::chrono::milliseconds kFixedDelayHysteresis{20};
+// When the group latency has to grow while playing, it grows by this much more than needed, so a delay
+// creeping up does not move the group again and again.
+constexpr std::chrono::milliseconds kGrowMargin{20};
 
 template <typename Wake>
 void stop_thread(std::jthread& t, Wake wake) {
@@ -146,7 +149,13 @@ void Engine::Impl::thread_started(ThreadRole role) const {
 std::vector<Duration> Engine::Impl::latencies_locked() const {
   std::vector<Duration> v;
   for (const auto& [id, out] : outputs_) {
-    v.push_back(std::min(out->settings.downstream_latency + Duration{out->fixed_delay_used_ns},
+    // An output that keeps more queued than the policy's target needs that much more time: what it keeps
+    // (fixed when it joined) or what the mode now asks of its kind, whichever is more. The second makes G
+    // the same whether the mode was chosen before the outputs joined or after (a restart reproduces it).
+    const Duration fill =
+        std::max(out->fill_target, sync::buffer_target_for(config_.latency_mode, out->bluetooth));
+    const Duration extra = std::max(Duration{0}, fill - sync::policy_for(config_.latency_mode).buffer_target);
+    v.push_back(std::min(out->settings.downstream_latency + Duration{out->fixed_delay_used_ns} + extra,
                          sync::kMaxDownstreamLatency));
   }
   return v;
@@ -162,7 +171,7 @@ void Engine::Impl::track_fixed_delays_locked() {
       changed = true;
     }
   }
-  if (changed) publish_schedule_locked();
+  if (changed) publish_schedule_locked(true);
 }
 
 void Engine::Impl::publish_schedule() {
@@ -170,15 +179,22 @@ void Engine::Impl::publish_schedule() {
   publish_schedule_locked();
 }
 
-void Engine::Impl::publish_schedule_locked() {
+void Engine::Impl::publish_schedule_locked(bool grow_only) {
   auto g = sync::group_latency(latencies_locked(), config_.latency_mode, config_.custom_latency);
   if (!g) {  // e.g. a custom latency a newly added slow device no longer fits: fall back to Safe
     g = sync::group_latency(latencies_locked(), sync::LatencyMode::kSafe);
   }
+  std::int64_t g_ns = g ? g->count() : 0;
+  if (grow_only) {
+    const std::int64_t current = schedule_.load().group_latency_ns;
+    if (g_ns <= current) return;
+    g_ns = std::min<std::int64_t>(g_ns + Duration{kGrowMargin}.count(),
+                                  Duration{sync::kMaxGroupLatency}.count());
+  }
   ScheduleState s;
   s.started = running_;
   s.origin_ns = origin_.time_since_epoch().count();
-  s.group_latency_ns = g ? g->count() : 0;
+  s.group_latency_ns = g_ns;
   schedule_.store(s);
 }
 
