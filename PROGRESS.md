@@ -5,7 +5,7 @@ two Bluetooth earphones playing locked 0.5 ms apart on the host side, `huysyncct
 ear. Not yet seen on real hardware: a successful acoustic calibration, release after a kill, the mixer
 restore, the instance lock, the M0 measurement log.
 **Model:** claude-fable-5-2 for the redesign and part 2 up to the middle of P4; switched to claude-opus-5-5 in P4 (2026-11-15, the owner switched it). The fourteen phases were built on claude-opus-5-5.
-**Last gate:** 2026-11-26 (U18), debug asan tsan release clang + layering + forbidden + format + parity + packaging + web UI check (with the browser run), PASS 569/569 (local only; hardware tests not in the gate)
+**Last gate:** 2026-11-27 (feat/u21-windows: U20 TUI, U21, W2-W6), debug asan tsan release clang + layering + forbidden + format + parity + packaging + web UI check, PASS 586/586 each (clang re-run after a one-line fix; hardware tests not in the gate; Windows code not compiled here)
 
 ## Preflight
 Completed: 2026-11-12 01:28   Owner's answer: installed

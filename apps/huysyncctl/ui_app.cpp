@@ -111,7 +111,8 @@ std::string interact(UiLink& link, const util::Clock& clock, UiModel& model, con
   const auto note = [&](std::string_view what, std::string_view input) {
     if (trace == nullptr) return;
     std::string shown;
-    for (const unsigned char c : input) {
+    for (const char ch : input) {
+      const auto c = static_cast<unsigned char>(ch);
       if (c < 0x20 || c == 0x7f) {
         char hex[8];
         std::snprintf(hex, sizeof(hex), "\\x%02x", c);
