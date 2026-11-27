@@ -42,6 +42,7 @@ class FakeTakeoverPlatform final : public ownership::TakeoverPlatform {
     // empty (the default): a Linux-like desktop with no redirect.
     std::string default_output;
     std::string spare_output;
+    std::string redirect_problem;  // what the survey says when there is no spare
     bool manages_bluetooth = true;
     friend bool operator==(const State&, const State&) = default;
   };

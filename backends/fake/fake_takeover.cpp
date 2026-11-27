@@ -28,6 +28,7 @@ Result<ownership::Survey> FakeTakeoverPlatform::survey() {
       state_.spare_output != state_.default_output)
     s.default_output = std::make_pair(state_.default_output, state_.spare_output);
   s.manages_bluetooth = state_.manages_bluetooth;
+  s.redirect_problem = state_.redirect_problem;
   return s;
 }
 

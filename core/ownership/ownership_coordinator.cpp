@@ -128,6 +128,7 @@ Status OwnershipCoordinator::take_over() {
   }
 
   // Windows: the desktop's sound goes to a spare output, which HuygenSync captures and plays on the group.
+  if (!survey->redirect_problem.empty()) problems.push_back(survey->redirect_problem);
   if (survey->default_output) {
     const Action a{ActionKind::kRedirectDefaultOutput, survey->default_output->second,
                    survey->default_output->first};

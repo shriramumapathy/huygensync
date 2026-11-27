@@ -122,10 +122,11 @@ browser. Choosing the screen: the Window Management API works in WebView2.
   - The provider never offers the spare.
   - The daemon takes over at start, or releases with `--no-takeover`.
   - The Windows calls have never been compiled or run.
+- **Never unsynced (owner, 2026-11-27: "I don't want unsynced audio"):** the spare is only ever a
+  virtual audio cable (VB-CABLE, free; VoiceMeeter's inputs), which makes no sound of its own. HDMI,
+  S/PDIF, line out and speakers are never chosen. With no cable installed the default is left alone and
+  Settings → Health says to install VB-CABLE (tests w4_06, w4_08).
 - **Open:**
-  - Whether WASAPI loopback of the spare still carries sound when the spare's volume is low or muted
-    (Windows may apply volume before the loopback point). The takeover leaves the spare's volume as it
-    is, so an HDMI screen with speakers chosen as the spare would also sound, undelayed.
   - Step 1, exclusive mode per output, is written and opt-in (`huysyncd --wasapi-exclusive`), never run.
     - Polled, not event-driven, so the queue is measured as in shared mode.
     - Formats are tried best first: float, then 32-bit, then 24 in 32 (written as 32-bit, since Windows

@@ -1,5 +1,7 @@
 #include "wasapi_logic.hpp"
 
+#include <cctype>
+
 namespace huysync::backends::wasapi {
 
 device::DeviceKind classify(FormFactor ff, std::string_view enumerator) noexcept {
@@ -108,36 +110,19 @@ TimePoint qpc100ns_to_time(std::uint64_t qpc_100ns) noexcept {
 
 std::int64_t to_reference_time(Duration d) noexcept { return d.count() / 100; }
 
+bool is_virtual_cable(const Endpoint& e) {
+  std::string n;
+  for (const char c : e.name) n += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  for (const char* mark : {"vb-audio", "cable input", "voicemeeter", "virtual audio cable", "virtual cable"})
+    if (n.find(mark) != std::string::npos) return true;
+  return false;
+}
+
 std::optional<std::string> choose_spare(const std::vector<Endpoint>& endpoints, std::string_view default_id) {
-  const auto rank = [](FormFactor f) -> int {
-    switch (f) {
-      case FormFactor::kUnknownDigitalPassthrough:
-      case FormFactor::kSpdif:
-        return 0;
-      case FormFactor::kDigitalAudioDisplayDevice:
-        return 1;
-      case FormFactor::kLineLevel:
-        return 2;
-      case FormFactor::kUnknown:
-        return 3;
-      case FormFactor::kSpeakers:
-        return 4;
-      case FormFactor::kHeadphones:
-      case FormFactor::kHeadset:
-      case FormFactor::kHandset:
-      case FormFactor::kMicrophone:
-      case FormFactor::kRemoteNetwork:
-        break;
-    }
-    return -1;
-  };
-  const Endpoint* best = nullptr;
   for (const auto& e : endpoints) {
-    if (e.id.empty() || e.id == default_id || e.bluetooth || rank(e.form) < 0) continue;
-    if (best == nullptr || rank(e.form) < rank(best->form)) best = &e;
+    if (!e.id.empty() && e.id != default_id && !e.bluetooth && is_virtual_cable(e)) return e.id;
   }
-  if (best == nullptr) return std::nullopt;
-  return best->id;
+  return std::nullopt;
 }
 
 const std::vector<ExclusiveFormat>& exclusive_formats() {

@@ -2,8 +2,8 @@
 
 UNTESTED: written on Linux, never tried on a Windows PC.
 
-On Windows, HuygenSync takes the desktop's sound by moving Windows' default output to a spare output and
-capturing it (docs/WINDOWS_PLAN.md, W4). So **any program that plays to the default output is heard on
+On Windows, HuygenSync takes the desktop's sound by moving Windows' default output to a virtual audio
+cable (install VB-CABLE, free, from vb-audio.com/Cable; it makes no sound of its own) and capturing it (docs/WINDOWS_PLAN.md, W4). So **any program that plays to the default output is heard on
 every speaker, in time**. An AirPlay or Spotify receiver needs nothing from HuygenSync but to be
 installed. As on Linux, HuygenSync never installs, starts or changes these programs; they are yours to add.
 
@@ -48,5 +48,5 @@ seconds before HuygenSync's, as on any AirPlay receiver.
 
 - Settings → Receivers, which shows what each receiver plays, reads Linux's MPRIS. Windows' equivalent
   (its media session manager) is not wired in, so the card says nothing there.
-- Without a spare output (no HDMI, S/PDIF, line out or second speakers to move the default to) there is
-  nothing for the receivers to play into that HuygenSync captures. The takeover says so in Settings → Health.
+- Without a virtual audio cable HuygenSync leaves the default output alone (so nothing ever plays out of
+  step) and the receivers play straight to it, not synced. Settings → Health says to install VB-CABLE.

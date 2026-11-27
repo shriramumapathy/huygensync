@@ -541,3 +541,16 @@ TEST_CASE("w4_05_a_linux_desktop_never_redirects", "[ownership]") {
   REQUIRE(own.take_over().ok());
   CHECK_FALSE(contains(platform.log(), "redirect"));
 }
+
+TEST_CASE("w4_08_windows_without_a_silent_spare_the_default_stays_and_says_why", "[ownership][windows]") {
+  FakeTakeoverPlatform platform = windows_like();
+  platform.state().spare_output.clear();
+  platform.state().redirect_problem = "no virtual audio cable: install VB-CABLE";
+  const auto before = platform.state();
+  test::MemoryStore store;
+  OwnershipCoordinator own(platform, store);
+  REQUIRE(own.take_over().ok());
+  CHECK(platform.state().default_output == before.default_output);  // nothing plays out of step
+  CHECK(platform.log().empty());
+  CHECK(contains(own.status().problems, "VB-CABLE"));
+}

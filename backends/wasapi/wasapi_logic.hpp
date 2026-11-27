@@ -43,16 +43,19 @@ TimePoint qpc100ns_to_time(std::uint64_t qpc_100ns) noexcept;
 
 // An active output endpoint as the takeover sees it.
 struct Endpoint {
-  std::string id;  // the endpoint id (UTF-8)
+  std::string id;    // the endpoint id (UTF-8)
+  std::string name;  // its friendly name ("CABLE Input (VB-Audio Virtual Cable)")
   FormFactor form = FormFactor::kUnknown;
   bool bluetooth = false;
 };
-// The output the desktop's default moves to while HuygenSync holds the outputs (W4): one it is least
-// likely to want to hear from, so its sound can be captured and played on the group instead. In order: a
-// digital passthrough or S/PDIF output, a screen's HDMI or DisplayPort, a line output, one of unknown
-// kind, then other speakers. Never the current default, a Bluetooth device, headphones, a headset or a
-// handset (a person's own ears). Nothing when there is no such output: the takeover then leaves the
-// default where it is and says so.
+// Whether an output makes no sound of its own: a virtual audio cable (VB-CABLE, VoiceMeeter's inputs and the
+// like), recognised by its name.
+bool is_virtual_cable(const Endpoint& e);
+// The output the desktop's default moves to while HuygenSync holds the outputs (W4). Only one that makes no
+// sound of its own: everything the desktop plays must be heard through HuygenSync, in time, and never also
+// straight from the spare (an HDMI screen or a receiver on S/PDIF would play it unsynced). So only a
+// virtual cable, never the current default. Nothing when there is none: the takeover then leaves the
+// default alone and says to install one (VB-CABLE is free).
 std::optional<std::string> choose_spare(const std::vector<Endpoint>& endpoints, std::string_view default_id);
 
 // The formats an exclusive-mode stream is offered, best first (W4, opt-in): what Windows is told, and how

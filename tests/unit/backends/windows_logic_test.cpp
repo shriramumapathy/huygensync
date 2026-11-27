@@ -44,25 +44,26 @@ TEST_CASE("Windows Bluetooth addresses convert both ways", "[backends][windows]"
   REQUIRE(winrt_bt::u64_to_address(*winrt_bt::address_to_u64("0a:0b:0c:0d:0e:0f")) == "0A:0B:0C:0D:0E:0F");
 }
 
-TEST_CASE("w4_06_the_spare_output_is_the_one_least_likely_to_be_listened_to", "[windows]") {
+TEST_CASE("w4_06_the_spare_is_only_ever_a_virtual_cable_never_something_that_sounds", "[windows]") {
   using backends::wasapi::choose_spare;
   using backends::wasapi::Endpoint;
   using backends::wasapi::FormFactor;
-  const std::vector<Endpoint> all{{"speakers", FormFactor::kSpeakers, false},
-                                  {"hdmi", FormFactor::kDigitalAudioDisplayDevice, false},
-                                  {"phones", FormFactor::kHeadphones, false},
-                                  {"bt", FormFactor::kSpeakers, true},
-                                  {"spdif", FormFactor::kSpdif, false}};
-  CHECK(choose_spare(all, "speakers") == std::optional<std::string>("spdif"));
-  CHECK(choose_spare(all, "spdif") == std::optional<std::string>("hdmi"));  // never the default itself
-  // A laptop with speakers and headphones only: the speakers may serve, the headphones never.
-  CHECK(choose_spare({{"speakers", FormFactor::kSpeakers, false}, {"phones", FormFactor::kHeadphones, false}},
-                     "phones") == std::optional<std::string>("speakers"));
-  // Only the default and a person's own ears: no spare at all.
-  CHECK_FALSE(choose_spare({{"speakers", FormFactor::kSpeakers, false},
-                            {"headset", FormFactor::kHeadset, false},
-                            {"bt", FormFactor::kHeadphones, true}},
-                           "speakers"));
+  // Outputs that make sound of their own: none of them is ever a spare (it would play the desktop unsynced).
+  const std::vector<Endpoint> audible{
+      {"speakers", "Speakers (Realtek)", FormFactor::kSpeakers, false},
+      {"hdmi", "LG TV (NVIDIA High Definition Audio)", FormFactor::kDigitalAudioDisplayDevice, false},
+      {"spdif", "Digital Output (S/PDIF)", FormFactor::kSpdif, false},
+      {"phones", "Headphones", FormFactor::kHeadphones, false},
+      {"bt", "Buds", FormFactor::kSpeakers, true}};
+  CHECK_FALSE(choose_spare(audible, "speakers"));
+  auto with_cable = audible;
+  with_cable.push_back({"cable", "CABLE Input (VB-Audio Virtual Cable)", FormFactor::kSpeakers, false});
+  CHECK(choose_spare(with_cable, "speakers") == std::optional<std::string>("cable"));
+  CHECK_FALSE(choose_spare(with_cable, "cable"));  // never the default itself
+  CHECK(backends::wasapi::is_virtual_cable(
+      {"v", "VoiceMeeter Input (VB-Audio VoiceMeeter VAIO)", FormFactor::kSpeakers, false}));
+  CHECK_FALSE(backends::wasapi::is_virtual_cable(
+      {"t", "Living-room TV", FormFactor::kDigitalAudioDisplayDevice, false}));
   CHECK_FALSE(choose_spare({}, "x"));
 }
 

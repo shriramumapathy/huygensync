@@ -69,6 +69,8 @@ struct Survey {
   std::vector<device::HeadphoneCard> headphones;  // what each card's headphone jack can do
   // Windows: the default output now and the spare to move it to, when there is a spare.
   std::optional<std::pair<std::string, std::string>> default_output;
+  // Windows: why the desktop's sound cannot be routed through HuygenSync (no silent spare), and what to do.
+  std::string redirect_problem;
   // Whether taking over includes Bluetooth audio (Linux: BlueALSA). Windows keeps its own Bluetooth stack.
   bool manages_bluetooth = true;
 };

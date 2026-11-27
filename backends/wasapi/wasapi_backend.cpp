@@ -622,6 +622,7 @@ class WasapiTakeover final : public ownership::TakeoverPlatform {
       CoTaskMemFree(id);
       ComPtr<IPropertyStore> props;
       if (SUCCEEDED(dev->OpenPropertyStore(STGM_READ, &props))) {
+        ep.name = prop_string(props.Get(), PKEY_Device_FriendlyName);
         ep.form = static_cast<FormFactor>(prop_uint(props.Get(), PKEY_AudioEndpoint_FormFactor, 10));
         const std::string en = prop_string(props.Get(), PKEY_Device_EnumeratorName);
         ep.bluetooth = en == "BTHENUM" || en == "BTHLEDEVICE";
