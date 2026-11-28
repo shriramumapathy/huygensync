@@ -1,9 +1,11 @@
 // huysyncctl: scriptable control of huysyncd over its Unix socket (or the service's named pipe on Windows).
 // Exit codes: 0 success, 1 the daemon reported an error, 2 usage, 3 cannot reach the daemon.
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -50,8 +52,9 @@ class Session {
   Session(ControlClient c, Duration timeout, std::string zone = {})
       : client_(std::move(c)), timeout_(timeout), zone_(std::move(zone)) {}
 
-  // Sends a request and returns its response, keeping any events that arrive meanwhile.
-  Result<Json> call(const std::string& method, const Json& params) {
+  // Sends a request and returns its response, keeping any events that arrive meanwhile. `timeout`: how long
+  // to wait for it (the session's reply timeout when unset).
+  Result<Json> call(const std::string& method, const Json& params, std::optional<Duration> timeout = {}) {
     const int id = next_id_++;
     Json req{{"jsonrpc", "2.0"},
              {"huysync", api::kProtocolVersion},
@@ -61,7 +64,7 @@ class Session {
     if (!zone_.empty()) req["zone"] = zone_;
     if (auto s = client_.send(api::dump(req)); !s) return s.error();
     for (;;) {
-      auto msg = client_.receive(timeout_);
+      auto msg = client_.receive(timeout.value_or(timeout_));
       if (!msg) return msg.error();
       Json j = Json::parse(*msg, nullptr, false);
       if (j.is_discarded()) continue;
@@ -100,14 +103,20 @@ int report_error(const Json& response) {
   return 1;
 }
 
+constexpr Duration kAliveTimeout = std::chrono::seconds(30);
+
 int wait_for_job(Session& s, const Json& start, const ctl::GlobalOptions& g) {
   const auto job = start["result"]["job"];
   for (;;) {
     auto ev = s.next_notification(from_seconds(g.timeout_s));
     if (!ev && ev.error().code == ErrorCode::kTimeout) {
       // A job may run for longer than one reply timeout without an event (a calibration of several
-      // speakers): that is not a failure as long as the daemon still answers.
-      if (auto alive = s.call("status", Json::object()); alive) continue;
+      // speakers): that is not a failure as long as the daemon still answers. It may answer slowly while it
+      // works (a loaded machine, a sanitizer build), so the question gets more time than one reply
+      // timeout: only a daemon that says nothing for kAliveTimeout, or has gone, ends the wait.
+      if (auto alive = s.call("status", Json::object(), std::max(from_seconds(g.timeout_s), kAliveTimeout));
+          alive)
+        continue;
     }
     if (!ev) {
       std::fprintf(stderr, "error: %s while waiting for job %s\n", ev.error().describe().c_str(),
