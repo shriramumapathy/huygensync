@@ -15,6 +15,7 @@
 #include "huysync/config/profile_store.hpp"
 #include "huysync/config/remote_store.hpp"
 #include "huysync/config/zone_store.hpp"
+#include "huysync/source/latency_reporter.hpp"
 #include "huysync/util/system_clock.hpp"
 #include "huysync/util/version.hpp"
 
@@ -103,6 +104,7 @@ struct Daemon::Parts {
   std::unique_ptr<HelperThreadPromoter> rt_helpers;
 #if defined(HUYSYNC_HAVE_WASAPI_BACKEND)
   std::unique_ptr<source::LoopbackProvider> wasapi_loopback;  // Windows: the computer's sound
+  std::unique_ptr<source::LatencyReporter> vad_latency;  // Windows: the delay told to HuygenSync's driver
 #endif
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
   std::shared_ptr<backends::pipewire::Session> pipewire;
@@ -310,7 +312,14 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
       p.bluetooth = std::move(bt).value();
     else
       log.log(Level::kWarn, "no Bluetooth", {{"error", bt.error().describe()}});
-    p.wasapi_loopback = backends::wasapi::make_loopback(p.clock);
+    // HuygenSync's own driver (W5) when installed: its output is the spare the takeover moves the desktop
+    // to, read straight from the driver, and it tells players the speakers' delay. Else WASAPI loopback.
+    if (backends::wasapi::vad_installed()) {
+      p.wasapi_loopback = backends::wasapi::make_vad_loopback(p.clock);
+      p.vad_latency = backends::wasapi::make_vad_latency();
+    } else {
+      p.wasapi_loopback = backends::wasapi::make_loopback(p.clock);
+    }
     // The takeover (W4): the desktop's default output moves to a spare one, whose sound the loopback
     // captures and the group plays. Recorded first, so a killed daemon is put right at the next start.
     p.ownership.platform = backends::wasapi::make_takeover(redirect);
@@ -455,6 +464,9 @@ Result<std::unique_ptr<Daemon>> Daemon::create(const Options& o, Logger& log) {
   services.hearing = p.hearing.get();
   services.zones = p.zones.get();
   services.latency_reporters.push_back(p.lipsync.get());
+#if defined(HUYSYNC_HAVE_WASAPI_BACKEND)
+  if (p.vad_latency) services.latency_reporters.push_back(p.vad_latency.get());
+#endif
 #if defined(HUYSYNC_HAVE_PIPEWIRE_BACKEND)
   if (p.loopback) {
     services.latency_reporters.push_back(backends::pipewire::latency_reporter(*p.loopback));

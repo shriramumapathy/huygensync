@@ -118,10 +118,19 @@ bool is_virtual_cable(const Endpoint& e) {
   return false;
 }
 
+bool is_huygensync_output(const Endpoint& e) {
+  std::string n;
+  for (const char c : e.name) n += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return n.find("huygensync") != std::string::npos;
+}
+
 std::optional<std::string> choose_spare(const std::vector<Endpoint>& endpoints, std::string_view default_id) {
-  for (const auto& e : endpoints) {
-    if (!e.id.empty() && e.id != default_id && !e.bluetooth && is_virtual_cable(e)) return e.id;
-  }
+  const auto usable = [&](const Endpoint& e) { return !e.id.empty() && e.id != default_id && !e.bluetooth; };
+  // HuygenSync's own output first: it also tells players the speakers' delay.
+  for (const auto& e : endpoints)
+    if (usable(e) && is_huygensync_output(e)) return e.id;
+  for (const auto& e : endpoints)
+    if (usable(e) && is_virtual_cable(e)) return e.id;
   return std::nullopt;
 }
 

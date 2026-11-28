@@ -51,11 +51,14 @@ struct Endpoint {
 // Whether an output makes no sound of its own: a virtual audio cable (VB-CABLE, VoiceMeeter's inputs and the
 // like), recognised by its name.
 bool is_virtual_cable(const Endpoint& e);
+// Whether it is the output of HuygenSync's own driver (W5), which is silent too and reports the
+// speakers' delay to players; preferred over any cable.
+bool is_huygensync_output(const Endpoint& e);
 // The output the desktop's default moves to while HuygenSync holds the outputs (W4). Only one that makes no
 // sound of its own: everything the desktop plays must be heard through HuygenSync, in time, and never also
-// straight from the spare (an HDMI screen or a receiver on S/PDIF would play it unsynced). So only a
-// virtual cable, never the current default. Nothing when there is none: the takeover then leaves the
-// default alone and says to install one (VB-CABLE is free).
+// straight from the spare (an HDMI screen or a receiver on S/PDIF would play it unsynced). So HuygenSync's
+// own output when its driver is installed, else a virtual cable; never the current default. Nothing when
+// there is none: the takeover then leaves the default alone and says to install one (VB-CABLE is free).
 std::optional<std::string> choose_spare(const std::vector<Endpoint>& endpoints, std::string_view default_id);
 
 // The formats an exclusive-mode stream is offered, best first (W4, opt-in): what Windows is told, and how

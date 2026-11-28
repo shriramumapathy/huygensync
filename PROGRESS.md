@@ -2051,6 +2051,14 @@ scan the QR code with the phone (same Wi-Fi).
   input; they play silence only; `hardware_owned_outputs` skips unless `HUYSYNC_HW_OUTPUTS` is set).
 
 ## Written, not verified
+- W5 (2026-11-28), HuygenSync's virtual audio driver, never compiled or run:
+  - `driver/windows/huysync_vad`: WaveRT render endpoint "HuygenSync" that reports the group latency as its
+    codec delay, plus the control device \\.\HuygenSyncAudio;
+  - `apps/windows/vad_setup`, which installs it;
+  - `backends/wasapi/vad_backend.cpp` (reads it, tells it the delay).
+  - Its protocol checks are tested on Linux (w5_01 to w5_03).
+  - The CI job `windows-driver` compiles it; it is not signed.
+- Windows lip sync through the mpv and VLC add-ons (they read %LOCALAPPDATA%\HuygenSync\huysync\lipsync.json).
 - P25: `backends/mpris/receiver_monitor.cpp` (MPRIS over sd-bus) and `packaging/receivers/` (example
   settings for shairport-sync, spotifyd, librespot).
 - P18: `apps/huysync-tray/tray_bus.cpp` (MPRIS2, StatusNotifierItem, dbusmenu, OpenURI portal) and the

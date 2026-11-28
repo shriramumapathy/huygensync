@@ -19,6 +19,7 @@
 #include "huysync/device/capture_device.hpp"
 #include "huysync/device/output_device.hpp"
 #include "huysync/ownership/takeover_platform.hpp"
+#include "huysync/source/latency_reporter.hpp"
 #include "huysync/source/loopback.hpp"
 #include "huysync/util/clock.hpp"
 
@@ -53,5 +54,11 @@ std::unique_ptr<device::DeviceProvider> make_provider(util::Clock& clock,
 std::unique_ptr<ownership::TakeoverPlatform> make_takeover(std::shared_ptr<Redirect> redirect);
 Result<std::unique_ptr<device::CaptureDevice>> open_default_capture(util::Clock& clock);
 std::unique_ptr<source::LoopbackProvider> make_loopback(util::Clock& clock);
+
+// HuygenSync's own driver (W5), when installed: the "HuygenSync" output's sound, read straight from the
+// driver, and the speakers' delay told to it so players hold the picture back.
+bool vad_installed();
+std::unique_ptr<source::LoopbackProvider> make_vad_loopback(util::Clock& clock);
+std::unique_ptr<source::LatencyReporter> make_vad_latency();
 
 }  // namespace huysync::backends::wasapi

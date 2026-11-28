@@ -24,7 +24,11 @@ target_link_libraries(huysync-app PRIVATE dwmapi huysync_backend_winpipe huysync
 # The page it shows: the same bundle the Linux daemon serves.
 add_custom_command(TARGET huysync-app POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/apps/webui/dist $<TARGET_FILE_DIR:huysync-app>/webui)
-install(TARGETS huysync-service huysync-app RUNTIME DESTINATION bin)
+# Installs HuygenSync's own audio output (W5) once the driver is signed; the driver itself is built by
+# driver/windows/huysync_vad/huysync_vad.vcxproj (Visual Studio and the WDK).
+add_executable(huysync-vad-setup vad_setup/vad_setup.cpp)
+target_link_libraries(huysync-vad-setup PRIVATE setupapi newdev)
+install(TARGETS huysync-service huysync-app huysync-vad-setup RUNTIME DESTINATION bin)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/apps/webui/dist/ DESTINATION bin/webui)
 install(FILES ${PROJECT_SOURCE_DIR}/packaging/windows/huysync.ico DESTINATION bin)
 # The command line, over the named pipe; the installer also uses it to stop a running copy.

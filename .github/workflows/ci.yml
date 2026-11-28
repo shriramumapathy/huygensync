@@ -65,3 +65,22 @@ jobs:
         with:
           name: huygensync-windows-installer
           path: packaging/windows/HuygenSync-*-setup.exe
+
+  windows-driver:
+    # UNTESTED: HuygenSync's virtual audio driver (W5), compiled with Visual Studio and the WDK on the
+    # windows-2022 image and test-signed with the WDK's test certificate. Not installable on a normal PC
+    # until Microsoft attestation-signs it (an EV certificate is needed for that).
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Is the WDK here
+        shell: pwsh
+        run: Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" | Select-Object Name
+      - name: Build the driver
+        run: msbuild driver\windows\huysync_vad\huysync_vad.vcxproj /p:Configuration=Release /p:Platform=x64 /m
+      - uses: actions/upload-artifact@v4
+        with:
+          name: huygensync-driver-testsigned
+          path: |
+            driver/windows/huysync_vad/x64/Release/huysync_vad/*

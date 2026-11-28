@@ -1,0 +1,82 @@
+; UNTESTED: written on Linux, never installed.
+; HuygenSync virtual audio output (W5). One root-enumerated device, ROOT\HuygenSync, that Windows shows
+; as an output named "HuygenSync". Installed by huysync-vad-setup.exe (packaging/windows) or, for a test,
+; with devcon: devcon install huysync_vad.inf ROOT\HuygenSync
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = MEDIA
+ClassGuid   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+CatalogFile = huysync_vad.cat
+DriverVer   = 11/28/2026,0.1.0.0
+PnpLockdown = 1
+
+[Manufacturer]
+%ProviderName% = HuygenSync, NTamd64
+
+[HuygenSync.NTamd64]
+%DeviceDesc% = HuygenSync_Device, ROOT\HuygenSync
+
+[DestinationDirs]
+Drivers = 13
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+huysync_vad.sys = 1
+
+[Drivers]
+huysync_vad.sys
+
+[HuygenSync_Device.NT]
+Include  = ks.inf, wdmaudio.inf
+Needs    = KS.Registration, WDMAUDIO.Registration
+CopyFiles = Drivers
+
+[HuygenSync_Device.NT.Interfaces]
+AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_Wave%,     Wave.Interface
+AddInterface = %KSCATEGORY_RENDER%,   %KSNAME_Wave%,     Wave.Interface
+AddInterface = %KSCATEGORY_REALTIME%, %KSNAME_Wave%,     Wave.Interface
+AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_Topology%, Topology.Interface
+AddInterface = %KSCATEGORY_TOPOLOGY%, %KSNAME_Topology%, Topology.Interface
+
+[Wave.Interface]
+AddReg = Wave.AddReg
+
+[Wave.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%WaveName%
+
+[Topology.Interface]
+AddReg = Topology.AddReg
+
+[Topology.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%TopologyName%
+
+[HuygenSync_Device.NT.Services]
+AddService = huysync_vad, 0x00000002, HuygenSync_Service
+
+[HuygenSync_Service]
+DisplayName   = %ServiceName%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %13%\huysync_vad.sys
+
+[Strings]
+ProviderName = "HuygenSync"
+DeviceDesc   = "HuygenSync"
+DiskName     = "HuygenSync virtual audio"
+ServiceName  = "HuygenSync virtual audio"
+WaveName     = "HuygenSync"
+TopologyName = "HuygenSync"
+KSNAME_Wave     = "Wave"
+KSNAME_Topology = "Topology"
+Proxy.CLSID          = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
+KSCATEGORY_AUDIO     = "{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
+KSCATEGORY_RENDER    = "{65E8773E-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_REALTIME  = "{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"
+KSCATEGORY_TOPOLOGY  = "{DDA54A40-1E4C-11D1-A050-405705C10000}"

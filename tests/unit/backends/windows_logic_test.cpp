@@ -1,5 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstring>
+
+#include "wasapi/vad_logic.hpp"
 #include "wasapi/wasapi_logic.hpp"
 #include "winrt_bt/winrt_bt_logic.hpp"
 
@@ -78,4 +81,66 @@ TEST_CASE("w4_07_exclusive_formats_float_first_and_24_bits_written_high", "[wind
     CHECK(x.write_as != timeline::SampleFormat::kS24In32);
     CHECK(timeline::bytes_per_sample(x.write_as) * 8 == x.container_bits);
   }
+}
+
+TEST_CASE("w5_01_huygensyncs_own_output_is_preferred_over_a_cable", "[windows]") {
+  using backends::wasapi::Endpoint;
+  using backends::wasapi::FormFactor;
+  const std::vector<Endpoint> eps{
+      {"speakers", "Speakers (Realtek)", FormFactor::kSpeakers, false},
+      {"cable", "CABLE Input (VB-Audio Virtual Cable)", FormFactor::kSpeakers, false},
+      {"vad", "Speakers (HuygenSync)", FormFactor::kSpeakers, false}};
+  CHECK(backends::wasapi::choose_spare(eps, "speakers") == std::optional<std::string>("vad"));
+  CHECK(backends::wasapi::choose_spare(eps, "vad") == std::optional<std::string>("cable"));
+}
+
+namespace {
+std::vector<std::byte> vad_reply(std::uint32_t version, std::uint32_t frames, std::size_t body_frames) {
+  std::vector<std::byte> b(backends::wasapi::kVadHeaderBytes + body_frames * 8);
+  const std::uint64_t first = 1000;
+  const std::uint64_t dropped = 3;
+  const std::int64_t next = 5'000'000;
+  const std::uint32_t running = 1;
+  std::memcpy(b.data(), &version, 4);
+  std::memcpy(b.data() + 4, &frames, 4);
+  std::memcpy(b.data() + 8, &first, 8);
+  std::memcpy(b.data() + 16, &dropped, 8);
+  std::memcpy(b.data() + 24, &next, 8);
+  std::memcpy(b.data() + 32, &running, 4);
+  for (std::size_t i = 0; i < body_frames * 2; ++i) {
+    const float v = static_cast<float>(i);
+    std::memcpy(b.data() + backends::wasapi::kVadHeaderBytes + i * 4, &v, 4);
+  }
+  return b;
+}
+}  // namespace
+
+TEST_CASE("w5_02_the_drivers_reply_is_checked_before_it_is_read", "[windows]") {
+  using backends::wasapi::parse_vad_read;
+  std::vector<float> out(8);  // room for 4 frames
+  const auto ok = vad_reply(1, 3, 3);
+  auto c = parse_vad_read(ok, ok.size(), out);
+  REQUIRE(c.ok());
+  CHECK(c->frames == 3);
+  CHECK(c->first_frame == 1000);
+  CHECK(c->dropped == 3);
+  CHECK(c->running);
+  CHECK(out[5] == 5.0F);
+  // 48 kHz on a 10 MHz counter: 3 frames are 625 ticks.
+  CHECK(backends::wasapi::vad_first_frame_qpc(*c, 10'000'000) == 5'000'000 - 625);
+  CHECK_FALSE(parse_vad_read(ok, 10, out).ok());             // shorter than the header
+  CHECK_FALSE(parse_vad_read(ok, ok.size() + 1, out).ok());  // claims more than the buffer
+  const auto other = vad_reply(2, 3, 3);
+  CHECK_FALSE(parse_vad_read(other, other.size(), out).ok());  // another version
+  const auto lying = vad_reply(1, 9, 3);
+  CHECK_FALSE(parse_vad_read(lying, lying.size(), out).ok());  // count does not match length
+  const auto big = vad_reply(1, 5, 5);
+  CHECK_FALSE(parse_vad_read(big, big.size(), out).ok());  // more than `out` holds
+}
+
+TEST_CASE("w5_03_the_latency_told_to_the_driver_is_bounded", "[windows]") {
+  using backends::wasapi::vad_latency_100ns;
+  CHECK(vad_latency_100ns(std::chrono::milliseconds(243)) == 2'430'000);
+  CHECK(vad_latency_100ns(std::chrono::milliseconds(-5)) == 0);
+  CHECK(vad_latency_100ns(std::chrono::seconds(60)) == 50'000'000);
 }

@@ -1,8 +1,45 @@
 # Windows virtual audio endpoint: design notes
 
-Status: design only. The driver is not written here (it needs the Windows Driver Kit and an EV
-code-signing certificate with Microsoft attestation signing). The user-mode side that consumes it is the
-WASAPI loopback path, which works without a driver; this note describes the driver that replaces it.
+Status (2026-11-28): **written, never compiled or run.** The owner asked for it. The CI job
+`windows-driver` compiles it with Visual Studio and the WDK. Installing it on a normal PC needs
+Microsoft's attestation signature, which needs an EV certificate. Until then it runs only on a PC in
+test-signing mode.
+
+Where it lives:
+
+- `driver/windows/huysync_vad/`: the driver (WaveRT and PortCls, WDM), its INF, and the protocol header
+  shared with huysyncd. Written from Microsoft's documentation, not from its samples, whose licence
+  (MS-PL) is not on this project's list.
+- `apps/windows/vad_setup/`: `huysync-vad-setup install|remove`, which creates the root device
+  `ROOT\HuygenSync`.
+- `backends/wasapi/vad_backend.cpp`: huysyncd reads the output's sound and tells the driver the delay.
+- `backends/wasapi/vad_logic.cpp`: the checks on everything the driver returns (tested on Linux, w5_02 and
+  w5_03).
+
+How it fits the takeover (W4): when the driver is installed, the takeover moves Windows' default output to
+"HuygenSync" in preference to any virtual cable (w5_01). Players then play into it, and huysyncd reads
+the sound from the driver instead of using WASAPI loopback.
+
+## Trying it before it is signed (the owner's PC only)
+
+1. `bcdedit /set testsigning on` as administrator. Secure Boot must be off, which is a firmware setting.
+   Restart. Windows shows "Test Mode" on the desktop.
+2. Download the `huygensync-driver-testsigned` artifact from the `windows-driver` CI job.
+3. Trust the WDK test certificate that signed it, as the WDK's documentation describes.
+4. As administrator: `huysync-vad-setup install huysync_vad.inf`.
+5. "HuygenSync" appears among the outputs. Start huysyncd, play a video in a browser, and compare the
+   lip sync with and without the driver.
+
+Undo: `huysync-vad-setup remove`, then `bcdedit /set testsigning off`, and turn Secure Boot back on.
+
+## Open questions for that test
+
+- Whether players use the reported delay. The driver reports it as the device's codec delay
+  (`KSRTAUDIO_HWLATENCY`), which Windows adds into `IAudioClient::GetStreamLatency`. Players that only
+  use `IAudioClock` positions may ignore it. If so, the next step is packet mode
+  (`IMiniportWaveRTOutputStream`), whose presentation position can trail by the group delay.
+- Whether a change in delay reaches a stream that is already open. Windows may read the latency only
+  when a stream opens, so a player may need to reopen its output after the group changes.
 
 ## Why a driver
 
@@ -12,8 +49,8 @@ endpoint plays, but that endpoint also plays the audio itself, undelayed and out
 
 ## Shape
 
-- A virtual audio driver based on the WDK `SimpleAudioSample` (SYSVAD descendant), exposing one render
-  endpoint "HuygenSync" (stereo, 48 kHz float, plus 44.1 kHz) and no physical output.
+- A virtual audio driver (WaveRT, PortCls) exposing one render endpoint "HuygenSync" (stereo, 48 kHz
+  float; Windows' engine converts anything else) and no physical output.
 - Its render stream writes into a shared ring buffer. A paired, hidden capture endpoint (or a custom
   IOCTL interface) lets `huysync-service` read it.
 - The service treats it exactly like the PipeWire virtual sink's monitor: a `LoopbackProvider` returning a
