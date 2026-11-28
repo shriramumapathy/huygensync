@@ -12,7 +12,7 @@ but **nothing has run on a Windows machine with real audio**: every Windows cell
 | Bluetooth speakers | BlueALSA: SBC, AAC, aptX, aptX HD, LDAC, codec per speaker, the codec governor; on hardware | Windows' own Bluetooth stack (WinRT): scan, pair, connect; **no codec choice** (Windows picks); never run |
 | Taking the outputs from the desktop, and giving them back | Yes (the journal, the mixer); on hardware | Written (W4): the desktop's default output moves to a virtual audio cable (VB-CABLE) that HuygenSync captures, through the same journal; never to anything audible, and with no cable the default is left alone. Exclusive mode per output is opt-in. Never compiled or run |
 | The computer's sound (loopback) | A PipeWire sink named after the zone; never run on the owner's desktop yet | WASAPI loopback of the virtual cable the takeover sends the desktop to, so nothing plays undelayed; without a cable it is not routed. Never run |
-| Lip sync: players told the delay | The PipeWire sink reports it; mpv and VLC add-ons | **No** report to players; the add-ons are unverified there |
+| Lip sync: players told the delay | The PipeWire sink reports it; mpv and VLC add-ons | mpv and VLC through the add-ons (they read the daemon's figure from %LOCALAPPDATA%; never run there); HuygenSync's own player (Watch); other players need the driver (W5) |
 | Lip-sync check (camera, phone) | Needs the phone remote | Needs the phone remote, which Windows lacks (below) |
 | Acoustic measurement (microphone) | ALSA capture; tested against fakes, no acoustic success on hardware yet | WASAPI capture; never run |
 | The web interface | Served by the daemon on 127.0.0.1 | Inside the Windows app (WebView2, over a named pipe); never run |

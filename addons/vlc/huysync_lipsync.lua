@@ -1,9 +1,8 @@
 -- HuygenSync lip-sync for VLC (an extension: View > HuygenSync lip-sync). UNTESTED: written without
 -- VLC or Lua at hand; never run.
--- Reads how late the HuygenSync group plays ($XDG_RUNTIME_DIR/huysync/lipsync.json, written by
--- huysyncd) and holds the picture back by as much through VLC's audio delay, each time a video starts.
+-- Reads how late the HuygenSync group plays (lipsync.json, written by huysyncd; see lipsync_path()) and holds the picture back by as much through VLC's audio delay, each time a video starts.
 -- Only its own part is changed: an audio delay you set by hand stays.
--- Install: copy into ~/.local/share/vlc/lua/extensions/, restart VLC, enable it in the View menu.
+-- Install: copy into ~/.local/share/vlc/lua/extensions/ (Windows: %APPDATA%\vlc\lua\extensions\), restart VLC, enable it in the View menu.
 -- Use it only when the HuygenSync sink's own latency does not reach VLC (see the README).
 
 local applied_us = 0 -- microseconds of audio delay this extension added
@@ -19,10 +18,20 @@ function descriptor()
   }
 end
 
-local function read_latency_us()
+-- Where huysyncd writes the figure: $XDG_RUNTIME_DIR/huysync on Linux, %LOCALAPPDATA%\HuygenSync\huysync
+-- on Windows.
+local function lipsync_path()
   local runtime = os.getenv('XDG_RUNTIME_DIR')
-  if not runtime or runtime == '' then return nil end
-  local f = io.open(runtime .. '/huysync/lipsync.json', 'r')
+  if runtime and runtime ~= '' then return runtime .. '/huysync/lipsync.json' end
+  local local_app = os.getenv('LOCALAPPDATA')
+  if local_app and local_app ~= '' then return local_app .. '\\HuygenSync\\huysync\\lipsync.json' end
+  return nil
+end
+
+local function read_latency_us()
+  local p = lipsync_path()
+  if not p then return nil end
+  local f = io.open(p, 'r')
   if not f then return nil end
   local text = f:read('*a')
   f:close()

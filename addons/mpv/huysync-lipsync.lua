@@ -1,10 +1,10 @@
 -- HuygenSync lip-sync for mpv. UNTESTED: written without mpv or Lua at hand; never run.
 -- The speakers of a HuygenSync group play a little later than mpv thinks (the group latency, often
--- 200-300 ms with Bluetooth). This script reads how late from huysyncd ($XDG_RUNTIME_DIR/huysync/
--- lipsync.json, written by the daemon whenever it changes and removed when it stops) and holds the
+-- 200-300 ms with Bluetooth). This script reads how late from huysyncd (lipsync.json, written by the
+-- daemon whenever it changes and removed when it stops; see path() below) and holds the
 -- picture back by as much, through mpv's audio-delay. What you set yourself is kept: only the
 -- daemon's part is added or taken away.
--- Install: copy into ~/.config/mpv/scripts/. Options (script-opts/huysync-lipsync.conf):
+-- Install: copy into ~/.config/mpv/scripts/ (Windows: %APPDATA%\mpv\scripts\). Options (script-opts/huysync-lipsync.conf):
 --   enabled=yes      off: leave the delay alone
 --   extra_ms=0       added to the daemon's figure, for a player or a screen that adds its own delay
 -- Use it only when the HuygenSync sink's own latency does not reach mpv: play a clip with clear lip
@@ -17,10 +17,14 @@ options.read_options(opts, 'huysync-lipsync')
 
 local applied = 0 -- seconds of audio-delay this script added
 
+-- Where huysyncd writes the figure: $XDG_RUNTIME_DIR/huysync on Linux, %LOCALAPPDATA%\HuygenSync\huysync
+-- on Windows.
 local function path()
   local runtime = os.getenv('XDG_RUNTIME_DIR')
-  if not runtime or runtime == '' then return nil end
-  return runtime .. '/huysync/lipsync.json'
+  if runtime and runtime ~= '' then return runtime .. '/huysync/lipsync.json' end
+  local local_app = os.getenv('LOCALAPPDATA')
+  if local_app and local_app ~= '' then return local_app .. '\\HuygenSync\\huysync\\lipsync.json' end
+  return nil
 end
 
 -- The daemon's figure in seconds, or nil when it is not running.

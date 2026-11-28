@@ -162,6 +162,9 @@ TEST_CASE("XDG paths follow the environment", "[config]") {
   auto w = make_windows_paths(env({{"APPDATA", "C:/Users/u/AppData/Roaming"}, {"LOCALAPPDATA", "C:/L"}}));
   REQUIRE(w.ok());
   REQUIRE((*w)->config_dir() == std::filesystem::path("C:/Users/u/AppData/Roaming") / "HuygenSync");
+  // The mpv and VLC add-ons read %LOCALAPPDATA%\HuygenSync\huysync\lipsync.json: the daemon writes it
+  // in "huysync" next to its socket, which sits in this directory.
+  REQUIRE((*w)->runtime_dir() == std::filesystem::path("C:/L") / "HuygenSync");
 }
 
 TEST_CASE("remote devices keep their guest scope and end across a restart", "[config][remote]") {
