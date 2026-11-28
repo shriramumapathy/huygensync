@@ -8,10 +8,10 @@ but **nothing has run on a Windows machine with real audio**: every Windows cell
 | Feature | Linux | Windows |
 |---|---|---|
 | The engine: one time line, sync, resampling, per-output EQ and dynamics | Tested; on hardware | Same code; compiled, never run |
-| Wired, HDMI and USB outputs | ALSA `hw:`, held exclusively; on hardware | WASAPI **shared** mode; never run. Shared mode adds Windows' own mixer and its timing to each output |
+| Wired, HDMI and USB outputs | ALSA `hw:`, held exclusively; on hardware | WASAPI shared mode, or exclusive mode with `--wasapi-exclusive` (falls back to shared); never run |
 | Bluetooth speakers | BlueALSA: SBC, AAC, aptX, aptX HD, LDAC, codec per speaker, the codec governor; on hardware | Windows' own Bluetooth stack (WinRT): scan, pair, connect; **no codec choice** (Windows picks); never run |
-| Taking the outputs from the desktop, and giving them back | Yes (the journal, the mixer); on hardware | Written (W4): the desktop's default output moves to a spare output that HuygenSync captures, through the same journal; outputs stay in shared mode (exclusive mode not written yet). Never compiled or run |
-| The computer's sound (loopback) | A PipeWire sink named after the zone; never run on the owner's desktop yet | WASAPI loopback of the default device, which itself plays **undelayed** (out of step with the rest); the virtual audio driver that would fix this is design notes only |
+| Taking the outputs from the desktop, and giving them back | Yes (the journal, the mixer); on hardware | Written (W4): the desktop's default output moves to a virtual audio cable (VB-CABLE) that HuygenSync captures, through the same journal; never to anything audible, and with no cable the default is left alone. Exclusive mode per output is opt-in. Never compiled or run |
+| The computer's sound (loopback) | A PipeWire sink named after the zone; never run on the owner's desktop yet | WASAPI loopback of the virtual cable the takeover sends the desktop to, so nothing plays undelayed; without a cable it is not routed. Never run |
 | Lip sync: players told the delay | The PipeWire sink reports it; mpv and VLC add-ons | **No** report to players; the add-ons are unverified there |
 | Lip-sync check (camera, phone) | Needs the phone remote | Needs the phone remote, which Windows lacks (below) |
 | Acoustic measurement (microphone) | ALSA capture; tested against fakes, no acoustic success on hardware yet | WASAPI capture; never run |

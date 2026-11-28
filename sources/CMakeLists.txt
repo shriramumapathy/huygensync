@@ -25,7 +25,7 @@ if(HUYSYNC_WITH_FFMPEG)
     # libraries, DLLs); linked dynamically and installed beside the program, never vendored. The URL can
     # be pinned to a dated release for a reproducible build.
     set(HUYSYNC_FFMPEG_WIN_URL
-      "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-lgpl-shared-7.1.zip"
+      "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip"
       CACHE STRING "FFmpeg LGPL shared build for Windows (zip with include/, lib/, bin/)")
     include(FetchContent)
     FetchContent_Declare(ffmpeg_win URL ${HUYSYNC_FFMPEG_WIN_URL})
